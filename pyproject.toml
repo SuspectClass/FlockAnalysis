@@ -1,0 +1,10 @@
+[project]
+name = "flock-data"
+version = "0.1.0"
+description = "Local analysis of Flock audit and sharing data"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-v --tb=short"
