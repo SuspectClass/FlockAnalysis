@@ -43,6 +43,7 @@ from flock.config import EXPORTS_DIR
 from flock.rigor import prepare
 from flock.study import analyze, document_claims
 from flock.agreements import analyze_agreements, agreement_findings
+from flock.misuse import misuse_findings
 from flock.independent import recount
 from flock.delivery import summary, write_outputs
 from flock.plots import style, bars, daily, immigration, documentation, agreement_chart
@@ -69,7 +70,15 @@ prepare(con)  # Fixed primary window: 2026-08-01 <= Detroit date < 2026-08-28.
 tables, sql = analyze(con)
 tables['document_claims'] = document_claims(tables)
 ice_287g_agreements = analyze_agreements(con, tables)
-print('Loaded five CSV sources and the ICE agreement workbook; computed study tables.')''')
+misuse_table_names = ['misuse_reports', 'misuse_provenance', 'misuse_crosswalk', 'misuse_article_review',
+                      'misuse_reports_joined', 'misuse_quality_flags', 'misuse_quality_summary',
+                      'misuse_match_summary', 'misuse_type_summary', 'misuse_location_summary',
+                      'misuse_shared_agency_detail', 'misuse_shared_agency_summary',
+                      'misuse_sharing_snapshot_coverage']
+for name in misuse_table_names:
+    tables[name] = pd.read_csv(EXPORTS_DIR / f'{name}.tsv', sep='\\t')
+misuse_reports = tables['misuse_reports']
+print('Loaded five CSV sources, the ICE agreement workbook, and prepared IJ misuse-report TSVs; computed study tables.')''')
 m('## Summary')
 c("display(Markdown(summary(tables)))")
 m('''## 1. Context, counting rules, and limitations
@@ -156,6 +165,26 @@ m("### Inspect matched agencies and immigration search records")
 c("display(tables['ice_287g_sharing_detail'].query('outgoing and roster_match')[['organization_name', 'roster_agency_names', 'models', 'earliest_signed', 'signed_by_snapshot']].head(12))\nimm287 = tables['ice_287g_immigration_detail'].query(\"period == 'August 1–27'\")\ndisplay(imm287.groupby(['org_name', 'match_status', 'signed_by_search'], dropna=False).size().rename('immigration_rows').reset_index())")
 c("show('ice_287g_review_candidates', ['org_name', 'candidate_name', 'candidate_score'], limit=12)")
 m("Similarity scores are review aids, not probabilities. Berrien/Berrian and Loudon/Louden are unresolved spelling candidates and excluded. Harris/Harrison and other similar county names illustrate why fuzzy matches cannot be counted automatically. Full per-agency search totals, sharing detail, and immigration row IDs/reasons are exported for inspection. Sharing with a 287(g) partner creates a relationship with an agency participating in ICE's program; these records alone do not establish direct ICE access or an ICE-directed search.")
+m('''## 6b. Investigative Journalism ALPR misuse reports
+
+The IJ incident database has `location`, `state`, `summary`, `source_title`, and an article URL, but no structured agency name or shared Flock agency ID. Run `.venv/bin/python scripts/misuse_workflow.py all` from `code/` to refresh candidates and prepare the analysis TSVs. The current provisional rule accepts agent `review_confidence` at or above 0.90; run `.venv/bin/python scripts/misuse_workflow.py prepare --min-agent-confidence 0.90` to apply it. Human reviewer and confidence columns remain available for spot-checks and later reassessment. The notebook only imports the prepared TSVs.
+
+The repeatable per-article review procedure, CSV schemas, and CLI instructions are in [MISUSE_ARTICLE_REVIEW.md](MISUSE_ARTICLE_REVIEW.md).
+
+**Source:** [IJ database of ALPR abuse](https://ij.org/the-ij-database-of-alpr-abuse/). The notebook source is the helper-generated match CSV; its fingerprint and the raw source CSV fingerprint are recorded in `misuse_provenance.tsv`. Incident dates and source quality flags are retained as supplied; this database is not treated as a complete census or as evidence that any incident involved Novi.''')
+c("show('misuse_provenance')\nshow('misuse_quality_summary')\nshow('misuse_quality_flags')\nshow('misuse_match_summary')\ndisplay(Markdown(misuse_findings(tables)))")
+c("show('misuse_article_review', ['source_title', 'locations', 'candidate_names', 'review_status', 'reviewed_department', 'review_confidence', 'human_reviewer', 'human_confidence', 'review_candidate_check', 'review_basis', 'verified_agency_name', 'original_source_url', 'review_note'], limit=15)")
+c("display(tables['misuse_reports_joined'].query(\"matched_department != ''\")[['incident_id', 'location', 'state', 'matched_department', 'review_status', 'review_note', 'roster_match', 'audit_match', 'august_search_rows', 'august_immigration_rows']])")
+c("show('misuse_type_summary')\nshow('misuse_location_summary', limit=20)")
+c("display(tables['misuse_reports_joined'].query('candidate_department_names.notna()')[['incident_id', 'location', 'state', 'reported_date', 'incident_type', 'summary', 'original_source_url', 'candidate_status', 'candidate_department_names', 'reviewed_department', 'review_confidence', 'review_basis', 'review_candidate_check', 'matched_department', 'roster_candidate', 'audit_candidate', 'august_search_rows', 'august_immigration_rows']].head(20))")
+m("Unmatched reports have up to three same-state similarity suggestions in `misuse_crosswalk.tsv`. These scores only prioritize manual review; none are used as a location candidate or join. The imported article queue includes every distinct source URL so repeated incidents from one report can be checked together. The 97 candidate URLs have separate agent recommendations; the other 143 URLs have no location candidate and remain available for manual search. Unique and ambiguous location candidates are provisional until the incident narrative or linked article confirms the department.")
+c("show('misuse_reports_joined', ['incident_id', 'location', 'state', 'candidate_status', 'candidate_department_names', 'suggested_department_names', 'suggested_scores', 'matched_department', 'review_status'], limit=20)")
+m('The `misuse_reports_joined` table is the inspectable candidate join. `august_search_rows` and `august_immigration_rows` are Flock network-audit counts for a uniquely matching normalized location key, not counts of misuse incidents or proof that the report describes one of those searches. Candidate flags indicate a location/name match only; they do not establish that the article concerns that exact department, that the reported conduct involved a particular Flock account, or that it occurred under delegated ICE authority.')
+m('''### Accepted misuse incidents among agencies in the October 5 sharing snapshot
+
+This is an independent linkage to the sharing snapshot, not part of the 287(g) analysis. It uses only accepted `matched_department` values and joins on normalized state and agency name. August search totals are each affected agency's full outside-audit row counts, counted once per agency; they are not asserted to be searches connected to the reported incidents. Snapshot presence does not establish that a sharing relationship existed on an incident date.''')
+c("show('misuse_sharing_snapshot_coverage')\nshow('misuse_shared_agency_summary')\nshow('misuse_shared_agency_detail', ['organization_name', 'networks_i_m_sharing', 'networks_shared_with_me', 'matched_department', 'misuse_incident_rows', 'misuse_source_urls', 'august_search_rows', 'august_immigration_rows'], limit=30)")
+m('The summary separates all snapshot relationships, outward sharing by Novi, inward sharing with Novi, and two-way relationships. Incident counts are distinct supplied incident IDs; article counts are distinct source URLs, and search counts come from the August outside network-audit export. Department names and normalized keys are preserved in the detail TSV for checking the linkage.')
 m('''## 7. September extension and overlapping exports
 
 August and September exports overlap on August 31. The supplemental comparison avoids that overlap by comparing August 1–27 with September 1–27. The full-file overlap check is retained so later combined analyses cannot silently add both copies.''')

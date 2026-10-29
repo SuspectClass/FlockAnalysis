@@ -35,19 +35,37 @@ FlockData/
     │   ├── independent.py         # Independent standard-library CSV recount
     │   ├── plots.py               # Editable Matplotlib figures
     │   ├── delivery.py            # TSV, provenance and findings output
+    │   ├── misuse.py              # IJ ALPR misuse reports and agency matching
     │   └── analysis.py            # General inventory/export helpers
     ├── scripts/build_notebook.py
+    ├── scripts/misuse_workflow.py # Candidate, review-import, and TSV-preparation CLI
     ├── tests/
     ├── requirements.txt
     └── EXPORTS.md                 # Export meanings and derivation rules
 ```
 
-The input manifest excludes split copies. It contains the August Novi
+The audit input manifest excludes split copies. It contains the August Novi
 organization audit, full August network audit, August 31–September 29 network
 audit, event log, and October 5 sharing snapshot. Missing files fail early.
 Original text is retained, and source-record locations trace detail exports back
 to parsed CSV records. The overlapping August 31 network records are measured;
 there is no silent union of the two network exports.
+
+The misuse-report workflow is managed with `.venv/bin/python
+scripts/misuse_workflow.py --help` from `code/`. Run
+`.venv/bin/python scripts/misuse_workflow.py all` before opening the notebook.
+The current provisional rule accepts agent recommendations with confidence at
+or above 0.90. Run `.venv/bin/python scripts/misuse_workflow.py prepare
+--min-agent-confidence 0.90` to apply that rule and refresh the exports. Human
+review fields remain available in the review TSV for spot-checks or later
+reassessment. The article workflow is documented in
+[MISUSE_ARTICLE_REVIEW.md](MISUSE_ARTICLE_REVIEW.md).
+The article-by-article review process and results are documented in
+[MISUSE_ARTICLE_REVIEW.md](MISUSE_ARTICLE_REVIEW.md). The 97 candidate URLs have
+separate agent recommendations in
+`exports/novi-analysis/ij_alpr_abuse_article_review_results.csv`. Agent
+confidence remains separate from human confidence; the script imports human
+decisions from the review TSV and applies the selected threshold.
 
 The prior Google Doc used for numeric comparison is available at:
 https://docs.google.com/document/d/1yndDCXsbwjGoai9rYCRNW-Eo-nEMuo8hhHnzxsOyH6U/edit

@@ -23,5 +23,7 @@ def export_tsv(frame, filename, directory=EXPORTS_DIR):
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / filename
-    frame.to_csv(path, sep='\t', index=False)
+    # The UTF-8 BOM helps spreadsheet apps (especially Excel) detect Unicode
+    # when opening TSVs directly instead of importing them through a dialog.
+    frame.to_csv(path, sep='\t', index=False, encoding='utf-8-sig')
     return path

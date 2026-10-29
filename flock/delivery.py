@@ -6,6 +6,7 @@ from .config import EXPORTS_DIR,DATASET_FILES
 from .rigor import runtime_versions, fingerprint
 from .analysis import export_tsv
 from .agreements import agreement_findings
+from .misuse import misuse_findings
 
 
 def summary(frames):
@@ -20,7 +21,7 @@ def summary(frames):
     sept=int(periods.loc['September 1–27','outside_rows'])
     imm=f['immigration_categories'].iloc[0]
     claims=f['document_claims']
-    return agreement_findings(frames) + '\n' + f'''## Findings
+    return agreement_findings(frames) + '\n' + misuse_findings(frames) + '\n' + f'''## Findings
 
 - **{outside:,} outside-agency network-audit rows versus {novi:,} Novi-user organization-audit rows** during August 1–27, 2026 (America/Detroit): {outside/novi:,.2f} to 1. These are two defined populations from different audit types. The comparison does not measure camera hits, Novi-targeted searches, people tracked, or information returned.
 - The outside rows have **{len(f['outside_agencies']):,} distinct exact organization names**. The top ten account for {f['outside_agencies'].head(10).rows.sum()/outside:.2%} of outside rows. Trimming and case-folding preserve the distinct-name count in this extract; that is not proof that each name denotes a unique parent agency.
