@@ -13,6 +13,7 @@ from .rigor import fingerprint
 
 MISUSE_FILE = BASE_DIR / 'data' / 'ij_alpr_abuse_all_2026_10_27.csv'
 MISUSE_MATCH_FILE = EXPORTS_DIR / 'ij_alpr_abuse_agency_matches.csv'
+MISUSE_NOTEBOOK_FILE = EXPORTS_DIR / 'misuse_notebook_input.csv'
 MISUSE_SOURCE_URL = 'https://ij.org/the-ij-database-of-alpr-abuse/'
 CODE_DIR = Path(__file__).resolve().parents[1]
 
@@ -252,7 +253,6 @@ def analyze_misuse(con, tables):
     direction_groups = [
         ('All snapshot relationships', snapshot),
         ('Novi sharing outward', snapshot.loc[snapshot.outgoing]),
-        ('Shared with Novi', snapshot.loc[snapshot.incoming]),
         ('Both directions', snapshot.loc[snapshot.outgoing & snapshot.incoming]),
     ]
     summary_rows = []
@@ -617,6 +617,26 @@ def prepare_analysis_exports(con, output_dir=EXPORTS_DIR, import_human_reviews=T
     tables['sharing_snapshot'] = snapshot
     analyze_misuse(con, tables)
     output_dir = Path(output_dir)
+    # This is the sole misuse-specific input consumed by the story notebook:
+    # accepted article/department rows joined to outward-sharing agency data.
+    detail = tables['misuse_shared_agency_detail'].query('outgoing').copy()
+    accepted = tables['misuse_reports_joined'].loc[
+        tables['misuse_reports_joined'].matched_department.fillna('').astype(str).str.strip().ne('')
+    ].copy()
+    notebook_columns = [
+        'incident_id', 'source_title', 'location', 'state', 'date_raw', 'incident_type',
+        'summary', 'original_source_url', 'matched_department', 'review_status',
+        'review_confidence', 'human_reviewer', 'human_confidence',
+        'matched_state_code', 'matched_agency_key',
+    ]
+    accepted = accepted[notebook_columns]
+    keys = detail[['snapshot_state_code', 'snapshot_agency_key', 'organization_name',
+                   'outgoing', 'incoming', 'misuse_incident_rows', 'misuse_source_urls',
+                   'august_search_rows', 'august_immigration_rows']]
+    accepted = accepted.merge(keys, left_on=['matched_state_code', 'matched_agency_key'],
+                              right_on=['snapshot_state_code', 'snapshot_agency_key'],
+                              how='inner', validate='many_to_one')
+    accepted.to_csv(output_dir / MISUSE_NOTEBOOK_FILE.name, index=False, encoding='utf-8-sig')
     for name, frame in tables.items():
         if name.startswith('misuse_'):
             export_tsv(frame, name + '.tsv', output_dir)

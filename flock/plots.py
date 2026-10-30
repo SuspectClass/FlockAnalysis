@@ -36,7 +36,7 @@ def daily(frames):
     fig,axes=plt.subplots(2,1,figsize=(12,7),layout='constrained')
     for ax,source,group,color,title in [
         (axes[0],'August network audit','Outside',BLUE,'Outside-agency network-audit rows'),
-        (axes[1],'Organization audit','Novi',GOLD,'Novi-user organization-audit rows')]:
+        (axes[1],'Organization audit','Novi',GOLD,'Searches recorded by Novi users')]:
         part=data[(data.source==source)&(data.agency_group==group)].copy()
         part['local_date']=pd.to_datetime(part.local_date)
         ax.plot(part.local_date,part.rows,color=color,marker='o',markersize=3)
@@ -68,26 +68,23 @@ def immigration(frames):
 
 
 def documentation(frames):
-    df=frames['novi_documentation'].copy()
-    df['label']=df.case_status+' case / '+df.reason_structure
-    return bars(df.sort_values('rows',ascending=False),'label','rows',
-      'Novi search documentation · all 834 available organization-audit rows',
-      'Recorded rows; reason delimiter is a structural proxy, not a violation finding')
-
-
-def agreement_chart(frames):
-    """Comparable proportions with their own explicit populations and denominators."""
-    s=frames['ice_287g_sharing_summary'].set_index('population').loc['Novi sharing outward']
-    a=frames['ice_287g_search_summary'].set_index('period').loc['August 1–27']
-    totals=[s.agency_rows,a.outside_rows,a.all_immigration_rows]
-    roster=[s.roster_matched_agency_rows,a.roster_matched_rows,a.roster_matched_immigration_rows]
-    dated=[s.signed_by_snapshot_agency_rows,a.signed_by_search_rows,a.signed_by_search_immigration_rows]
-    fig,axes=plt.subplots(1,3,figsize=(13,4.5),layout='constrained',sharey=True)
-    titles=['Outward sharing agency labels\nOctober 5 snapshot','Outside network search rows\nAugust 1–27','Immigration-reason rows\nAugust 1–27']
-    for ax,title,total,r,d in zip(axes,titles,totals,roster,dated):
-        marks=ax.bar(['Roster\nmatch','Signed by\nobservation'],[100*r/total,100*d/total],color=[BLUE,GOLD])
-        ax.bar_label(marks,labels=[f'{int(n):,}/{int(total):,}\n({n/total:.1%})' for n in [r,d]],padding=5,fontsize=10)
-        ax.set(title=title,ylim=(0,110));ax.grid(axis='y',alpha=.18);ax.set_axisbelow(True)
-    axes[0].set_ylabel('Percent of the stated population')
-    fig.suptitle('ICE 287(g) roster linkage · distinct populations, conservative name matches',fontweight='bold')
+    df=frames['novi_documentation_detail'].copy()
+    has_case=df.case_status.ne('Blank')
+    has_reason=df.has_reason_suffix.fillna(False).astype(bool)
+    groups=pd.Series('Neither',index=df.index)
+    groups.loc[has_case & ~has_reason]='Case number only'
+    groups.loc[~has_case & has_reason]='Reason text only'
+    groups.loc[has_case & has_reason]='Both fields'
+    order=['Both fields','Case number only','Reason text only','Neither']
+    counts=groups.value_counts().reindex(order,fill_value=0)
+    total=int(counts.sum())
+    colors=['#27658A','#6B9E78','#D6A84B','#B84A4A']
+    fig,ax=plt.subplots(figsize=(8.5,5.2),layout='constrained')
+    wedges,_,_=ax.pie(counts.values,startangle=90,counterclock=False,colors=colors,
+      autopct=lambda pct:f'{pct:.1f}%\n({int(round(pct*total/100)):,.0f})',pctdistance=.68,
+      wedgeprops={'edgecolor':'white','linewidth':1.5},textprops={'fontsize':10})
+    ax.legend(wedges,[f'{label}: {count:,}' for label,count in counts.items()],
+      title='Recorded documentation',loc='center left',bbox_to_anchor=(1,.5),frameon=False)
+    ax.set_title(f'Figure 7. Novi searches by case field and reason text · {total:,} exported rows')
+    ax.set_aspect('equal')
     return fig

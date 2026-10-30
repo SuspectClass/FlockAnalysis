@@ -16,8 +16,11 @@ def get_db(files=None):
         for name, path in files.items():
             if not re.fullmatch(r'[a-z][a-z0-9_]*', name):
                 raise ValueError(f'Invalid table name: {name}')
+            # Every field is intentionally read as text, so scanning the entire
+            # file to infer types is unnecessary. DuckDB still parses all rows;
+            # a sample is only used for CSV structure/header detection.
             relation = con.read_csv(str(path), header=True, all_varchar=True,
-                                    sample_size=-1, strict_mode=True)
+                                    sample_size=20480, strict_mode=True)
             names = [column_name(col) for col in relation.columns]
             if len(set(names)) != len(names) or 'source_file' in names:
                 raise ValueError(f'Conflicting normalized columns in {path}')

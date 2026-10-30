@@ -6,9 +6,10 @@ for the current 97-URL candidate queue. Future reviews are entered in the
 generated article-review TSV and imported into the durable result CSV.
 
 The script `scripts/misuse_workflow.py` owns candidate generation, review-result
-validation/import, analysis-table preparation, and misuse TSV exports. The
-notebook only imports the prepared TSVs. See `EXPORTS.md` for each table's grain
-and contents.
+validation/import, analysis-table preparation, and misuse exports. It produces
+`../exports/novi-analysis/misuse_notebook_input.csv`, the one misuse-specific
+file consumed by the notebook. Candidate lists, recommendations, and review
+history remain outside the notebook. See `EXPORTS.md` for output purposes.
 
 Run `.venv/bin/python scripts/misuse_workflow.py --help` from `code/` for the
 command reference. The normal end-to-end refresh is:
@@ -18,7 +19,8 @@ command reference. The normal end-to-end refresh is:
 ```
 
 That refreshes the candidate CSV while preserving decisions, imports human
-review fields from the review TSV, and writes the tables used by the notebook.
+review fields from the review TSV, and writes `misuse_notebook_input.csv` plus
+the supporting review and reproducibility exports.
 For separate steps, use `candidates`, `apply-reviews`, or `prepare`.
 
 ## Scope and inputs

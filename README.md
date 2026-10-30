@@ -1,78 +1,30 @@
 # FlockData — Novi audit analysis
 
-A reproducible Python/Jupyter analysis following the DeportationData layout.
-The notebook tests the prior Google document's calculations and adds explicit
-coverage checks, ID reconciliation, cross-file overlap checks, independent
-recounts, visualizations and documented TSV exports.
+This project builds a story-driven Jupyter report about searches recorded in Novi Police Department Flock audit exports. A network-audit row is treated as surveillance activity involving Novi’s shared Flock system whether or not a result was returned. The report distinguishes Novi-user organization-audit rows from outside-agency network-audit rows and documents the limits of both.
 
-## Open the notebook
+## Run the report
+
+From `code/`, prepare the accepted IJ article matches and open the notebook:
 
 ```bash
-cd ~/Documents/FlockData/code
-source .venv/bin/activate
-jupyter lab novi_flock_data_analysis.ipynb
+.venv/bin/python scripts/misuse_workflow.py all
+.venv/bin/jupyter lab novi_flock_data_analysis.ipynb
 ```
 
-Select **Python (FlockData code .venv)** and run all cells. The primary analysis
-uses August 1–27, 2026 in America/Detroit, with a separate September 1–27 network
-comparison. See notebook methods before changing windows: document claim targets
-and the independent recount deliberately refer to those fixed historical scopes.
+Run the notebook from top to bottom. Its tagged parameter cell controls `INCLUDE_COMMENTARY`; the default report contains the owner’s draft commentary for editing. To run the same notebook in data-only mode, set it to `False` in the parameter cell, or use the environment override below. The command updates the executed outputs in the same notebook file:
 
-## Project layout
-
-```text
-FlockData/
-├── data/novi/                      # Five full CSV inputs plus ICE 287(g) roster
-├── exports/novi-analysis/          # Tables, figures, findings, SQL, provenance
-└── code/
-    ├── .venv/                     # Dedicated Python environment and kernel
-    ├── novi_flock_data_analysis.ipynb
-    ├── flock/
-    │   ├── config.py              # Input filenames, source links, constants
-    │   ├── db.py                  # Strict CSV reading and raw DuckDB views
-    │   ├── rigor.py               # Typed records, quality and reconciliation
-    │   ├── study.py               # Named analysis SQL and document checks
-    │   ├── independent.py         # Independent standard-library CSV recount
-    │   ├── plots.py               # Editable Matplotlib figures
-    │   ├── delivery.py            # TSV, provenance and findings output
-    │   ├── misuse.py              # IJ ALPR misuse reports and agency matching
-    │   └── analysis.py            # General inventory/export helpers
-    ├── scripts/build_notebook.py
-    ├── scripts/misuse_workflow.py # Candidate, review-import, and TSV-preparation CLI
-    ├── tests/
-    ├── requirements.txt
-    └── EXPORTS.md                 # Export meanings and derivation rules
+```bash
+FLOCK_INCLUDE_COMMENTARY=false .venv/bin/jupyter nbconvert --to notebook --execute --inplace novi_flock_data_analysis.ipynb --ExecutePreprocessor.timeout=300
+.venv/bin/python scripts/export_report.py
 ```
 
-The audit input manifest excludes split copies. It contains the August Novi
-organization audit, full August network audit, August 31–September 29 network
-audit, event log, and October 5 sharing snapshot. Missing files fail early.
-Original text is retained, and source-record locations trace detail exports back
-to parsed CSV records. The overlapping August 31 network records are measured;
-there is no silent union of the two network exports.
+The notebook calculates and presents the findings, with supporting tables and source information in its appendix. After running it in VS Code, save the executed notebook and run the final cell. That cell writes `../exports/novi-analysis/Novi_Flock_Analysis.md` and generates `Novi_Flock_Analysis.docx` from that Markdown (requires Pandoc). If you execute the notebook with `nbconvert`, run `scripts/export_report.py` after execution so the exports use the newly saved cell outputs. Both files use the same rendered narrative, charts, and tables. Generated TSVs, figures, queries, and runtime/source fingerprints also go to `../exports/novi-analysis/`. No second notebook is part of the workflow.
 
-The misuse-report workflow is managed with `.venv/bin/python
-scripts/misuse_workflow.py --help` from `code/`. Run
-`.venv/bin/python scripts/misuse_workflow.py all` before opening the notebook.
-The current provisional rule accepts agent recommendations with confidence at
-or above 0.90. Run `.venv/bin/python scripts/misuse_workflow.py prepare
---min-agent-confidence 0.90` to apply that rule and refresh the exports. Human
-review fields remain available in the review TSV for spot-checks or later
-reassessment. The article workflow is documented in
-[MISUSE_ARTICLE_REVIEW.md](MISUSE_ARTICLE_REVIEW.md).
-The article-by-article review process and results are documented in
-[MISUSE_ARTICLE_REVIEW.md](MISUSE_ARTICLE_REVIEW.md). The 97 candidate URLs have
-separate agent recommendations in
-`exports/novi-analysis/ij_alpr_abuse_article_review_results.csv`. Agent
-confidence remains separate from human confidence; the script imports human
-decisions from the review TSV and applies the selected threshold.
+## Inputs and setup
 
-The prior Google Doc used for numeric comparison is available at:
-https://docs.google.com/document/d/1yndDCXsbwjGoai9rYCRNW-Eo-nEMuo8hhHnzxsOyH6U/edit
+The repository expects the complete audit CSVs and supporting data in `../data/novi/`. Split copies of the oversized files are not used. Directive 581 is linked from its official [PowerDMS document page](https://public.powerdms.com/NOVI/tree/documents/3182088), so no local PDF is required. The analysis also uses the ICE 287(g) roster and the prepared misuse workflow input described in `MISUSE_ARTICLE_REVIEW.md`.
 
-## Setup and validation
-
-For a new environment:
+To set up a new Python environment:
 
 ```bash
 python3 -m venv .venv
@@ -84,39 +36,32 @@ python -m ipykernel install --sys-prefix --name flockdata --display-name "Python
 
 The last command installs this clone's local Git notebook filter and textconv settings. The notebook also runs `scripts/notebook_git_setup.py --check` during setup and displays the installation command if the settings are missing or broken; it skips temporary Papermill mirrors outside the checkout. The check never changes Git config. The rules in `.gitattributes` are shared by Git, but Git does not transfer `.git/config` when someone clones the repository, so each clone must run the install command once after installing requirements. The filter strips notebook outputs from staged Git content while leaving the working notebook available for editing. It keeps stable cell IDs and makes local notebook diffs ignore execution counts and output noise.
 
-Run tests and execute the notebook:
+Notebook execution uses a local loopback socket and loads the large CSVs into memory. Each output run records package versions and hashes of the source files/code used.
 
-```bash
-.venv/bin/python -m pytest
-.venv/bin/jupyter nbconvert --to notebook --execute --inplace novi_flock_data_analysis.ipynb --ExecutePreprocessor.timeout=300
+## Project layout
+
+```text
+FlockData/
+├── data/novi/                      # Original source data and Directive 581 PDF
+├── exports/novi-analysis/          # Generated Markdown/Word reports and supporting data
+└── code/
+    ├── novi_flock_data_analysis.ipynb
+    ├── scripts/build_notebook.py   # Original notebook scaffold; do not use to replace the reviewed notebook
+    ├── scripts/export_report.py   # Re-export Markdown and DOCX from the saved notebook
+    ├── scripts/misuse_workflow.py  # IJ candidate, review, and preparation CLI
+    ├── flock/                      # Analysis, quality, story helpers, exports
+    ├── tests/
+    └── EXPORTS.md                  # Export row grains and interpretation
 ```
 
-Execution writes/replaces generated files under `../exports/novi-analysis/`.
-Jupyter requires a local loopback socket. The notebook materializes the audit
-CSVs in memory, so allow several GB of available memory. `openpyxl` reads the
-supplied 287(g) workbook. Dependencies use version ranges; each output run
-records actual versions and source hashes. The workbook filesystem mtime is
-recorded as its download capture time, as supplied by the data owner.
+`novi_flock_data_analysis.ipynb` is the reviewed, editable report. The older `scripts/build_notebook.py` is retained as an initial scaffold and does not represent the current notebook; do not use it to regenerate the report.
 
-An optional HTML copy of the executed notebook can be produced with:
+The article-by-article process and review decisions are documented in [MISUSE_ARTICLE_REVIEW.md](MISUSE_ARTICLE_REVIEW.md). Agent confidence is a review score, not a calibrated probability; the current provisional acceptance threshold is 0.90. The workflow prepares `../exports/novi-analysis/misuse_notebook_input.csv`, the notebook’s sole misuse-specific input. It does not rerun article review.
 
-```bash
-.venv/bin/jupyter nbconvert --to html novi_flock_data_analysis.ipynb --output-dir ../exports/novi-analysis
-```
+The prior Google Doc used for numeric comparison is available at: https://docs.google.com/document/d/1yndDCXsbwjGoai9rYCRNW-Eo-nEMuo8hhHnzxsOyH6U/edit
 
-The builder is an authoring utility, not a prerequisite for analysis. It refuses
-to replace an existing notebook unless `--replace` is passed, which first saves
-a timestamped backup in `code/tmp/notebook-backups/`. Direct notebook edits are
-not automatically copied into the builder.
+## Validation
 
-## Version control
+Run `.venv/bin/python -m pytest` and execute the notebook after updating its source or analytical helpers. See [VALIDATION.md](VALIDATION.md) for the latest completed checks. See [EXPORTS.md](EXPORTS.md) for the intended report outputs and the purpose of supporting files.
 
-Use `code/` as the repository root, keeping data and exports separate:
-
-```bash
-git init
-.venv/bin/nbstripout --install --attributes .gitattributes
-```
-
-No repository, remote, or commit is created automatically. The filter strips
-outputs from Git's copy while preserving the executed working notebook.
+The repository does not publish or send the draft externally. The owner should review and edit the commentary before sharing the report.

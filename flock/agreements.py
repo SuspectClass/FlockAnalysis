@@ -112,7 +112,7 @@ def analyze_agreements(con, tables):
     snapshot['signed_by_snapshot']=snapshot.roster_match & snapshot.earliest_signed.le(pd.Timestamp('2026-10-05'))
     tables['ice_287g_sharing_detail']=snapshot
     sharing=[]
-    for label,mask in [('All snapshot relationships',pd.Series(True,index=snapshot.index)),('Novi sharing outward',snapshot.outgoing),('Shared with Novi',snapshot.incoming)]:
+    for label,mask in [('Novi sharing outward',snapshot.outgoing),('Both directions',snapshot.outgoing & snapshot.incoming)]:
         g=snapshot[mask]
         sharing.append(dict(population=label,agency_rows=len(g),roster_matched_agency_rows=int(g.roster_match.sum()),signed_by_snapshot_agency_rows=int(g.signed_by_snapshot.sum()),matched_pct=100*g.roster_match.mean()))
     tables['ice_287g_sharing_summary']=pd.DataFrame(sharing)

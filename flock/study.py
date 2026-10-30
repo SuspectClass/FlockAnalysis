@@ -117,8 +117,10 @@ def analyze(con):
       min(event_at_local) AS first_local,max(event_at_local) AS last_local FROM events''')
     q('event_types', '''SELECT entity_type,event_type,count(*) AS rows FROM events
       GROUP BY 1,2 ORDER BY rows DESC,entity_type,event_type''')
-    q('share_actors', '''SELECT event_type,"user" AS actor,count(*) AS rows FROM events
-      WHERE entity_type='networkShare' GROUP BY 1,2 ORDER BY event_type,rows DESC,actor''')
+    q('share_actors', '''SELECT event_type,
+      CASE WHEN "user"='Auto-approved' THEN 'Auto-approved' ELSE 'Named actor' END AS actor_type,
+      count(*) AS rows FROM events
+      WHERE entity_type='networkShare' GROUP BY 1,2 ORDER BY event_type,rows DESC,actor_type''')
     q('share_months', '''SELECT date_trunc('month',event_at_local) AS month,event_type,
       CASE WHEN "user"='Auto-approved' THEN 'Auto-approved' ELSE 'Named actor' END AS actor_type,
       count(*) AS rows FROM events WHERE entity_type='networkShare' GROUP BY 1,2,3 ORDER BY 1,2,3''')
@@ -150,42 +152,3 @@ def analyze(con):
     if eq['invalid_timestamps'] or eq['missing_ids'] or eq['rows']!=eq['distinct_ids']:
         raise ValueError('Event IDs/timestamps failed quality gate')
     return frames,sql
-
-
-def document_claims(frames):
-    """Prior document values are comparison targets, never computation inputs."""
-    f=frames
-    groups=f['matched_groups'].set_index('population')['rows']
-    im=f['immigration_categories'].iloc[0]
-    nd=f['novi_documentation_detail']
-    actors=f['share_actors']
-    rec=f['cross_log_reconciliation']
-    checks=[
-      ('Novi searches, August 1–27',832,int(groups['Novi organization audit'])),
-      ('Outside searches, August 1–27',642360,int(groups['Outside network audit'])),
-      ('Exact outside organization names',1095,len(f['outside_agencies'])),
-      ('Full organization export rows',834,len(nd)),
-      ('Full August network export rows',708222,int(f['audit_quality'].set_index('dataset').loc['network_august','rows'])),
-      ('Shared Novi IDs',821,int(rec.match_status.str.startswith('Shared').sum())),
-      ('Organization-only Novi IDs',11,int(rec.match_status.eq('Organization only').sum())),
-      ('Distinct exact outside reasons',24847,len(f['outside_reasons'])),
-      ('Outside immigration substring rows',104,int(im.immigration_rows)),
-      ('Outside civil immigration category rows',38,int(im.civil_rows)),
-      ('Outside criminal immigration category rows',66,int(im.criminal_rows)),
-      ('Outside immigration organization names',12,int(im.organizations)),
-      ('Outside civil immigration blank cases',26,int(im.civil_blank_cases)),
-      ('Outside civil immigration masked cases',12,int(im.civil_masked_cases)),
-      ('Novi exact civil immigration reason rows',3,int(nd.reason.eq('Immigration (civil/administrative)').sum())),
-      ('Novi blank case fields',194,int(nd.case_status.eq('Blank').sum())),
-      ('Novi populated case fields',640,int(nd.case_status.eq('Populated').sum())),
-      ('Blank-case Novi rows without reason suffix proxy',179,int((nd.case_status.eq('Blank') & ~nd.has_reason_suffix).sum())),
-      ('networkShare create events',196,int(actors.loc[actors.event_type.eq('create'),'rows'].sum())),
-      ('Auto-approved networkShare creates',104,int(actors.loc[actors.event_type.eq('create') & actors.actor.eq('Auto-approved'),'rows'].sum())),
-      ('Tim Hartland networkShare creates',92,int(actors.loc[actors.event_type.eq('create') & actors.actor.eq('Tim Hartland'),'rows'].sum())),
-      ('networkShare delete events',23,int(actors.loc[actors.event_type.eq('delete'),'rows'].sum())),
-      ('Top ten outside agency search rows',177237,int(f['outside_agencies'].head(10).rows.sum())),
-    ]
-    result=pd.DataFrame(checks,columns=['claim','document_value','recomputed_value'])
-    result['difference']=result.recomputed_value-result.document_value
-    result['status']=result.difference.map(lambda x:'Matches' if x==0 else 'Differs')
-    return result

@@ -68,9 +68,15 @@ def quality(con):
           count(*) FILTER(WHERE reason IS NULL OR trim(reason)='') AS blank_reasons,
           count(*) FILTER(WHERE org_name != trim(org_name)) AS padded_agency_rows
           FROM {table}_typed''',con).iloc[0].to_dict()
-        raw_cols=', '.join('"'+c+'"' for c in con.table(table).columns if c!='source_file')
-        q['exact_duplicate_rows']=query(f'SELECT count(*) AS n FROM (SELECT DISTINCT {raw_cols} FROM {table})',con).iloc[0,0]
-        q['exact_duplicate_rows']=int(q['rows']-q['exact_duplicate_rows'])
+        if q['repeated_id_rows'] or q['missing_ids']:
+            # Only ambiguous IDs make an exact-row check necessary. When all
+            # IDs are present and unique, identical full rows are impossible
+            # because the ID is part of every source row.
+            raw_cols=', '.join('"'+c+'"' for c in con.table(table).columns if c!='source_file')
+            distinct_rows=query(f'SELECT count(*) AS n FROM (SELECT DISTINCT {raw_cols} FROM {table})',con).iloc[0,0]
+            q['exact_duplicate_rows']=int(q['rows']-distinct_rows)
+        else:
+            q['exact_duplicate_rows']=0
         q['dataset']=table
         rows.append(q)
     return pd.DataFrame(rows)
