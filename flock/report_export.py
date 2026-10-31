@@ -6,6 +6,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 from nbconvert import MarkdownExporter
+from nbconvert.preprocessors import TagRemovePreprocessor
 
 
 class _TableParser(HTMLParser):
@@ -79,6 +80,9 @@ def write_report(notebook_path, output_dir):
 
     exporter = MarkdownExporter()
     exporter.exclude_input = True
+    remove_internal_cells = TagRemovePreprocessor()
+    remove_internal_cells.remove_cell_tags = {"report_internal"}
+    exporter.register_preprocessor(remove_internal_cells, enabled=True)
     markdown, resources = exporter.from_filename(str(notebook_path))
 
     media_dir_name = "Novi_Flock_Analysis_files"

@@ -224,31 +224,48 @@ def state_charts(state_summary, agency_geography):
 
 
 def article_appendix(articles, outward_agencies):
-    """One row per accepted outward-sharing agency, with every accepted source."""
+    """One row per accepted outward-sharing agency, with search and source detail."""
     departments = sorted(set(outward_agencies.matched_department.dropna().astype(str).str.strip()))
     source = articles.copy()
     source["matched_department"] = source.matched_department.fillna("").astype(str).str.strip()
-    source = source[source.matched_department.isin(departments)].copy()
-    source = source.drop_duplicates(["matched_department", "original_source_url", "incident_id"])
     rows = []
     for department in departments:
-        group = source[source.matched_department.eq(department)]
+        # A single snapshot identity can have multiple accepted department labels;
+        # misuse_detail_from_csv joins those labels with " | ".
+        department_names = {name.strip() for name in department.split(" | ") if name.strip()}
+        group = source[source.matched_department.isin(department_names)].copy()
+        if group.empty or group.incident_id.nunique() == 0:
+            continue
+        group = group.drop_duplicates(["matched_department", "original_source_url", "incident_id"])
         article_urls = group[group.original_source_url.notna() &
                              group.original_source_url.astype(str).str.strip().ne("")]
-        article_urls = article_urls.drop_duplicates("original_source_url")
         links = []
-        for item in article_urls.itertuples(index=False):
+        for url, url_group in article_urls.groupby("original_source_url", sort=False):
+            item = url_group.iloc[0]
             title = html.escape(str(item.source_title), quote=True)
-            url = str(item.original_source_url)
-            conf = getattr(item, "review_confidence", None)
-            raw_summary = getattr(item, "summary", "")
-            summary = "" if pd.isna(raw_summary) else html.escape(str(raw_summary), quote=True)
-            safe_url = html.escape(url, quote=True)
-            description = f" — {summary}" if summary else ""
-            links.append(f'<a href="{safe_url}">{title}</a>{description}')
+            safe_url = html.escape(str(url), quote=True)
+            entries = []
+            for incident in url_group.drop_duplicates("incident_id").itertuples(index=False):
+                raw_summary = getattr(incident, "summary", "")
+                summary = "" if pd.isna(raw_summary) else html.escape(str(raw_summary), quote=True)
+                raw_date = getattr(incident, "date_raw", "")
+                date = ""
+                if pd.notna(raw_date) and str(raw_date).strip():
+                    parsed_date = pd.to_datetime(raw_date, errors="coerce")
+                    if pd.notna(parsed_date):
+                        date = parsed_date.strftime("%B %Y")
+                category = str(getattr(incident, "incident_type", "")).strip()
+                details = " · ".join(value for value in (category, date) if value)
+                entries.append(" — ".join(value for value in (details, summary) if value))
+            description = "; ".join(dict.fromkeys(entries))
+            links.append(f'<a href="{safe_url}">{title}</a>' + (f' — {description}' if description else ''))
+        agency_rows = outward_agencies[outward_agencies.matched_department.astype(str).str.strip().eq(department)]
+        search_rows = (int(pd.to_numeric(agency_rows.august_search_rows, errors="coerce").max())
+                       if len(agency_rows) and "august_search_rows" in agency_rows else 0)
         rows.append({
             "matched_department": department,
             "incident_count": int(group.incident_id.nunique()),
+            "august_search_rows": search_rows,
             "distinct_article_count": int(article_urls.original_source_url.nunique()),
             "article_titles_urls_and_review": "<br>".join(links) or "No accepted source URL in review data",
         })
