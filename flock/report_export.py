@@ -6,7 +6,21 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 from nbconvert import MarkdownExporter
-from nbconvert.preprocessors import TagRemovePreprocessor
+from nbconvert.preprocessors import Preprocessor, TagRemovePreprocessor
+
+
+class _RemoveMarkdownTemplatePreprocessor(Preprocessor):
+    """Keep editable Markdown templates in the notebook, not the report."""
+
+    def preprocess(self, nb, resources):
+        nb.cells = [
+            cell for cell in nb.cells
+            if not any(
+                tag.startswith("markdown-template:")
+                for tag in cell.get("metadata", {}).get("tags", [])
+            )
+        ]
+        return nb, resources
 
 
 class _TableParser(HTMLParser):
@@ -83,6 +97,7 @@ def write_report(notebook_path, output_dir):
     remove_internal_cells = TagRemovePreprocessor()
     remove_internal_cells.remove_cell_tags = {"report_internal"}
     exporter.register_preprocessor(remove_internal_cells, enabled=True)
+    exporter.register_preprocessor(_RemoveMarkdownTemplatePreprocessor(), enabled=True)
     markdown, resources = exporter.from_filename(str(notebook_path))
 
     media_dir_name = "Novi_Flock_Analysis_files"

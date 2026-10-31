@@ -11,7 +11,7 @@ From `code/`, prepare the accepted IJ article matches and open the notebook:
 .venv/bin/jupyter lab novi_flock_data_analysis.ipynb
 ```
 
-Run the notebook from top to bottom. Its tagged parameter cell controls `INCLUDE_COMMENTARY`; the default report contains the owner’s draft commentary for editing. To run the same notebook in data-only mode, set it to `False` in the parameter cell, or use the environment override below. The command updates the executed outputs in the same notebook file:
+Run the notebook from top to bottom. The commentary is written in ordinary, visible Markdown cells tagged as templates; `{variable}` placeholders are expanded by nearby code cells for the generated report. Those template cells remain visible and editable in VS Code but are omitted from the exported report, which includes the expanded commentary instead. The tagged parameter cell controls `INCLUDE_COMMENTARY`; the default report contains the owner’s draft commentary. To run the same notebook in data-only mode, set it to `False` in the parameter cell, or use the environment override below. The command updates the executed outputs in the same notebook file:
 
 ```bash
 FLOCK_INCLUDE_COMMENTARY=false .venv/bin/jupyter nbconvert --to notebook --execute --inplace novi_flock_data_analysis.ipynb --ExecutePreprocessor.timeout=300
