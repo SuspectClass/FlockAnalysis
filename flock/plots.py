@@ -85,6 +85,6 @@ def documentation(frames):
       wedgeprops={'edgecolor':'white','linewidth':1.5},textprops={'fontsize':10})
     ax.legend(wedges,[f'{label}: {count:,}' for label,count in counts.items()],
       title='Recorded documentation',loc='center left',bbox_to_anchor=(1,.5),frameon=False)
-    ax.set_title(f'Figure 7. Novi searches by case field and reason text · {total:,} exported rows')
+    ax.set_title(f'Figure 7. Novi searches by case field and reason text · {total:,} recorded searches')
     ax.set_aspect('equal')
     return fig

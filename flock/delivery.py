@@ -9,6 +9,7 @@ from .analysis import export_tsv
 
 def write_outputs(frames, sql, output_dir=EXPORTS_DIR):
     directory=Path(output_dir);directory.mkdir(parents=True,exist_ok=True)
+    code_root=Path(__file__).resolve().parents[1]
     for name,frame in frames.items():
         export_tsv(frame,name+'.tsv',directory)
     (directory/'queries.sql').write_text('\n\n'.join(f'-- {name}\n{statement};' for name,statement in sql.items()))

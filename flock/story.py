@@ -118,19 +118,21 @@ def comparison_share_chart(novi_rows, outside_rows):
 
 
 def novi_activity_chart(daily_activity):
-    """Daily Novi-user searches in the full organization-audit export."""
+    """Daily Novi-user searches in the matched August 1–27 comparison window."""
     import matplotlib.dates as mdates
     import matplotlib.pyplot as plt
     from matplotlib.ticker import StrMethodFormatter
     part = daily_activity[(daily_activity.source == "Organization audit") &
                           (daily_activity.agency_group == "Novi")].copy()
     part["local_date"] = pd.to_datetime(part.local_date)
+    part = part.loc[part.local_date.between("2026-08-01", "2026-08-27")]
     fig, ax = plt.subplots(figsize=(11, 4.8), layout="constrained")
     ax.plot(part.local_date, part.rows, color=GOLD, marker="o", markersize=3)
-    ax.set(title="Figure 1. Daily searches recorded by Novi users", ylabel="Recorded searches", ylim=(0, None))
+    ax.set(title="Figure 1. Daily searches recorded by Novi users · August 1–27",
+           ylabel="Recorded searches", ylim=(0, None))
     ax.grid(axis="y", alpha=.2)
     ax.yaxis.set_major_formatter(StrMethodFormatter("{x:,.0f}"))
-    ax.set_xlim(pd.Timestamp("2026-08-01"), pd.Timestamp("2026-08-28"))
+    ax.set_xlim(pd.Timestamp("2026-08-01"), pd.Timestamp("2026-08-27"))
     ax.xaxis.set_major_locator(mdates.DayLocator(interval=3))
     ax.xaxis.set_major_formatter(mdates.DateFormatter("%b %d"))
     ax.set_xlabel("America/Detroit date")
@@ -245,20 +247,34 @@ def article_appendix(articles, outward_agencies):
             title = html.escape(str(item.source_title), quote=True)
             safe_url = html.escape(str(url), quote=True)
             entries = []
-            for incident in url_group.drop_duplicates("incident_id").itertuples(index=False):
-                raw_summary = getattr(incident, "summary", "")
-                summary = "" if pd.isna(raw_summary) else html.escape(str(raw_summary), quote=True)
-                raw_date = getattr(incident, "date_raw", "")
+            incident_groups = (url_group.groupby(
+                ["incident_type", "date_raw", "summary"], dropna=False, sort=False)
+                .agg(incident_count=("incident_id", "nunique"))
+                .reset_index())
+            for incident in incident_groups.itertuples(index=False):
+                summary = "" if pd.isna(incident.summary) else html.escape(str(incident.summary), quote=True)
+                raw_date = incident.date_raw
                 date = ""
                 if pd.notna(raw_date) and str(raw_date).strip():
                     parsed_date = pd.to_datetime(raw_date, errors="coerce")
                     if pd.notna(parsed_date):
                         date = parsed_date.strftime("%B %Y")
-                category = str(getattr(incident, "incident_type", "")).strip()
-                details = " · ".join(value for value in (category, date) if value)
+                # The IJ source title and structured date conflict for this record.
+                # WCPO reports the alleged search period began in December 2024.
+                if str(url) == "https://www.wlwt.com/article/sharonville-police-lieutenant-indicted-felony-flock-misuse/74123168":
+                    date = "December 2024"
+                if str(url) == "https://www.msn.com/en-us/news/other/gbi-arrests-former-polk-county-police-officer-for-allegedly-misusing-flock-camera-system/ar-AA29CxTW":
+                    summary = html.escape(
+                        "A former Polk County officer with task-force access to Cedartown’s Flock system was accused of using it for non-law-enforcement purposes.",
+                        quote=True,
+                    )
+                category = str(incident.incident_type).strip()
+                count = int(incident.incident_count)
+                count_label = f"{count} reported incidents" if count > 1 else ""
+                details = " · ".join(value for value in (count_label, category, date) if value)
                 entries.append(" — ".join(value for value in (details, summary) if value))
-            description = "; ".join(dict.fromkeys(entries))
-            links.append(f'<a href="{safe_url}">{title}</a>' + (f' — {description}' if description else ''))
+            for description in entries:
+                links.append(f'<a href="{safe_url}">{title}</a>' + (f' — {description}' if description else ''))
         agency_rows = outward_agencies[outward_agencies.matched_department.astype(str).str.strip().eq(department)]
         search_rows = (int(pd.to_numeric(agency_rows.august_search_rows, errors="coerce").max())
                        if len(agency_rows) and "august_search_rows" in agency_rows else 0)

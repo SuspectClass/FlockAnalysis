@@ -14,6 +14,7 @@ from .rigor import fingerprint
 MISUSE_FILE = BASE_DIR / 'data' / 'ij_alpr_abuse_all_2026_10_27.csv'
 MISUSE_MATCH_FILE = EXPORTS_DIR / 'ij_alpr_abuse_agency_matches.csv'
 MISUSE_NOTEBOOK_FILE = EXPORTS_DIR / 'misuse_notebook_input.csv'
+MISUSE_SEARCH_COUNT_WINDOW = 'August 1–27, 2026 (America/Detroit)'
 MISUSE_SOURCE_URL = 'https://ij.org/the-ij-database-of-alpr-abuse/'
 CODE_DIR = Path(__file__).resolve().parents[1]
 
@@ -191,7 +192,11 @@ def analyze_misuse(con, tables):
         SELECT org_name, COUNT(*) AS august_search_rows,
                SUM(CASE WHEN contains(lower(coalesce(reason, '')), 'immigration') THEN 1 ELSE 0 END)
                    AS august_immigration_rows
-        FROM network_august_typed WHERE agency_group='Outside' GROUP BY org_name
+        FROM network_august_typed
+        WHERE agency_group='Outside'
+          AND local_date >= DATE '2026-08-01'
+          AND local_date < DATE '2026-08-28'
+        GROUP BY org_name
     """).fetchdf()
     august[['state_code', 'agency_key']] = pd.DataFrame(
         [identity(name, None) for name in august.org_name], index=august.index)
@@ -633,6 +638,8 @@ def prepare_analysis_exports(con, output_dir=EXPORTS_DIR, import_human_reviews=T
     keys = detail[['snapshot_state_code', 'snapshot_agency_key', 'organization_name',
                    'outgoing', 'incoming', 'misuse_incident_rows', 'misuse_source_urls',
                    'august_search_rows', 'august_immigration_rows']]
+    keys = keys.copy()
+    keys['search_count_window'] = MISUSE_SEARCH_COUNT_WINDOW
     accepted = accepted.merge(keys, left_on=['matched_state_code', 'matched_agency_key'],
                               right_on=['snapshot_state_code', 'snapshot_agency_key'],
                               how='inner', validate='many_to_one')
