@@ -46,7 +46,6 @@ FlockData/
 ├── exports/novi-analysis/          # Generated Markdown/Word reports and supporting data
 └── code/
     ├── novi_flock_data_analysis.ipynb
-    ├── scripts/build_notebook.py   # Original notebook scaffold; do not use to replace the reviewed notebook
     ├── scripts/export_report.py   # Re-export Markdown and DOCX from the saved notebook
     ├── scripts/misuse_workflow.py  # IJ candidate, review, and preparation CLI
     ├── flock/                      # Analysis, quality, story helpers, exports
@@ -54,7 +53,7 @@ FlockData/
     └── EXPORTS.md                  # Export row grains and interpretation
 ```
 
-`novi_flock_data_analysis.ipynb` is the reviewed, editable report. The older `scripts/build_notebook.py` is retained as an initial scaffold and does not represent the current notebook; do not use it to regenerate the report.
+`novi_flock_data_analysis.ipynb` is the reviewed, editable report and the sole source for the narrative and analysis flow.
 
 The article-by-article process and review decisions are documented in [MISUSE_ARTICLE_REVIEW.md](MISUSE_ARTICLE_REVIEW.md). Agent confidence is a review score, not a calibrated probability; the current provisional acceptance threshold is 0.90. The workflow prepares `../exports/novi-analysis/misuse_notebook_input.csv`, the notebook’s sole misuse-specific input. It does not rerun article review.
 

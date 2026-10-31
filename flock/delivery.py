@@ -12,8 +12,7 @@ def write_outputs(frames, sql, output_dir=EXPORTS_DIR):
     for name,frame in frames.items():
         export_tsv(frame,name+'.tsv',directory)
     (directory/'queries.sql').write_text('\n\n'.join(f'-- {name}\n{statement};' for name,statement in sql.items()))
-    code_root=Path(__file__).resolve().parents[1]
-    code_files=[*Path(__file__).parent.glob('*.py'), code_root/'scripts'/'build_notebook.py']
+    code_files=[*Path(__file__).parent.glob('*.py')]
     record={'executed_at_utc':datetime.now(timezone.utc).isoformat(),
       'primary_window':{'start_inclusive':'2026-08-01','end_exclusive':'2026-08-28','timezone':'America/Detroit'},
       'supplemental_window':{'start_inclusive':'2026-09-01','end_exclusive':'2026-09-28'},

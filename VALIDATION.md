@@ -3,7 +3,6 @@
 Validated on October 29, 2026 against the supplied audit exports, October 5 sharing snapshot, ICE 287(g) workbook, IJ misuse-review exports, and supplied Directive 581 PDF.
 
 - `.venv/bin/python -m pytest`: 6 tests passed.
-- `scripts/build_notebook.py --replace` rebuilt the 60-cell canonical story notebook; `nbformat` validation passed during generation.
 - The single canonical notebook executed top-to-bottom in commentary mode with no error outputs. A data-only parameterized run also completed and output inspection found no commentary headings, owner judgments, or asks; its temporary validation copy was removed.
 - The timed analysis cell measured 0.2 seconds for CSV source loading, 3.4 seconds for typed-table preparation, and 1.0 second for analysis and quality/reconciliation checks. Total notebook execution, including chart/table rendering and export, was about 20 seconds in this environment.
 - The notebook keeps the analysis in the story flow, with source definitions and supporting checks in its appendix and exported detail tables.
