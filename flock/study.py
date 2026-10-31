@@ -102,11 +102,11 @@ def analyze(con):
       CASE WHEN reason IS NULL OR trim(reason)='' THEN 'Blank reason'
            WHEN strpos(reason,' - ')>0 AND length(trim(substr(reason,strpos(reason,' - ')+3)))>0
            THEN 'Has text after delimiter' ELSE 'No text after delimiter' END AS reason_structure,
-      count(*) AS rows FROM organization_audit_typed WHERE agency_group='Novi'
+      count(*) AS rows FROM novi_searches
       GROUP BY 1,2 ORDER BY 1,2''')
     q('novi_documentation_detail', f'''SELECT {DETAIL_COLUMNS},
       strpos(reason,' - ')>0 AND length(trim(substr(reason,strpos(reason,' - ')+3)))>0 AS has_reason_suffix
-      FROM organization_audit_typed WHERE agency_group='Novi' ORDER BY search_at_utc,id''')
+      FROM novi_searches ORDER BY search_at_utc,id''')
     q('novi_user_summary', '''SELECT name,count(*) AS rows,
       count(*) FILTER(WHERE case_status='Blank') AS blank_case_rows,
       count(*) FILTER(WHERE contains(lower(reason),'immigration')) AS immigration_reason_rows
