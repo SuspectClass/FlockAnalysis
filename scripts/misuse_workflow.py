@@ -18,12 +18,9 @@ rebuilding exports; the notebook reads only misuse_notebook_input.csv.
 from pathlib import Path
 import argparse
 import logging
-import sys
 import pandas as pd
 
 CODE_DIR = Path(__file__).resolve().parents[1]
-if str(CODE_DIR) not in sys.path:
-    sys.path.insert(0, str(CODE_DIR))
 
 from flock.config import EXPORTS_DIR
 from flock.db import get_db

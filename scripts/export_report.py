@@ -1,11 +1,8 @@
 """Re-export Markdown and Word from the saved, executed story notebook."""
 import argparse
-import sys
 from pathlib import Path
 
 CODE_DIR = Path(__file__).resolve().parents[1]
-if str(CODE_DIR) not in sys.path:
-    sys.path.insert(0, str(CODE_DIR))
 
 from flock.config import EXPORTS_DIR
 from flock.report_export import write_report

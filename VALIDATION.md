@@ -2,7 +2,7 @@
 
 ## Papermill baseline setup
 
-Install Papermill through `requirements.txt`, then capture both commentary modes from `code/` with:
+Install the project with `make setup`, then capture both commentary modes from `code/` with:
 
 ```bash
 .venv/bin/python scripts/notebook_baseline.py capture .notebook-baselines/pre-refactor-YYYY-MM-DD
@@ -20,9 +20,9 @@ Check capture metadata and comparator sensitivity:
 Repeatability gate:
 
 ```bash
-.venv/bin/python scripts/notebook_baseline.py repeat \
-  .notebook-baselines/pre-refactor-YYYY-MM-DD \
-  .notebook-baselines/phase0-repeat-YYYY-MM-DD
+make baseline \
+  BASELINE=.notebook-baselines/pre-refactor-YYYY-MM-DD \
+  DESTINATION=.notebook-baselines/phase0-repeat-YYYY-MM-DD
 ```
 
 ## Phase 0 verification (November 1, 2026)
@@ -35,8 +35,17 @@ Repeatability gate:
 The opt-in integration test executes both commentary modes in isolated mirrors and checks that the executed notebooks, Markdown, DOCX, and analytical manifest are present:
 
 ```bash
-FLOCK_RUN_NOTEBOOK_INTEGRATION=1 .venv/bin/python -m pytest -m integration
+make integration
 ```
+
+## Phase 1 verification (November 1, 2026)
+
+- `poetry sync` installed the project from `poetry.lock` into `.venv`; the checked-in `make setup` also registered the `.venv` `flockdata` kernel and installed the local Git output filter.
+- Recreated the lockfile in a clean temporary project and installed all 118 locked packages. The editable `flock` import worked from outside that project, and a kernel was registered inside the fresh environment.
+- `make verify` passed: editable import from outside the repository, project-local kernel path, and Git filter/sample behavior all checked.
+- `make test`: 6 passed; the opt-in full-notebook pytest was skipped. Separately, the Papermill harness executed both commentary modes and produced zero cell errors; comparison against the fixed Phase 0 capture reported `equal: true`, zero differences. The comparator self-test detected an intentional Markdown change.
+- Tool versions: Poetry 2.5.1, Python 3.14.7, Jupytext 1.19.6, Pandoc 3.11. Captures record Python/Papermill plus Poetry, Pandoc, Jupytext, and the lockfile fingerprint.
+- The Phase 1 repeat capture is `.notebook-baselines/phase1-repeat-2026-11-01/`; captures remain ignored and local.
 
 Validated on October 29, 2026 against the supplied audit exports, October 5 sharing snapshot, ICE 287(g) workbook, IJ misuse-review exports, and supplied Directive 581 PDF.
 
@@ -48,4 +57,4 @@ Validated on October 29, 2026 against the supplied audit exports, October 5 shar
 - The supplied policy file is included at `../data/novi/Novi_PD_Directive_581_Flock_Safety_Camera_System_2026-01-14.pdf`; its size and SHA-256 are exported in `policy_provenance.tsv`.
 - `git diff --check` passed. Source limits remain as described in the notebook: these logs do not show whether a search returned a result, identify the particular camera image/person/vehicle searched, or connect searches to incidents in the IJ database.
 
-To reproduce the prepared misuse tables, run `.venv/bin/python scripts/misuse_workflow.py all` from `code/`, then execute `novi_flock_data_analysis.ipynb`. Change the parameter cell or set `FLOCK_INCLUDE_COMMENTARY=false` for data-only output in the same notebook. The environment command is documented in `README.md`.
+To reproduce the prepared misuse tables, run `make misuse-workflow` from `code/`, then execute `novi_flock_data_analysis.ipynb`. This refreshes candidates, imports review fields when present, and rebuilds the notebook inputs and supporting exports. Change the parameter cell or set `FLOCK_INCLUDE_COMMENTARY=false` for data-only output in the same notebook. The environment command is documented in `README.md`.

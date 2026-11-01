@@ -1,0 +1,44 @@
+POETRY := poetry
+PYTHON := .venv/bin/python
+KERNEL_NAME := flockdata
+
+.PHONY: setup test integration misuse-workflow notebook execute export verify versions baseline
+
+setup:
+	POETRY_VIRTUALENVS_IN_PROJECT=true $(POETRY) sync
+	$(POETRY) run python -m ipykernel install --sys-prefix --name $(KERNEL_NAME) --display-name "Python (FlockData)"
+	$(POETRY) run python scripts/notebook_git_setup.py --install
+
+test:
+	$(POETRY) run python -m pytest
+
+integration:
+	FLOCK_RUN_NOTEBOOK_INTEGRATION=1 $(POETRY) run python -m pytest -m integration
+
+misuse-workflow:
+	$(POETRY) run python scripts/misuse_workflow.py all
+
+notebook:
+	$(POETRY) run jupyter lab novi_flock_data_analysis.ipynb
+
+execute:
+	$(POETRY) run jupyter nbconvert --to notebook --execute --inplace novi_flock_data_analysis.ipynb --ExecutePreprocessor.timeout=300
+
+export:
+	$(POETRY) run python scripts/export_report.py
+
+verify:
+	$(PYTHON) scripts/notebook_git_setup.py --check
+	$(PYTHON) scripts/verify_project_setup.py
+
+versions:
+	$(POETRY) --version
+	$(POETRY) run python --version
+	$(POETRY) run python -m jupyter --version
+	$(POETRY) run jupytext --version
+	@if command -v pandoc >/dev/null 2>&1; then pandoc --version | head -n 1; else echo "Pandoc: not installed (required for DOCX export)"; fi
+
+# Supply BASELINE and DESTINATION, for example via make baseline BASELINE=... DESTINATION=...
+baseline:
+	@test -n "$(BASELINE)" -a -n "$(DESTINATION)" || (echo "Set BASELINE and DESTINATION"; exit 2)
+	$(POETRY) run python scripts/notebook_baseline.py repeat "$(BASELINE)" "$(DESTINATION)"
