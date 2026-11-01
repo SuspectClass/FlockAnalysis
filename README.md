@@ -63,4 +63,35 @@ The prior Google Doc used for numeric comparison is available at: https://docs.g
 
 Run `.venv/bin/python -m pytest` and execute the notebook after updating its source or analytical helpers. See [VALIDATION.md](VALIDATION.md) for the latest completed checks. See [EXPORTS.md](EXPORTS.md) for the intended report outputs and the purpose of supporting files.
 
+To capture the pre-refactor notebook with Papermill in both commentary modes, install the requirements and run this from `code/`:
+
+```bash
+.venv/bin/python scripts/notebook_baseline.py capture .notebook-baselines/pre-refactor-YYYY-MM-DD
+```
+
+The capture command uses the `flockdata` Jupyter kernel by default (`FLOCK_PAPERMILL_KERNEL` can override it). It runs each mode in a fresh mirrored project, links input data for reading, copies the accepted IJ input, exports reports from Papermill's saved notebooks, and records SHA-256 fingerprints plus source/runtime identity. The destination must not already exist; a completed baseline is never overwritten. Baseline directories contain full executed notebooks and analysis exports, so keep them local and do not commit or share them. Papermill's `INCLUDE_COMMENTARY` parameter and the environment override are both set for each mode.
+
+Repeat both runs against a baseline with a new destination:
+
+```bash
+.venv/bin/python scripts/notebook_baseline.py repeat \
+  .notebook-baselines/pre-refactor-YYYY-MM-DD \
+  .notebook-baselines/repeat-YYYY-MM-DD
+```
+
+The comparator requires the same inputs, Python/Papermill versions, and kernel, then checks report text, executed notebook results, analytical exports, and figures referenced by the report. Source revision and working-tree identity remain in each manifest for provenance; code-cell source, regenerated cell IDs, Jupytext pairing metadata, and the source-notebook copy are not compared. The executed notebook remains compared, including Markdown prose, non-empty cell tags, and outputs. The comparator ignores execution/Papermill bookkeeping, Jupytext's cell-layout hint, empty tag arrays, generated table UUIDs, DOCX creation/modification timestamps, the run manifest's execution timestamp, and unlinked duplicate PNG resources left by older exports. Referenced PNGs are compared by decoded pixels. A mismatch is listed in `comparison.json`, and the command exits nonzero. Verify a capture and prove the comparator catches a changed report with:
+
+```bash
+.venv/bin/python scripts/notebook_baseline.py verify .notebook-baselines/pre-refactor-YYYY-MM-DD
+.venv/bin/python scripts/notebook_baseline.py self-test .notebook-baselines/pre-refactor-YYYY-MM-DD
+```
+
+Existing captures can also be compared using the `compare BASELINE CANDIDATE` subcommand.
+
+The full Papermill integration check is opt-in because it executes both complete analyses:
+
+```bash
+FLOCK_RUN_NOTEBOOK_INTEGRATION=1 .venv/bin/python -m pytest -m integration
+```
+
 The repository does not publish or send the draft externally. The owner should review and edit the commentary before sharing the report.

@@ -1,0 +1,533 @@
+"""Capture an immutable, isolated Papermill baseline for the analysis notebook."""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import zipfile
+from datetime import datetime, timezone
+from importlib.metadata import PackageNotFoundError, version
+from pathlib import Path
+
+import papermill as pm
+
+
+CODE_DIR = Path(__file__).resolve().parents[1]
+BASE_DIR = CODE_DIR.parent
+NOTEBOOK = CODE_DIR / "novi_flock_data_analysis.ipynb"
+DATA_DIR = BASE_DIR / "data"
+REVIEW_INPUT = BASE_DIR / "exports" / "novi-analysis" / "misuse_notebook_input.csv"
+SOURCE_INPUTS = [
+    *(path for path in (BASE_DIR / "data" / "novi").glob("*") if path.is_file()),
+    BASE_DIR / "data" / "ij_alpr_abuse_all_2026_10_27.csv",
+    REVIEW_INPUT,
+    CODE_DIR / "foia" / "requests.md",
+    CODE_DIR / "foia" / "responses.md",
+]
+COPY_IGNORE = shutil.ignore_patterns(
+    ".git", ".venv", "__pycache__", ".pytest_cache", "tmp", ".notebook-baselines", "*.pyc"
+)
+
+
+def sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def external_version(executable: str, *args: str) -> str | None:
+    """Return a tool's first version line, or None when it is unavailable."""
+    path = shutil.which(executable)
+    if path is None:
+        return None
+    result = subprocess.run([path, *args], text=True, capture_output=True, check=False)
+    if result.returncode:
+        return None
+    return next((line.strip() for line in result.stdout.splitlines() if line.strip()), None)
+
+
+def _package_version(distribution: str) -> str | None:
+    try:
+        return version(distribution)
+    except PackageNotFoundError:
+        return None
+
+
+def _normalize_notebook(value):
+    """Normalize source-format/run metadata while retaining cell results and prose."""
+    if isinstance(value, dict):
+        result = {}
+        injected_parameters = "injected-parameters" in value.get("metadata", {}).get("tags", [])
+        is_cell = value.get("cell_type") in {"code", "markdown", "raw"}
+        is_code_cell = value.get("cell_type") == "code"
+        for key, item in value.items():
+            if key == "execution_count" or key == "execution":
+                continue
+            if key == "lines_to_next_cell":
+                # Jupytext adds this source-layout hint when reconstructing cells.
+                continue
+            if is_cell and key == "id":
+                # Cell IDs are retained by --sync but regenerated when a fresh
+                # notebook is reconstructed from the tracked text pair.
+                result[key] = "CELL_ID"
+                continue
+            if is_code_cell and key == "source":
+                # Source is expected to change during refactors; compare the
+                # executed outputs below, while keeping Markdown source exact.
+                result[key] = "CODE_CELL_SOURCE"
+                continue
+            if key == "tags" and item == []:
+                # Jupytext omits empty tag arrays in py:percent and reads them
+                # back as absent metadata; actual tags remain strictly checked.
+                continue
+            if key == "metadata" and isinstance(item, dict) and "jupytext" in item:
+                # Pairing/version metadata describes serialization, not report
+                # content. Cell tags and notebook kernelspec remain compared.
+                item = {metadata_key: metadata_value for metadata_key, metadata_value in item.items()
+                        if metadata_key != "jupytext"}
+            if key == "papermill" and isinstance(item, dict):
+                # Runtime details are checked through the manifest and outputs;
+                # these bookkeeping fields vary between equivalent executions.
+                item = {metadata_key: metadata_value for metadata_key, metadata_value in item.items()
+                        if metadata_key not in {"version", "default_parameters", "environment_variables"}}
+            if key in {"start_time", "end_time", "duration", "input_path", "output_path"}:
+                continue
+            if key == "id" and injected_parameters:
+                result[key] = "PAPERMILL_PARAMETER_CELL"
+                continue
+            result[key] = _normalize_notebook(item)
+        return result
+    if isinstance(value, list):
+        return [_normalize_notebook(item) for item in value]
+    if isinstance(value, str):
+        value = re.sub(r"T_[0-9a-fA-F]{5,}", "T_GENERATED_ID", value)
+        return re.sub(r"(pandas\.io\.formats\.style\.Styler at )0x[0-9a-fA-F]+", r"\1MEMORY_ADDRESS", value)
+    return value
+
+
+def _docx_members(path: Path) -> dict[str, bytes]:
+    with zipfile.ZipFile(path) as archive:
+        members = {}
+        for name in archive.namelist():
+            content = archive.read(name)
+            if name == "docProps/core.xml":
+                content = re.sub(
+                    rb"(<dcterms:(?:created|modified)[^>]*>).*?(</dcterms:(?:created|modified)>)",
+                    rb"\1TIMESTAMP\2", content,
+                )
+            members[name] = content
+    return members
+
+
+def _artifact_value(path: Path):
+    """Return stable comparison values for known artifact formats."""
+    if path.suffix.lower() == ".ipynb":
+        return _normalize_notebook(json.loads(path.read_text(encoding="utf-8")))
+    if path.suffix.lower() == ".docx":
+        return _docx_members(path)
+    if path.suffix.lower() == ".png":
+        try:
+            from PIL import Image
+            import io
+            image = Image.open(path).convert("RGBA")
+            return (image.size, image.tobytes())
+        except ImportError:
+            return path.read_bytes()
+    if path.suffix.lower() == ".tsv":
+        with path.open(encoding="utf-8-sig", newline="") as stream:
+            reader = csv.DictReader(stream, delimiter="\t")
+            rows = [tuple(sorted(row.items())) for row in reader]
+            return (tuple(reader.fieldnames or ()), tuple(sorted(rows)))
+    if path.name == "run_manifest.json":
+        value = json.loads(path.read_text(encoding="utf-8"))
+        value.pop("executed_at_utc", None)
+        return value
+    return path.read_bytes()
+
+
+def _changed_paths(left, right, path="$", limit=8):
+    """Locate a few structural differences without printing private cell data."""
+    if left == right:
+        return []
+    if isinstance(left, dict) and isinstance(right, dict):
+        result = []
+        for key in sorted(left.keys() | right.keys()):
+            child = f"{path}.{key}"
+            if key not in left or key not in right:
+                result.append(child)
+            else:
+                result.extend(_changed_paths(left[key], right[key], child, limit - len(result)))
+            if len(result) >= limit:
+                break
+        return result
+    if isinstance(left, list) and isinstance(right, list):
+        if len(left) != len(right):
+            return [f"{path} (length {len(left)} vs {len(right)})"]
+        result = []
+        for index, (a, b) in enumerate(zip(left, right)):
+            result.extend(_changed_paths(a, b, f"{path}[{index}]", limit - len(result)))
+            if len(result) >= limit:
+                break
+        return result
+    return [path]
+
+
+def compare(baseline: Path, candidate: Path) -> dict:
+    """Compare captured outputs, preserving a path-level list of discrepancies."""
+    baseline = baseline.expanduser().resolve()
+    candidate = candidate.expanduser().resolve()
+    expected = json.loads((baseline / "manifest.json").read_text(encoding="utf-8"))
+    actual = json.loads((candidate / "manifest.json").read_text(encoding="utf-8"))
+    differences = []
+    # Git identity is retained in each manifest for provenance, while this
+    # output comparison enforces the executable notebook, data, and runtime.
+    # Source revision and notebook hash are provenance, not compatibility
+    # requirements: each refactor checkpoint must be compared with the fixed
+    # Phase 0 output even though its source necessarily changes.
+    for key in ("python", "papermill", "kernel_name", "inputs"):
+        if expected.get(key) != actual.get(key):
+            differences.append(f"manifest.json: {key} differs")
+    if set(expected["runs"]) != set(actual["runs"]):
+        differences.append("manifest.json: commentary run modes differ")
+    for mode in sorted(set(expected["runs"]) & set(actual["runs"])):
+        left, right = baseline / mode, candidate / mode
+        left_linked_images = _linked_report_images(left)
+        right_linked_images = _linked_report_images(right)
+
+        def included_files(run: Path, linked_images: set[str]) -> set[str]:
+            files = set()
+            for path in run.rglob("*"):
+                if not path.is_file():
+                    continue
+                relative = str(path.relative_to(run))
+                if relative == "novi_flock_data_analysis.ipynb":
+                    # The executed notebook below is authoritative. This input
+                    # copy can be serialized differently (e.g. Jupytext) and
+                    # can contain a stale Papermill injected-parameters cell.
+                    continue
+                if (
+                    relative.startswith("exports/Novi_Flock_Analysis_files/")
+                    and path.suffix.lower() == ".png"
+                    and relative not in linked_images
+                ):
+                    # Older exports contain unlinked duplicate output images;
+                    # only rendered report figures are part of the deliverable.
+                    continue
+                files.add(relative)
+            return files
+
+        left_files = included_files(left, left_linked_images)
+        right_files = included_files(right, right_linked_images)
+        for name in sorted(left_files - right_files):
+            differences.append(f"{mode}/{name}: missing from candidate")
+        for name in sorted(right_files - left_files):
+            differences.append(f"{mode}/{name}: unexpected candidate file")
+        for name in sorted(left_files & right_files):
+            try:
+                a, b = _artifact_value(left / name), _artifact_value(right / name)
+            except Exception as exc:
+                differences.append(f"{mode}/{name}: could not compare ({exc})")
+                continue
+            if isinstance(a, dict) and isinstance(b, dict) and name.endswith(".docx"):
+                if a.keys() != b.keys():
+                    differences.append(f"{mode}/{name}: DOCX member inventory differs")
+                for member in sorted(a.keys() & b.keys()):
+                    if a[member] != b[member]:
+                        differences.append(f"{mode}/{name}:{member}: differs")
+            elif a != b:
+                detail = ""
+                if name.endswith(".tsv"):
+                    detail = "; row order ignored"
+                elif name.endswith(".ipynb"):
+                    detail = "; differing fields: " + ", ".join(_changed_paths(a, b))
+                differences.append(f"{mode}/{name}: differs{detail}")
+    return {"equal": not differences, "difference_count": len(differences), "differences": differences}
+
+
+def _linked_report_images(run: Path) -> set[str]:
+    """List PNGs actually referenced by the rendered Markdown report."""
+    report = run / "exports" / "Novi_Flock_Analysis.md"
+    if not report.is_file():
+        return set()
+    images = set()
+    for target in re.findall(r"!\[[^\]]*\]\(([^)]+)\)", report.read_text(encoding="utf-8")):
+        target_path = Path(target)
+        if target_path.parent.name == "Novi_Flock_Analysis_files" and target_path.suffix.lower() == ".png":
+            images.add(str(Path("exports") / target_path.parent / target_path.name))
+    return images
+
+
+def git_identity() -> dict[str, str]:
+    def git(*args: str) -> str:
+        return subprocess.check_output(
+            ["git", *args], cwd=CODE_DIR, text=True, stderr=subprocess.DEVNULL
+        ).strip()
+
+    return {
+        "commit": git("rev-parse", "HEAD"),
+        "working_tree_status": git("status", "--porcelain"),
+        "tracked_diff_sha256": hashlib.sha256(
+            subprocess.check_output(["git", "diff", "HEAD", "--"], cwd=CODE_DIR)
+        ).hexdigest(),
+        "working_tree_files_sha256": {
+            str(path.relative_to(CODE_DIR)): sha256(path)
+            for path in sorted(CODE_DIR.rglob("*"))
+            if path.is_file()
+            and not set(path.relative_to(CODE_DIR).parts).intersection(
+                {".git", ".venv", "__pycache__", ".pytest_cache", "tmp", ".notebook-baselines"}
+            )
+        },
+    }
+
+
+def make_mirror(root: Path) -> Path:
+    """Copy code into a disposable project tree and link source data read-only."""
+    mirror = root / "project"
+    shutil.copytree(CODE_DIR, mirror / "code", ignore=COPY_IGNORE)
+    (mirror / "data").mkdir()
+    for path in DATA_DIR.iterdir():
+        (mirror / "data" / path.name).symlink_to(path.resolve(), target_is_directory=path.is_dir())
+
+    exports = mirror / "exports" / "novi-analysis"
+    exports.mkdir(parents=True)
+    if not REVIEW_INPUT.is_file():
+        raise FileNotFoundError(f"Required accepted IJ input is missing: {REVIEW_INPUT}")
+    shutil.copy2(REVIEW_INPUT, exports / REVIEW_INPUT.name)
+    return mirror
+
+
+def capture(destination: Path, kernel_name: str) -> None:
+    destination = destination.expanduser().resolve()
+    if destination.exists():
+        raise FileExistsError(
+            f"Refusing to replace existing baseline: {destination}\n"
+            "Choose a new destination to capture a separate baseline."
+        )
+    if not NOTEBOOK.is_file():
+        raise FileNotFoundError(NOTEBOOK)
+    missing = [path for path in SOURCE_INPUTS if not path.is_file()]
+    if missing:
+        raise FileNotFoundError("Required baseline inputs are missing:\n" + "\n".join(map(str, missing)))
+
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(
+        prefix=".flock-papermill-", dir=destination.parent
+    ) as temp:
+        temp_root = Path(temp)
+        snapshot = temp_root / "baseline"
+        snapshot.mkdir()
+        records = {}
+        for include_commentary in (True, False):
+            label = "commentary-on" if include_commentary else "commentary-off"
+            run_dir = temp_root / label
+            run_dir.mkdir()
+            mirror = make_mirror(temp_root / f"{label}-workspace")
+            executed = run_dir / NOTEBOOK.name
+            env_key = "FLOCK_INCLUDE_COMMENTARY"
+            prior_value = os.environ.get(env_key)
+            pythonpath_key = "PYTHONPATH"
+            prior_pythonpath = os.environ.get(pythonpath_key)
+            os.environ[env_key] = str(include_commentary).lower()
+            os.environ[pythonpath_key] = str(mirror / "code") + (
+                os.pathsep + prior_pythonpath if prior_pythonpath else ""
+            )
+            try:
+                pm.execute_notebook(
+                    str(mirror / "code" / NOTEBOOK.name),
+                    str(executed),
+                    kernel_name=kernel_name,
+                    parameters={"INCLUDE_COMMENTARY": include_commentary},
+                    cwd=str(mirror / "code"),
+                    log_output=True,
+                )
+            finally:
+                if prior_value is None:
+                    os.environ.pop(env_key, None)
+                else:
+                    os.environ[env_key] = prior_value
+                if prior_pythonpath is None:
+                    os.environ.pop(pythonpath_key, None)
+                else:
+                    os.environ[pythonpath_key] = prior_pythonpath
+
+            # Papermill writes the executed notebook after cells finish. Export now
+            # so saved outputs, rather than the source notebook's stale outputs,
+            # are the captured report baseline.
+            subprocess.run(
+                [
+                    sys.executable,
+                    str(mirror / "code" / "scripts" / "export_report.py"),
+                    "--notebook",
+                    str(executed),
+                    "--output-dir",
+                    str(mirror / "exports" / "novi-analysis"),
+                ],
+                cwd=mirror / "code",
+                env={
+                    **os.environ,
+                    "PYTHONPATH": str(mirror / "code") + (
+                        os.pathsep + os.environ["PYTHONPATH"] if os.environ.get("PYTHONPATH") else ""
+                    ),
+                },
+                check=True,
+            )
+
+            shutil.copy2(executed, run_dir / "executed.ipynb")
+            notebook_data = json.loads(executed.read_text(encoding="utf-8"))
+            recorded_parameters = notebook_data.get("metadata", {}).get("papermill", {}).get("parameters", {})
+            if recorded_parameters.get("INCLUDE_COMMENTARY") is not include_commentary:
+                raise RuntimeError(
+                    f"Papermill recorded INCLUDE_COMMENTARY={recorded_parameters.get('INCLUDE_COMMENTARY')} "
+                    f"for {label}; expected {include_commentary}"
+                )
+            errors = [
+                cell.get("id", f"cell-{index}")
+                for index, cell in enumerate(notebook_data.get("cells", []))
+                if any(output.get("output_type") == "error" for output in cell.get("outputs", []))
+            ]
+            if errors:
+                raise RuntimeError(f"Notebook contains error outputs in {label}: {', '.join(errors)}")
+            shutil.copytree(mirror / "exports" / "novi-analysis", run_dir / "exports")
+            shutil.copytree(run_dir, snapshot / label)
+            records[label] = {
+                "executed_notebook": "executed.ipynb",
+                "exports_directory": "exports",
+                "artifact_sha256": {
+                    str(path.relative_to(run_dir)): sha256(path)
+                    for path in sorted(run_dir.rglob("*"))
+                    if path.is_file()
+                },
+            }
+
+        manifest = {
+            "captured_at_utc": datetime.now(timezone.utc).isoformat(),
+            "source": str(NOTEBOOK.relative_to(CODE_DIR)),
+            "source_sha256": sha256(NOTEBOOK),
+            "git": git_identity(),
+            "python": sys.version,
+            "papermill": pm.__version__,
+            "software": {
+                "poetry": external_version("poetry", "--version"),
+                "pandoc": external_version("pandoc", "--version"),
+                "jupytext": _package_version("jupytext"),
+                "poetry_lock_sha256": sha256(CODE_DIR / "poetry.lock")
+                if (CODE_DIR / "poetry.lock").is_file() else None,
+            },
+            "kernel_name": kernel_name,
+            "inputs": {str(path.relative_to(BASE_DIR)): sha256(path) for path in SOURCE_INPUTS},
+            "runs": records,
+        }
+        (snapshot / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+        # Publish only after both runs complete; baseline replacement is never automatic.
+        if destination.exists():
+            raise FileExistsError(f"Refusing to replace existing baseline: {destination}")
+        snapshot.rename(destination)
+
+
+def verify(destination: Path) -> dict:
+    """Validate the two-mode capture metadata, notebook execution, and required exports."""
+    destination = destination.expanduser().resolve()
+    manifest = json.loads((destination / "manifest.json").read_text(encoding="utf-8"))
+    expected_modes = {"commentary-on": True, "commentary-off": False}
+    if set(manifest.get("runs", {})) != set(expected_modes):
+        raise RuntimeError(f"Expected both commentary modes, found {sorted(manifest.get('runs', {}))}")
+    verified = {}
+    for mode, expected_commentary in expected_modes.items():
+        run = destination / mode
+        notebook = json.loads((run / "executed.ipynb").read_text(encoding="utf-8"))
+        parameters = notebook.get("metadata", {}).get("papermill", {}).get("parameters", {})
+        actual_commentary = parameters.get("INCLUDE_COMMENTARY")
+        if actual_commentary is not expected_commentary:
+            raise RuntimeError(f"{mode}: INCLUDE_COMMENTARY recorded as {actual_commentary!r}")
+        errors = [
+            cell.get("id", f"cell-{index}")
+            for index, cell in enumerate(notebook.get("cells", []))
+            if any(output.get("output_type") == "error" for output in cell.get("outputs", []))
+        ]
+        if errors:
+            raise RuntimeError(f"{mode}: notebook has error outputs in {', '.join(errors)}")
+        exports = run / "exports"
+        required = ["Novi_Flock_Analysis.md", "Novi_Flock_Analysis.docx", "run_manifest.json"]
+        missing = [name for name in required if not (exports / name).is_file()]
+        if missing:
+            raise RuntimeError(f"{mode}: required exports missing: {', '.join(missing)}")
+        verified[mode] = {
+            "include_commentary": actual_commentary,
+            "error_outputs": 0,
+            "export_files": sum(path.is_file() for path in exports.rglob("*")),
+        }
+    return {"verified": True, "modes": verified}
+
+
+def self_test(baseline: Path) -> dict:
+    """Prove the comparator rejects a changed report in a disposable copy."""
+    with tempfile.TemporaryDirectory(prefix="flock-baseline-self-test-") as temp:
+        mutated = Path(temp) / "mutated"
+        shutil.copytree(baseline, mutated)
+        report = mutated / "commentary-on" / "exports" / "Novi_Flock_Analysis.md"
+        report.write_bytes(report.read_bytes() + b"\nIntentional comparator self-test mutation.\n")
+        result = compare(baseline, mutated)
+        expected = "commentary-on/exports/Novi_Flock_Analysis.md: differs"
+        if expected not in result["differences"]:
+            raise RuntimeError(f"Comparator failed to detect intentional mutation: {result}")
+        return {"self_test_passed": True, "detected_difference": expected}
+
+
+def repeat(baseline: Path, destination: Path, kernel_name: str) -> dict:
+    capture(destination, kernel_name)
+    result = compare(baseline, destination)
+    (destination / "comparison.json").write_text(json.dumps(result, indent=2) + "\n")
+    return result
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    subparsers = parser.add_subparsers(dest="command", required=True)
+    capture_parser = subparsers.add_parser("capture", help="Capture an immutable baseline")
+    capture_parser.add_argument("destination", type=Path, help="New, non-existing baseline directory")
+    repeat_parser = subparsers.add_parser("repeat", help="Run both modes and compare to a baseline")
+    repeat_parser.add_argument("baseline", type=Path)
+    repeat_parser.add_argument("destination", type=Path, help="New, non-existing repeat-run directory")
+    compare_parser = subparsers.add_parser("compare", help="Compare two existing captures")
+    compare_parser.add_argument("baseline", type=Path)
+    compare_parser.add_argument("candidate", type=Path)
+    verify_parser = subparsers.add_parser("verify", help="Validate a two-mode capture")
+    verify_parser.add_argument("capture", type=Path)
+    self_test_parser = subparsers.add_parser("self-test", help="Prove the comparator catches a changed report")
+    self_test_parser.add_argument("baseline", type=Path)
+    parser.add_argument(
+        "--kernel-name",
+        default=os.environ.get("FLOCK_PAPERMILL_KERNEL", "flockdata"),
+        help="Jupyter kernel to use (default: flockdata; override with FLOCK_PAPERMILL_KERNEL)",
+    )
+    args = parser.parse_args()
+    if args.command == "capture":
+        capture(args.destination, args.kernel_name)
+    elif args.command == "repeat":
+        result = repeat(args.baseline, args.destination, args.kernel_name)
+        print(json.dumps(result, indent=2))
+        if not result["equal"]:
+            raise SystemExit(1)
+    elif args.command == "compare":
+        result = compare(args.baseline, args.candidate)
+        print(json.dumps(result, indent=2))
+        if not result["equal"]:
+            raise SystemExit(1)
+    elif args.command == "verify":
+        print(json.dumps(verify(args.capture), indent=2))
+    else:
+        print(json.dumps(self_test(args.baseline), indent=2))
+
+
+if __name__ == "__main__":
+    main()
