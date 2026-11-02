@@ -91,6 +91,23 @@ The comparator requires the same inputs, Python/Papermill versions, and kernel, 
 
 Existing captures can also be compared using the `compare BASELINE CANDIDATE` subcommand.
 
+For routine notebook checks, `.notebook-baselines/current` is a local symlink to the latest reviewed and accepted capture. Keep every dated capture unchanged. Compare a new run against the current one with:
+
+```bash
+make baseline \
+  BASELINE=.notebook-baselines/current \
+  DESTINATION=.notebook-baselines/review-YYYY-MM-DD
+```
+
+Review `comparison.json` and verify the candidate before accepting any differences. To make an accepted candidate current, repoint the symlink to its dated directory:
+
+```bash
+ln -sfn review-YYYY-MM-DD .notebook-baselines/current
+.venv/bin/python scripts/notebook_baseline.py verify .notebook-baselines/current
+```
+
+The symlink and captures are local and ignored by Git. The Phase 0 capture remains the fixed pre-refactor reference; do not repoint or replace it.
+
 The full Papermill integration check is opt-in because it executes both complete analyses:
 
 ```bash

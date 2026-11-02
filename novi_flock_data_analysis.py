@@ -32,9 +32,32 @@
 # - [ ] Proofread Appendices
 # - [ ] Decide how to share data tables
 
+# %% [markdown] tags=["report_internal"]
+# # Internal: Notebook Setup
+# ## Configuration Settings
+
 # %% jupyter={"source_hidden": false} tags=["parameters"]
 # Set to False for a data-only report.
 INCLUDE_COMMENTARY = True
+from flock.config import (
+    CODE_DIR, DATASET_FILES as DEFAULT_DATASET_FILES, EXPORTS_DIR, NOVI as DEFAULT_NOVI,
+    TIMEZONE as DEFAULT_TIMEZONE,
+)
+from flock.agreements import ROSTER as DEFAULT_ROSTER
+
+# Study inputs and primary local-date window. Keep source roles explicit here.
+STUDY_START = '2026-08-01'
+STUDY_END = '2026-08-28'  # Exclusive; includes August 1 through 27 in Detroit.
+STUDY_TIMEZONE = DEFAULT_TIMEZONE
+NOVI_AGENCY = DEFAULT_NOVI
+AUDIT_SOURCES = dict(DEFAULT_DATASET_FILES)
+ICE_ROSTER_SOURCE = DEFAULT_ROSTER
+IJ_REVIEW_SOURCE = EXPORTS_DIR / 'misuse_notebook_input.csv'
+FOIA_REQUESTS_SOURCE = CODE_DIR / 'foia' / 'requests.md'
+FOIA_RESPONSES_SOURCE = CODE_DIR / 'foia' / 'responses.md'
+
+# %% [markdown] tags=["report_internal"]
+# ## Logging Setup
 
 # %%
 import os
@@ -48,6 +71,9 @@ if "FLOCK_INCLUDE_COMMENTARY" in os.environ:
         raise ValueError("FLOCK_INCLUDE_COMMENTARY must be true or false")
     INCLUDE_COMMENTARY = value in {"true", "1", "yes"}
 logger.info('Owner commentary included: %s', INCLUDE_COMMENTARY)
+
+# %% [markdown] tags=["report_internal"]
+# ## Load Modules
 
 # %% alt="Chart values and scope are described in the adjacent notebook text and exported tables." tags=["report_internal"]
 from pathlib import Path
@@ -65,11 +91,18 @@ _git_setup_check = subprocess.run(
 )
 if _git_setup_check.returncode and _git_setup_check.stdout.strip():
     display(Markdown(_git_setup_check.stdout))
-from flock import get_db
-from flock.config import EXPORTS_DIR
-from flock.rigor import prepare
-from flock.agreements import analyze_agreements
 import importlib
+import flock.db as db_module
+db_module = importlib.reload(db_module)
+get_db = db_module.get_db
+query = db_module.query
+from flock.config import EXPORTS_DIR
+import flock.rigor as rigor_module
+rigor_module = importlib.reload(rigor_module)
+prepare = rigor_module.prepare
+import flock.agreements as agreements_module
+agreements_module = importlib.reload(agreements_module)
+analyze_agreements = agreements_module.analyze_agreements
 import flock.study as study_module
 study_module = importlib.reload(study_module)
 analyze = study_module.analyze
@@ -83,7 +116,7 @@ from flock.story import (geography_tables, comparison_share_chart, novi_activity
                          novi_reason_summary, novi_reason_chart, approvals_chart,
                          state_charts, article_appendix, misuse_direction_summary,
                          misuse_detail_from_csv, notebook_markdown_template, share_access_timeline)
-MISUSE_NOTEBOOK_FILE = EXPORTS_DIR / 'misuse_notebook_input.csv'
+MISUSE_NOTEBOOK_FILE = IJ_REVIEW_SOURCE
 
 logging.basicConfig(level=logging.INFO, format='%(levelname)s: %(message)s')
 logger = logging.getLogger('novi_analysis')
@@ -91,8 +124,11 @@ logger.setLevel(logging.WARNING)
 pd.set_option('display.max_columns', 20)
 pd.set_option('display.max_colwidth', 120)
 style()
-EXPORTS_DIR.mkdir(parents=True, exist_ok=True)
 
+
+# %%
+
+# Feedback: This is action at a distance, move these to the cells where the tables are generated
 TABLE_CAPTIONS = {
     'event_types': 'Logged events by entity and action type',
     'settings_and_review_events': 'Selected sharing settings and organization audit events',
@@ -111,6 +147,7 @@ TABLE_CAPTIONS = {
 }
 _table_number = 0
 
+# Feedback: I think these belong in helper modules, what do you think?
 def next_table_caption(label):
     global _table_number
     _table_number += 1
@@ -120,6 +157,7 @@ def display_table(frame, label):
     caption = next_table_caption(label)
     display(frame.style.set_caption(caption).hide(axis='index'))
 
+# Feedback: "show" is a very vague name
 def show(name, columns=None, limit=20, caption=None, rename=None):
     frame = tables[name]
     selected = frame[columns] if columns else frame
@@ -134,17 +172,28 @@ def figure(fig, name):
     plt.show()
     plt.close(fig)
 
+
+
+# %% [markdown] tags=["report_internal"]
+# ## Load Data
+
+# %%
+
 logger.info('Loading supplied audit sources')
-con = get_db()
-prepare(con)
+con = get_db(AUDIT_SOURCES)
+# Audit sources are in-memory DuckDB tables with normalized full source columns.
+# For a quick source check: query('SELECT * FROM organization_audit LIMIT 5', con)
+prepare(con, start=STUDY_START, end=STUDY_END,
+        timezone=STUDY_TIMEZONE, novi_agency=NOVI_AGENCY)
 logger.info('Preparing analytical tables')
-tables, sql = analyze(con)
-analyze_agreements(con, tables)
+tables, sql = analyze(con, files=AUDIT_SOURCES)
+analyze_agreements(con, tables, roster_path=ICE_ROSTER_SOURCE)
 
 if not MISUSE_NOTEBOOK_FILE.is_file():
     raise FileNotFoundError(f'Missing {MISUSE_NOTEBOOK_FILE}. Run `python scripts/misuse_workflow.py prepare` from code/ first.')
 misuse_articles = pd.read_csv(MISUSE_NOTEBOOK_FILE, encoding='utf-8-sig')
 misuse_snapshot_detail = misuse_detail_from_csv(misuse_articles, tables['sharing_snapshot'])
+# Feedback: Use named variables (e.g. TABLE_MISUSE_SHARED_AGENCY_DETAIL) instead of a dict like this
 tables['misuse_shared_agency_detail'] = misuse_snapshot_detail
 tables['misuse_shared_agency_summary'] = misuse_direction_summary(misuse_snapshot_detail)
 tables['agency_article_appendix'] = article_appendix(misuse_articles, misuse_snapshot_detail)
@@ -156,6 +205,12 @@ for name, frame in zip(['agency_geography', 'agency_state_breakdown', 'michigan_
 
 tables['novi_reason_summary'] = novi_reason_summary(tables['novi_documentation_detail'])
 
+
+# %% [markdown] tags=["report_internal"]
+# ## Prepare Output Directories
+
+# %%
+EXPORTS_DIR.mkdir(parents=True, exist_ok=True)
 output_dir = write_outputs(tables, sql)
 logger.info('Prepared %s analysis tables and source fingerprints', len(tables))
 
@@ -184,6 +239,7 @@ documentation_missing_case_and_reason_search_count = int((
 documentation_gap_pct = documentation_missing_case_and_reason_search_count / documentation_search_count
 
 share_events = tables['share_actors']
+# Feedback: Let's use constants for 'Auto-approved' and 'Named actor'
 share_actor_type = share_events['actor_type'] if 'actor_type' in share_events else share_events['actor'].map(
     lambda actor: 'Auto-approved' if actor == 'Auto-approved' else 'Named actor'
 )
@@ -193,6 +249,7 @@ auto_approved_share_creation_count = int(share_events.loc[
 ].sum())
 auto_approved_share_creation_pct = auto_approved_share_creation_count / share_creation_event_count
 
+# Feedback: sharing_outward seems like a data-wide variable but its derivation looks tied to the 287(g) recorsd?
 sharing_outward = tables['ice_287g_sharing_summary'].set_index('population').loc['Novi sharing outward']
 misuse_outward = tables['misuse_shared_agency_summary'].set_index('relationship_group').loc['Novi sharing outward']
 outward_sharing_agency_count = int(sharing_outward.agency_rows)
@@ -274,7 +331,9 @@ figure(state_charts(tables['agency_state_breakdown'], tables['agency_geography']
 # During August 1–27, Novi's Flock data shows that Novi PD performed {novi_immigration_search_count:,} searches with an immigration-related reason, while outside agencies recorded {outside_agency_immigration_search_count:,} searches with an immigration-related reason.
 
 # %% alt="Chart values and scope are described in the adjacent notebook text and exported tables."
-novi_immigration_detail = tables['immigration_detail'].query("population == 'Novi full organization export'").copy()
+novi_immigration_detail = tables['immigration_detail'].loc[
+    tables['immigration_detail'].org_name.eq(NOVI_AGENCY)
+].copy()
 novi_immigration_search_count = len(novi_immigration_detail)
 immigration_summary = tables['immigration_categories'].iloc[0]
 outside_agency_immigration_search_count = int(immigration_summary.immigration_rows)
@@ -332,7 +391,7 @@ if INCLUDE_COMMENTARY:
 share_access_events = tables['share_event_detail'].copy()
 share_access_events = share_access_events.loc[
     share_access_events.entity_type.eq('networkShare')
-    & share_access_events.network_name.fillna('').str.strip().eq('Novi MI PD')
+    & share_access_events.network_name.fillna('').str.strip().eq('Novi MI PD') # Feedback - Let's use a constant for this
     & share_access_events.receiving_organization.notna()
     & share_access_events.receiving_organization.astype('string').str.strip().ne('')
 ].copy()
@@ -373,7 +432,6 @@ figure(bars(tables['outside_agencies'], 'org_name', 'rows', 'Figure 4. Outside a
 # - Automatic permissions listed as **Search, Alerts, Analytics**.
 
 # %% alt="Pie chart of recorded share-creation events by actor label, with counts and shares."
-# Section-local values used by the approval summary.
 named_actor_share_creation_count = share_creation_event_count - auto_approved_share_creation_count
 outward_agencies_assumed_preexisting_count = (
     outward_sharing_agency_count - outward_agencies_added_during_event_log_period_count
@@ -520,11 +578,8 @@ import html
 import re
 
 article_bullets = []
-display_names = {
-    'Louisville Metro KY PD | Louisville Metro Police Department': 'Louisville Metro Police Department',
-}
 for article_row in tables['agency_article_appendix'].itertuples(index=False):
-    department = display_names.get(article_row.matched_department, article_row.matched_department)
+    department = article_row.matched_department
     searches = int(article_row.august_search_rows)
     fragments = str(article_row.article_titles_urls_and_review).split('<br>')
     for fragment in fragments:
@@ -556,6 +611,7 @@ for article_row in tables['agency_article_appendix'].itertuples(index=False):
             f"({incident_count:,} {'incident' if incident_count == 1 else 'incidents'}, "
             f"{searches:,} Novi searches)"
         )
+        # Feedback: We should find a way to get rid of this special case.
         if url.startswith('https://www.wlwt.com/article/sharonville-police-lieutenant-indicted-felony-flock-misuse/'):
             bullet += ' ([coverage confirming the reported search period](https://www.wcpo.com/news/local-news/prosecutors-sharonville-police-lieutenant-indicted-for-alleged-flock-misuse))'
         article_bullets.append(bullet)
@@ -571,7 +627,12 @@ display(Markdown(chr(10).join(article_bullets)))
 import re
 
 
-def _markdown_sections(markdown_text):
+def _parse_markdown_sections(markdown_text):
+    """Return (heading, body) pairs for level-two Markdown sections.
+
+    Text before the first ``## `` heading is ignored; each section body runs
+    until the next level-two heading or the end of the input.
+    """
     sections = []
     current_title = None
     current_lines = []
@@ -588,8 +649,10 @@ def _markdown_sections(markdown_text):
     return sections
 
 
-foia_requests = _markdown_sections((code_dir / 'foia' / 'requests.md').read_text(encoding='utf-8'))
-foia_responses = _markdown_sections((code_dir / 'foia' / 'responses.md').read_text(encoding='utf-8'))
+foia_requests_text = FOIA_REQUESTS_SOURCE.read_text(encoding='utf-8')
+foia_responses_text = FOIA_RESPONSES_SOURCE.read_text(encoding='utf-8')
+foia_requests = _parse_markdown_sections(foia_requests_text)
+foia_responses = _parse_markdown_sections(foia_responses_text)
 response_by_title = dict(foia_responses)
 foia_appendix_sections = []
 for title, content in foia_requests:
@@ -602,6 +665,9 @@ for title, content in foia_requests:
     )
 display(Markdown('\n\n'.join(foia_appendix_sections)))
 
+# %% [markdown] tags=["report_internal"]
+# # Internal: Write final report
+
 # %%
 con.close()
 logger.info('Analysis outputs written to %s', output_dir)
@@ -609,6 +675,7 @@ logger.info('Analysis outputs written to %s', output_dir)
 # %%
 from flock.report_export import write_report
 
+# Feedback: How can we avoid hardcoding this filename here, can't we detect the currently running notebook?  Or use a Poetry target?
 notebook_path = Path.cwd() / 'novi_flock_data_analysis.ipynb'
 if not notebook_path.is_file():
     notebook_path = Path.cwd() / 'code' / 'novi_flock_data_analysis.ipynb'

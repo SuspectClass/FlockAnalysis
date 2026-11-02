@@ -9,6 +9,7 @@ def test_csv_preserves_identifiers_and_quoted_fields(tmp_path):
     with get_db({'audit': source}) as con:
         row = con.execute('SELECT id, name, reason, source_file FROM audit').fetchone()
         assert row == ('001', 'Alice', 'comma, and\nnewline', 'audit.csv')
+        assert con.execute("SELECT table_type FROM information_schema.tables WHERE table_name='audit'").fetchone()[0] == 'BASE TABLE'
         assert dataset_inventory(con, {'audit': source}).iloc[0]['rows'] == 1
 
 

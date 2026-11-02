@@ -1,4 +1,4 @@
-"""DuckDB views over original CSVs; retain text values and source provenance."""
+"""Materialized DuckDB tables over original CSVs; retain text and provenance."""
 import re
 import duckdb
 from .config import DATASET_FILES, validate_required_files
@@ -29,7 +29,13 @@ def get_db(files=None):
                 for old, new in zip(relation.columns, names)
             )
             source = str(path.name).replace("'", "''")
-            relation.project(projection + f", '{source}' AS source_file").create_view(name)
+            # A view over read_csv would reopen and rescan the source file for
+            # every downstream query. Materialize the normalized source once
+            # so all analysis reads use this in-memory table.
+            staging = f'__source_{name}'
+            relation.project(projection + f", '{source}' AS source_file").create_view(staging)
+            con.execute(f'CREATE TABLE "{name}" AS SELECT * FROM "{staging}"')
+            con.execute(f'DROP VIEW "{staging}"')
         return con
     except Exception:
         con.close()

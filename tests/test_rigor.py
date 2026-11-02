@@ -4,6 +4,7 @@ import pytest
 from flock import get_db, query
 from flock.rigor import prepare, reconciliation, detail_fields
 from flock.config import AUDITS
+STUDY = dict(start='2026-08-01', end='2026-08-28', timezone='America/Detroit', novi_agency='Novi MI PD')
 
 HEADER=['ID',' Name',' Org Name',' Total Networks Searched',' Time Frame',' License Plate',' Reason',' Case #',' Filters',' Search Time',' Search Type',' Text Prompt',' Moderation']
 
@@ -27,7 +28,7 @@ def make_inputs(tmp_path):
 
 def test_detroit_boundaries_and_masked_cases(tmp_path):
     with get_db(make_inputs(tmp_path)) as con:
-        prepare(con)
+        prepare(con, **STUDY)
         assert query('SELECT id FROM novi_searches ORDER BY search_at_utc',con).id.tolist()==['start','last']
         assert query("SELECT case_status FROM novi_searches WHERE id='last'",con).iloc[0,0]=='Masked'
         assert query('SELECT source_record FROM novi_searches ORDER BY search_at_utc',con).source_record.tolist()==[3,4]
@@ -36,7 +37,7 @@ def test_detroit_boundaries_and_masked_cases(tmp_path):
 
 def test_reconciliation_rejects_multiplying_join(tmp_path):
     with get_db(make_inputs(tmp_path)) as con:
-        prepare(con)
+        prepare(con, **STUDY)
         con.execute('INSERT INTO network_primary SELECT * FROM network_primary LIMIT 1')
         with pytest.raises(ValueError,match='ambiguous'):
             reconciliation(con)

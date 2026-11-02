@@ -8,15 +8,14 @@ DETAIL_COLUMNS = '''id, source_file, source_record, org_name, name, search_time,
 search_at_utc, search_at_local, local_date, reason, "case", case_status,
 search_type, networks_searched'''
 
-
-def analyze(con):
+def analyze(con, files=None):
     frames={}
     sql={}
     def q(name,statement):
         sql[name]=statement.strip()
         frames[name]=query(statement,con)
         return frames[name]
-    frames['source_manifest']=manifest(con)
+    frames['source_manifest']=manifest(con, files)
     frames['audit_quality']=quality(con)
     frames['cross_log_reconciliation']=reconciliation(con)
     q('matched_groups', '''SELECT 'Novi organization audit' AS population, count(*) AS rows,
@@ -69,14 +68,14 @@ def analyze(con):
       quantile_cont(networks_searched,.9) AS p90,max(networks_searched) AS maximum FROM novi_searches
       UNION ALL SELECT 'Outside network audit',min(networks_searched),quantile_cont(networks_searched,.5),
       quantile_cont(networks_searched,.9),max(networks_searched) FROM outside_primary''')
-    q('immigration_detail', f'''SELECT 'Novi full organization export' AS population,{DETAIL_COLUMNS},
+    q('immigration_detail', f'''SELECT {DETAIL_COLUMNS},
       contains(reason,'Immigration (civil/administrative)') AS civil_category,
       contains(reason,'Immigration (criminal)') AS criminal_category
       FROM organization_audit_typed WHERE agency_group='Novi' AND contains(lower(reason),'immigration')
-      UNION ALL SELECT 'Outside August 1–27',{DETAIL_COLUMNS},
+      UNION ALL SELECT {DETAIL_COLUMNS},
       contains(reason,'Immigration (civil/administrative)'),contains(reason,'Immigration (criminal)')
       FROM outside_primary WHERE contains(lower(reason),'immigration')
-      ORDER BY population,search_at_utc,id''')
+      ORDER BY search_at_utc,id''')
     q('immigration_agencies', '''SELECT org_name,count(*) AS immigration_rows,
       count(*) FILTER(WHERE contains(reason,'Immigration (civil/administrative)')) AS civil_rows,
       count(*) FILTER(WHERE contains(reason,'Immigration (criminal)')) AS criminal_rows,

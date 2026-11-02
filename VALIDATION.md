@@ -25,6 +25,25 @@ make baseline \
   DESTINATION=.notebook-baselines/phase0-repeat-YYYY-MM-DD
 ```
 
+## Current accepted baseline
+
+Use `.notebook-baselines/current` for routine comparisons. It is a local symlink to a dated, reviewed capture; each dated capture is retained unchanged. Compare a new run with:
+
+```bash
+make baseline \
+  BASELINE=.notebook-baselines/current \
+  DESTINATION=.notebook-baselines/review-YYYY-MM-DD
+```
+
+Review the candidate's `comparison.json` and verify it before accepting differences. To make the candidate the current baseline, repoint the symlink and verify the target:
+
+```bash
+ln -sfn review-YYYY-MM-DD .notebook-baselines/current
+.venv/bin/python scripts/notebook_baseline.py verify .notebook-baselines/current
+```
+
+Both the symlink and full captures are local and ignored by Git. The immutable Phase 0 capture remains the pre-refactor reference and is not replaced when `current` moves.
+
 ## Phase 0 verification (November 1, 2026)
 
 - Captured both commentary modes in `.notebook-baselines/pre-refactor-current-2026-11-01`; each notebook has zero error outputs, Papermill records the intended `INCLUDE_COMMENTARY` value, and each mode produced 78 export files.
@@ -64,3 +83,13 @@ To reproduce the prepared misuse tables, run `make misuse-workflow` from `code/`
 - The paired Python percent-format file is now the tracked source; the `.ipynb` is ignored and remains a local working artifact.
 - `make notebook` materializes the local notebook if absent. `make sync` reconciles the paired files, and `make execute` synchronizes then executes the notebook.
 - Papermill captures now construct the notebook from the tracked Python source inside each isolated mirror.
+
+## Phase 3: current implementation and verification
+
+- The notebook parameter cell lists the five CSV inputs by role, the ICE roster, accepted IJ review CSV, FOIA Markdown files, primary start/end dates, timezone, and Novi agency label. CSV inputs are normalized and materialized as in-memory DuckDB tables. Preparation receives the date window, timezone, and Novi label explicitly; the source manifest fingerprints the configured paths.
+- The ICE roster is read once with openpyxl for both cell values and hyperlinks. Excel error and default-NA cells preserve the prior blank-value behavior. IJ and FOIA inputs are each loaded once per notebook run.
+- `immigration_detail` combines Novi and outside-agency records. It carries `org_name` and per-row `local_date`, so it has no separate population/group field. The notebook selects Novi rows using `NOVI_AGENCY`. The Novi rows cover all available organization-audit dates; outside-agency rows use the August 1–27 primary window.
+- `.venv/bin/python -m pytest`: 6 passed; the opt-in full-notebook pytest was skipped.
+- The current 67-cell notebook completed fresh Papermill runs in both commentary modes with zero cell errors. `.notebook-baselines/current` points to the accepted capture; `verify` reports 71 exports in each mode.
+- The accepted capture reflects six reviewed differences from the previous capture: one additional notebook cell and Louisville article headings in Markdown and DOCX in both commentary modes. The headings show the combined accepted IJ names. No analytical tables or counts differ.
+- `git diff --check` passed.

@@ -12,6 +12,13 @@ SOURCE_URL = 'https://www.ice.gov/file-download/download/public/209716'
 LANDING_URL = 'https://www.ice.gov/identify-and-arrest/287g'
 STATE_NAMES = 'AL:Alabama|AK:Alaska|AZ:Arizona|AR:Arkansas|CA:California|CO:Colorado|CT:Connecticut|DE:Delaware|FL:Florida|GA:Georgia|HI:Hawaii|ID:Idaho|IL:Illinois|IN:Indiana|IA:Iowa|KS:Kansas|KY:Kentucky|LA:Louisiana|ME:Maine|MD:Maryland|MA:Massachusetts|MI:Michigan|MN:Minnesota|MS:Mississippi|MO:Missouri|MT:Montana|NE:Nebraska|NV:Nevada|NH:New Hampshire|NJ:New Jersey|NM:New Mexico|NY:New York|NC:North Carolina|ND:North Dakota|OH:Ohio|OK:Oklahoma|OR:Oregon|PA:Pennsylvania|RI:Rhode Island|SC:South Carolina|SD:South Dakota|TN:Tennessee|TX:Texas|UT:Utah|VT:Vermont|VA:Virginia|WA:Washington|WV:West Virginia|WI:Wisconsin|WY:Wyoming|GU:Guam|MP:Northern Mariana Islands|DC:District of Columbia'
 STATES = dict(x.split(':') for x in STATE_NAMES.split('|'))
+# Match pandas.read_excel's default NA interpretation without reading the
+# workbook a second time through pandas.
+EXCEL_DEFAULT_NA = {
+    '#N/A', '#N/A N/A', '#NA', '-1.#IND', '-1.#QNAN', '-NaN', '-nan',
+    '1.#IND', '1.#QNAN', '<NA>', 'N/A', 'NA', 'NULL', 'NaN', 'None',
+    'n/a', 'nan', 'null',
+}
 
 
 def identity(name, state=None):
@@ -40,19 +47,29 @@ def identity(name, state=None):
 
 
 def load_roster(path=ROSTER):
-    df=pd.read_excel(path, sheet_name='Sheet1',engine='openpyxl')
-    assert list(df.columns)==['STATE','LAW ENFORCEMENT AGENCY','TYPE','COUNTY','SUPPORT TYPE','SIGNED','MOA','ADDENDUM']
+    # One workbook read supplies both cell values and hyperlink targets.
+    wb=load_workbook(path,read_only=False,data_only=True)
+    try:
+        ws=wb['Sheet1']
+        rows=list(ws.iter_rows())
+        columns=[cell.value for cell in rows[0]]
+        expected=['STATE','LAW ENFORCEMENT AGENCY','TYPE','COUNTY','SUPPORT TYPE','SIGNED','MOA','ADDENDUM']
+        if columns != expected:
+            raise ValueError(f'Unexpected ICE roster columns: {columns!r}')
+        df=pd.DataFrame([[None if cell.data_type == 'e' or cell.value in EXCEL_DEFAULT_NA else cell.value for cell in row]
+                         for row in rows[1:]],columns=columns)
+        link_targets={col:[ws.cell(row=i,column=columns.index(col)+1).hyperlink.target
+                           if ws.cell(row=i,column=columns.index(col)+1).hyperlink else None
+                           for i in range(2,len(df)+2)] for col in ['MOA','ADDENDUM']}
+    finally:
+        wb.close()
     df.insert(0,'source_record',range(2,len(df)+2))
     df['signed_date']=pd.to_datetime(df.SIGNED,errors='coerce')
     df[['state_code','agency_key']]=pd.DataFrame([identity(n,s) for n,s in zip(df['LAW ENFORCEMENT AGENCY'],df.STATE)],index=df.index)
     if df.state_code.eq('').any() or df.agency_key.eq('').any():
         raise ValueError('Roster has unrecognized state or empty agency name')
-    wb=load_workbook(path,read_only=False,data_only=True)
-    ws=wb['Sheet1']
     for col in ['MOA','ADDENDUM']:
-        j=list(df.columns).index(col) # source_record offsets Excel's one-based column
-        df[col.lower()+'_url']=[ws.cell(int(r),j).hyperlink.target if ws.cell(int(r),j).hyperlink else None for r in df.source_record]
-    wb.close()
+        df[col.lower()+'_url']=link_targets[col]
     stat=path.stat()
     provenance=pd.DataFrame([dict(source_file=path.name,sheet='Sheet1',rows=len(df),bytes=stat.st_size,
         sha256=fingerprint(path),download_url=SOURCE_URL,landing_url=LANDING_URL,
@@ -98,8 +115,8 @@ def crosswalk(names, roster):
     return result
 
 
-def analyze_agreements(con, tables):
-    roster,provenance=load_roster()
+def analyze_agreements(con, tables, roster_path=ROSTER):
+    roster,provenance=load_roster(roster_path)
     names=con.execute('SELECT DISTINCT org_name FROM network_august_typed UNION SELECT DISTINCT org_name FROM network_september_typed').fetchdf().org_name.tolist()
     names+=tables['sharing_snapshot'].organization_name.tolist()
     cw=crosswalk(names,roster)

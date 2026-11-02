@@ -22,7 +22,7 @@ import pandas as pd
 
 CODE_DIR = Path(__file__).resolve().parents[1]
 
-from flock.config import EXPORTS_DIR
+from flock.config import DATASET_FILES, EXPORTS_DIR, NOVI, TIMEZONE
 from flock.db import get_db
 from flock.misuse import (
     ARTICLE_RESULTS_FILE, MISUSE_MATCH_FILE, apply_article_reviews,
@@ -33,9 +33,10 @@ from flock.rigor import prepare
 
 def prepare_exports(min_human_confidence=0.90, min_agent_confidence=0.90,
                     import_human_reviews=True):
-    con = get_db()
+    con = get_db(DATASET_FILES)
     try:
-        prepare(con)
+        prepare(con, start='2026-08-01', end='2026-08-28',
+                timezone=TIMEZONE, novi_agency=NOVI)
         tables = prepare_analysis_exports(
             con, import_human_reviews=import_human_reviews,
             min_human_confidence=min_human_confidence,

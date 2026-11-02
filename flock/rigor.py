@@ -8,7 +8,7 @@ import platform
 from importlib.metadata import version
 from pathlib import Path
 import pandas as pd
-from .config import AUDITS, DATASET_FILES, SOURCE_IDS, NOVI, TIMEZONE
+from .config import AUDITS, DATASET_FILES, SOURCE_IDS
 from .db import query
 
 TIMESTAMP_FORMAT = '%m/%d/%Y, %I:%M:%S %p UTC'
@@ -22,10 +22,12 @@ def fingerprint(path):
     return digest.hexdigest()
 
 
-def prepare(con, start='2026-08-01', end='2026-08-28'):
-    """Materialize typed rows once; [start, end) uses Detroit calendar dates."""
+def prepare(con, *, start, end, timezone, novi_agency):
+    """Build typed tables and explicit [start, end) local-date cohorts."""
     if pd.Timestamp(start) >= pd.Timestamp(end):
         raise ValueError('start must precede exclusive end')
+    if not timezone or not novi_agency:
+        raise ValueError('timezone and novi_agency must be non-empty')
     con.execute("SET TimeZone='UTC'")
     for table in AUDITS:
         con.execute(f'''CREATE OR REPLACE TABLE {table}_typed AS
@@ -34,14 +36,14 @@ def prepare(con, start='2026-08-01', end='2026-08-28'):
               try_strptime(search_time, '{TIMESTAMP_FORMAT}') AT TIME ZONE 'UTC' AS search_at_utc,
               try_cast(total_networks_searched AS BIGINT) AS networks_searched
               FROM numbered)
-            SELECT *, timezone('{TIMEZONE}', search_at_utc) AS search_at_local,
-              CAST(timezone('{TIMEZONE}', search_at_utc) AS DATE) AS local_date,
+            SELECT *, timezone(?, search_at_utc) AS search_at_local,
+              CAST(timezone(?, search_at_utc) AS DATE) AS local_date,
               CASE WHEN org_name IS NULL OR trim(org_name)='' THEN 'Unknown'
-                   WHEN org_name='{NOVI}' THEN 'Novi' ELSE 'Outside' END AS agency_group,
+                   WHEN org_name=? THEN 'Novi' ELSE 'Outside' END AS agency_group,
               CASE WHEN "case" IS NULL OR trim("case")='' THEN 'Blank'
                    WHEN regexp_full_match(trim("case"), '\\*+') THEN 'Masked'
                    ELSE 'Populated' END AS case_status
-            FROM parsed''')
+            FROM parsed''', [timezone, timezone, novi_agency])
     for alias, table in [('novi_primary','organization_audit'), ('network_primary','network_august')]:
         # Parameters are bound while materializing; not interpolated into SQL.
         con.execute(f'''CREATE OR REPLACE TABLE {alias} AS SELECT * FROM {table}_typed
@@ -51,8 +53,8 @@ def prepare(con, start='2026-08-01', end='2026-08-28'):
     con.execute('''CREATE OR REPLACE TABLE events AS SELECT *,
         row_number() OVER () + 1 AS source_record,
         try_cast(timestamp AS TIMESTAMPTZ) AS event_at_utc,
-        timezone('America/Detroit', try_cast(timestamp AS TIMESTAMPTZ)) AS event_at_local
-        FROM event_logs''')
+        timezone(?, try_cast(timestamp AS TIMESTAMPTZ)) AS event_at_local
+        FROM event_logs''', [timezone])
 
 
 def quality(con):
@@ -82,9 +84,10 @@ def quality(con):
     return pd.DataFrame(rows)
 
 
-def manifest(con):
+def manifest(con, files=None):
+    files = DATASET_FILES if files is None else files
     rows=[]
-    for table,path in DATASET_FILES.items():
+    for table,path in files.items():
         rows.append(dict(dataset=table,source_file=path.name,bytes=path.stat().st_size,
             sha256=fingerprint(path),rows=con.table(table).count('*').fetchone()[0],
             drive_url=f'https://drive.google.com/file/d/{SOURCE_IDS[table]}/view'))

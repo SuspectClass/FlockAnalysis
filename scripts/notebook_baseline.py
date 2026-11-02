@@ -154,6 +154,10 @@ def _artifact_value(path: Path):
     if path.name == "run_manifest.json":
         value = json.loads(path.read_text(encoding="utf-8"))
         value.pop("executed_at_utc", None)
+        # Source identity is expected to change as a phase changes code. Each
+        # run still retains its full hashes; content comparison checks all
+        # other manifest fields and compares the actual report artifacts.
+        value.pop("code_sha256", None)
         return value
     return path.read_bytes()
 
