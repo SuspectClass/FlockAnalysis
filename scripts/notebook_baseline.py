@@ -18,11 +18,13 @@ from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
 import papermill as pm
+import jupytext
 
 
 CODE_DIR = Path(__file__).resolve().parents[1]
 BASE_DIR = CODE_DIR.parent
-NOTEBOOK = CODE_DIR / "novi_flock_data_analysis.ipynb"
+NOTEBOOK_SOURCE = CODE_DIR / "novi_flock_data_analysis.py"
+NOTEBOOK_NAME = "novi_flock_data_analysis.ipynb"
 DATA_DIR = BASE_DIR / "data"
 REVIEW_INPUT = BASE_DIR / "exports" / "novi-analysis" / "misuse_notebook_input.csv"
 SOURCE_INPUTS = [
@@ -33,7 +35,8 @@ SOURCE_INPUTS = [
     CODE_DIR / "foia" / "responses.md",
 ]
 COPY_IGNORE = shutil.ignore_patterns(
-    ".git", ".venv", "__pycache__", ".pytest_cache", "tmp", ".notebook-baselines", "*.pyc"
+    ".git", ".venv", "__pycache__", ".pytest_cache", "tmp", ".notebook-baselines",
+    "novi_flock_data_analysis.ipynb", "*.pyc"
 )
 
 
@@ -313,8 +316,8 @@ def capture(destination: Path, kernel_name: str) -> None:
             f"Refusing to replace existing baseline: {destination}\n"
             "Choose a new destination to capture a separate baseline."
         )
-    if not NOTEBOOK.is_file():
-        raise FileNotFoundError(NOTEBOOK)
+    if not NOTEBOOK_SOURCE.is_file():
+        raise FileNotFoundError(NOTEBOOK_SOURCE)
     missing = [path for path in SOURCE_INPUTS if not path.is_file()]
     if missing:
         raise FileNotFoundError("Required baseline inputs are missing:\n" + "\n".join(map(str, missing)))
@@ -332,7 +335,9 @@ def capture(destination: Path, kernel_name: str) -> None:
             run_dir = temp_root / label
             run_dir.mkdir()
             mirror = make_mirror(temp_root / f"{label}-workspace")
-            executed = run_dir / NOTEBOOK.name
+            notebook_path = mirror / "code" / NOTEBOOK_NAME
+            jupytext.write(jupytext.read(str(NOTEBOOK_SOURCE)), str(notebook_path), fmt="ipynb")
+            executed = run_dir / NOTEBOOK_NAME
             env_key = "FLOCK_INCLUDE_COMMENTARY"
             prior_value = os.environ.get(env_key)
             pythonpath_key = "PYTHONPATH"
@@ -343,7 +348,7 @@ def capture(destination: Path, kernel_name: str) -> None:
             )
             try:
                 pm.execute_notebook(
-                    str(mirror / "code" / NOTEBOOK.name),
+                    str(notebook_path),
                     str(executed),
                     kernel_name=kernel_name,
                     parameters={"INCLUDE_COMMENTARY": include_commentary},
@@ -411,8 +416,8 @@ def capture(destination: Path, kernel_name: str) -> None:
 
         manifest = {
             "captured_at_utc": datetime.now(timezone.utc).isoformat(),
-            "source": str(NOTEBOOK.relative_to(CODE_DIR)),
-            "source_sha256": sha256(NOTEBOOK),
+            "source": str(NOTEBOOK_SOURCE.relative_to(CODE_DIR)),
+            "source_sha256": sha256(NOTEBOOK_SOURCE),
             "git": git_identity(),
             "python": sys.version,
             "papermill": pm.__version__,

@@ -18,7 +18,7 @@ FLOCK_INCLUDE_COMMENTARY=false make execute
 make export
 ```
 
-The notebook calculates and presents the findings, with supporting tables and source information in its appendix. After running it in VS Code, save the executed notebook and run the final cell. That cell writes `../exports/novi-analysis/Novi_Flock_Analysis.md` and generates `Novi_Flock_Analysis.docx` from that Markdown (requires Pandoc). If you execute the notebook with `nbconvert`, run `scripts/export_report.py` after execution so the exports use the newly saved cell outputs. Both files use the same rendered narrative, charts, and tables. Generated TSVs, figures, queries, and runtime/source fingerprints also go to `../exports/novi-analysis/`. No second notebook is part of the workflow.
+The notebook calculates and presents the findings, with supporting tables and source information in its appendix. After running it in VS Code, save the executed notebook and run the final cell. That cell writes `../exports/novi-analysis/Novi_Flock_Analysis.md` and generates `Novi_Flock_Analysis.docx` from that Markdown (requires Pandoc). If you execute the notebook with `nbconvert`, run `scripts/export_report.py` after execution so the exports use the newly saved cell outputs. Both files use the same rendered narrative, charts, and tables. Generated TSVs, figures, queries, and runtime/source fingerprints also go to `../exports/novi-analysis/`. The Python source file is the notebook's tracked representation; there is one report notebook.
 
 ## Inputs and setup
 
@@ -32,11 +32,11 @@ make verify
 make versions
 ```
 
-`make setup` installs the locked dependencies into the project-local `.venv`, registers the `flockdata` Jupyter kernel in that environment, and installs this clone's local Git notebook filter and textconv settings. Run it again after recreating the environment or changing checkout location. Git does not transfer `.git/config` when someone clones the repository, so each clone must run setup once. The filter strips notebook outputs from staged Git content while leaving the working notebook available for editing. It keeps stable cell IDs and makes local notebook diffs ignore execution counts and output noise.
+`make setup` installs the locked dependencies into the project-local `.venv` and registers the `flockdata` Jupyter kernel in that environment. The tracked source is `novi_flock_data_analysis.py`, a Python file with notebook cell markers. The `.ipynb` is a local working copy and is ignored by Git. `make notebook` creates it from the tracked source if it is missing; `make sync` synchronizes changes between the paired files.
 
 In VS Code, select `.venv/bin/python` as the notebook kernel. The `flockdata` kernel is installed inside `.venv`; setup refreshes it for the current checkout. Pandoc is a separate system dependency required to create DOCX files and is reported by `make versions`.
 
-Other Makefile commands are `make test` for pytest, `make integration` for the opt-in full-notebook Papermill test, `make misuse-workflow` to refresh candidates, import review fields, and rebuild notebook inputs, `make notebook` to open JupyterLab, `make execute` to run the notebook in place, `make export` to export the saved notebook, and `make verify` to check the editable package, kernel, and Git filter. `make baseline BASELINE=... DESTINATION=...` runs the two-mode Papermill comparison against an existing Phase 0 capture.
+Other Makefile commands are `make test` for pytest, `make integration` for the opt-in full-notebook Papermill test, `make misuse-workflow` to refresh candidates, import review fields, and rebuild notebook inputs, `make notebook` to open JupyterLab, `make execute` to run the notebook in place, `make export` to export the saved notebook, and `make verify` to check the editable package and kernel. `make baseline BASELINE=... DESTINATION=...` runs the two-mode Papermill comparison against an existing Phase 0 capture.
 
 Notebook execution uses a local loopback socket and loads the large CSVs into memory. Each output run records package versions and hashes of the source files/code used.
 
@@ -47,7 +47,8 @@ FlockData/
 ├── data/novi/                      # Original source data and Directive 581 PDF
 ├── exports/novi-analysis/          # Generated Markdown/Word reports and supporting data
 └── code/
-    ├── novi_flock_data_analysis.ipynb
+    ├── novi_flock_data_analysis.py  # Tracked notebook source
+    ├── novi_flock_data_analysis.ipynb # Local working copy, generated as needed
     ├── scripts/export_report.py   # Re-export Markdown and DOCX from the saved notebook
     ├── scripts/misuse_workflow.py  # IJ candidate, review, and preparation CLI
     ├── flock/                      # Analysis, quality, story helpers, exports
@@ -55,7 +56,7 @@ FlockData/
     └── EXPORTS.md                  # Export row grains and interpretation
 ```
 
-`novi_flock_data_analysis.ipynb` is the reviewed, editable report and the sole source for the narrative and analysis flow.
+`novi_flock_data_analysis.py` is the reviewed, editable source for the narrative and analysis flow. The ignored `.ipynb` is generated from it when needed.
 
 The article-by-article process and review decisions are documented in [MISUSE_ARTICLE_REVIEW.md](MISUSE_ARTICLE_REVIEW.md). Agent confidence is a review score, not a calibrated probability; the current provisional acceptance threshold is 0.90. The workflow prepares `../exports/novi-analysis/misuse_notebook_input.csv`, the notebook’s sole misuse-specific input. It does not rerun article review.
 

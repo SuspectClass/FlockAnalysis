@@ -2,12 +2,11 @@ POETRY := poetry
 PYTHON := .venv/bin/python
 KERNEL_NAME := flockdata
 
-.PHONY: setup test integration misuse-workflow notebook execute export verify versions baseline
+.PHONY: setup test integration misuse-workflow materialize sync notebook execute export verify versions baseline
 
 setup:
 	POETRY_VIRTUALENVS_IN_PROJECT=true $(POETRY) sync
 	$(POETRY) run python -m ipykernel install --sys-prefix --name $(KERNEL_NAME) --display-name "Python (FlockData)"
-	$(POETRY) run python scripts/notebook_git_setup.py --install
 
 test:
 	$(POETRY) run python -m pytest
@@ -18,17 +17,22 @@ integration:
 misuse-workflow:
 	$(POETRY) run python scripts/misuse_workflow.py all
 
-notebook:
+materialize:
+	@test -f novi_flock_data_analysis.ipynb || $(POETRY) run jupytext --to ipynb --output novi_flock_data_analysis.ipynb novi_flock_data_analysis.py
+
+sync:
+	$(POETRY) run jupytext --sync novi_flock_data_analysis.py
+
+notebook: materialize
 	$(POETRY) run jupyter lab novi_flock_data_analysis.ipynb
 
-execute:
+execute: materialize sync
 	$(POETRY) run jupyter nbconvert --to notebook --execute --inplace novi_flock_data_analysis.ipynb --ExecutePreprocessor.timeout=300
 
 export:
 	$(POETRY) run python scripts/export_report.py
 
 verify:
-	$(PYTHON) scripts/notebook_git_setup.py --check
 	$(PYTHON) scripts/verify_project_setup.py
 
 versions:

@@ -8,7 +8,7 @@ Install the project with `make setup`, then capture both commentary modes from `
 .venv/bin/python scripts/notebook_baseline.py capture .notebook-baselines/pre-refactor-YYYY-MM-DD
 ```
 
-The command requires the configured `flockdata` Jupyter kernel and Pandoc. It refuses an existing destination and writes full run artifacts and a fingerprint manifest to the ignored, local-only `.notebook-baselines/` directory. Repeat against a fresh destination to compare every artifact; the comparator ignores only documented incidental metadata and reports differences in `comparison.json`.
+The command requires the configured `flockdata` Jupyter kernel and Pandoc. It creates an `.ipynb` from the tracked Python percent-format source inside an isolated mirror, then refuses an existing destination and writes full run artifacts and a fingerprint manifest to the ignored, local-only `.notebook-baselines/` directory. Repeat against a fresh destination to compare every artifact; the comparator ignores only documented incidental metadata and reports differences in `comparison.json`.
 
 Check capture metadata and comparator sensitivity:
 
@@ -57,4 +57,10 @@ Validated on October 29, 2026 against the supplied audit exports, October 5 shar
 - The supplied policy file is included at `../data/novi/Novi_PD_Directive_581_Flock_Safety_Camera_System_2026-01-14.pdf`; its size and SHA-256 are exported in `policy_provenance.tsv`.
 - `git diff --check` passed. Source limits remain as described in the notebook: these logs do not show whether a search returned a result, identify the particular camera image/person/vehicle searched, or connect searches to incidents in the IJ database.
 
-To reproduce the prepared misuse tables, run `make misuse-workflow` from `code/`, then execute `novi_flock_data_analysis.ipynb`. This refreshes candidates, imports review fields when present, and rebuilds the notebook inputs and supporting exports. Change the parameter cell or set `FLOCK_INCLUDE_COMMENTARY=false` for data-only output in the same notebook. The environment command is documented in `README.md`.
+To reproduce the prepared misuse tables, run `make misuse-workflow` from `code/`, then execute `novi_flock_data_analysis.ipynb` (created by `make notebook` if needed). This refreshes candidates, imports review fields when present, and rebuilds the notebook inputs and supporting exports. Change the parameter cell or set `FLOCK_INCLUDE_COMMENTARY=false` for data-only output in the same notebook. The environment command is documented in `README.md`.
+
+## Python-source notebook workflow (November 1, 2026)
+
+- The paired Python percent-format file is now the tracked source; the `.ipynb` is ignored and remains a local working artifact.
+- `make notebook` materializes the local notebook if absent. `make sync` reconciles the paired files, and `make execute` synchronizes then executes the notebook.
+- Papermill captures now construct the notebook from the tracked Python source inside each isolated mirror.
