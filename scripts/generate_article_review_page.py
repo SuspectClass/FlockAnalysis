@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Build the standalone multi-agency IJ article-review page."""
 import csv
+import argparse
 import hashlib
 import json
 from pathlib import Path
 
-from flock.agreements import STATES, identity
+from flock.agreements import identity
 from flock.article_review import load_review_overrides, normalize_decision
 
 CODE = Path(__file__).resolve().parents[1]
@@ -13,8 +14,7 @@ EXPORTS = CODE.parent / "exports/novi-analysis"
 SOURCE = EXPORTS / "misuse_article_review.tsv"
 SNAPSHOT = CODE.parent / "data/novi/SharedNetworks_2026_October_5.csv"
 DETAIL = EXPORTS / "misuse_shared_agency_detail.tsv"
-OUT_CSV = EXPORTS / "article-agency-review.csv"
-OUT_HTML = EXPORTS / "article-agency-review.html"
+OUT_DIR = EXPORTS / "reviews"
 TEMPLATE = Path(__file__).with_name("article_review_page.html")
 FIELDS = [
     "schema_version", "original_source_url", "source_title", "incident_ids",
@@ -40,8 +40,35 @@ def json_for_script(value):
 
 
 def main():
-    articles = read_rows(SOURCE, "\t")
-    incidents = read_rows(EXPORTS / "misuse_reports_joined.tsv", "\t")
+    parser = argparse.ArgumentParser(description="Generate an article review page from an IJ-compatible TSV.")
+    parser.add_argument("--input", type=Path, default=SOURCE, help="TSV with one row per article URL (default: IJ review input).")
+    parser.add_argument("--review-name", help="Explicit batch name; defaults to the input filename stem.")
+    parser.add_argument("--output-dir", type=Path, default=OUT_DIR)
+    parser.add_argument("--store", type=Path, help="Optional durable review store to preload.")
+    parser.add_argument("--no-store", action="store_true", help="Do not preload a durable store; use the input file only.")
+    args = parser.parse_args()
+    source = args.input.expanduser().resolve()
+    name = args.review_name or source.stem
+    if not name or any(ch not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_" for ch in name):
+        parser.error("review name may contain only letters, numbers, hyphens, and underscores")
+    output_dir = args.output_dir.resolve()
+    output_dir.mkdir(parents=True, exist_ok=True)
+    out_csv, out_html = output_dir / f"{name}-review-queue.csv", output_dir / f"{name}.html"
+    manifest_path = output_dir / ".review-batches.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.exists() else {}
+    prior_source = manifest.get(name)
+    if prior_source and Path(prior_source).resolve() != source:
+        parser.error(f"review name {name!r} is already assigned to {prior_source}; choose --review-name")
+    if source != SOURCE.resolve() and not prior_source and (out_csv.exists() or out_html.exists()):
+        parser.error(f"review outputs already exist for {name!r}; choose --review-name to avoid overwriting another batch")
+    articles = read_rows(source, "\t")
+    article_urls = [row.get("original_source_url", "").strip() for row in articles]
+    if not article_urls or any(not url for url in article_urls):
+        raise ValueError(f"Input must contain at least one article and a nonblank original_source_url on every row: {source}")
+    if len(article_urls) != len(set(article_urls)):
+        raise ValueError(f"Input must contain one row per article URL: {source}")
+    incident_path = EXPORTS / "misuse_reports_joined.tsv" if source == SOURCE.resolve() else None
+    incidents = read_rows(incident_path, "\t") if incident_path and incident_path.is_file() else []
     incident_details = {}
     for item in incidents:
         incident_details.setdefault(item.get("original_source_url", ""), []).append({
@@ -51,37 +78,69 @@ def main():
             "incident_type": item.get("incident_type", ""),
             "summary": item.get("summary", ""),
         })
-    detail = read_rows(DETAIL, "\t")
     allow = {}
-    for row in detail:
-        if row.get("outgoing", "").casefold() == "true":
-            state, agency = row.get("snapshot_state_code", ""), row.get("snapshot_agency_key", "")
+    for row in read_rows(SNAPSHOT, ","):
+        if "Novi MI PD" in row.get("Networks I'm Sharing", ""):
+            state, agency = identity(row.get("Organization Name", ""))
             if state and agency:
-                allow[f"{state}|{agency}"] = row.get("organization_name", "").strip()
-    if not allow:
-        for row in read_rows(SNAPSHOT, ","):
-            if "Novi MI PD" in row.get("Networks I'm Sharing", ""):
-                state, agency = identity(row.get("Organization Name", ""))
-                if state and agency:
-                    allow[f"{state}|{agency}"] = row["Organization Name"].strip()
+                allow[f"{state}|{agency}"] = row["Organization Name"].strip()
 
-    overrides = load_review_overrides()
+    store = args.store or (CODE.parent / "data" / "ij_article_review_overrides.csv" if source == SOURCE.resolve()
+                           else CODE.parent / "data" / "article_review_batches" / f"{name}-overrides.csv")
+    overrides = {} if args.no_store else load_review_overrides(store)
+    human_json = {}
+    human_corrections = {}
+    for article in articles:
+        try:
+            for saved_row in json.loads(article.get("human_review_json", "") or "[]"):
+                human_json.setdefault(article.get("original_source_url", "").strip(), []).append({
+                    **saved_row,
+                    "human_decision": saved_row.get("human_decision", saved_row.get("decision", "pending")),
+                    "human_reviewer": saved_row.get("human_reviewer", saved_row.get("reviewer", "")),
+                    "human_notes": saved_row.get("human_notes", saved_row.get("notes", "")),
+                })
+            corrections = json.loads(article.get("human_corrections_json", "") or "{}")
+            if corrections:
+                human_corrections[article.get("original_source_url", "").strip()] = corrections
+        except (TypeError, json.JSONDecodeError):
+            raise ValueError(f"Invalid human_review_json for {article.get('original_source_url', '')}")
     result = []
     for article in articles:
         url = article.get("original_source_url", "").strip()
         if not url:
             continue
         details = incident_details.get(url, [])
-        state, _ = identity(article.get("source_title", ""))
         candidates = [x.strip() for x in article.get("candidate_names", "").split(" | ") if x.strip()]
         recs = [x.strip() for x in article.get("reviewed_department", "").split(" | ") if x.strip()]
 
         def allowed_name(name):
-            code, key = identity(name, STATES.get(state, None))
+            # The article title may contain a state name as an ordinary place
+            # word (for example, "Michigan City"). Resolve each agency from
+            # its own label so an inferred title state cannot override IN/IL.
+            code, key = identity(name)
             return f"{code}|{key}" in allow if code and key else False
 
+        invalid_recs = [name for name in recs if not allowed_name(name)]
+        if invalid_recs:
+            raise ValueError(f"{url}: proposed agency name(s) are not in Novi's outward-sharing roster: {', '.join(invalid_recs)}")
         has_allowed = any(allowed_name(name) for name in candidates + recs)
         saved = overrides.get(url, {})
+        if not saved and (human_json.get(url) or human_corrections.get(url)):
+            saved = {"association": human_json.get(url, [])}
+            corrections = human_corrections.get(url, {})
+            article_correction = corrections.get("article", {})
+            if article_correction:
+                saved["article_correction"] = [article_correction]
+            saved["incident_correction"] = [{
+                "incident_id": item.get("incident_id", ""),
+                "corrected_incident_type": item.get("incident_type", ""),
+                "corrected_date_display": item.get("date_display", ""),
+                "corrected_summary": item.get("summary", ""),
+            } for item in corrections.get("incidents", [])]
+            saved["supplementary_source"] = [{
+                "supplementary_url": item.get("url", ""),
+                "supplementary_text": item.get("text", ""),
+            } for item in corrections.get("supplementary_sources", [])]
         article_corrections = saved.get("article_correction", [])
         article_correction = article_corrections[0] if article_corrections else {}
         incident_corrections = {
@@ -147,7 +206,7 @@ def main():
 
         if recs:
             for rec in recs:
-                code, key = identity(rec, STATES.get(state, None))
+                code, key = identity(rec)
                 agency_key = f"{code}|{key}" if code and key else ""
                 label = allow.get(agency_key, "")
                 is_allowed = bool(label)
@@ -170,17 +229,26 @@ def main():
                 "reviewed_at": "", "base_revision": "0",
             }))
 
-    with OUT_CSV.open("w", encoding="utf-8-sig", newline="") as stream:
+    with out_csv.open("w", encoding="utf-8-sig", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=FIELDS)
         writer.writeheader()
         writer.writerows(result)
     page = TEMPLATE.read_text(encoding="utf-8").replace("/*__DATA__*/", json_for_script(result))
     page = page.replace("/*__AGENCIES__*/", json_for_script([{"key": k, "label": v} for k, v in sorted(allow.items())]))
-    OUT_HTML.write_text(page, encoding="utf-8")
+    page = page.replace("/*__EXPORT_NAME__*/", json_for_script(f"{name}-changes.csv"))
+    page = page.replace("/*__SOURCE_LABEL__*/", json_for_script("IJ" if source == SOURCE.resolve() else "Article source"))
+    # Move generated IJ page while retaining browser drafts saved under the previous filename.
+    migration = ""
+    if source == SOURCE.resolve():
+        migration = """try{for(const [oldPrefix,target] of [['article-review-multi-v1:',storageKey],['article-review-corrections-v1:',correctionStorageKey],['article-review-reviewer-v1:',reviewerStorageKey]]){if(!localStorage.getItem(target)){for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k?.startsWith(oldPrefix)&&k.includes('article-agency-review.html')){localStorage.setItem(target,localStorage.getItem(k));break}}}}}catch(e){console.warn('[article-review] could not migrate prior browser drafts',e)}"""
+    page = page.replace("/*__MIGRATE_DRAFTS__*/", migration)
+    out_html.write_text(page, encoding="utf-8")
+    manifest[name] = str(source)
+    manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     print(f"Wrote {len(articles)} articles as {len(result)} article-agency rows")
     print(f"Allowlist: {len(allow)} keyed agencies")
-    print(f"CSV: {OUT_CSV}")
-    print(f"HTML: {OUT_HTML}")
+    print(f"CSV: {out_csv}")
+    print(f"HTML: {out_html}")
 
 
 if __name__ == "__main__":

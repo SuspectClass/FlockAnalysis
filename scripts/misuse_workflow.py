@@ -7,8 +7,8 @@ agency matches.
 
 The interactive article-review sequence from code/ is:
   make prepare-article-review
-  # Review the generated HTML page and export article-review-changes.csv.
-  make import-article-review FILE="$HOME/Downloads/article-review-changes.csv"
+  # Review the generated HTML page and export misuse_article_review-changes.csv.
+  make import-article-review FILE="$HOME/Downloads/misuse_article_review-changes.csv"
 
 The lower-level data workflow is also available:
   .venv/bin/python scripts/misuse_workflow.py candidates
@@ -35,7 +35,7 @@ from flock.misuse import (
     ARTICLE_RESULTS_FILE, MISUSE_MATCH_FILE, apply_article_reviews,
     build_match_file, prepare_analysis_exports,
 )
-from flock.article_review import ARTICLE_REVIEW_STORE, import_review_csv
+from flock.article_review import ARTICLE_REVIEW_STORE, import_review_csv, merge_review_into_input
 from flock.rigor import prepare
 
 
@@ -68,25 +68,64 @@ def run_all(min_agent_confidence=0.90):
     prepare_exports(import_agent_reviews=False)
 
 
-def prepare_article_review(min_agent_confidence=0.90):
-    """Refresh the review context and generate the standalone review page."""
-    run_all(min_agent_confidence)
-    subprocess.run(
-        [sys.executable, str(CODE_DIR / 'scripts' / 'generate_article_review_page.py')],
-        check=True,
-    )
-    review_page = EXPORTS_DIR / 'article-agency-review.html'
+def _batch_store(source_file, review_name=None):
+    name = review_name or Path(source_file).stem
+    if not name or any(ch not in 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_' for ch in name):
+        raise ValueError('Review name may contain only letters, numbers, hyphens, and underscores.')
+    return CODE_DIR.parent / 'data' / 'article_review_batches' / f'{name}-overrides.csv'
+
+
+def _generate_page(source_file=None, review_name=None, store=None, no_store=False):
+    command = [sys.executable, str(CODE_DIR / 'scripts' / 'generate_article_review_page.py')]
+    if source_file:
+        command += ['--input', str(Path(source_file).expanduser().resolve())]
+    if review_name:
+        command += ['--review-name', review_name]
+    if store:
+        command += ['--store', str(store)]
+    if no_store:
+        command += ['--no-store']
+    subprocess.run(command, check=True)
+
+
+def prepare_article_review(min_agent_confidence=0.90, source_file=None, review_name=None):
+    """Refresh the IJ queue by default, or generate a page for an alternate TSV."""
+    if source_file is None:
+        run_all(min_agent_confidence)
+        source_file = EXPORTS_DIR / 'misuse_article_review.tsv'
+        store = ARTICLE_REVIEW_STORE
+    else:
+        source_file = Path(source_file).expanduser().resolve()
+        if not source_file.is_file():
+            raise FileNotFoundError(source_file)
+        store = _batch_store(source_file, review_name)
+    _generate_page(source_file, review_name, store)
+    output_name = review_name or Path(source_file).stem
+    review_page = EXPORTS_DIR / 'reviews' / f'{output_name}.html'
     print('Next: open this page in your browser, review the articles, then export your changes as a CSV.',
           file=sys.stderr, flush=True)
     print(review_page.as_uri(), file=sys.stderr, flush=True)
 
 
-def import_article_review(path):
-    result = import_review_csv(path)
+def import_article_review(path, source_file=None, review_name=None, merge_input=False):
+    source_file = Path(source_file).expanduser().resolve() if source_file else EXPORTS_DIR / 'misuse_article_review.tsv'
+    is_ij = source_file.resolve() == (EXPORTS_DIR / 'misuse_article_review.tsv').resolve()
+    if merge_input and is_ij:
+        raise ValueError('MERGE_INPUT=1 is not allowed for the IJ article-review input.')
+    store = ARTICLE_REVIEW_STORE if is_ij else _batch_store(source_file, review_name)
+    if merge_input:
+        merged = merge_review_into_input(path, source_file)
+        logging.getLogger(__name__).info('Merged review decisions into %s (backup: %s)', merged['path'], merged['backup'])
+        _generate_page(source_file, review_name, no_store=True)
+        return
+    result = import_review_csv(path, store_path=store, source_file=source_file)
     logging.getLogger(__name__).info(
         'Review CSV: %s changed records, %s unchanged, across %s articles.',
         result['imported'], result['unchanged'], result['articles'])
-    logging.getLogger(__name__).info('Merged review decisions and corrections into %s', ARTICLE_REVIEW_STORE)
+    logging.getLogger(__name__).info('Merged review decisions and corrections into %s', store)
+    if not is_ij:
+        _generate_page(source_file, review_name, store)
+        return
     try:
         prepare_exports()
         subprocess.run([sys.executable, str(CODE_DIR / 'scripts' / 'generate_article_review_page.py')], check=True)
@@ -116,11 +155,16 @@ def main():
     all_parser = subparsers.add_parser('all', help='Refresh candidates, apply agent recommendations if present, and prepare notebook exports.')
     all_parser.add_argument('--min-agent-confidence', type=float, default=0.90,
                             help='Minimum agent confidence from 0 to 1 accepted without human review (default: 0.90).')
-    review_parser = subparsers.add_parser('prepare-article-review', help='Refresh article review data and generate the local review page.')
+    review_parser = subparsers.add_parser('prepare-article-review', help='Refresh the IJ review data by default, or generate a page for an alternate TSV.')
     review_parser.add_argument('--min-agent-confidence', type=float, default=0.90,
                                help='Minimum agent confidence from 0 to 1 accepted without human review (default: 0.90).')
-    import_parser = subparsers.add_parser('import-article-review', help='Validate and import the review CSV, then rebuild report inputs and the review page.')
+    review_parser.add_argument('--input', type=Path, help='Alternate IJ-compatible TSV; skips all IJ refresh steps.')
+    review_parser.add_argument('--review-name', help='Optional unique batch name when input basenames collide.')
+    import_parser = subparsers.add_parser('import-article-review', help='Validate and import a review CSV against the selected input batch.')
     import_parser.add_argument('file', type=Path, help='CSV downloaded from the review page.')
+    import_parser.add_argument('--input', type=Path, help='The input TSV used to generate this review page (default: IJ).')
+    import_parser.add_argument('--review-name', help='Batch name used when generating the review page.')
+    import_parser.add_argument('--merge-input', action='store_true', help='Merge human decisions into a non-IJ input TSV.')
     args = parser.parse_args()
     if args.command == 'candidates':
         result = build_match_file()
@@ -134,9 +178,9 @@ def main():
     elif args.command == 'prepare':
         prepare_exports(min_agent_confidence=args.min_agent_confidence)
     elif args.command == 'prepare-article-review':
-        prepare_article_review(min_agent_confidence=args.min_agent_confidence)
+        prepare_article_review(min_agent_confidence=args.min_agent_confidence, source_file=args.input, review_name=args.review_name)
     elif args.command == 'import-article-review':
-        import_article_review(args.file)
+        import_article_review(args.file, source_file=args.input, review_name=args.review_name, merge_input=args.merge_input)
     else:
         run_all(args.min_agent_confidence)
 

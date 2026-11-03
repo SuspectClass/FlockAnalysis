@@ -40,7 +40,7 @@ make versions
 
 In VS Code, select `.venv/bin/python` as the notebook kernel. The `flockdata` kernel is installed inside `.venv`; setup refreshes it for the current checkout. Pandoc is a separate system dependency required to create DOCX files and is reported by `make versions`.
 
-Other Makefile commands are `make test` for pytest, `make integration` for the opt-in full-notebook Papermill test, `make misuse-workflow` to refresh candidate and notebook-input data, `make prepare-article-review` to prepare the article-review queue and generate its page, `make import-article-review FILE=...` to validate and apply an exported review, `make notebook` to open JupyterLab, `make execute` to run the notebook in place, `make export` to export the saved notebook, and `make verify` to check the editable package and kernel. `make baseline` runs the two-mode Papermill comparison against the current accepted capture; use `make baseline ARGS="--help"` for its options.
+Other Makefile commands are `make test` for pytest, `make integration` for the opt-in full-notebook Papermill test, `make misuse-workflow` to refresh candidate and notebook-input data, `make prepare-article-review` to prepare the default IJ queue, `make import-article-review FILE=...` to validate and apply an IJ export, `make notebook` to open JupyterLab, `make execute` to run the notebook in place, `make export` to export the saved notebook, and `make verify` to check the editable package and kernel. `make baseline` runs the two-mode Papermill comparison against the current accepted capture; use `make baseline ARGS="--help"` for its options.
 
 Notebook execution uses a local loopback socket and loads the large CSVs into memory. Each output run records package versions and hashes of the source files/code used.
 
@@ -67,15 +67,15 @@ The article-by-article process and review decisions are documented in [MISUSE_AR
 
 ## Review IJ articles and record corrections
 
-From `code/`, prepare the review queue and generate the local review page:
+From `code/`, prepare the IJ review queue and generate its local page:
 
 ```bash
 make prepare-article-review
 ```
 
-Open `../exports/novi-analysis/article-agency-review.html` in a
+Open `../exports/novi-analysis/reviews/misuse_article_review.html` in a
 browser. The page reviews articles by URL, with one association row per Novi
-sharing agency. Its **IJ article corrections** section records optional title
+sharing agency. Its **Article corrections** section records optional title
 and URL replacements, plus incident type, report date/period, and description
 corrections keyed by incident ID. Use correction notes to record the reason or
 supporting source. The original IJ values remain visible in the form.
@@ -85,14 +85,14 @@ Agency edits and corrections autosave in that browser's Local Storage. Use
 `association`, `article_correction`, `incident_correction`, and
 `supplementary_source` rows. **Import
 review CSV** restores an exported file into the page. Keep the CSV as the
-durable handoff; browser storage is specific to the browser and page path.
+durable handoff; browser storage is specific to the browser and page path. The IJ batch downloads as `misuse_article_review-changes.csv`.
 Article sites may block the embedded preview; use **Open article in new tab**.
 
 Import the downloaded CSV to validate and persist the changes, then rebuild
 the notebook input and review page:
 
 ```bash
-make import-article-review FILE="$HOME/Downloads/article-review-changes.csv"
+make import-article-review FILE="$HOME/Downloads/misuse_article_review-changes.csv"
 ```
 
 Import validates the whole CSV before writing, merges it into the durable
@@ -101,6 +101,38 @@ Import validates the whole CSV before writing, merges it into the durable
 notebook is not rerun automatically; run it after importing to use the updated
 agency associations and article corrections. `make misuse-workflow` also
 preserves and applies the imported overrides when rebuilding its outputs.
+
+### Review an alternate article batch
+
+An agent can provide a tab-separated file with one row per article URL in the
+same format as `misuse_article_review.tsv`. Prepare a separate page by passing
+that file; IJ data is not refreshed for this command:
+
+```bash
+make prepare-article-review INPUT="$HOME/path/to/non_ij_misuse_article_review.tsv"
+```
+
+The page and review queue are written under
+`../exports/novi-analysis/reviews/` using the input basename. The browser
+downloads `<basename>-changes.csv`. If two inputs share a basename, pass
+`REVIEW_NAME=...` to both commands to give the batch a unique name. Drafts are
+isolated by generated page path, and imported results are kept in a separate
+`../data/article_review_batches/` store for each batch.
+
+Import against the same input file. This validates all URLs and incident IDs
+against that batch and rebuilds its page:
+
+```bash
+make import-article-review INPUT="$HOME/path/to/non_ij_misuse_article_review.tsv" \
+  FILE="$HOME/Downloads/non_ij_misuse_article_review-changes.csv"
+```
+
+For non-IJ batches only, add `MERGE_INPUT=1` to also write association-level
+human decisions into an importer-managed `human_review_json` column in the input
+TSV. The command validates first, saves a timestamped backup, then atomically
+replaces the input and regenerates the page. IJ input is never changed, and
+`MERGE_INPUT=1` is refused for it. This review phase records decisions and
+corrections; it does not add articles or incidents to the notebook.
 
 The prior Google Doc used for numeric comparison is available at: https://docs.google.com/document/d/1yndDCXsbwjGoai9rYCRNW-Eo-nEMuo8hhHnzxsOyH6U/edit
 

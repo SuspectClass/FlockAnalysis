@@ -18,11 +18,11 @@ misuse-workflow:
 	$(POETRY) run python scripts/misuse_workflow.py all
 
 prepare-article-review:
-	$(POETRY) run python scripts/misuse_workflow.py prepare-article-review
+	$(POETRY) run python scripts/misuse_workflow.py prepare-article-review $(if $(INPUT),--input "$(INPUT)") $(if $(REVIEW_NAME),--review-name "$(REVIEW_NAME)")
 
 import-article-review:
 	@test -n "$(FILE)" || (echo "Set FILE to the CSV exported from the review page"; exit 2)
-	$(POETRY) run python scripts/misuse_workflow.py import-article-review "$(FILE)"
+	$(POETRY) run python scripts/misuse_workflow.py import-article-review "$(FILE)" $(if $(INPUT),--input "$(INPUT)") $(if $(REVIEW_NAME),--review-name "$(REVIEW_NAME)") $(if $(filter 1 true yes,$(MERGE_INPUT)),--merge-input)
 
 materialize:
 	@test -f novi_flock_data_analysis.ipynb || $(POETRY) run jupytext --to ipynb --output novi_flock_data_analysis.ipynb novi_flock_data_analysis.py

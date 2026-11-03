@@ -26,18 +26,72 @@ From `code/`, use these two commands for the article-review phase:
 
 ```bash
 make prepare-article-review
-make import-article-review FILE="$HOME/Downloads/article-review-changes.csv"
+make import-article-review FILE="$HOME/Downloads/misuse_article_review-changes.csv"
 ```
 
-The first refreshes the review data and generates the local page. The second
+The first refreshes the IJ review data and generates the local page. The second
 validates the downloaded CSV, applies its decisions and corrections, and
 refreshes the review data and page. The report notebook is not run as part of
 these review commands; run the standard report workflow when you are ready to
 update the report.
 
+### Review a non-IJ article batch
+
+Use the same review interface for article lists from another agent or source.
+The input contract is a tab-separated file with one row per unique article URL,
+using the `misuse_article_review.tsv` column names. Put proposed agencies in
+`reviewed_department`, separated by ` | ` when there is more than one. Each
+proposed agency must resolve to an agency in Novi's outward-sharing roster;
+the generator reports an error if a proposed name does not resolve. Do not add
+`human_review_json` to the input before review.
+
+1. Prepare the batch. This reads the alternate input and does not refresh or
+   modify IJ data:
+
+   ```bash
+   make prepare-article-review INPUT="$HOME/path/to/non_ij_misuse_article_review.tsv"
+   ```
+
+   The command prints one instruction and then the generated page URL as its
+   last line. The page and review queue are written to
+   `../exports/novi-analysis/reviews/`, named from the input basename. Open the
+   `.html` page in a browser. If another batch already uses that basename,
+   supply a unique `REVIEW_NAME=...` and use it on both prepare and import.
+
+2. Review articles in the page. Drafts are saved in browser Local Storage under
+   that page's identity. **Export changed rows CSV** downloads
+   `<input-basename>-changes.csv`; keep that file as the handoff.
+
+3. Import the downloaded CSV against the same input file:
+
+   ```bash
+   make import-article-review INPUT="$HOME/path/to/non_ij_misuse_article_review.tsv" \
+     FILE="$HOME/Downloads/non_ij_misuse_article_review-changes.csv"
+   ```
+
+   Import validates every URL, agency key, and incident correction against the
+   selected batch, stores results separately for this batch, and regenerates
+   its page. Importing one batch does not replace another batch's review data.
+
+4. If the reviewed decisions should replace the agent's original input, add
+   `MERGE_INPUT=1` to the import command. This is optional and only for non-IJ
+   inputs. It backs up the TSV, then atomically adds importer-owned
+   `human_review_json` and `human_corrections_json` columns while preserving
+   agent fields. The page is regenerated from the merged input. Never use this
+   option with the IJ input; the workflow refuses it. For example:
+
+   ```bash
+   make import-article-review INPUT="$HOME/path/to/non_ij_misuse_article_review.tsv" \
+     FILE="$HOME/Downloads/non_ij_misuse_article_review-changes.csv" MERGE_INPUT=1
+   ```
+
+5. Use the imported decisions or merged file in a later notebook-integration
+   step. The review/import commands do not add non-IJ articles or incidents to
+   the notebook or its IJ-based incident counts.
+
 ## Local multi-agency review page
 
-Open `../exports/novi-analysis/article-agency-review.html` in a
+Open `../exports/novi-analysis/reviews/misuse_article_review.html` in a
 browser. The default queue is limited to articles with at least one agency in
 Novi's outward-sharing set. Choose **All articles** or **No eligible Novi
 agency** to inspect other articles. Previously saved rows do not change an
@@ -46,10 +100,10 @@ article's allowlist eligibility.
 Review one association per supported Novi agency. The agency key is the
 relationship identifier; the label is for display. Mark an article unmatched
 when it does not support a link to an allowed agency. Use the separate
-**IJ article corrections** form for optional article title/URL corrections and
+**Article corrections** form for optional article title/URL corrections and
 incident-level type, report date/period, or description corrections. Attach
 reasoning and supporting sources in correction notes. Corrections are keyed by
-the original IJ URL and incident ID, so corrected URLs do not break the review
+the original article URL and incident ID, so corrected URLs do not break the review
 key.
 
 Association decisions use the stored values `pending`, `accepted`, `rejected`,

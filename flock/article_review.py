@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import csv
 from datetime import datetime, timezone
+import json
+import os
 import shutil
 import tempfile
 from pathlib import Path
@@ -59,12 +61,18 @@ def _read_csv(path):
         return list(csv.DictReader(stream))
 
 
-def _known_articles():
-    frame = pd.read_csv(MISUSE_SOURCE_FILE, encoding="utf-8-sig", dtype=str).fillna("")
+def _known_articles(source_file=MISUSE_SOURCE_FILE):
+    frame = pd.read_csv(source_file, sep="\t" if str(source_file).lower().endswith((".tsv", ".tab")) else ",",
+                        encoding="utf-8-sig", dtype=str).fillna("")
+    if "original_source_url" not in frame:
+        raise ValueError(f"Review input must contain original_source_url: {source_file}")
     urls = set(frame.original_source_url.str.strip())
     incidents = {}
-    for row in frame[["original_source_url", "incident_id"]].to_dict("records"):
-        incidents.setdefault(row["original_source_url"].strip(), set()).add(row["incident_id"].strip())
+    if "incident_id" in frame:
+        for row in frame[["original_source_url", "incident_id"]].to_dict("records"):
+            incidents.setdefault(row["original_source_url"].strip(), set()).add(row["incident_id"].strip())
+    for url in urls:
+        incidents.setdefault(url, set())
     return urls, incidents
 
 
@@ -79,10 +87,10 @@ def _allowed_agencies():
     return allowed
 
 
-def _validate(rows):
+def _validate(rows, *, source_file=MISUSE_SOURCE_FILE):
     if not rows:
         raise ValueError("Review CSV contains no rows.")
-    known_urls, incidents = _known_articles()
+    known_urls, incidents = _known_articles(source_file)
     allowed = _allowed_agencies()
     seen = set()
     rows_by_url = {}
@@ -156,10 +164,10 @@ def _validate(rows):
     return rows_by_url
 
 
-def import_review_csv(path, *, dry_run=False, store_path=ARTICLE_REVIEW_STORE):
+def import_review_csv(path, *, dry_run=False, store_path=ARTICLE_REVIEW_STORE, source_file=MISUSE_SOURCE_FILE):
     """Validate and merge one exported review CSV into the durable store."""
     incoming = _read_csv(path)
-    by_url = _validate(incoming)
+    by_url = _validate(incoming, source_file=source_file)
     store_path = Path(store_path)
     existing = _read_csv(store_path) if store_path.is_file() else []
     incoming_urls = set(by_url)
@@ -188,6 +196,66 @@ def import_review_csv(path, *, dry_run=False, store_path=ARTICLE_REVIEW_STORE):
         writer.writerows(merged)
     tmp.replace(store_path)
     return {"imported": changed, "unchanged": unchanged, "articles": len(by_url), "path": store_path}
+
+
+def merge_review_into_input(review_csv, source_file, *, backup_dir=None):
+    """Merge validated association decisions into an IJ-compatible non-IJ input TSV."""
+    source_file = Path(source_file).expanduser().resolve()
+    by_url = _validate(_read_csv(review_csv), source_file=source_file)
+    delimiter = "\t" if source_file.suffix.lower() in {".tsv", ".tab"} else ","
+    with source_file.open(encoding="utf-8-sig", newline="") as stream:
+        reader = csv.DictReader(stream, delimiter=delimiter)
+        fields = list(reader.fieldnames or [])
+        source_rows = list(reader)
+    if not fields or "original_source_url" not in fields:
+        raise ValueError("Input file must have a header including original_source_url.")
+    urls = [row.get("original_source_url", "").strip() for row in source_rows]
+    if len(urls) != len(set(urls)):
+        raise ValueError("Merge mode requires exactly one input row per article URL.")
+    if "human_review_json" not in fields:
+        fields.append("human_review_json")
+    if "human_corrections_json" not in fields:
+        fields.append("human_corrections_json")
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    for row in source_rows:
+        url = row.get("original_source_url", "").strip()
+        if url not in by_url:
+            continue
+        associations = [item for item in by_url[url] if item["record_type"] == "association"]
+        payload = [{
+            "association_id": item["association_id"], "agency_key": item["agency_key"],
+            "agency_label": item["agency_label"], "decision": item["human_decision"],
+            "reviewer": item["human_reviewer"], "notes": item["human_notes"],
+            "reviewed_at": item["reviewed_at"] or now,
+        } for item in associations]
+        row["human_review_json"] = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+        article_corrections = [item for item in by_url[url] if item["record_type"] == "article_correction"]
+        incident_corrections = [item for item in by_url[url] if item["record_type"] == "incident_correction"]
+        supplements = [item for item in by_url[url] if item["record_type"] == "supplementary_source"]
+        row["human_corrections_json"] = json.dumps({
+            "article": ({field: article_corrections[0][field] for field in (
+                "correction_source_title", "correction_source_url", "correction_notes")}
+                if article_corrections else {}),
+            "incidents": [{"incident_id": item["incident_id"], "incident_type": item["corrected_incident_type"],
+                           "date_display": item["corrected_date_display"], "summary": item["corrected_summary"]}
+                          for item in incident_corrections],
+            "supplementary_sources": [{"url": item["supplementary_url"], "text": item["supplementary_text"]}
+                                      for item in supplements],
+        }, ensure_ascii=False, separators=(",", ":"))
+    backup_dir = Path(backup_dir or CODE_DIR / "tmp" / "article-review-backups")
+    backup_dir.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+    backup = backup_dir / f"{source_file.stem}.{stamp}.bak{source_file.suffix}"
+    shutil.copy2(source_file, backup)
+    with tempfile.NamedTemporaryFile("w", encoding="utf-8-sig", newline="", dir=source_file.parent,
+                                     prefix=f".{source_file.name}.", delete=False) as stream:
+        tmp = Path(stream.name)
+        writer = csv.DictWriter(stream, fieldnames=fields, delimiter=delimiter)
+        writer.writeheader()
+        writer.writerows(source_rows)
+    os.chmod(tmp, source_file.stat().st_mode)
+    tmp.replace(source_file)
+    return {"articles": len(by_url), "path": source_file, "backup": backup}
 
 
 def load_review_overrides(store_path=ARTICLE_REVIEW_STORE):
