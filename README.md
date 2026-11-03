@@ -36,7 +36,7 @@ make versions
 
 In VS Code, select `.venv/bin/python` as the notebook kernel. The `flockdata` kernel is installed inside `.venv`; setup refreshes it for the current checkout. Pandoc is a separate system dependency required to create DOCX files and is reported by `make versions`.
 
-Other Makefile commands are `make test` for pytest, `make integration` for the opt-in full-notebook Papermill test, `make misuse-workflow` to refresh candidates, import review fields, and rebuild notebook inputs, `make notebook` to open JupyterLab, `make execute` to run the notebook in place, `make export` to export the saved notebook, and `make verify` to check the editable package and kernel. `make baseline` runs the two-mode Papermill comparison against the current accepted capture; use `make baseline ARGS="--help"` for its options.
+Other Makefile commands are `make test` for pytest, `make integration` for the opt-in full-notebook Papermill test, `make misuse-workflow` to refresh candidate and notebook-input data, `make prepare-article-review` to prepare the article-review queue and generate its page, `make import-article-review FILE=...` to validate and apply an exported review, `make notebook` to open JupyterLab, `make execute` to run the notebook in place, `make export` to export the saved notebook, and `make verify` to check the editable package and kernel. `make baseline` runs the two-mode Papermill comparison against the current accepted capture; use `make baseline ARGS="--help"` for its options.
 
 Notebook execution uses a local loopback socket and loads the large CSVs into memory. Each output run records package versions and hashes of the source files/code used.
 
@@ -45,6 +45,7 @@ Notebook execution uses a local loopback socket and loads the large CSVs into me
 ```text
 FlockData/
 ├── data/novi/                      # Original source data and Directive 581 PDF
+├── data/derived/                   # Generated notebook input data
 ├── exports/novi-analysis/          # Generated Markdown/Word reports and supporting data
 └── code/
     ├── novi_flock_data_analysis.py  # Tracked notebook source
@@ -58,7 +59,44 @@ FlockData/
 
 `novi_flock_data_analysis.py` is the reviewed, editable source for the narrative and analysis flow. The ignored `.ipynb` is generated from it when needed.
 
-The article-by-article process and review decisions are documented in [MISUSE_ARTICLE_REVIEW.md](MISUSE_ARTICLE_REVIEW.md). Agent confidence is a review score, not a calibrated probability; the current provisional acceptance threshold is 0.90. The workflow prepares `../exports/novi-analysis/misuse_notebook_input.csv`, the notebook’s sole misuse-specific input. It does not rerun article review.
+The article-by-article process and review decisions are documented in [MISUSE_ARTICLE_REVIEW.md](MISUSE_ARTICLE_REVIEW.md). Agent confidence is a review score, not a calibrated probability; the current provisional acceptance threshold is 0.90. The report reads `../data/derived/misuse_notebook_input.csv`; the separate article-review commands below prepare and apply its reviewed contents.
+
+## Review IJ articles and record corrections
+
+From `code/`, prepare the review queue and generate the local review page:
+
+```bash
+make prepare-article-review
+```
+
+Open `../exports/novi-analysis/article-agency-review.html` in a
+browser. The page reviews articles by URL, with one association row per Novi
+sharing agency. Its **IJ article corrections** section records optional title
+and URL replacements, plus incident type, report date/period, and description
+corrections keyed by incident ID. Use correction notes to record the reason or
+supporting source. The original IJ values remain visible in the form.
+
+Agency edits and corrections autosave in that browser's Local Storage. Use
+**Export changed rows CSV** for a portable copy; the single file contains
+`association`, `article_correction`, `incident_correction`, and
+`supplementary_source` rows. **Import
+review CSV** restores an exported file into the page. Keep the CSV as the
+durable handoff; browser storage is specific to the browser and page path.
+Article sites may block the embedded preview; use **Open article in new tab**.
+
+Import the downloaded CSV to validate and persist the changes, then rebuild
+the notebook input and review page:
+
+```bash
+make import-article-review FILE="$HOME/Downloads/article-review-changes.csv"
+```
+
+Import validates the whole CSV before writing, merges it into the durable
+`../data/ij_article_review_overrides.csv`, backs up the previous store under
+`code/tmp/article-review-backups/`, and rebuilds the review exports. The
+notebook is not rerun automatically; run it after importing to use the updated
+agency associations and article corrections. `make misuse-workflow` also
+preserves and applies the imported overrides when rebuilding its outputs.
 
 The prior Google Doc used for numeric comparison is available at: https://docs.google.com/document/d/1yndDCXsbwjGoai9rYCRNW-Eo-nEMuo8hhHnzxsOyH6U/edit
 

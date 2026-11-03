@@ -29,7 +29,7 @@ BASE_DIR = CODE_DIR.parent
 NOTEBOOK_SOURCE = CODE_DIR / "novi_flock_data_analysis.py"
 NOTEBOOK_NAME = "novi_flock_data_analysis.ipynb"
 DATA_DIR = BASE_DIR / "data"
-REVIEW_INPUT = BASE_DIR / "exports" / "novi-analysis" / "misuse_notebook_input.csv"
+REVIEW_INPUT = BASE_DIR / "data" / "derived" / "misuse_notebook_input.csv"
 SOURCE_INPUTS = [
     *(path for path in (BASE_DIR / "data" / "novi").glob("*") if path.is_file()),
     BASE_DIR / "data" / "ij_alpr_abuse_all_2026_10_27.csv",
@@ -306,13 +306,17 @@ def make_mirror(root: Path) -> Path:
     shutil.copytree(CODE_DIR, mirror / "code", ignore=COPY_IGNORE)
     (mirror / "data").mkdir()
     for path in DATA_DIR.iterdir():
+        if path.name == "derived":
+            continue
         (mirror / "data" / path.name).symlink_to(path.resolve(), target_is_directory=path.is_dir())
 
     exports = mirror / "exports" / "novi-analysis"
     exports.mkdir(parents=True)
+    derived = mirror / "data" / "derived"
+    derived.mkdir()
     if not REVIEW_INPUT.is_file():
         raise FileNotFoundError(f"Required accepted IJ input is missing: {REVIEW_INPUT}")
-    shutil.copy2(REVIEW_INPUT, exports / REVIEW_INPUT.name)
+    shutil.copy2(REVIEW_INPUT, derived / REVIEW_INPUT.name)
     return mirror
 
 

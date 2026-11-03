@@ -40,7 +40,7 @@
 # Set to False for a data-only report.
 INCLUDE_COMMENTARY = True
 from flock.config import (
-    CODE_DIR, DATASET_FILES as DEFAULT_DATASET_FILES, EXPORTS_DIR,
+    CODE_DIR, DATASET_FILES as DEFAULT_DATASET_FILES, DERIVED_DATA_DIR, EXPORTS_DIR,
     NOVI as DEFAULT_NOVI, NOVI_NETWORK_NAME as DEFAULT_NOVI_NETWORK_NAME,
     TIMEZONE as DEFAULT_TIMEZONE,
 )
@@ -55,7 +55,7 @@ NOVI_FLOCK_NETWORK = DEFAULT_NOVI_NETWORK_NAME
 NOTEBOOK_PATH = CODE_DIR / 'novi_flock_data_analysis.ipynb'
 AUDIT_SOURCES = dict(DEFAULT_DATASET_FILES)
 ICE_ROSTER_SOURCE = DEFAULT_ROSTER
-IJ_REVIEW_SOURCE = EXPORTS_DIR / 'misuse_notebook_input.csv'
+IJ_REVIEW_SOURCE = DERIVED_DATA_DIR / 'misuse_notebook_input.csv'
 FOIA_REQUESTS_SOURCE = CODE_DIR / 'foia' / 'requests.md'
 FOIA_RESPONSES_SOURCE = CODE_DIR / 'foia' / 'responses.md'
 
@@ -627,6 +627,9 @@ for article_row in agency_article_appendix.itertuples(index=False):
         url = html.unescape(url)
         title = html.unescape(title)
         detail = html.unescape(detail or '').strip()
+        supplementary = re.findall(
+            r'<a class="supplementary-source" href="(.*?)">(.*?)</a>', detail)
+        detail = re.sub(r'\s*<a class="supplementary-source" href=".*?</a>', '', detail).strip()
         incident_detail, separator, brief_description = detail.partition(' — ')
         incident_parts = [part.strip() for part in incident_detail.split(' · ') if part.strip()]
         incident_count = 1
@@ -643,9 +646,8 @@ for article_row in agency_article_appendix.itertuples(index=False):
             f"({incident_count:,} {'incident' if incident_count == 1 else 'incidents'}, "
             f"{searches:,} Novi searches)"
         )
-        # Feedback: We should find a way to get rid of this special case.
-        if url.startswith('https://www.wlwt.com/article/sharonville-police-lieutenant-indicted-felony-flock-misuse/'):
-            bullet += ' ([coverage confirming the reported search period](https://www.wcpo.com/news/local-news/prosecutors-sharonville-police-lieutenant-indicted-for-alleged-flock-misuse))'
+        for supplementary_url, supplementary_text in supplementary:
+            bullet += f" ([{html.unescape(supplementary_text)}]({html.unescape(supplementary_url)}))"
         article_bullets.append(bullet)
 display(Markdown(chr(10).join(article_bullets)))
 

@@ -3,6 +3,7 @@ from pathlib import Path
 CODE_DIR = Path(__file__).resolve().parents[1]
 BASE_DIR = CODE_DIR.parent
 DATA_DIR = BASE_DIR / 'data' / 'novi'
+DERIVED_DATA_DIR = BASE_DIR / 'data' / 'derived'
 EXPORTS_DIR = BASE_DIR / 'exports' / 'novi-analysis'
 TIMEZONE = 'America/Detroit'
 NOVI = 'Novi MI PD'

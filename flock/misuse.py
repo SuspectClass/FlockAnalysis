@@ -7,13 +7,13 @@ import shutil
 import pandas as pd
 
 from .agreements import identity, load_roster
-from .config import BASE_DIR, EXPORTS_DIR, DATASET_FILES
+from .config import BASE_DIR, DERIVED_DATA_DIR, EXPORTS_DIR, DATASET_FILES
 from .rigor import fingerprint
 
 
 MISUSE_FILE = BASE_DIR / 'data' / 'ij_alpr_abuse_all_2026_10_27.csv'
 MISUSE_MATCH_FILE = EXPORTS_DIR / 'ij_alpr_abuse_agency_matches.csv'
-MISUSE_NOTEBOOK_FILE = EXPORTS_DIR / 'misuse_notebook_input.csv'
+MISUSE_NOTEBOOK_FILE = DERIVED_DATA_DIR / 'misuse_notebook_input.csv'
 MISUSE_SEARCH_COUNT_WINDOW = 'August 1–27, 2026 (America/Detroit)'
 MISUSE_SOURCE_URL = 'https://ij.org/the-ij-database-of-alpr-abuse/'
 CODE_DIR = Path(__file__).resolve().parents[1]
@@ -205,6 +205,7 @@ def analyze_misuse(con, tables):
         august_immigration_rows=('august_immigration_rows', 'sum'))
     august = august.rename(columns={'state_code': 'matched_state_code',
                                    'agency_key': 'matched_agency_key'})
+    tables['misuse_august_agency_activity'] = august.copy()
     joined = joined.merge(august,
                           on=['matched_state_code', 'matched_agency_key'], how='left', validate='many_to_one')
     joined['august_search_rows'] = joined.august_search_rows.fillna(0).astype(int)
@@ -311,7 +312,7 @@ def analyze_misuse(con, tables):
         departments = group.matched_department.fillna('').astype(str).str.strip()
         if group.review_status.str.startswith('Accepted at agent confidence').any():
             return 'Agent recommendation accepted at confidence threshold'
-        if group.review_status.str.startswith('Accepted at human confidence').any():
+        if group.review_status.str.startswith(('Accepted at human confidence', 'Accepted by human reviewer')).any():
             return 'Human-confirmed recommendation'
         if departments.ne('').any():
             return 'Confirmed from article' if group.review_status.str.contains('Confirmed', case=False, na=False).any() else 'Department entered; review source'
@@ -426,9 +427,8 @@ ARTICLE_REVIEW_FIELDS = [
     'review_confidence', 'reviewed_department', 'review_evidence', 'review_basis',
     'proposed_summary', 'agent_model', 'review_candidate_check', 'review_scope_note',
 ]
-HUMAN_REVIEW_FIELDS = ['human_reviewer', 'human_confidence']
+HUMAN_REVIEW_FIELDS = ['human_reviewer', 'human_confidence']  # legacy columns retained for CSV compatibility
 ARTICLE_RESULTS_FILE = EXPORTS_DIR / 'ij_alpr_abuse_article_review_results.csv'
-ARTICLE_REVIEW_TSV = EXPORTS_DIR / 'misuse_article_review.tsv'
 
 
 def collect_audit_names():
@@ -501,8 +501,8 @@ def build_match_file(output_path=MISUSE_MATCH_FILE):
 
 
 def apply_article_reviews(results_path=ARTICLE_RESULTS_FILE, match_path=MISUSE_MATCH_FILE,
-                          min_human_confidence=0.90, min_agent_confidence=0.90):
-    """Import reviewer fields and confidence-qualify agent recommendations."""
+                          min_agent_confidence=0.90):
+    """Apply confidence-qualified agent recommendations to candidate rows."""
     from .agreements import identity
     results = pd.read_csv(results_path, encoding='utf-8-sig', dtype=str).fillna('')
     required = ['original_source_url', *ARTICLE_REVIEW_FIELDS]
@@ -517,26 +517,8 @@ def apply_article_reviews(results_path=ARTICLE_RESULTS_FILE, match_path=MISUSE_M
     agent_confidence = pd.to_numeric(results.review_confidence.replace('', pd.NA), errors='coerce')
     if agent_confidence.dropna().lt(0).any() or agent_confidence.dropna().gt(1).any():
         raise ValueError('review_confidence must be blank or between 0 and 1')
-    if not 0 <= min_human_confidence <= 1 or not 0 <= min_agent_confidence <= 1:
+    if not 0 <= min_agent_confidence <= 1:
         raise ValueError('confidence thresholds must be between 0 and 1')
-    for field in HUMAN_REVIEW_FIELDS:
-        if field not in results: results[field] = ''
-    # The generated article-review TSV is the convenient human editing surface.
-    # Carry nonblank edits back into the durable one-row-per-URL results CSV.
-    if Path(ARTICLE_REVIEW_TSV).is_file():
-        edited = pd.read_csv(ARTICLE_REVIEW_TSV, sep='\t', encoding='utf-8-sig', dtype=str).fillna('')
-        if {'original_source_url', *HUMAN_REVIEW_FIELDS}.issubset(edited.columns):
-            if edited.original_source_url.duplicated().any():
-                raise ValueError('Article review TSV must have one row per original_source_url')
-            human_edits = edited.set_index('original_source_url')[HUMAN_REVIEW_FIELDS]
-            for field in HUMAN_REVIEW_FIELDS:
-                picked = results.original_source_url.map(human_edits[field]).fillna('').astype(str).str.strip()
-                results[field] = picked
-    human_confidence = pd.to_numeric(results.human_confidence.replace('', pd.NA), errors='coerce')
-    if human_confidence.dropna().lt(0).any() or human_confidence.dropna().gt(1).any():
-        raise ValueError('human_confidence must be blank or between 0 and 1')
-    if (human_confidence.notna() & results.human_reviewer.str.strip().eq('')).any():
-        raise ValueError('Each human_confidence value requires a human_reviewer')
 
     matches = pd.read_csv(match_path, encoding='utf-8-sig', dtype=str).fillna('')
     pending = matches.candidate_department_names.str.strip().ne('') & (
@@ -544,7 +526,7 @@ def apply_article_reviews(results_path=ARTICLE_RESULTS_FILE, match_path=MISUSE_M
     expected = set(matches.loc[pending, 'original_source_url'])
     if set(results.original_source_url) != expected:
         raise ValueError(f'Review URL set mismatch: expected {len(expected)}, got {results.original_source_url.nunique()}')
-    for field in [*ARTICLE_REVIEW_FIELDS, *HUMAN_REVIEW_FIELDS]:
+    for field in ARTICLE_REVIEW_FIELDS:
         if field not in matches: matches[field] = ''
 
     # Re-evaluate prior automated acceptances when the threshold changes.
@@ -566,27 +548,17 @@ def apply_article_reviews(results_path=ARTICLE_RESULTS_FILE, match_path=MISUSE_M
         if departments and row['review_candidate_check'] == 'candidate' and not all(
             any(identity(dept, state) == identity(name, state) for name, state in candidates) for dept in departments):
             raise ValueError(f"{row['original_source_url']}: candidate label conflicts with candidate names")
-        for field in [*ARTICLE_REVIEW_FIELDS, *HUMAN_REVIEW_FIELDS]: matches.loc[mask, field] = row[field]
-        human_score = pd.to_numeric(pd.Series([row['human_confidence']]), errors='coerce').iloc[0]
+        for field in ARTICLE_REVIEW_FIELDS: matches.loc[mask, field] = row[field]
         agent_score = pd.to_numeric(pd.Series([row['review_confidence']]), errors='coerce').iloc[0]
         department = row['reviewed_department'].strip()
-        if pd.notna(human_score) and human_score >= min_human_confidence and department:
-            reviewer = row['human_reviewer'].strip()
-            matches.loc[mask, 'matched_department'] = department
-            matches.loc[mask, 'review_status'] = f'Accepted at human confidence {human_score:.2f} (reviewed by {reviewer})'
-            matches.loc[mask, 'review_note'] = (
-                f'Human reviewer accepted the article recommendation at confidence {human_score:.2f}; '
-                f'agent evidence: {row["review_evidence"]}')
-        elif pd.notna(agent_score) and agent_score >= min_agent_confidence and department:
+        if pd.notna(agent_score) and agent_score >= min_agent_confidence and department:
             matches.loc[mask, 'matched_department'] = department
             matches.loc[mask, 'review_status'] = f'Accepted at agent confidence {agent_score:.2f}'
             matches.loc[mask, 'review_note'] = (
                 f'Accepted by the configured agent-confidence threshold ({min_agent_confidence:.2f}); '
                 f'human review can be revisited later. Agent evidence: {row["review_evidence"]}')
         elif not matches.loc[mask, 'matched_department'].str.strip().ne('').any():
-            if pd.notna(human_score):
-                matches.loc[mask, 'review_status'] = f'Human-reviewed; confidence below {min_human_confidence:.2f}'
-            elif pd.notna(agent_score):
+            if pd.notna(agent_score):
                 matches.loc[mask, 'review_status'] = f'Agent confidence below {min_agent_confidence:.2f}; human review needed'
             else:
                 matches.loc[mask, 'review_status'] = 'Agent recommendation; human confirmation needed'
@@ -600,14 +572,13 @@ def apply_article_reviews(results_path=ARTICLE_RESULTS_FILE, match_path=MISUSE_M
     return matches
 
 
-def prepare_analysis_exports(con, output_dir=EXPORTS_DIR, import_human_reviews=True,
-                             min_human_confidence=0.90, min_agent_confidence=0.90):
+def prepare_analysis_exports(con, output_dir=EXPORTS_DIR, import_agent_reviews=True,
+                             min_agent_confidence=0.90):
     """Compute misuse tables outside the notebook and export each as TSV."""
     from .agreements import load_roster
     from .analysis import export_tsv
-    if import_human_reviews and ARTICLE_RESULTS_FILE.is_file() and MISUSE_MATCH_FILE.is_file():
-        apply_article_reviews(min_human_confidence=min_human_confidence,
-                              min_agent_confidence=min_agent_confidence)
+    if import_agent_reviews and ARTICLE_RESULTS_FILE.is_file() and MISUSE_MATCH_FILE.is_file():
+        apply_article_reviews(min_agent_confidence=min_agent_confidence)
     tables = {}
     tables['ice_287g_roster'], _ = load_roster()
     snapshot_path = DATASET_FILES['shared_networks']
@@ -621,18 +592,60 @@ def prepare_analysis_exports(con, output_dir=EXPORTS_DIR, import_human_reviews=T
     snapshot['incoming'] = snapshot.networks_shared_with_me.fillna('').astype(str).str.strip().ne('')
     tables['sharing_snapshot'] = snapshot
     analyze_misuse(con, tables)
+    from .article_review import apply_article_corrections, apply_association_overrides
+    joined = apply_association_overrides(tables['misuse_reports_joined'])
+    joined = apply_article_corrections(joined)
+    tables['misuse_reports_joined'] = joined
     output_dir = Path(output_dir)
     # This is the sole misuse-specific input consumed by the story notebook:
     # accepted article/department rows joined to outward-sharing agency data.
-    detail = tables['misuse_shared_agency_detail'].query('outgoing').copy()
-    accepted = tables['misuse_reports_joined'].loc[
-        tables['misuse_reports_joined'].matched_department.fillna('').astype(str).str.strip().ne('')
-    ].copy()
+    snapshot = tables['sharing_snapshot'].copy()
+    snapshot[['snapshot_state_code', 'snapshot_agency_key']] = pd.DataFrame(
+        [identity(name, None) for name in snapshot.organization_name], index=snapshot.index)
+    outgoing = snapshot.loc[snapshot.outgoing].copy()
+    activity = tables['misuse_august_agency_activity'].rename(columns={
+        'matched_state_code': 'snapshot_state_code',
+        'matched_agency_key': 'snapshot_agency_key',
+    })
+    outgoing = outgoing.merge(activity, on=['snapshot_state_code', 'snapshot_agency_key'],
+                              how='left', validate='one_to_one')
+    incident_agencies = (joined.loc[joined.matched_department.fillna('').astype(str).str.strip().ne('')]
+        .groupby(['matched_state_code', 'matched_agency_key'], as_index=False)
+        .agg(matched_department=('matched_department', lambda x: ' | '.join(sorted(set(x.astype(str).str.strip())))),
+             misuse_incident_rows=('incident_id', 'nunique'),
+             misuse_source_urls=('original_source_url', 'nunique')))
+    detail = outgoing.merge(incident_agencies,
+        left_on=['snapshot_state_code', 'snapshot_agency_key'],
+        right_on=['matched_state_code', 'matched_agency_key'], how='left', validate='one_to_one')
+    for field in ['misuse_incident_rows', 'misuse_source_urls', 'august_search_rows', 'august_immigration_rows']:
+        detail[field] = pd.to_numeric(detail[field], errors='coerce').fillna(0).astype(int)
+    tables['misuse_shared_agency_detail'] = detail[[
+        'source_record', 'organization_name', 'snapshot_state_code', 'snapshot_agency_key',
+        'networks_shared_with_me', 'networks_i_m_sharing', 'outgoing', 'incoming',
+        'matched_department', 'misuse_incident_rows', 'misuse_source_urls',
+        'august_search_rows', 'august_immigration_rows']].copy()
+    summaries = []
+    for label, mask in [('Novi sharing outward', detail.outgoing),
+                        ('Both directions', detail.outgoing & detail.incoming)]:
+        group = detail.loc[mask]
+        matched = group.loc[group.misuse_incident_rows.gt(0)]
+        summaries.append({
+            'relationship_group': label, 'snapshot_agencies': len(group),
+            'agencies_with_accepted_incidents': len(matched),
+            'accepted_incident_records': int(matched.misuse_incident_rows.sum()),
+            'source_article_urls': int(matched.misuse_source_urls.sum()),
+            'august_search_rows': int(matched.august_search_rows.sum()),
+            'august_immigration_rows': int(matched.august_immigration_rows.sum()),
+        })
+    tables['misuse_shared_agency_summary'] = pd.DataFrame(summaries)
+    accepted = joined.loc[joined.matched_department.fillna('').astype(str).str.strip().ne('')].copy()
     notebook_columns = [
         'incident_id', 'source_title', 'location', 'state', 'date_raw', 'incident_type',
         'summary', 'original_source_url', 'matched_department', 'review_status',
         'review_confidence', 'human_reviewer', 'human_confidence',
-        'matched_state_code', 'matched_agency_key',
+        'matched_state_code', 'matched_agency_key', 'report_source_title',
+        'report_source_url', 'report_incident_type', 'report_date_display',
+        'report_summary', 'report_supplementary_sources', 'correction_notes',
     ]
     accepted = accepted[notebook_columns]
     keys = detail[['snapshot_state_code', 'snapshot_agency_key', 'organization_name',
@@ -643,7 +656,10 @@ def prepare_analysis_exports(con, output_dir=EXPORTS_DIR, import_human_reviews=T
     accepted = accepted.merge(keys, left_on=['matched_state_code', 'matched_agency_key'],
                               right_on=['snapshot_state_code', 'snapshot_agency_key'],
                               how='inner', validate='many_to_one')
-    accepted.to_csv(output_dir / MISUSE_NOTEBOOK_FILE.name, index=False, encoding='utf-8-sig')
+    # Keep the report-facing agency field identical to the Flock roster label.
+    accepted['matched_department'] = accepted['organization_name']
+    MISUSE_NOTEBOOK_FILE.parent.mkdir(parents=True, exist_ok=True)
+    accepted.to_csv(MISUSE_NOTEBOOK_FILE, index=False, encoding='utf-8-sig')
     for name, frame in tables.items():
         if name.startswith('misuse_'):
             export_tsv(frame, name + '.tsv', output_dir)

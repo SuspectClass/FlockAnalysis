@@ -1,27 +1,73 @@
 # IJ misuse article review procedure
 
-This is the repeatable workflow for reviewing IJ ALPR misuse reports that have
-a location-based department candidate but no confirmed department. It was run
-for the current 97-URL candidate queue. Future reviews are entered in the
-generated article-review TSV and imported into the durable result CSV.
+This is the repeatable workflow for deciding whether an IJ ALPR misuse article
+can be linked to an agency in Novi's outward-sharing network. The allowed-agency
+set is the organizations Novi was sharing networks with in
+`../data/novi/SharedNetworks_2026_October_5.csv` (`networks_i_m_sharing`), as
+represented in the derived `misuse_shared_agency_detail.tsv`. Each allowed
+agency is identified by the composite key `(snapshot_state_code,
+snapshot_agency_key)`; its name is a display label, not the identifier. It is not the full
+Flock customer universe, the ICE/287(g) roster, or every agency with a similar
+location. A location-based candidate is a lead, not evidence that the agency was
+involved. The article must support the incident-to-agency link, and that agency
+must be in Novi's outward-sharing set. Otherwise record the article as unmatched
+for this comparison; do not substitute a different allowed agency merely
+because it serves the same location. The current agent recommendations and
+acceptance rules predate this clarified rule and must be audited before they are
+treated as valid links.
 
 The script `scripts/misuse_workflow.py` owns candidate generation, review-result
 validation/import, analysis-table preparation, and misuse exports. It produces
-`../exports/novi-analysis/misuse_notebook_input.csv`, the one misuse-specific
+`../data/derived/misuse_notebook_input.csv`, the one misuse-specific
 file consumed by the notebook. Candidate lists, recommendations, and review
 history remain outside the notebook. See `EXPORTS.md` for output purposes.
 
-Run `.venv/bin/python scripts/misuse_workflow.py --help` from `code/` for the
-command reference. The normal end-to-end refresh is:
+From `code/`, use these two commands for the article-review phase:
 
 ```bash
-.venv/bin/python scripts/misuse_workflow.py all
+make prepare-article-review
+make import-article-review FILE="$HOME/Downloads/article-review-changes.csv"
 ```
 
-That refreshes the candidate CSV while preserving decisions, imports human
-review fields from the review TSV, and writes `misuse_notebook_input.csv` plus
-the supporting review and reproducibility exports.
-For separate steps, use `candidates`, `apply-reviews`, or `prepare`.
+The first refreshes the review data and generates the local page. The second
+validates the downloaded CSV, applies its decisions and corrections, and
+refreshes the review data and page. The report notebook is not run as part of
+these review commands; run the standard report workflow when you are ready to
+update the report.
+
+## Local multi-agency review page
+
+Open `../exports/novi-analysis/article-agency-review.html` in a
+browser. The default queue is limited to articles with at least one agency in
+Novi's outward-sharing set. Choose **All articles** or **No eligible Novi
+agency** to inspect other articles. Previously saved rows do not change an
+article's allowlist eligibility.
+
+Review one association per supported Novi agency. The agency key is the
+relationship identifier; the label is for display. Mark an article unmatched
+when it does not support a link to an allowed agency. Use the separate
+**IJ article corrections** form for optional article title/URL corrections and
+incident-level type, report date/period, or description corrections. Attach
+reasoning and supporting sources in correction notes. Corrections are keyed by
+the original IJ URL and incident ID, so corrected URLs do not break the review
+key.
+
+Association decisions use the stored values `pending`, `accepted`, `rejected`,
+and `unmatched`, displayed as **Pending**, **Accepted**, **Rejected**, and
+**Unmatched**. The page and importer continue to read prior values such as
+`proposed` and `accept`, converting them to the current values when loaded or
+imported.
+
+The page autosaves to browser Local Storage as a convenience. Export changed
+rows CSV for a portable copy. The single CSV contains `association`,
+`article_correction`, `incident_correction`, and `supplementary_source` row
+types; its Import review CSV button restores those rows into the page. The
+import command above validates the complete file, merges it into
+`../data/ij_article_review_overrides.csv`, and rebuilds the review exports and
+`../data/derived/misuse_notebook_input.csv`. The overrides file is the durable source of truth;
+imports create a backup under `code/tmp/article-review-backups/`. The notebook
+is not executed automatically. Rerun the standard report workflow after import
+to update the report.
 
 ## Scope and inputs
 
@@ -41,18 +87,25 @@ For every URL, start a **fresh `gpt-6-luna` agent with low reasoning**. Process
 one article per agent; do not give an agent multiple articles or reuse an
 agent's prior article context.
 
-1. Give the agent the incident summary and metadata, candidate department
-   names, and source URL. Ask it to compare the summary with the candidates and
-   return the most likely department, confidence, and concise supporting
-   evidence. It may return “no reliable match.”
+1. Give the agent the incident summary and metadata, the Novi outward-sharing
+   agencies from the October 5, 2026 snapshot, location-derived candidates, and
+   source URL. Ask whether the evidence links the incident to one of those
+   allowed agencies. It may return more than one supported agency. Return each
+   match as a separate agency composite key with its own confidence and concise
+   evidence, or return no matches (“unmatched”). Include names only as display
+   labels; never use them as join keys. A location
+   candidate helps identify possible agencies but does not itself prove the
+   article concerns that agency.
 2. If the summary alone does not support a clear match, have that same
    article-specific agent fetch and inspect the linked article, then make the
    comparison again. Record whether the conclusion used the summary alone or
    the article text. If the article cannot be accessed, record that and do not
    imply that the article was reviewed.
-3. Ask for a proposed incident-summary rewrite that names the department only
-   when the evidence supports that identification. Otherwise leave the
-   department unnamed and explain what is unresolved.
+3. Ask for a proposed incident-summary rewrite that names a Flock agency only
+   when the evidence supports linking the incident to an agency in Novi's
+   outward-sharing set. If the article names another agency, record it in
+   evidence/context if useful, but classify it as unmatched for this comparison.
+   Do not substitute a location candidate.
 4. Save the result before moving to the next URL. This makes each article an
    independent, recoverable unit of work.
 
@@ -64,13 +117,9 @@ incident IDs and input context so every recommendation can be traced to the
 IJ record and candidate list. The current file contains all 97 completed
 candidate-URL reviews.
 
-The generated `misuse_article_review.tsv` is the human-review surface. Import
-it in Excel with UTF-8 encoding and Tab as the delimiter, then fill
-`human_reviewer` and `human_confidence` for recommendations you have checked.
-Human confidence is a score from 0 to 1 in the recommended department. For
-example, enter `sgifford` and `0.95` after a spot-check and acceptance. Keep
-the original `review_confidence` as the agent's score. Save the edited file as
-the same tab-delimited TSV, preserving its filename and headers.
+`misuse_article_review.tsv` is a generated agent-recommendation summary, not the human decision form. Use the local multi-agency review page described above, then export its CSV and import it with `make import-article-review`.
+Keep `review_confidence` as the agent's score; human reviewers make a categorical
+decision and record their name and optional notes in the browser page.
 
 For the current provisional analysis, recommendations with agent
 `review_confidence` of 0.90 or higher are accepted automatically. Run this to
@@ -80,27 +129,31 @@ apply that rule and refresh the analysis tables:
 .venv/bin/python scripts/misuse_workflow.py prepare --min-agent-confidence 0.90
 ```
 
-The script checks URL uniqueness and confidence bounds, imports both human
-fields into the durable results and candidate CSVs, and sets `matched_department`
-to `reviewed_department` when either agent confidence meets
-`--min-agent-confidence` (default 0.90) or a named human reviewer meets
-`--min-human-confidence` (default 0.90). Below-threshold, unresolved, and
-blank recommendations remain unconfirmed. The script backs up the candidate
-CSV before applying changes. The refreshed TSV shows agent confidence, human
-review fields, and acceptance status. Agent confidence is a triage score, not a
-calibrated probability; the current automatic acceptance rule is provisional.
+The lower-level `apply-reviews` command applies agent recommendations using
+the agent-confidence threshold. For current human decisions, use the browser
+page and `make import-article-review`. Imported article association snapshots
+override agent acceptance for those URLs: an accepted row enters the notebook
+input when it has a key in Novi's outward-sharing set and a reviewer name.
+Confidence is not required for a human decision. Pending, rejected, and
+unmatched rows do not fall through to automatic agent acceptance.
 
 ## Required result fields
 
-The per-URL results CSV and generated agency-match CSV should carry the
-following review fields, keyed by `original_source_url` (and retain incident
-IDs so each result can be traced):
+The review CSV has one row per article–agency association. Repeat article
+context and incident IDs on each row. An article may have multiple association
+rows; an unmatched article has one row with a blank agency key.
 
-- `review_confidence`: numeric confidence from 0 to 1 for the proposed
-  department, blank when there is no reliable match.
-- `reviewed_department`: the agent's proposed department name, or blank when
-  unresolved. Under the current provisional threshold, a recommendation at or
-  above `--min-agent-confidence` is copied into `matched_department`.
+- `agency_key`: the exact composite key for one agency in Novi's outward-sharing
+  set. Blank only on an unmatched or unreviewed article row. The agency name is
+  a display label derived from the key, never a join identifier.
+- `human_decision`: the categorical decision for this article–agency
+  association (`pending`, `accepted`, `rejected`, or `unmatched`).
+- `human_reviewer` and `human_notes`: the reviewer and optional notes recorded
+  for an association. Human confidence and human-specific evidence are not
+  required fields in this workflow.
+
+The agent recommendation file and its TSV summary carry separate fields:
+
 - `review_evidence`: short explanation tied to details in the summary or
   article, including the article URL or relevant passage/location.
 - `review_basis`: `summary`, `article`, `article unavailable`, or
@@ -108,52 +161,51 @@ IDs so each result can be traced):
 - `proposed_summary`: proposed clearer summary, naming a department only when
   supported by the review.
 - `agent_model`: record `gpt-6-luna (low)` for traceability.
-- `review_candidate_check`: `candidate`, `outside candidates`, or
-  `unresolved`, so a proposed name beyond the location-derived candidate list
-  is visibly flagged for human review.
+- `review_candidate_check`: whether the agency key is a location candidate or
+  another key in Novi's outward-sharing set. An agency outside location
+  candidates may be considered only when the article supports it.
 - `review_scope_note`: any incident-specific limitation, such as an article
   supporting only one of several records grouped under the same URL.
-- `human_reviewer`: reviewer name or identifier entered after checking the
-  recommendation.
-- `human_confidence`: the reviewer's 0–1 confidence in the recommended
-  department. Values at or above `--min-human-confidence` qualify the
-  recommendation even when agent confidence is lower.
-
-Use confidence consistently: 0.90–1.00 = strong direct support; 0.70–0.89 =
-likely but with a material ambiguity; below 0.70 = weak or unresolved. Treat
-these as triage labels, not calibrated probabilities. Do not force a department
-match simply because the candidate list contains one.
+Use `review_confidence` only as the agent's recommendation score and triage
+signal. It is not a calibrated probability and does not replace checking the
+article. Do not force a department match simply because the candidate list
+contains one.
 
 ## Review and incorporation
 
-- Preserve the raw incident fields and candidate list. Store model suggestions
-  separately; do not overwrite source summaries. Current analysis accepts the
-  configured high-confidence recommendations provisionally.
-- Compare each proposed department to the candidate list and agency roster.
-  Flag a proposed name outside the candidates for human review rather than
-  silently adding it as a match.
-- Inspect ambiguous, low-confidence, inaccessible, and out-of-candidate
-  results manually. Record the human reviewer and confidence in the article
-  review TSV when appropriate. Threshold-qualified recommendations are
-  promoted to `matched_department`, which the notebook uses for agency-level
-  joins; these automatic acceptances can be revisited later. The temporary
-  agent threshold also accepts some departments outside the location candidate
-  list; those rows remain flagged in `review_candidate_check`.
-- After review, check that each input URL has exactly one result,
-  no article was inadvertently skipped or duplicated, all confidence values
-  are in range, and unresolved results remain blank rather than guessed.
-- Run `.venv/bin/python scripts/misuse_workflow.py prepare`, then rerun the
-  notebook. Inspect the prepared joined results before reporting counts.
-  Distinguish agent recommendations from confirmed matches in any findings.
+- Preserve raw incident fields and candidate lists. Store recommendations
+  separately; do not overwrite source summaries.
+- Validate every proposed match against Novi's outward-sharing set in the dated
+  snapshot above. A high confidence score cannot make an agency outside that set
+  matchable. A recommendation for an outside agency is unmatched for this
+  comparison, even if the article names it clearly or it serves the same location.
+- A match outside the location-derived candidate list is permitted only if the
+  agency appears in Novi's outward-sharing set and the article supports the
+  link. Keep it flagged for review; never substitute a different candidate.
+- Inspect ambiguous, low-confidence, inaccessible, and out-of-candidate results
+  manually. Only a validated Flock agency match may populate `matched_department`
+  and enter the notebook's agency-level joins. Otherwise leave it unmatched.
+- After review, check each article's agency rows and ensure every accepted key is
+  in the allowlist. Agent confidence and evidence describe the recommendation;
+  human decisions are recorded by status, reviewer, and optional notes.
+- Import human decisions with `make import-article-review FILE=...`; it
+  validates the export and rebuilds the notebook input and review page. Then
+  rerun the standard report workflow and inspect the prepared joined results
+  before reporting counts. Distinguish agent recommendations from human
+  decisions in any findings.
 
 ## Per-article prompt template
 
 > You are reviewing one article about a reported ALPR misuse incident. Use only
-> the supplied incident summary and metadata, candidate department names, and
+> the supplied incident summary and metadata, Flock agency labels/keys and
+> location-derived candidate department names, and
 > (if needed) the linked article. First assess whether the summary supports one
-> candidate. If it does not, fetch and read the article, then reassess. Do not
-> infer a department from location alone or force a match. Return structured
-> fields: `reviewed_department` (or blank), `review_confidence` (0–1 or blank),
+> candidate. If it does not, fetch and read the article, then reassess. Return
+> a match only to an agency in the supplied Novi outward-sharing set. If the
+> article names an agency outside that set, report the article as
+> unmatched; never substitute a location candidate. Do not infer a department
+> from location alone or force a match. Return structured fields:
+> `reviewed_agency_matches` (list of `{agency_key, confidence, evidence}` records; empty means unmatched),
 > `review_basis`, `review_evidence`, and `proposed_summary`. Name a department
 > in `proposed_summary` only if the supplied evidence supports it. State
 > uncertainty and whether article access failed. The result is a review

@@ -345,37 +345,49 @@ def article_appendix(articles, outward_agencies):
         links = []
         for url, url_group in article_urls.groupby("original_source_url", sort=False):
             item = url_group.iloc[0]
-            title = html.escape(str(item.source_title), quote=True)
-            safe_url = html.escape(str(url), quote=True)
+            title_value = getattr(item, "report_source_title", item.source_title)
+            source_url = getattr(item, "report_source_url", url) or url
+            title = html.escape(str(title_value), quote=True)
+            safe_url = html.escape(str(source_url), quote=True)
+            incident_type_col = "report_incident_type" if "report_incident_type" in url_group else "incident_type"
+            summary_col = "report_summary" if "report_summary" in url_group else "summary"
             entries = []
             incident_groups = (url_group.groupby(
-                ["incident_type", "date_raw", "summary"], dropna=False, sort=False)
+                [incident_type_col, "report_date_display", "date_raw", summary_col], dropna=False, sort=False)
                 .agg(incident_count=("incident_id", "nunique"))
                 .reset_index())
             for incident in incident_groups.itertuples(index=False):
-                summary = "" if pd.isna(incident.summary) else html.escape(str(incident.summary), quote=True)
+                summary_value = getattr(incident, summary_col)
+                summary = "" if pd.isna(summary_value) else html.escape(str(summary_value), quote=True)
                 raw_date = incident.date_raw
-                date = ""
-                if pd.notna(raw_date) and str(raw_date).strip():
+                date = "" if pd.isna(incident.report_date_display) else str(incident.report_date_display).strip()
+                if not date and pd.notna(raw_date) and str(raw_date).strip():
                     parsed_date = pd.to_datetime(raw_date, errors="coerce")
                     if pd.notna(parsed_date):
                         date = parsed_date.strftime("%B %Y")
-                # The IJ source title and structured date conflict for this record.
-                # WCPO reports the alleged search period began in December 2024.
-                if str(url) == "https://www.wlwt.com/article/sharonville-police-lieutenant-indicted-felony-flock-misuse/74123168":
-                    date = "December 2024"
                 if str(url) == "https://www.msn.com/en-us/news/other/gbi-arrests-former-polk-county-police-officer-for-allegedly-misusing-flock-camera-system/ar-AA29CxTW":
                     summary = html.escape(
                         "A former Polk County officer with task-force access to Cedartown’s Flock system was accused of using it for non-law-enforcement purposes.",
                         quote=True,
                     )
-                category = str(incident.incident_type).strip()
+                category = str(getattr(incident, incident_type_col)).strip()
                 count = int(incident.incident_count)
                 count_label = f"{count} reported incidents" if count > 1 else ""
                 details = " · ".join(value for value in (count_label, category, date) if value)
                 entries.append(" — ".join(value for value in (details, summary) if value))
+            supplementary = []
+            if "report_supplementary_sources" in url_group:
+                import json
+                try:
+                    supplementary = json.loads(item.report_supplementary_sources or "[]")
+                except (TypeError, json.JSONDecodeError):
+                    supplementary = []
             for description in entries:
-                links.append(f'<a href="{safe_url}">{title}</a>' + (f' — {description}' if description else ''))
+                extra = "".join(
+                    f' <a class="supplementary-source" href="{html.escape(str(source.get("url", "")), quote=True)}">'
+                    f'{html.escape(str(source.get("text", "Supplementary source")), quote=True)}</a>'
+                    for source in supplementary if source.get("url") and source.get("text"))
+                links.append(f'<a href="{safe_url}">{title}</a>' + (f' — {description}' if description else '') + extra)
         agency_rows = outward_agencies[outward_agencies.matched_department.astype(str).str.strip().eq(department)]
         search_rows = (int(pd.to_numeric(agency_rows.august_search_rows, errors="coerce").max())
                        if len(agency_rows) and "august_search_rows" in agency_rows else 0)
