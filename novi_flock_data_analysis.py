@@ -163,7 +163,7 @@ def figure(fig, name):
 
 
 # %% [markdown] tags=["report_internal"]
-# ## Load Data and Quality Checks
+# ## Load Data
 
 # %%
 logger.info('Loading supplied audit sources')
@@ -174,6 +174,15 @@ prepare(audit_db_con, start=STUDY_START, end=STUDY_END,
         timezone=STUDY_TIMEZONE, novi_agency=NOVI_AGENCY)
 
 source_manifest = manifest(audit_db_con, AUDIT_SOURCES)
+ice_287g_roster, ice_287g_provenance = load_roster(ICE_ROSTER_SOURCE)
+if not IJ_REVIEW_SOURCE.is_file():
+    raise FileNotFoundError(f'Missing {IJ_REVIEW_SOURCE}. Run `python scripts/misuse_workflow.py prepare` from code/ first.')
+misuse_articles = pd.read_csv(IJ_REVIEW_SOURCE, encoding='utf-8-sig')
+
+# %% [markdown] tags=["report_internal"]
+# ## Data Quality Check
+
+# %%
 audit_quality = quality(audit_db_con)
 for field in ['missing_ids', 'repeated_id_rows', 'invalid_timestamps', 'unknown_agency_rows']:
     if audit_quality[field].sum():
@@ -187,11 +196,6 @@ event_quality_row = event_quality.iloc[0]
 if (event_quality_row.invalid_timestamps or event_quality_row.missing_ids
         or event_quality_row.rows != event_quality_row.distinct_ids):
     raise ValueError('Event IDs/timestamps failed quality gate')
-
-ice_287g_roster, ice_287g_provenance = load_roster(ICE_ROSTER_SOURCE)
-if not IJ_REVIEW_SOURCE.is_file():
-    raise FileNotFoundError(f'Missing {IJ_REVIEW_SOURCE}. Run `python scripts/misuse_workflow.py prepare` from code/ first.')
-misuse_articles = pd.read_csv(IJ_REVIEW_SOURCE, encoding='utf-8-sig')
 
 # %% [markdown] tags=["report_internal"]
 # ## Prepare Output Directories
