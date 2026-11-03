@@ -7,35 +7,11 @@ from pathlib import Path
 import pandas as pd
 
 from .agreements import STATES, identity
-from .config import CODE_DIR, NOVI_NETWORK_NAME
+from .config import CODE_DIR
 
 BLUE = '#27658A'
 GOLD = '#A66B13'
 GRAY = '#66717D'
-
-
-# Exact exported labels for municipalities clearly within Oakland County.
-# Other Michigan labels remain unclassified by county; they are not treated as
-# evidence that the agency is outside Oakland County.
-OAKLAND_COUNTY_LABELS = {
-    "Auburn Hills MI PD", "Beverly Hills MI PD", "Birmingham MI PD",
-    "Bloomfield Twp MI PD", "MI - Bloomfield Public Safety",
-    "Farmington Hills MI PD", "Farmington MI DPS",
-    "Hazel Park MI PD", "Lathrup Village MI PD", "Milford MI PD",
-    "Oak Park MI Dept of Public Safety", "Oakland County MI SO",
-    "Pontiac MI PD", "Royal Oak MI PD", "Southfield MI PD",
-    "Walled Lake MI PD", "West Bloomfield Twp MI PD", "Wixom MI PD",
-    "Troy MI PD", "Madison Heights MI PD", "Fenton MI PD",
-    "Waterford Township MI PD", "White Lake Twp MI PD", "Wolverine Lake MI PD",
-    "Franklin-Bingham Farms MI PD",
-}
-
-# Exact labels for agencies with statewide Michigan jurisdiction. Remaining
-# Michigan labels are grouped as other Michigan agencies, not assigned a county.
-MICHIGAN_STATEWIDE_LABELS = {
-    "Michigan State Police", "Michigan Department of Corrections (MDOC)",
-    "Michigan Department of Attorney General", "Michigan Department of Natural Resources",
-}
 
 
 def state_for_agency_label(label):
@@ -57,14 +33,14 @@ def state_for_agency_label(label):
     return "", "Unknown / multistate / federal", "No state resolved from agency label"
 
 
-def geography_tables(outside_agencies):
-    """Return source-linked agency classifications and concise state/county tables."""
+def classify_agencies(outside_agencies, *, oakland_labels, statewide_labels):
+    """Classify exact agency labels using the notebook's reviewed jurisdiction sets."""
     rows = []
     for row in outside_agencies.itertuples(index=False):
         code, state, basis = state_for_agency_label(row.org_name)
         county_group = (
             "Oakland County: reviewed example"
-            if code == "MI" and row.org_name.strip() in OAKLAND_COUNTY_LABELS
+            if code == "MI" and row.org_name.strip() in oakland_labels
             else "Michigan: county not classified" if code == "MI"
             else "Not applicable"
         )
@@ -78,23 +54,11 @@ def geography_tables(outside_agencies):
             "michigan_jurisdiction_group": (
                 "Not Michigan" if code != "MI" else
                 "Oakland County" if county_group == "Oakland County: reviewed example" else
-                "State-wide" if row.org_name.strip() in MICHIGAN_STATEWIDE_LABELS else
+                "State-wide" if row.org_name.strip() in statewide_labels else
                 "Other Michigan agencies"
             ),
         })
-    classified = pd.DataFrame(rows)
-    state_summary = (classified.groupby("state_group", as_index=False)
-                     .agg(agency_labels=("org_name", "nunique"), search_rows=("rows", "sum"))
-                     .sort_values("search_rows", ascending=False))
-    state_summary["pct_outside_rows"] = state_summary.search_rows / classified.rows.sum()
-    michigan_rank = (classified[classified.state_code.eq("MI")]
-                     .sort_values("rows", ascending=False)
-                     .rename(columns={"rows": "search_rows"}))
-    county_summary = (michigan_rank.groupby("county_group", as_index=False)
-                      .agg(agency_labels=("org_name", "nunique"), search_rows=("search_rows", "sum")))
-    total_mi = michigan_rank.search_rows.sum()
-    county_summary["pct_michigan_rows"] = county_summary.search_rows / total_mi if total_mi else 0
-    return classified, state_summary, michigan_rank, county_summary
+    return pd.DataFrame(rows)
 
 
 def comparison_share_chart(novi_search_count, outside_agency_search_count):
@@ -124,10 +88,7 @@ def novi_activity_chart(daily_activity):
     import matplotlib.dates as mdates
     import matplotlib.pyplot as plt
     from matplotlib.ticker import StrMethodFormatter
-    part = daily_activity[(daily_activity.source == "Organization audit") &
-                          (daily_activity.agency_group == "Novi")].copy()
-    part["local_date"] = pd.to_datetime(part.local_date)
-    part = part.loc[part.local_date.between("2026-08-01", "2026-08-27")]
+    part = daily_activity
     fig, ax = plt.subplots(figsize=(11, 4.8), layout="constrained")
     ax.plot(part.local_date, part.rows, color=GOLD, marker="o", markersize=3)
     ax.set(title="Figure 1. Daily searches recorded by Novi users · August 1–27",
@@ -196,37 +157,17 @@ def approvals_chart(share_actors):
     return fig
 
 
-def share_access_timeline(share_events, sharing_snapshot, network_name=NOVI_NETWORK_NAME):
-    """Reconstruct daily outward-sharing counts from logged events and snapshot.
+def reconstruct_access(events, final_agencies, *, auto_actor, auto_label,
+                       named_label, preexisting_label, category_order):
+    """Reconstruct end-of-day access and per-agency history from prepared events.
 
-    Snapshot agencies absent from all share events are assumed to predate the
-    event window. Their approval pathway is unknown. Recipients whose first
-    observed event is a delete are counted as pre-existing through that delete.
-    Named actors are not treated as proof of case-by-case review.
+    Events must already be filtered to the study network, have nonblank
+    recipient_key values, and be sorted by local timestamp and event ID.
+    Snapshot agencies absent from events and recipients first seen in a delete
+    are assumed preexisting. A delete removes access on that day. The first
+    create determines the pathway unless the agency is assumed preexisting.
+    Inputs are not mutated; no files are loaded and no figure is created.
     """
-    import matplotlib.dates as mdates
-    import matplotlib.pyplot as plt
-    from matplotlib.ticker import StrMethodFormatter
-
-    AUTO_APPROVED_LABEL = "Auto-Approved"
-    MANUALLY_APPROVED_LABEL = "Manually Approved"
-    OTHER_LABEL = "Unknown (prior to March 2026)"
-
-    events = share_events.copy()
-    events["recipient_key"] = events.receiving_organization.astype("string").str.strip()
-    events = events[
-        events.entity_type.eq("networkShare")
-        & events.network_name.fillna("").str.strip().eq(network_name)
-        & events.recipient_key.notna()
-        & events.recipient_key.ne("")
-    ].copy()
-    events["event_at_local"] = pd.to_datetime(events.event_at_local)
-    events = events.sort_values(["event_at_local", "event_id"])
-
-    final_agencies = sharing_snapshot.loc[
-        sharing_snapshot.outgoing.astype(bool), "organization_name"
-    ].dropna().astype(str).str.strip()
-    final_agencies = set(final_agencies[final_agencies.ne("")])
     event_agencies = set(events.recipient_key)
     unobserved_final_agencies = final_agencies - event_agencies
 
@@ -237,19 +178,15 @@ def share_access_timeline(share_events, sharing_snapshot, network_name=NOVI_NETW
     creates = events[events.event_type.eq("create")].drop_duplicates("recipient_key", keep="first")
     approval_path = {
         row.recipient_key: (
-            AUTO_APPROVED_LABEL if str(row.user).strip() == "Auto-approved"
-            else MANUALLY_APPROVED_LABEL
+            auto_label if str(row.user).strip() == auto_actor
+            else named_label
         )
         for row in creates.itertuples()
     }
-    approval_path.update({agency: OTHER_LABEL for agency in preexisting})
+    approval_path.update({agency: preexisting_label for agency in preexisting})
 
     active = set(preexisting)
-    order = [
-        OTHER_LABEL,
-        MANUALLY_APPROVED_LABEL,
-        AUTO_APPROVED_LABEL,
-    ]
+    order = list(category_order)
     first_day = events.event_at_local.min().normalize()
     last_day = events.event_at_local.max().normalize()
     event_days = {day: frame for day, frame in events.groupby(events.event_at_local.dt.normalize(), sort=True)}
@@ -266,6 +203,23 @@ def share_access_timeline(share_events, sharing_snapshot, network_name=NOVI_NETW
                        for category in order})
 
     data = pd.DataFrame(counts, index=dates).reindex(columns=order, fill_value=0)
+    history = pd.DataFrame([
+        dict(recipient_key=agency, first_event_type=first_event_type.get(agency),
+             in_final_snapshot=agency in final_agencies,
+             assumed_preexisting=agency in preexisting,
+             approval_path=approval_path.get(agency))
+        for agency in sorted(event_agencies | final_agencies)
+    ])
+    return data, history
+
+
+def share_access_timeline(data):
+    """Plot the already reconstructed access timeline without reclassifying it."""
+    import matplotlib.dates as mdates
+    import matplotlib.pyplot as plt
+    from matplotlib.ticker import StrMethodFormatter
+
+    order = data.columns.tolist()
     fig, ax = plt.subplots(figsize=(11, 5.4), layout="constrained")
     ax.stackplot(data.index, *(data[name].to_numpy() for name in order), labels=order,
                  colors=["#8B929A", BLUE, GOLD], alpha=.92)
@@ -282,17 +236,9 @@ def share_access_timeline(share_events, sharing_snapshot, network_name=NOVI_NETW
     return fig
 
 
-def state_charts(state_summary, agency_geography):
-    """Show top state labels, overall Michigan share, and Michigan jurisdiction mix."""
+def state_charts(known, mi, other_states, unknown, counts):
+    """Plot supplied state and jurisdiction totals without recomputing them."""
     import matplotlib.pyplot as plt
-    known = state_summary[state_summary.state_group.ne("Unknown / multistate / federal")].copy()
-    known = known.sort_values("search_rows", ascending=False)
-    mi = int(known.loc[known.state_group.eq("Michigan"), "search_rows"].sum())
-    other_states = int(known.loc[~known.state_group.eq("Michigan"), "search_rows"].sum())
-    unknown = int(state_summary.loc[state_summary.state_group.eq("Unknown / multistate / federal"), "search_rows"].sum())
-    mi_agencies = agency_geography[agency_geography.state_code.eq("MI")]
-    order = ["Oakland County", "State-wide", "Other Michigan agencies"]
-    counts = mi_agencies.groupby("michigan_jurisdiction_group").rows.sum().reindex(order, fill_value=0).astype(int)
     colors = [GOLD, '#8B929A', BLUE]
     fig, axes = plt.subplots(1, 3, figsize=(18, 6), layout="constrained",
         gridspec_kw={"width_ratios": [1.35, 1, 1]})
@@ -401,15 +347,15 @@ def article_appendix(articles, outward_agencies):
     return pd.DataFrame(rows)
 
 
-def misuse_detail_from_csv(accepted_articles, sharing_snapshot):
-    """Attach accepted CSV incident matches to the complete outward snapshot."""
+def misuse_detail_from_csv(accepted_articles, sharing_snapshot, agency_activity):
+    """Attach accepted identities and audit-derived counts to the outward snapshot."""
     matches = accepted_articles.copy()
     grouped = (matches.groupby(['matched_state_code', 'matched_agency_key'], as_index=False)
         .agg(matched_department=('matched_department', lambda x: ' | '.join(sorted(set(x.dropna().astype(str).str.strip()) - {''}))),
              misuse_incident_rows=('incident_id', 'nunique'),
-             misuse_source_urls=('original_source_url', 'nunique'),
-             august_search_rows=('august_search_rows', 'max'),
-             august_immigration_rows=('august_immigration_rows', 'max')))
+             misuse_source_urls=('original_source_url', 'nunique')))
+    grouped = grouped.merge(agency_activity, on=['matched_state_code', 'matched_agency_key'],
+                            how='left', validate='one_to_one')
     detail = sharing_snapshot.loc[sharing_snapshot.outgoing.astype(bool)].copy()
     if 'snapshot_state_code' not in detail or 'snapshot_agency_key' not in detail:
         identities = [identity(name, '') for name in detail.organization_name]

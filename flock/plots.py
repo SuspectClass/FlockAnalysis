@@ -67,16 +67,8 @@ def immigration(frames):
     return fig
 
 
-def documentation(frames):
-    df=frames['novi_documentation_detail'].copy()
-    has_case=df.case_status.ne('Blank')
-    has_reason=df.has_reason_suffix.fillna(False).astype(bool)
-    groups=pd.Series('Neither',index=df.index)
-    groups.loc[has_case & ~has_reason]='Case number only'
-    groups.loc[~has_case & has_reason]='Reason text only'
-    groups.loc[has_case & has_reason]='Both fields'
-    order=['Both fields','Case number only','Reason text only','Neither']
-    counts=groups.value_counts().reindex(order,fill_value=0)
+def documentation(counts):
+    """Plot the documentation category counts calculated in the notebook."""
     total=int(counts.sum())
     colors=['#27658A','#6B9E78','#D6A84B','#B84A4A']
     fig,ax=plt.subplots(figsize=(8.5,5.2),layout='constrained')

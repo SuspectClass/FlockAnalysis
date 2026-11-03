@@ -5,8 +5,63 @@ import subprocess
 from html.parser import HTMLParser
 from pathlib import Path
 
+import nbformat
 from nbconvert import MarkdownExporter
 from nbconvert.preprocessors import Preprocessor, TagRemovePreprocessor
+
+DEFERRED_MARKDOWN_MIME = "application/vnd.flock.deferred-markdown+json"
+
+
+def preview_deferred_markdown(key, text):
+    """Display a final preview and persist its text for saved-notebook export."""
+    from IPython.display import display
+
+    data = {DEFERRED_MARKDOWN_MIME: {key: text}, "text/plain": ""}
+    if text:
+        data["text/markdown"] = text
+    display(data, raw=True)
+
+
+def resolve_deferred_markdown(notebook, values=None):
+    """Place final Markdown at tagged code slots, before normal export filtering.
+
+    Final previews persist only the resolved text, so CLI export does not need
+    analytical globals. Interactive export can supply the current text directly.
+    An empty string deliberately omits a block (for example, commentary off).
+    Missing or duplicate slots/values fail rather than using an old preview.
+    """
+    resolved = {}
+    if values is None:
+        for cell in notebook.cells:
+            for output in cell.get("outputs", []):
+                for key, text in output.get("data", {}).get(DEFERRED_MARKDOWN_MIME, {}).items():
+                    if key in resolved:
+                        raise ValueError(f"Duplicate deferred Markdown value: {key}")
+                    resolved[key] = text
+    else:
+        resolved.update(values)
+    seen = set()
+    excluded = set()
+    for cell in notebook.cells:
+        tags = cell.metadata.get("tags", [])
+        keys = [tag.split(":", 1)[1] for tag in tags if tag.startswith("deferred-template:")]
+        if "report_internal" in tags:
+            excluded.update(keys)
+            continue
+        if not keys:
+            continue
+        if cell.cell_type != "code" or len(keys) != 1 or keys[0] in seen:
+            raise ValueError("Deferred Markdown slots must be unique tagged code cells")
+        key = keys[0]
+        seen.add(key)
+        if key not in resolved or not isinstance(resolved[key], str):
+            raise ValueError(f"Missing final Markdown for {key}; run notebook finalization first")
+        cell.outputs = [nbformat.v4.new_output(
+            "display_data", data={"text/markdown": resolved[key]}, metadata={}
+        )] if resolved[key] else []
+    if set(resolved) - seen - excluded:
+        raise ValueError(f"Deferred Markdown has no source slot: {sorted(set(resolved) - seen - excluded)}")
+    return notebook
 
 
 class _RemoveMarkdownTemplatePreprocessor(Preprocessor):
@@ -86,7 +141,7 @@ def _html_table_to_markdown(table_html):
     return "\n".join(lines)
 
 
-def write_report(notebook_path, output_dir):
+def write_report(notebook_path, output_dir, *, deferred_markdown=None):
     """Write a portable Markdown report and make the DOCX from that Markdown."""
     notebook_path = Path(notebook_path)
     output_dir = Path(output_dir)
@@ -98,7 +153,9 @@ def write_report(notebook_path, output_dir):
     remove_internal_cells.remove_cell_tags = {"report_internal"}
     exporter.register_preprocessor(remove_internal_cells, enabled=True)
     exporter.register_preprocessor(_RemoveMarkdownTemplatePreprocessor(), enabled=True)
-    markdown, resources = exporter.from_filename(str(notebook_path))
+    notebook = nbformat.read(notebook_path, as_version=4)
+    resolve_deferred_markdown(notebook, deferred_markdown)
+    markdown, resources = exporter.from_notebook_node(notebook)
 
     media_dir_name = "Novi_Flock_Analysis_files"
     media_dir = output_dir / media_dir_name

@@ -111,20 +111,24 @@ rigor_module = importlib.reload(rigor_module)
 prepare = rigor_module.prepare
 import flock.agreements as agreements_module
 agreements_module = importlib.reload(agreements_module)
-analyze_agreements = agreements_module.analyze_agreements
+load_roster = agreements_module.load_roster
+crosswalk = agreements_module.crosswalk
+identity = agreements_module.identity
 import flock.study as study_module
 study_module = importlib.reload(study_module)
-analyze = study_module.analyze
+DETAIL_COLUMNS = study_module.DETAIL_COLUMNS
+from flock.rigor import quality, manifest, reconciliation, event_details
 import flock.delivery as delivery_module
 delivery_module = importlib.reload(delivery_module)
 write_outputs = delivery_module.write_outputs
 from flock.plots import style, bars, documentation
 import flock.story as story_module
 story_module = importlib.reload(story_module)
-from flock.story import (geography_tables, comparison_share_chart, novi_activity_chart,
-                         novi_reason_summary, novi_reason_chart, approvals_chart,
+from flock.story import (classify_agencies, comparison_share_chart, novi_activity_chart,
+                         novi_reason_summary as summarize_novi_reasons, novi_reason_chart, approvals_chart,
                          state_charts, article_appendix, misuse_direction_summary,
-                         misuse_detail_from_csv, notebook_markdown_template, share_access_timeline)
+                         misuse_detail_from_csv, notebook_markdown_template,
+                         reconstruct_access, share_access_timeline)
 MISUSE_NOTEBOOK_FILE = IJ_REVIEW_SOURCE
 
 logging.basicConfig(level=logging.INFO, format='%(levelname)s: %(message)s')
@@ -146,91 +150,49 @@ def figure(fig, name):
 
 
 
+# Retain the exact SQL alongside each section's named result for export.
+sql = {}
+
+def run_query(name, statement):
+    sql[name] = statement.strip()
+    return query(statement, con)
+
+
+
 # %% [markdown] tags=["report_internal"]
 # ## Load Data
+#
+# Save notebook text before rendering templates or exporting. The executive summary
+# is resolved after its owning sections run; its final preview stays out of the report.
+# Use the `report_internal` cell tag for notebook-only notes.
 
 # %%
-
 logger.info('Loading supplied audit sources')
 con = get_db(AUDIT_SOURCES)
 # Audit sources are in-memory DuckDB tables with normalized full source columns.
 # For a quick source check: query('SELECT * FROM organization_audit LIMIT 5', con)
 prepare(con, start=STUDY_START, end=STUDY_END,
         timezone=STUDY_TIMEZONE, novi_agency=NOVI_AGENCY)
-logger.info('Preparing analytical tables')
-tables, sql = analyze(con, files=AUDIT_SOURCES)
-analyze_agreements(con, tables, roster_path=ICE_ROSTER_SOURCE)
 
-# Bind tables used directly by the report to descriptive local names. The
-# dictionary remains the calculation/export boundary for functions that operate
-# over collections of tables.
-matched_groups = tables['matched_groups']
-daily_activity = tables['daily_activity']
-outside_agencies = tables['outside_agencies']
-immigration_detail = tables['immigration_detail']
-immigration_categories = tables['immigration_categories']
-immigration_agencies = tables['immigration_agencies']
-novi_documentation_detail = tables['novi_documentation_detail']
-share_actors = tables['share_actors']
-share_event_detail = tables['share_event_detail']
-sharing_snapshot = tables['sharing_snapshot']
-ice_287g_sharing_summary = tables['ice_287g_sharing_summary']
-ice_287g_search_summary = tables['ice_287g_search_summary']
+source_manifest = manifest(con, AUDIT_SOURCES)
+audit_quality = quality(con)
+for field in ['missing_ids', 'repeated_id_rows', 'invalid_timestamps', 'unknown_agency_rows']:
+    if audit_quality[field].sum():
+        raise ValueError(f'Quality gate failed: {field}; inspect audit_quality before interpretation')
 
-if not MISUSE_NOTEBOOK_FILE.is_file():
-    raise FileNotFoundError(f'Missing {MISUSE_NOTEBOOK_FILE}. Run `python scripts/misuse_workflow.py prepare` from code/ first.')
-misuse_articles = pd.read_csv(MISUSE_NOTEBOOK_FILE, encoding='utf-8-sig')
-misuse_snapshot_detail = misuse_detail_from_csv(misuse_articles, sharing_snapshot)
-tables['misuse_shared_agency_detail'] = misuse_snapshot_detail
-misuse_shared_agency_summary = misuse_direction_summary(misuse_snapshot_detail)
-tables['misuse_shared_agency_summary'] = misuse_shared_agency_summary
-agency_article_appendix = article_appendix(misuse_articles, misuse_snapshot_detail)
-tables['agency_article_appendix'] = agency_article_appendix
+event_quality = run_query('event_quality', '''SELECT count(*) AS rows,count(DISTINCT event_id) AS distinct_ids,
+      count(*) FILTER(WHERE event_id IS NULL) AS missing_ids,
+      count(*) FILTER(WHERE event_at_utc IS NULL) AS invalid_timestamps,
+      min(event_at_local) AS first_local,max(event_at_local) AS last_local FROM events''')
+event_quality_row = event_quality.iloc[0]
+if (event_quality_row.invalid_timestamps or event_quality_row.missing_ids
+        or event_quality_row.rows != event_quality_row.distinct_ids):
+    raise ValueError('Event IDs/timestamps failed quality gate')
 
-geo = geography_tables(outside_agencies)
-for name, frame in zip(['agency_geography', 'agency_state_breakdown', 'michigan_agency_ranking',
-                        'michigan_county_examples'], geo):
-    tables[name] = frame
-agency_geography, agency_state_breakdown, michigan_agency_ranking, michigan_county_examples = geo
-
-novi_reason_summary = novi_reason_summary(novi_documentation_detail)
-tables['novi_reason_summary'] = novi_reason_summary
-
-# Export only the reusable report tables and audit summaries. Intermediate and
-# record-level detail frames remain available in memory for notebook analysis.
-export_tables = {
-    'source_manifest': tables['source_manifest'],
-    'audit_quality': tables['audit_quality'],
-    'cross_log_reconciliation': tables['cross_log_reconciliation'],
-    'reconciliation_field_differences': tables['reconciliation_field_differences'],
-    'network_file_overlap': tables['network_file_overlap'],
-    'outside_agencies': outside_agencies,
-    'outside_reasons': tables['outside_reasons'],
-    'search_types': tables['search_types'],
-    'immigration_agencies': immigration_agencies,
-    'immigration_categories': immigration_categories,
-    'federal_name_matches': tables['federal_name_matches'],
-    'novi_documentation': tables['novi_documentation'],
-    'novi_user_summary': tables['novi_user_summary'],
-    'event_quality': tables['event_quality'],
-    'event_types': tables['event_types'],
-    'share_actors': share_actors,
-    'sharing_snapshot': sharing_snapshot,
-    'snapshot_directions': tables['snapshot_directions'],
-    'ice_287g_provenance': tables['ice_287g_provenance'],
-    'ice_287g_crosswalk': tables['ice_287g_crosswalk'],
-    'ice_287g_sharing_detail': tables['ice_287g_sharing_detail'],
-    'ice_287g_sharing_summary': ice_287g_sharing_summary,
-    'ice_287g_search_summary': ice_287g_search_summary,
-    'ice_287g_search_agencies': tables['ice_287g_search_agencies'],
-    'misuse_shared_agency_summary': misuse_shared_agency_summary,
-    'agency_article_appendix': agency_article_appendix,
-    'agency_geography': agency_geography,
-    'agency_state_breakdown': agency_state_breakdown,
-    'michigan_agency_ranking': michigan_agency_ranking,
-    'michigan_county_examples': michigan_county_examples,
-    'novi_reason_summary': novi_reason_summary,
-}
+ice_287g_roster, ice_287g_provenance = load_roster(ICE_ROSTER_SOURCE)
+if not IJ_REVIEW_SOURCE.is_file():
+    raise FileNotFoundError(f'Missing {IJ_REVIEW_SOURCE}. Run `python scripts/misuse_workflow.py prepare` from code/ first.')
+misuse_articles = pd.read_csv(IJ_REVIEW_SOURCE, encoding='utf-8-sig')
 
 
 # %% [markdown] tags=["report_internal"]
@@ -238,8 +200,6 @@ export_tables = {
 
 # %%
 EXPORTS_DIR.mkdir(parents=True, exist_ok=True)
-output_dir = write_outputs(export_tables, sql)
-logger.info('Prepared %s selected export tables and source fingerprints', len(export_tables))
 
 # %% [markdown] tags=["markdown-template:executive-summary"]
 # # Executive summary (commentary)
@@ -250,40 +210,8 @@ logger.info('Prepared %s selected export tables and source fingerprints', len(ex
 #
 # Protections for sharing Novi's Flock data with other agencies appear to be even more inadequate.  We share Novi's data with {outward_sharing_agency_count:,} other agencies, with {auto_approved_share_creation_pct:.1%} approved automatically, possibly under the automatic approval rule for any agency within Michigan and/or within 500 miles. Of those agencies, {outward_agency_with_accepted_ij_incident_count:,} have at least one report of Flock misuse in the Institute for Justice (IJ) [Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/), and {outward_agency_with_ice_287g_match_count:,} have data sharing agreements with ICE, whose illegal detention of legal immigrants and citizens has been widely reported.
 
-# %%
-matched_population = matched_groups.set_index('population')['rows']
-outside_agency_search_count = int(matched_population.loc['Outside network audit'])
-novi_search_count = int(matched_population.loc['Novi organization audit'])
-combined_recorded_search_count = outside_agency_search_count + novi_search_count
-outside_agency_search_share_pct = outside_agency_search_count / combined_recorded_search_count
-
-documentation_search_count = len(novi_documentation_detail)
-documentation_missing_case_and_reason_search_count = int((
-    novi_documentation_detail.case_status.eq('Blank')
-    & ~novi_documentation_detail.has_reason_suffix.fillna(False).astype(bool)
-).sum())
-documentation_gap_pct = documentation_missing_case_and_reason_search_count / documentation_search_count
-
-share_events = share_actors
-AUTO_APPROVED_ACTOR = 'Auto-approved'
-NAMED_ACTOR = 'Named actor'
-share_actor_type = share_events['actor_type'] if 'actor_type' in share_events else share_events['actor'].map(
-    lambda actor: AUTO_APPROVED_ACTOR if actor == AUTO_APPROVED_ACTOR else NAMED_ACTOR
-)
-share_creation_event_count = int(share_events.loc[share_events.event_type.eq('create'), 'rows'].sum())
-auto_approved_share_creation_count = int(share_events.loc[
-    share_events.event_type.eq('create') & share_actor_type.eq(AUTO_APPROVED_ACTOR), 'rows'
-].sum())
-auto_approved_share_creation_pct = auto_approved_share_creation_count / share_creation_event_count
-
-ice_287g_outward_sharing = ice_287g_sharing_summary.set_index('population').loc['Novi sharing outward']
-misuse_outward_sharing = misuse_shared_agency_summary.set_index('relationship_group').loc['Novi sharing outward']
-outward_sharing_agency_count = int(ice_287g_outward_sharing.agency_rows)
-outward_agency_with_accepted_ij_incident_count = int(misuse_outward_sharing.agencies_with_accepted_incidents)
-outward_agency_with_ice_287g_match_count = int(ice_287g_outward_sharing.roster_matched_agency_rows)
-
-if INCLUDE_COMMENTARY:
-    display(Markdown(notebook_markdown_template('executive-summary', globals())))
+# %% tags=["deferred-template:executive-summary"]
+# The executive summary is resolved in finalization, after its section metrics exist.
 
 
 # %% [markdown]
@@ -293,12 +221,37 @@ if INCLUDE_COMMENTARY:
 # From August 1-27, records show {novi_search_count:,} Flock searches by Novi PD, between around 10 and 80 depending on the day.  Top reasons given for searches are theft (including vehicle theft), wanted persons, and property damage.
 
 # %%
+novi_documentation_detail = run_query('novi_documentation_detail', f'''SELECT {DETAIL_COLUMNS},
+      strpos(reason,' - ')>0 AND length(trim(substr(reason,strpos(reason,' - ')+3)))>0 AS has_reason_suffix
+      FROM novi_searches ORDER BY search_at_utc,id''')
+
+# Headline count uses the primary window; this detail is reused for safeguards.
+novi_search_count = len(novi_documentation_detail)
+
 display(Markdown(notebook_markdown_template('novi-flock-usage-intro', globals())))
 
 # %% alt="Chart values and scope are described in the adjacent notebook text and exported tables."
-figure(novi_activity_chart(daily_activity), 'story_novi_activity')
+daily_activity = run_query('daily_activity', '''SELECT 'Organization audit' AS source, agency_group, local_date,count(*) AS rows
+      FROM organization_audit_typed GROUP BY 1,2,3
+      UNION ALL SELECT 'August network audit',agency_group,local_date,count(*) FROM network_august_typed GROUP BY 1,2,3
+      UNION ALL SELECT 'September network audit',agency_group,local_date,count(*) FROM network_september_typed GROUP BY 1,2,3
+      ORDER BY source,agency_group,local_date''')
+
+novi_daily_activity = daily_activity.loc[
+    daily_activity.source.eq('Organization audit')
+    & daily_activity.agency_group.eq('Novi')
+].copy()
+novi_daily_activity['local_date'] = pd.to_datetime(novi_daily_activity.local_date)
+novi_daily_activity = novi_daily_activity.loc[
+    novi_daily_activity.local_date.ge(pd.Timestamp(STUDY_START))
+    & novi_daily_activity.local_date.lt(pd.Timestamp(STUDY_END))
+]
+
+figure(novi_activity_chart(novi_daily_activity), 'story_novi_activity')
 
 # %% alt="Chart values and scope are described in the adjacent notebook text and exported tables."
+novi_reason_summary = summarize_novi_reasons(novi_documentation_detail)
+
 figure(novi_reason_chart(novi_reason_summary), 'novi_search_reasons')
 
 # %% [markdown]
@@ -308,6 +261,57 @@ figure(novi_reason_chart(novi_reason_summary), 'novi_search_reasons')
 # Outside agencies performed {outside_agency_search_count:,} searches during August 1-27 (far more than the {novi_search_count:,} Novi itself performed). {outside_agency_out_of_state_search_share_pct:.1%} of these searches came from other states, with Texas and Ohio the largest users. For the searches within Michigan, {michigan_oakland_county_search_share_pct:.1%} were from Oakland County, {michigan_statewide_agency_search_share_pct:.1%} from state-wide agencies, and {michigan_outside_oakland_county_search_share_pct:.1%} from agencies outside of Oakland County.
 
 # %% alt="Chart values and scope are described in the adjacent notebook text and exported tables."
+outside_agencies = run_query('outside_agencies', '''SELECT org_name,count(*) AS rows, count(*)*100.0/(SELECT count(*) FROM outside_primary) AS pct_of_outside_rows,
+      count(DISTINCT name) AS distinct_exported_user_names,
+      count(*) FILTER(WHERE contains(lower(reason),'immigration')) AS immigration_reason_rows
+      FROM outside_primary GROUP BY org_name ORDER BY rows DESC,org_name''')
+
+outside_agency_search_count = int(outside_agencies.rows.sum())
+combined_recorded_search_count = outside_agency_search_count + novi_search_count
+outside_agency_search_share_pct = outside_agency_search_count / combined_recorded_search_count
+
+# Reviewed agency labels used for this report's geography classification.
+OAKLAND_COUNTY_LABELS = {
+    "Auburn Hills MI PD", "Beverly Hills MI PD", "Birmingham MI PD",
+    "Bloomfield Twp MI PD", "MI - Bloomfield Public Safety",
+    "Farmington Hills MI PD", "Farmington MI DPS",
+    "Hazel Park MI PD", "Lathrup Village MI PD", "Milford MI PD",
+    "Oak Park MI Dept of Public Safety", "Oakland County MI SO",
+    "Pontiac MI PD", "Royal Oak MI PD", "Southfield MI PD",
+    "Walled Lake MI PD", "West Bloomfield Twp MI PD", "Wixom MI PD",
+    "Troy MI PD", "Madison Heights MI PD", "Fenton MI PD",
+    "Waterford Township MI PD", "White Lake Twp MI PD", "Wolverine Lake MI PD",
+    "Franklin-Bingham Farms MI PD",
+}
+
+MICHIGAN_STATEWIDE_LABELS = {
+    "Michigan State Police", "Michigan Department of Corrections (MDOC)",
+    "Michigan Department of Attorney General", "Michigan Department of Natural Resources",
+}
+
+agency_geography = classify_agencies(
+    outside_agencies, oakland_labels=OAKLAND_COUNTY_LABELS,
+    statewide_labels=MICHIGAN_STATEWIDE_LABELS,
+)
+agency_state_breakdown = (
+    agency_geography.groupby('state_group', as_index=False)
+    .agg(agency_labels=('org_name', 'nunique'), search_rows=('rows', 'sum'))
+    .sort_values('search_rows', ascending=False)
+)
+agency_state_breakdown['pct_outside_rows'] = agency_state_breakdown.search_rows / outside_agency_search_count
+michigan_agency_ranking = (
+    agency_geography.loc[agency_geography.state_code.eq('MI')]
+    .sort_values('rows', ascending=False).rename(columns={'rows': 'search_rows'})
+)
+michigan_county_examples = (
+    michigan_agency_ranking.groupby('county_group', as_index=False)
+    .agg(agency_labels=('org_name', 'nunique'), search_rows=('search_rows', 'sum'))
+)
+michigan_total = michigan_agency_ranking.search_rows.sum()
+michigan_county_examples['pct_michigan_rows'] = (
+    michigan_county_examples.search_rows / michigan_total if michigan_total else 0
+)
+
 outside_searches_per_novi_search = outside_agency_search_count / novi_search_count
 
 # Geography shares use all outside-agency searches or all Michigan searches, as named.
@@ -334,7 +338,10 @@ michigan_agencies = agency_geography.loc[
     agency_geography.state_code.eq('MI')
 ]
 michigan_search_count = int(michigan_agencies.rows.sum())
-michigan_group_search_counts = michigan_agencies.groupby('michigan_jurisdiction_group').rows.sum()
+michigan_group_search_counts = (
+    michigan_agencies.groupby('michigan_jurisdiction_group').rows.sum()
+    .reindex(['Oakland County', 'State-wide', 'Other Michigan agencies'], fill_value=0).astype(int)
+)
 michigan_oakland_county_search_share_pct = int(michigan_group_search_counts.get('Oakland County', 0)) / michigan_search_count
 michigan_statewide_agency_search_share_pct = int(michigan_group_search_counts.get('State-wide', 0)) / michigan_search_count
 # The remaining local Michigan agency labels are treated as outside Oakland County.
@@ -342,7 +349,12 @@ michigan_outside_oakland_county_search_share_pct = int(michigan_group_search_cou
 
 display(Markdown(notebook_markdown_template('comparison-share-note', globals())))
 figure(comparison_share_chart(novi_search_count, outside_agency_search_count), 'novi_vs_outside_share')
-figure(state_charts(agency_state_breakdown, agency_geography), 'outside_agency_states')
+identified_state_searches = state_searches.loc[
+    ~state_searches.state_group.eq('Unknown / multistate / federal')
+].sort_values('search_rows', ascending=False)
+figure(state_charts(identified_state_searches, michigan_search_count,
+                    outside_searches_other_state_count, outside_searches_unknown_state_count,
+                    michigan_group_search_counts), 'outside_agency_states')
 
 
 # %% [markdown]
@@ -357,6 +369,32 @@ figure(state_charts(agency_state_breakdown, agency_geography), 'outside_agency_s
 # During August 1–27, Novi's Flock data shows that Novi PD performed {novi_immigration_search_count:,} searches with an immigration-related reason, while outside agencies recorded {outside_agency_immigration_search_count:,} searches with an immigration-related reason.
 
 # %% alt="Chart values and scope are described in the adjacent notebook text and exported tables."
+immigration_detail = run_query('immigration_detail', f'''SELECT {DETAIL_COLUMNS},
+      contains(reason,'Immigration (civil/administrative)') AS civil_category,
+      contains(reason,'Immigration (criminal)') AS criminal_category
+      FROM organization_audit_typed WHERE agency_group='Novi' AND contains(lower(reason),'immigration')
+      UNION ALL SELECT {DETAIL_COLUMNS},
+      contains(reason,'Immigration (civil/administrative)'),contains(reason,'Immigration (criminal)')
+      FROM outside_primary WHERE contains(lower(reason),'immigration')
+      ORDER BY search_at_utc,id''')
+
+immigration_agencies = run_query('immigration_agencies', '''SELECT org_name,count(*) AS immigration_rows,
+      count(*) FILTER(WHERE contains(reason,'Immigration (civil/administrative)')) AS civil_rows,
+      count(*) FILTER(WHERE contains(reason,'Immigration (criminal)')) AS criminal_rows,
+      count(*) FILTER(WHERE case_status='Blank') AS blank_case_rows,
+      count(*) FILTER(WHERE case_status='Masked') AS masked_case_rows
+      FROM outside_primary WHERE contains(lower(reason),'immigration') GROUP BY org_name ORDER BY immigration_rows DESC,org_name''')
+
+immigration_categories = run_query('immigration_categories', '''SELECT
+      count(*) FILTER(WHERE contains(lower(reason),'immigration')) AS immigration_rows,
+      count(*) FILTER(WHERE contains(reason,'Immigration (civil/administrative)')) AS civil_rows,
+      count(*) FILTER(WHERE contains(reason,'Immigration (criminal)')) AS criminal_rows,
+      count(*) FILTER(WHERE contains(reason,'Immigration (civil/administrative)') AND contains(reason,'Immigration (criminal)')) AS both_categories,
+      count(DISTINCT org_name) FILTER(WHERE contains(lower(reason),'immigration')) AS organizations,
+      count(*) FILTER(WHERE contains(reason,'Immigration (civil/administrative)') AND case_status='Blank') AS civil_blank_cases,
+      count(*) FILTER(WHERE contains(reason,'Immigration (civil/administrative)') AND case_status='Masked') AS civil_masked_cases
+      FROM outside_primary''')
+
 novi_immigration_detail = immigration_detail.loc[
     immigration_detail.org_name.eq(NOVI_AGENCY)
 ].copy()
@@ -398,8 +436,20 @@ report_display.preview_table(
 # [Novi Police Directive 581, Flock Safety Camera System](https://public.powerdms.com/NOVI/tree/documents/3182088) requires that Flock users record an offense type, a case number when available, and a brief reason when no such number is available.  While that policy is often followed, analysis of Novi's Flock logs did not show either a case number or a reason for {documentation_missing_case_and_reason_search_count:,} cases ({documentation_gap_pct:.1%}), in apparent violation of our policy.
 
 # %%
+has_case = novi_documentation_detail.case_status.ne('Blank')
+has_reason = novi_documentation_detail.has_reason_suffix.fillna(False).astype(bool)
+documentation_groups = pd.Series('Neither', index=novi_documentation_detail.index)
+documentation_groups.loc[has_case & ~has_reason] = 'Case number only'
+documentation_groups.loc[~has_case & has_reason] = 'Reason text only'
+documentation_groups.loc[has_case & has_reason] = 'Both fields'
+documentation_counts = documentation_groups.value_counts().reindex(
+    ['Both fields', 'Case number only', 'Reason text only', 'Neither'], fill_value=0)
+documentation_search_count = int(documentation_counts.sum())
+documentation_missing_case_and_reason_search_count = int(documentation_counts.loc['Neither'])
+documentation_gap_pct = documentation_missing_case_and_reason_search_count / documentation_search_count
+
 display(Markdown(notebook_markdown_template('documentation-requirements', globals())))
-figure(documentation(tables), 'story_directive_documentation')
+figure(documentation(documentation_counts), 'story_directive_documentation')
 
 # %% [markdown] tags=["markdown-template:novi-safeguards-commentary"]
 # ## Novi Safeguards Commentary
@@ -419,6 +469,15 @@ if INCLUDE_COMMENTARY:
 # A total of {outward_sharing_agency_count:,} agencies have approved access to search Novi's Flock data, and as mentioned above these agencies used that access to perform {outside_agency_search_count:,} searches from August 1-27; {outward_agencies_added_during_event_log_period_count:,} of these were added during the period we have logs for, {share_event_log_period_label}.
 
 # %% alt="Stacked area chart of reconstructed outward-sharing agency counts by approval pathway over the recorded event-log period."
+sharing_snapshot = run_query('sharing_snapshot', '''SELECT *, row_number() OVER ()+1 AS source_record,
+      coalesce(length(trim(networks_i_m_sharing))>0,false) AS outgoing,
+      coalesce(length(trim(networks_shared_with_me))>0,false) AS incoming
+      FROM shared_networks ORDER BY organization_name''')
+
+outward_sharing_agency_count = int(sharing_snapshot.outgoing.astype(bool).sum())
+parsed_events = event_details(con)
+share_event_detail = parsed_events.loc[parsed_events.entity_type.eq('networkShare')].copy()
+
 # Match the logged access period and newly added agencies to the outward-sharing snapshot.
 share_access_events = share_event_detail.copy()
 share_access_events = share_access_events.loc[
@@ -442,10 +501,18 @@ final_outward_agency_names = set(
         sharing_snapshot.outgoing.astype(bool), 'organization_name'
     ].dropna().astype(str).str.strip()
 )
-first_logged_access_event = share_access_events.drop_duplicates('recipient_key', keep='first')
+# Snapshot agencies absent from events, and agencies first seen being deleted,
+# are assumed to predate the event window. Their approval pathway stays unknown.
+access_category_order = ['Unknown (prior to March 2026)', 'Manually Approved', 'Auto-Approved']
+access_timeline, access_agency_history = reconstruct_access(
+    share_access_events, final_outward_agency_names,
+    auto_actor='Auto-approved', auto_label=access_category_order[2],
+    named_label=access_category_order[1], preexisting_label=access_category_order[0],
+    category_order=access_category_order,
+)
 outward_agencies_added_during_event_log_period_count = int((
-    first_logged_access_event.event_type.eq('create')
-    & first_logged_access_event.recipient_key.isin(final_outward_agency_names)
+    access_agency_history.first_event_type.eq('create')
+    & access_agency_history.in_final_snapshot
 ).sum())
 
 display(Markdown(notebook_markdown_template('sharing-access-overview', globals())))
@@ -464,6 +531,19 @@ figure(bars(outside_agencies, 'org_name', 'rows', 'Figure 4. Outside agencies wi
 # - Automatic permissions listed as **Search, Alerts, Analytics**.
 
 # %% alt="Pie chart of recorded share-creation events by actor label, with counts and shares."
+AUTO_APPROVED_ACTOR = 'Auto-approved'
+NAMED_ACTOR = 'Named actor'
+share_actors = run_query('share_actors', '''SELECT event_type,
+      CASE WHEN "user"='Auto-approved' THEN 'Auto-approved' ELSE 'Named actor' END AS actor_type,
+      count(*) AS rows FROM events
+      WHERE entity_type='networkShare' GROUP BY 1,2 ORDER BY event_type,rows DESC,actor_type''')
+
+share_creation_event_count = int(share_actors.loc[share_actors.event_type.eq('create'), 'rows'].sum())
+auto_approved_share_creation_count = int(share_actors.loc[
+    share_actors.event_type.eq('create') & share_actors.actor_type.eq(AUTO_APPROVED_ACTOR), 'rows'
+].sum())
+auto_approved_share_creation_pct = auto_approved_share_creation_count / share_creation_event_count
+
 named_actor_share_creation_count = share_creation_event_count - auto_approved_share_creation_count
 outward_agencies_assumed_preexisting_count = (
     outward_sharing_agency_count - outward_agencies_added_during_event_log_period_count
@@ -471,7 +551,7 @@ outward_agencies_assumed_preexisting_count = (
 share_event_log_start_date_label = share_event_log_start.strftime('%B %-d')
 
 display(Markdown(notebook_markdown_template('share-approval-settings', globals())))
-figure(share_access_timeline(share_access_events, sharing_snapshot, network_name=NOVI_FLOCK_NETWORK), 'story_share_access_timeline')
+figure(share_access_timeline(access_timeline), 'story_share_access_timeline')
 figure(approvals_chart(share_actors), 'story_share_approvals')
 
 # %% [markdown]
@@ -487,6 +567,18 @@ figure(approvals_chart(share_actors), 'story_share_approvals')
 #
 
 # %%
+ij_agency_activity = outside_agencies[['org_name', 'rows', 'immigration_reason_rows']].copy()
+ij_agency_activity[['matched_state_code', 'matched_agency_key']] = pd.DataFrame(
+    [identity(name, None) for name in ij_agency_activity.org_name], index=ij_agency_activity.index)
+ij_agency_activity = (
+    ij_agency_activity.groupby(['matched_state_code', 'matched_agency_key'], as_index=False)
+    .agg(august_search_rows=('rows', 'sum'), august_immigration_rows=('immigration_reason_rows', 'sum'))
+)
+misuse_snapshot_detail = misuse_detail_from_csv(misuse_articles, sharing_snapshot, ij_agency_activity)
+misuse_shared_agency_summary = misuse_direction_summary(misuse_snapshot_detail)
+misuse_outward_sharing = misuse_shared_agency_summary.set_index('relationship_group').loc['Novi sharing outward']
+outward_agency_with_accepted_ij_incident_count = int(misuse_outward_sharing.agencies_with_accepted_incidents)
+
 outward_agency_with_accepted_ij_report_pct = (
     outward_agency_with_accepted_ij_incident_count / outward_sharing_agency_count
 )
@@ -504,6 +596,91 @@ display(Markdown(notebook_markdown_template('misuse-sharing-summary', globals())
 # Cross-referencing an [ICE list of agencies with 287(g) agreements](https://www.ice.gov/file-download/download/public/209716) with Novi's sharing data shows that **Novi has approved {outward_agency_with_ice_287g_match_count:,} agencies with ICE 287(g) agreements to access our Flock camera data**.  These agencies used their access to perform {ice_287g_matched_outside_search_count:,} searches of Novi's Flock data during August 1–27, {ice_287g_matched_outside_immigration_search_count:,} of which were tagged as immigration-related.
 
 # %%
+# Match exact Flock labels once; one crosswalk row per source label.
+ice_agency_names = query(
+    'SELECT DISTINCT org_name FROM network_august_typed '
+    'UNION SELECT DISTINCT org_name FROM network_september_typed', con,
+).org_name.tolist()
+ice_agency_names += sharing_snapshot.organization_name.tolist()
+ice_287g_crosswalk = crosswalk(ice_agency_names, ice_287g_roster)
+ice_287g_review_candidates = ice_287g_crosswalk.loc[
+    ice_287g_crosswalk.match_status.eq('Unmatched')
+].sort_values('candidate_score', ascending=False)
+ice_287g_sharing_detail = sharing_snapshot.merge(
+    ice_287g_crosswalk, left_on='organization_name', right_on='org_name', validate='one_to_one')
+ice_287g_sharing_detail['roster_match'] = ice_287g_sharing_detail.match_status.ne('Unmatched')
+ice_287g_sharing_detail['signed_by_snapshot'] = (
+    ice_287g_sharing_detail.roster_match
+    & ice_287g_sharing_detail.earliest_signed.le(pd.Timestamp('2026-10-05'))
+)
+ice_sharing_summaries = []
+for label, mask in [
+    ('Novi sharing outward', ice_287g_sharing_detail.outgoing),
+    ('Both directions', ice_287g_sharing_detail.outgoing & ice_287g_sharing_detail.incoming),
+]:
+    agencies = ice_287g_sharing_detail.loc[mask]
+    ice_sharing_summaries.append(dict(
+        population=label, agency_rows=len(agencies),
+        roster_matched_agency_rows=int(agencies.roster_match.sum()),
+        signed_by_snapshot_agency_rows=int(agencies.signed_by_snapshot.sum()),
+        matched_pct=100 * agencies.roster_match.mean(),
+    ))
+ice_287g_sharing_summary = pd.DataFrame(ice_sharing_summaries)
+
+# The primary period follows notebook parameters; supplemental scopes stay separate.
+ice_search_periods = [
+    ('August 1–27', 'network_august_typed', STUDY_START, STUDY_END),
+    ('Full August', 'network_august_typed', '2026-08-01', '2026-09-01'),
+    ('September 1–27', 'network_september_typed', '2026-09-01', '2026-09-28'),
+    ('Full September export', 'network_september_typed', '2026-08-31', '2026-09-30'),
+]
+con.register('ice_287g_crosswalk_df', ice_287g_crosswalk)
+ice_search_summaries, ice_immigration_details, ice_search_agencies = [], [], []
+outside_immigration_ids = immigration_detail.loc[
+    immigration_detail.org_name.ne(NOVI_AGENCY), 'id'
+]
+for label, table, start, end in ice_search_periods:
+    # A single row per agency prevents multiple agreement models multiplying searches.
+    searches = query(f'''SELECT a.id,a.org_name,a.local_date,a.reason,a.source_file,a.source_record,
+        c.match_status,c.roster_agency_names,c.roster_records,c.models,c.earliest_signed
+        FROM {table} a LEFT JOIN ice_287g_crosswalk_df c USING(org_name)
+        WHERE a.agency_group='Outside' AND a.local_date>=CAST(? AS DATE) AND a.local_date<CAST(? AS DATE)''',
+        con, [start, end])
+    if not searches.id.is_unique or not searches.match_status.notna().all():
+        raise ValueError(f'ICE crosswalk changed search grain or left an unmapped label: {label}')
+    searches['roster_match'] = searches.match_status.ne('Unmatched')
+    searches['signed_by_search'] = (
+        searches.roster_match & searches.earliest_signed.le(pd.to_datetime(searches.local_date)))
+    searches['immigration'] = (
+        searches.id.isin(outside_immigration_ids) if label == 'August 1–27'
+        else searches.reason.str.contains('immigration', case=False, na=False)
+    )
+    searches['civil'] = searches.reason.str.contains('Immigration (civil/administrative)', regex=False, na=False)
+    searches['criminal'] = searches.reason.str.contains('Immigration (criminal)', regex=False, na=False)
+    searches['period'] = label
+    ice_search_summaries.append(dict(
+        period=label, outside_rows=len(searches),
+        roster_matched_rows=int(searches.roster_match.sum()),
+        signed_by_search_rows=int(searches.signed_by_search.sum()),
+        matched_agency_labels=searches.loc[searches.roster_match, 'org_name'].nunique(),
+        all_immigration_rows=int(searches.immigration.sum()),
+        roster_matched_immigration_rows=int((searches.roster_match & searches.immigration).sum()),
+        signed_by_search_immigration_rows=int((searches.signed_by_search & searches.immigration).sum()),
+        signed_by_search_civil_rows=int((searches.signed_by_search & searches.civil).sum()),
+        signed_by_search_criminal_rows=int((searches.signed_by_search & searches.criminal).sum()),
+    ))
+    ice_immigration_details.append(searches.loc[searches.immigration].copy())
+    agency_searches = searches.groupby(['period', 'org_name'], as_index=False, dropna=False).agg(
+        search_rows=('id', 'size'), roster_matched_rows=('roster_match', 'sum'),
+        signed_by_search_rows=('signed_by_search', 'sum'), immigration_rows=('immigration', 'sum'))
+    ice_search_agencies.append(agency_searches.merge(ice_287g_crosswalk, on='org_name', validate='many_to_one'))
+ice_287g_search_summary = pd.DataFrame(ice_search_summaries)
+ice_287g_immigration_detail = pd.concat(ice_immigration_details, ignore_index=True)
+ice_287g_search_agencies = pd.concat(ice_search_agencies, ignore_index=True)
+
+ice_287g_outward_sharing = ice_287g_sharing_summary.set_index('population').loc['Novi sharing outward']
+outward_agency_with_ice_287g_match_count = int(ice_287g_outward_sharing.roster_matched_agency_rows)
+
 ice_287g_searches = ice_287g_search_summary.set_index('period').loc['August 1–27']
 outward_agency_with_ice_287g_match_share_pct = (
     outward_agency_with_ice_287g_match_count / outward_sharing_agency_count
@@ -611,6 +788,8 @@ report_display.display_table(
 # The [Institute for Justice (IJ) Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/) catalogs reported ALPR incidents identified from media reports and public records. This section contains the subset of IJ articles with a "fuzzy match" against the agencies Novi is sharing Flock data with.
 
 # %%
+agency_article_appendix = article_appendix(misuse_articles, misuse_snapshot_detail)
+
 import html
 import re
 
@@ -705,14 +884,160 @@ for title, content in foia_requests:
 display(Markdown('\n\n'.join(foia_appendix_sections)))
 
 # %% [markdown] tags=["report_internal"]
+# # Internal: Supporting audit tables
+#
+# Supporting exports use the materialized inputs; they do not add report sections.
+
+# %% tags=["report_internal"]
+cross_log_reconciliation = reconciliation(con)
+matched_groups = run_query('matched_groups', '''SELECT 'Novi organization audit' AS population, count(*) AS rows,
+      count(DISTINCT id) AS distinct_ids, count(DISTINCT org_name) AS organizations FROM novi_searches
+      UNION ALL SELECT 'Outside network audit', count(*),count(DISTINCT id),count(DISTINCT org_name) FROM outside_primary
+      UNION ALL SELECT 'Unknown agency in network audit',count(*),count(DISTINCT id),count(DISTINCT org_name)
+      FROM network_primary WHERE agency_group='Unknown' ''')
+
+agency_name_sensitivity = run_query('agency_name_sensitivity', '''SELECT count(DISTINCT org_name) AS exact_names,
+      count(DISTINCT trim(org_name)) AS trimmed_names,
+      count(DISTINCT lower(trim(org_name))) AS casefolded_trimmed_names,
+      count(*) FILTER(WHERE org_name!=trim(org_name)) AS padded_rows FROM outside_primary''')
+
+agency_name_variants = run_query('agency_name_variants', '''SELECT lower(trim(org_name)) AS normalized_name,
+      count(DISTINCT org_name) AS spelling_variants, sum(1) AS rows,
+      string_agg(DISTINCT org_name,' | ' ORDER BY org_name) AS original_names
+      FROM outside_primary GROUP BY 1 HAVING count(DISTINCT org_name)>1 ORDER BY rows DESC''')
+
+reconciliation_field_differences = run_query('reconciliation_field_differences', ' UNION ALL '.join(
+      f'''SELECT '{col}' AS field, count(*) AS shared_ids,
+      count(*) FILTER(WHERE o."{col}" IS DISTINCT FROM n."{col}") AS differing_rows
+      FROM novi_searches o JOIN network_primary n USING(id) WHERE n.agency_group='Novi' '''
+      for col in ['org_name','name','license_plate','reason','case','filters','search_time','search_type','total_networks_searched','time_frame','text_prompt','moderation']))
+
+network_file_overlap = run_query('network_file_overlap', '''SELECT count(*) AS shared_ids,
+      count(*) FILTER(WHERE a.search_at_utc IS DISTINCT FROM b.search_at_utc) AS timestamp_conflicts,
+      count(*) FILTER(WHERE a.org_name IS DISTINCT FROM b.org_name) AS agency_conflicts,
+      count(*) FILTER(WHERE a.reason IS DISTINCT FROM b.reason) AS reason_conflicts,
+      min(a.local_date) AS first_august_date,max(a.local_date) AS last_august_date
+      FROM network_august_typed a JOIN network_september_typed b USING(id)''')
+
+network_period_comparison = run_query('network_period_comparison', '''SELECT 'August 1–27' AS period,count(*) AS outside_rows,
+      count(DISTINCT org_name) AS exact_agency_names,
+      count(*) FILTER(WHERE contains(lower(reason),'immigration')) AS immigration_reason_rows
+      FROM network_august_typed WHERE local_date BETWEEN DATE '2026-08-01' AND DATE '2026-08-27' AND agency_group='Outside'
+      UNION ALL SELECT 'September 1–27',count(*),count(DISTINCT org_name),count(*) FILTER(WHERE contains(lower(reason),'immigration'))
+      FROM network_september_typed WHERE local_date BETWEEN DATE '2026-09-01' AND DATE '2026-09-27' AND agency_group='Outside' ''')
+
+outside_reasons = run_query('outside_reasons', '''SELECT reason,count(*) AS rows,
+      count(*)*100.0/(SELECT count(*) FROM outside_primary) AS pct_of_outside_rows
+      FROM outside_primary GROUP BY reason ORDER BY rows DESC,reason''')
+
+search_types = run_query('search_types', '''SELECT 'Novi organization audit' AS population,search_type,count(*) AS rows
+      FROM novi_searches GROUP BY 1,2 UNION ALL SELECT 'Outside network audit',search_type,count(*)
+      FROM outside_primary GROUP BY 1,2 ORDER BY population,rows DESC''')
+
+network_scope = run_query('network_scope', '''SELECT 'Novi organization audit' AS population,
+      min(networks_searched) AS minimum, quantile_cont(networks_searched,.5) AS median,
+      quantile_cont(networks_searched,.9) AS p90,max(networks_searched) AS maximum FROM novi_searches
+      UNION ALL SELECT 'Outside network audit',min(networks_searched),quantile_cont(networks_searched,.5),
+      quantile_cont(networks_searched,.9),max(networks_searched) FROM outside_primary''')
+
+federal_name_matches = run_query('federal_name_matches', '''SELECT org_name,count(*) AS rows FROM outside_primary
+      WHERE regexp_matches(org_name,'(?i)(\\bICE\\b|\\bCBP\\b|\\bDHS\\b|immigration|customs and border|homeland security)')
+      GROUP BY org_name ORDER BY rows DESC''')
+
+federal_reason_leads = run_query('federal_reason_leads', f'''SELECT {DETAIL_COLUMNS} FROM outside_primary
+      WHERE regexp_matches(reason,'(?i)(\\bICE\\b|\\bCBP\\b|\\bDHS\\b|\\bHSI\\b)') ORDER BY search_at_utc,id''')
+
+novi_documentation = run_query('novi_documentation', '''SELECT case_status,
+      CASE WHEN reason IS NULL OR trim(reason)='' THEN 'Blank reason'
+           WHEN strpos(reason,' - ')>0 AND length(trim(substr(reason,strpos(reason,' - ')+3)))>0
+           THEN 'Has text after delimiter' ELSE 'No text after delimiter' END AS reason_structure,
+      count(*) AS rows FROM novi_searches
+      GROUP BY 1,2 ORDER BY 1,2''')
+
+novi_user_summary = run_query('novi_user_summary', '''SELECT name,count(*) AS rows,
+      count(*) FILTER(WHERE case_status='Blank') AS blank_case_rows,
+      count(*) FILTER(WHERE contains(lower(reason),'immigration')) AS immigration_reason_rows
+      FROM organization_audit_typed WHERE agency_group='Novi' GROUP BY name ORDER BY rows DESC,name''')
+
+event_types = run_query('event_types', '''SELECT entity_type,event_type,count(*) AS rows FROM events
+      GROUP BY 1,2 ORDER BY rows DESC,entity_type,event_type''')
+
+share_months = run_query('share_months', '''SELECT date_trunc('month',event_at_local) AS month,event_type,
+      CASE WHEN "user"='Auto-approved' THEN 'Auto-approved' ELSE 'Named actor' END AS actor_type,
+      count(*) AS rows FROM events WHERE entity_type='networkShare' GROUP BY 1,2,3 ORDER BY 1,2,3''')
+
+snapshot_quality = run_query('snapshot_quality', '''SELECT count(*) AS rows,count(DISTINCT organization_name) AS exact_organizations,
+      count(*) FILTER(WHERE organization_name IS NULL OR trim(organization_name)='') AS missing_organizations,
+      count(DISTINCT lower(trim(organization_name))) AS normalized_organizations FROM shared_networks''')
+
+snapshot_directions = run_query('snapshot_directions', '''SELECT
+      CASE WHEN coalesce(length(trim(networks_i_m_sharing))>0,false) AND coalesce(length(trim(networks_shared_with_me))>0,false) THEN 'Both directions'
+      WHEN coalesce(length(trim(networks_i_m_sharing))>0,false) THEN 'Novi sharing outward only'
+      WHEN coalesce(length(trim(networks_shared_with_me))>0,false) THEN 'Shared with Novi only'
+      ELSE 'Neither field populated' END AS direction,count(*) AS organization_rows
+      FROM shared_networks GROUP BY 1 ORDER BY organization_rows DESC''')
+
+snapshot_name_matches = run_query('snapshot_name_matches', '''SELECT organization_name,networks_i_m_sharing,networks_shared_with_me
+      FROM shared_networks WHERE regexp_matches(organization_name,
+      '(?i)(\\bICE\\b|\\bCBP\\b|\\bDHS\\b|immigration|customs and border|homeland security)')''')
+
+settings_and_review_events = parsed_events.loc[
+    parsed_events.entity_type.isin(['networkShareSettings', 'organization', 'organizationAudit'])
+].copy()
+
+
+# %% [markdown] tags=["report_internal"]
 # # Internal: Write final report
 
-# %%
+# %% tags=["report_internal"]
+export_tables = {
+    'source_manifest': source_manifest,
+    'audit_quality': audit_quality,
+    'cross_log_reconciliation': cross_log_reconciliation,
+    'reconciliation_field_differences': reconciliation_field_differences,
+    'network_file_overlap': network_file_overlap,
+    'outside_agencies': outside_agencies,
+    'outside_reasons': outside_reasons,
+    'search_types': search_types,
+    'immigration_agencies': immigration_agencies,
+    'immigration_categories': immigration_categories,
+    'federal_name_matches': federal_name_matches,
+    'novi_documentation': novi_documentation,
+    'novi_user_summary': novi_user_summary,
+    'event_quality': event_quality,
+    'event_types': event_types,
+    'share_actors': share_actors,
+    'sharing_snapshot': sharing_snapshot,
+    'snapshot_directions': snapshot_directions,
+    'ice_287g_provenance': ice_287g_provenance,
+    'ice_287g_crosswalk': ice_287g_crosswalk,
+    'ice_287g_sharing_detail': ice_287g_sharing_detail,
+    'ice_287g_sharing_summary': ice_287g_sharing_summary,
+    'ice_287g_search_summary': ice_287g_search_summary,
+    'ice_287g_search_agencies': ice_287g_search_agencies,
+    'misuse_shared_agency_summary': misuse_shared_agency_summary,
+    'agency_article_appendix': agency_article_appendix,
+    'agency_geography': agency_geography,
+    'agency_state_breakdown': agency_state_breakdown,
+    'michigan_agency_ranking': michigan_agency_ranking,
+    'michigan_county_examples': michigan_county_examples,
+    'novi_reason_summary': novi_reason_summary,
+}
+
+output_dir = write_outputs(export_tables, sql)
 con.close()
 logger.info('Analysis outputs written to %s', output_dir)
 
-# %%
-from flock.report_export import write_report
+# %% tags=["report_internal"]
+from flock.report_export import preview_deferred_markdown, write_report
 
-_report_paths = write_report(NOTEBOOK_PATH, EXPORTS_DIR)
+executive_summary_text = (
+    notebook_markdown_template('executive-summary', globals(), notebook_path=NOTEBOOK_PATH)
+    if INCLUDE_COMMENTARY else ''
+)
+preview_deferred_markdown('executive-summary', executive_summary_text)
+_report_paths = write_report(
+    NOTEBOOK_PATH, EXPORTS_DIR,
+    deferred_markdown={'executive-summary': executive_summary_text},
+)
 
