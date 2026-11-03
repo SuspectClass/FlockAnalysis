@@ -33,28 +33,54 @@ def state_for_agency_label(label):
     return "", "Unknown / multistate / federal", "No state resolved from agency label"
 
 
-def classify_agencies(outside_agencies, *, oakland_labels, statewide_labels):
-    """Classify exact agency labels using the notebook's reviewed jurisdiction sets."""
+def classify_agencies(outside_agencies, supplemental_agencies):
+    """Join reviewed geography by exact department name, inferring other states.
+
+    The supplemental file is authoritative for listed departments. For an
+    unlisted department, state is inferred from its exported label. The report
+    assumes every Oakland County label in the data is listed; an unlisted
+    Michigan department is consequently grouped outside Oakland County.
+    """
+    required = {'department_name', 'county', 'state', 'jurisdiction'}
+    missing = required - set(supplemental_agencies.columns)
+    if missing:
+        raise ValueError(f'Supplemental agency data is missing columns: {sorted(missing)}')
+    if supplemental_agencies.department_name.duplicated().any():
+        raise ValueError('Supplemental department_name values must be unique')
+    reviewed = supplemental_agencies.set_index('department_name').to_dict('index')
     rows = []
     for row in outside_agencies.itertuples(index=False):
-        code, state, basis = state_for_agency_label(row.org_name)
-        county_group = (
-            "Oakland County: reviewed example"
-            if code == "MI" and row.org_name.strip() in oakland_labels
-            else "Michigan: county not classified" if code == "MI"
-            else "Not applicable"
-        )
+        record = reviewed.get(row.org_name.strip())
+        if record is None:
+            code, state, basis = state_for_agency_label(row.org_name)
+            county = ''
+            jurisdiction = ''
+        else:
+            code = str(record['state']).strip().upper()
+            county = str(record['county']).strip()
+            jurisdiction = str(record['jurisdiction']).strip().lower()
+            state = STATES.get(code, 'Unknown / multistate / federal')
+            basis = 'Supplemental agency data'
+        if code == 'MI' and jurisdiction == 'statewide':
+            county_group = 'Michigan: county not classified'
+        elif code == 'MI' and not county:
+            county_group = 'Outside Oakland County by assumption'
+        elif code == 'MI' and county == 'Oakland':
+            county_group = 'Oakland County: reviewed'
+        else:
+            county_group = 'Not applicable' if code else 'Unknown'
         rows.append({
             "org_name": row.org_name,
             "rows": int(row.rows),
             "state_code": code,
             "state_group": state,
             "classification_basis": basis,
+            "county": county,
             "county_group": county_group,
             "michigan_jurisdiction_group": (
                 "Not Michigan" if code != "MI" else
-                "Oakland County" if county_group == "Oakland County: reviewed example" else
-                "State-wide" if row.org_name.strip() in statewide_labels else
+                "Oakland County" if county_group == "Oakland County: reviewed" else
+                "State-wide" if jurisdiction == 'statewide' else
                 "Other Michigan agencies"
             ),
         })

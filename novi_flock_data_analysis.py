@@ -47,7 +47,7 @@ INCLUDE_COMMENTARY = True
 from flock.config import (
     CODE_DIR, DATASET_FILES as DEFAULT_DATASET_FILES, DERIVED_DATA_DIR, EXPORTS_DIR,
     NOVI as DEFAULT_NOVI, NOVI_NETWORK_NAME as DEFAULT_NOVI_NETWORK_NAME,
-    TIMEZONE as DEFAULT_TIMEZONE,
+    TIMEZONE as DEFAULT_TIMEZONE, SUPPLEMENTAL_AGENCY_DATA,
 )
 from flock.agreements import ROSTER as DEFAULT_ROSTER
 
@@ -58,6 +58,7 @@ STUDY_TIMEZONE = DEFAULT_TIMEZONE
 NOVI_AGENCY = DEFAULT_NOVI
 NOVI_FLOCK_NETWORK = DEFAULT_NOVI_NETWORK_NAME
 NOTEBOOK_PATH = CODE_DIR / 'novi_flock_data_analysis.ipynb'
+SUPPLEMENTAL_AGENCY_SOURCE = SUPPLEMENTAL_AGENCY_DATA
 AUDIT_SOURCES = dict(DEFAULT_DATASET_FILES)
 ICE_ROSTER_SOURCE = DEFAULT_ROSTER
 IJ_REVIEW_SOURCE = DERIVED_DATA_DIR / 'misuse_notebook_input.csv'
@@ -270,29 +271,9 @@ outside_agency_search_count = int(outside_agencies.rows.sum())
 combined_recorded_search_count = outside_agency_search_count + novi_search_count
 outside_agency_search_share_pct = outside_agency_search_count / combined_recorded_search_count
 
-# Reviewed agency labels used for this report's geography classification.
-OAKLAND_COUNTY_LABELS = {
-    "Auburn Hills MI PD", "Beverly Hills MI PD", "Birmingham MI PD",
-    "Bloomfield Twp MI PD", "MI - Bloomfield Public Safety",
-    "Farmington Hills MI PD", "Farmington MI DPS",
-    "Hazel Park MI PD", "Lathrup Village MI PD", "Milford MI PD",
-    "Oak Park MI Dept of Public Safety", "Oakland County MI SO",
-    "Pontiac MI PD", "Royal Oak MI PD", "Southfield MI PD",
-    "Walled Lake MI PD", "West Bloomfield Twp MI PD", "Wixom MI PD",
-    "Troy MI PD", "Madison Heights MI PD", "Fenton MI PD",
-    "Waterford Township MI PD", "White Lake Twp MI PD", "Wolverine Lake MI PD",
-    "Franklin-Bingham Farms MI PD",
-}
-
-MICHIGAN_STATEWIDE_LABELS = {
-    "Michigan State Police", "Michigan Department of Corrections (MDOC)",
-    "Michigan Department of Attorney General", "Michigan Department of Natural Resources",
-}
-
-agency_geography = classify_agencies(
-    outside_agencies, oakland_labels=OAKLAND_COUNTY_LABELS,
-    statewide_labels=MICHIGAN_STATEWIDE_LABELS,
-)
+supplemental_agency_data = pd.read_csv(
+    SUPPLEMENTAL_AGENCY_SOURCE, dtype=str, keep_default_na=False)
+agency_geography = classify_agencies(outside_agencies, supplemental_agency_data)
 agency_state_breakdown = (
     agency_geography.groupby('state_group', as_index=False)
     .agg(agency_labels=('org_name', 'nunique'), search_rows=('rows', 'sum'))
@@ -304,7 +285,7 @@ michigan_agency_ranking = (
     .sort_values('rows', ascending=False).rename(columns={'rows': 'search_rows'})
 )
 michigan_county_examples = (
-    michigan_agency_ranking.groupby('county_group', as_index=False)
+michigan_agency_ranking.groupby('county_group', as_index=False)
     .agg(agency_labels=('org_name', 'nunique'), search_rows=('search_rows', 'sum'))
 )
 michigan_total = michigan_agency_ranking.search_rows.sum()
@@ -732,7 +713,7 @@ if INCLUDE_COMMENTARY:
 # - Primary comparison: August 1–27, 2026, America/Detroit. Novi’s count comes from the organization audit; the outside count comes from the August network audit.
 # - The organization export contains 834 Novi searches; 832 are dated within the matched window. Two August 28 searches fall outside that comparison.
 # - The August and September network exports overlap on August 31 and are not concatenated. The report uses September records only for separately labeled settings and event evidence.
-# - Agency state is classified only when unambiguous evidence appears in the exported label. Oakland County examples use an explicit reviewed list in `flock/story.py`; other Michigan labels remain county-unclassified.
+# - Agency geography uses `../data/supplemental_agency_data.csv`, keyed by the exact department name. A listed value overrides state inference from the label. Blank county means unreviewed county; under the report's explicit assumption that every Oakland County department is listed, an unlisted Michigan agency is treated as outside Oakland County. An incomplete list would misclassify an Oakland County agency.
 # - The October 5 sharing snapshot and August search audit are separate populations. The ICE file was downloaded October 20; August search counts use all agency-name matches to that file, without a signing-date filter.
 #
 
@@ -767,10 +748,10 @@ if INCLUDE_COMMENTARY:
 # ## Agencies classified as Oakland County
 
 # %% [markdown]
-# This is the explicit list of agency labels classified as Oakland County in the Michigan breakdown. The classification reflects reviewed city, township, and village locations; unlisted Michigan agencies remain county-unclassified.
+# This table lists agencies assigned Oakland County in `supplemental_agency_data.csv`. That file is keyed by exact department name and contains county, state, and optional statewide-jurisdiction classifications. We assume every Oakland County agency label in these data is listed; unlisted Michigan agencies are counted outside Oakland County.
 
 # %%
-oakland_agency_list = agency_geography.query("county_group == 'Oakland County: reviewed example'").sort_values('org_name')
+oakland_agency_list = agency_geography.query("county_group == 'Oakland County: reviewed'").sort_values('org_name')
 report_display.display_table(
     oakland_agency_list[['org_name', 'rows']].rename(
         columns={'org_name': 'Agency label', 'rows': 'Recorded searches'}
