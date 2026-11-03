@@ -9,4 +9,4 @@ novi_flock_data_analysis.ipynb
 *.log
 tmp/
 .notebook-baselines/
-NOTEBOOK_REFACTORING_PLAN.md
+plans/
