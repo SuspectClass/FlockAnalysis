@@ -9,6 +9,7 @@ EXPORTS_DIR = BASE_DIR / 'exports' / 'novi-analysis'
 TIMEZONE = 'America/Detroit'
 NOVI = 'Novi MI PD'
 NOVI_NETWORK_NAME = 'Novi MI PD'
+SHARING_SNAPSHOT_DATE = '2026-10-05'
 DATASET_FILES = {
     'organization_audit': DATA_DIR / 'Flock Organization Audit Log8_1_2026-8_29_2026-Novi MI PD-Audit.csv',
     'network_august': DATA_DIR / 'Network Audit Log8_1_2026-8_31_2026-Novi MI PD-Network-Audit.csv',

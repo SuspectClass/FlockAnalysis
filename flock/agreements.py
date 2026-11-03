@@ -4,7 +4,7 @@ from difflib import SequenceMatcher
 import re
 import pandas as pd
 from openpyxl import load_workbook
-from .config import DATA_DIR
+from .config import DATA_DIR, SHARING_SNAPSHOT_DATE
 from .rigor import fingerprint
 
 ROSTER = DATA_DIR / 'ParticipatingAgencies10202026pm.xlsx'
@@ -126,7 +126,7 @@ def analyze_agreements(con, tables, roster_path=ROSTER):
     tables['ice_287g_review_candidates']=cw[cw.match_status.eq('Unmatched')].sort_values('candidate_score',ascending=False)
     snapshot=tables['sharing_snapshot'].merge(cw,left_on='organization_name',right_on='org_name',validate='one_to_one')
     snapshot['roster_match']=snapshot.match_status.ne('Unmatched')
-    snapshot['signed_by_snapshot']=snapshot.roster_match & snapshot.earliest_signed.le(pd.Timestamp('2026-10-05'))
+    snapshot['signed_by_snapshot']=snapshot.roster_match & snapshot.earliest_signed.le(pd.Timestamp(SHARING_SNAPSHOT_DATE))
     tables['ice_287g_sharing_detail']=snapshot
     sharing=[]
     for label,mask in [('Novi sharing outward',snapshot.outgoing),('Both directions',snapshot.outgoing & snapshot.incoming)]:

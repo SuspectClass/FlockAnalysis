@@ -23,7 +23,7 @@ def preview_deferred_markdown(key, text):
 
 
 def resolve_deferred_markdown(notebook, values=None):
-    """Place final Markdown at tagged code slots, before normal export filtering.
+    """Resolve the executive-summary template in its original Markdown cell.
 
     Final previews persist only the resolved text, so CLI export does not need
     analytical globals. Interactive export can supply the current text directly.
@@ -44,21 +44,21 @@ def resolve_deferred_markdown(notebook, values=None):
     excluded = set()
     for cell in notebook.cells:
         tags = cell.metadata.get("tags", [])
-        keys = [tag.split(":", 1)[1] for tag in tags if tag.startswith("deferred-template:")]
+        keys = [tag.split(":", 1)[1] for tag in tags
+                if tag == "markdown-template:executive-summary"]
         if "report_internal" in tags:
             excluded.update(keys)
             continue
         if not keys:
             continue
-        if cell.cell_type != "code" or len(keys) != 1 or keys[0] in seen:
-            raise ValueError("Deferred Markdown slots must be unique tagged code cells")
+        if cell.cell_type != "markdown" or len(keys) != 1 or keys[0] in seen:
+            raise ValueError("The executive-summary template must be a unique Markdown cell")
         key = keys[0]
         seen.add(key)
         if key not in resolved or not isinstance(resolved[key], str):
             raise ValueError(f"Missing final Markdown for {key}; run notebook finalization first")
-        cell.outputs = [nbformat.v4.new_output(
-            "display_data", data={"text/markdown": resolved[key]}, metadata={}
-        )] if resolved[key] else []
+        cell.source = resolved[key]
+        cell.metadata["tags"] = [tag for tag in tags if tag != f"markdown-template:{key}"]
     if set(resolved) - seen - excluded:
         raise ValueError(f"Deferred Markdown has no source slot: {sorted(set(resolved) - seen - excluded)}")
     return notebook

@@ -47,15 +47,25 @@ INCLUDE_COMMENTARY = True
 from flock.config import (
     CODE_DIR, DATASET_FILES as DEFAULT_DATASET_FILES, DERIVED_DATA_DIR, EXPORTS_DIR,
     NOVI as DEFAULT_NOVI, NOVI_NETWORK_NAME as DEFAULT_NOVI_NETWORK_NAME,
-    TIMEZONE as DEFAULT_TIMEZONE, SUPPLEMENTAL_AGENCY_DATA,
+    TIMEZONE as DEFAULT_TIMEZONE, SUPPLEMENTAL_AGENCY_DATA, SHARING_SNAPSHOT_DATE,
 )
 from flock.agreements import ROSTER as DEFAULT_ROSTER
 
 # Study inputs and primary local-date window. Keep source roles explicit here.
+from datetime import date, timedelta
+
 STUDY_START = '2026-08-01'
 STUDY_END = '2026-08-28'  # Exclusive; includes August 1 through 27 in Detroit.
+_study_start_date = date.fromisoformat(STUDY_START)
+_study_end_date = date.fromisoformat(STUDY_END) - timedelta(days=1)
+STUDY_PERIOD_LABEL = (
+    f'{_study_start_date:%B} {_study_start_date.day}-{_study_end_date.day}'
+    if (_study_start_date.year, _study_start_date.month) == (_study_end_date.year, _study_end_date.month)
+    else f'{_study_start_date:%B} {_study_start_date.day}-{_study_end_date:%B} {_study_end_date.day}, {_study_end_date.year}'
+)
 STUDY_TIMEZONE = DEFAULT_TIMEZONE
 NOVI_AGENCY = DEFAULT_NOVI
+NOVI_AGENCY_GROUP = 'Novi'
 NOVI_FLOCK_NETWORK = DEFAULT_NOVI_NETWORK_NAME
 NOTEBOOK_PATH = CODE_DIR / 'novi_flock_data_analysis.ipynb'
 SUPPLEMENTAL_AGENCY_SOURCE = SUPPLEMENTAL_AGENCY_DATA
@@ -156,27 +166,35 @@ sql = {}
 
 def run_query(name, statement):
     sql[name] = statement.strip()
-    return query(statement, con)
+    return query(statement, audit_db_con)
 
 
 
 # %% [markdown] tags=["report_internal"]
 # ## Load Data
-#
-# Save notebook text before rendering templates or exporting. The executive summary
-# is resolved after its owning sections run; its final preview stays out of the report.
-# Use the `report_internal` cell tag for notebook-only notes.
 
 # %%
 logger.info('Loading supplied audit sources')
-con = get_db(AUDIT_SOURCES)
+audit_db_con = get_db(AUDIT_SOURCES)
 # Audit sources are in-memory DuckDB tables with normalized full source columns.
-# For a quick source check: query('SELECT * FROM organization_audit LIMIT 5', con)
-prepare(con, start=STUDY_START, end=STUDY_END,
+# For a quick source check: query('SELECT * FROM organization_audit LIMIT 5', audit_db_con)
+prepare(audit_db_con, start=STUDY_START, end=STUDY_END,
         timezone=STUDY_TIMEZONE, novi_agency=NOVI_AGENCY)
 
-source_manifest = manifest(con, AUDIT_SOURCES)
-audit_quality = quality(con)
+source_manifest = manifest(audit_db_con, AUDIT_SOURCES)
+
+ice_287g_roster, ice_287g_provenance = load_roster(ICE_ROSTER_SOURCE)
+if not IJ_REVIEW_SOURCE.is_file():
+    raise FileNotFoundError(f'Missing {IJ_REVIEW_SOURCE}. Run `python scripts/misuse_workflow.py prepare` from code/ first.')
+misuse_articles = pd.read_csv(IJ_REVIEW_SOURCE, encoding='utf-8-sig')
+
+
+# %% [markdown] tags=["report_internal"]
+# ## Data Quality Check
+
+# %%
+
+audit_quality = quality(audit_db_con)
 for field in ['missing_ids', 'repeated_id_rows', 'invalid_timestamps', 'unknown_agency_rows']:
     if audit_quality[field].sum():
         raise ValueError(f'Quality gate failed: {field}; inspect audit_quality before interpretation')
@@ -189,12 +207,6 @@ event_quality_row = event_quality.iloc[0]
 if (event_quality_row.invalid_timestamps or event_quality_row.missing_ids
         or event_quality_row.rows != event_quality_row.distinct_ids):
     raise ValueError('Event IDs/timestamps failed quality gate')
-
-ice_287g_roster, ice_287g_provenance = load_roster(ICE_ROSTER_SOURCE)
-if not IJ_REVIEW_SOURCE.is_file():
-    raise FileNotFoundError(f'Missing {IJ_REVIEW_SOURCE}. Run `python scripts/misuse_workflow.py prepare` from code/ first.')
-misuse_articles = pd.read_csv(IJ_REVIEW_SOURCE, encoding='utf-8-sig')
-
 
 # %% [markdown] tags=["report_internal"]
 # ## Prepare Output Directories
@@ -210,10 +222,6 @@ EXPORTS_DIR.mkdir(parents=True, exist_ok=True)
 # Protections for Novi's use of Flock data appear inadequate. [Novi Police Directive 581](https://public.powerdms.com/NOVI/tree/documents/3182088) is the agency's policy for using Flock, but when I requested via FOIA evidence Novi was following its own Flock policies, the agency responded it had no such evidence.  Novi's policy requires that all searches have either a case number or an explanation, but audit records show that policy was not followed consistently, with {documentation_gap_pct:.1%} of records missing both fields.
 #
 # Protections for sharing Novi's Flock data with other agencies appear to be even more inadequate.  We share Novi's data with {outward_sharing_agency_count:,} other agencies, with {auto_approved_share_creation_pct:.1%} approved automatically, possibly under the automatic approval rule for any agency within Michigan and/or within 500 miles. Of those agencies, {outward_agency_with_accepted_ij_incident_count:,} have at least one report of Flock misuse in the Institute for Justice (IJ) [Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/), and {outward_agency_with_ice_287g_match_count:,} have data sharing agreements with ICE, whose illegal detention of legal immigrants and citizens has been widely reported.
-
-# %% tags=["deferred-template:executive-summary"]
-# The executive summary is resolved in finalization, after its section metrics exist.
-
 
 # %% [markdown]
 # # How is Novi using Flock data?
@@ -240,7 +248,7 @@ daily_activity = run_query('daily_activity', '''SELECT 'Organization audit' AS s
 
 novi_daily_activity = daily_activity.loc[
     daily_activity.source.eq('Organization audit')
-    & daily_activity.agency_group.eq('Novi')
+    & daily_activity.agency_group.eq(NOVI_AGENCY_GROUP)
 ].copy()
 novi_daily_activity['local_date'] = pd.to_datetime(novi_daily_activity.local_date)
 novi_daily_activity = novi_daily_activity.loc[
@@ -259,7 +267,7 @@ figure(novi_reason_chart(novi_reason_summary), 'novi_search_reasons')
 # # How do other agencies use Novi's Flock data?
 
 # %% [markdown] tags=["markdown-template:comparison-share-note"]
-# Outside agencies performed {outside_agency_search_count:,} searches during August 1-27 (far more than the {novi_search_count:,} Novi itself performed). {outside_agency_out_of_state_search_share_pct:.1%} of these searches came from other states, with Texas and Ohio the largest users. For the searches within Michigan, {michigan_oakland_county_search_share_pct:.1%} were from Oakland County, {michigan_statewide_agency_search_share_pct:.1%} from state-wide agencies, and {michigan_outside_oakland_county_search_share_pct:.1%} from agencies outside of Oakland County.
+# Outside agencies performed {outside_agency_search_count:,} searches during {study_period_label} (far more than the {novi_search_count:,} Novi itself performed). {outside_agency_out_of_state_search_share_pct:.1%} of these searches came from other states, with Texas and Ohio the largest users. For the searches within Michigan, {michigan_oakland_county_search_share_pct:.1%} were from Oakland County, {michigan_statewide_agency_search_share_pct:.1%} from state-wide agencies, and {michigan_outside_oakland_county_search_share_pct:.1%} from agencies outside of Oakland County.
 
 # %% alt="Chart values and scope are described in the adjacent notebook text and exported tables."
 outside_agencies = run_query('outside_agencies', '''SELECT org_name,count(*) AS rows, count(*)*100.0/(SELECT count(*) FROM outside_primary) AS pct_of_outside_rows,
@@ -268,6 +276,7 @@ outside_agencies = run_query('outside_agencies', '''SELECT org_name,count(*) AS 
       FROM outside_primary GROUP BY org_name ORDER BY rows DESC,org_name''')
 
 outside_agency_search_count = int(outside_agencies.rows.sum())
+study_period_label = STUDY_PERIOD_LABEL
 combined_recorded_search_count = outside_agency_search_count + novi_search_count
 outside_agency_search_share_pct = outside_agency_search_count / combined_recorded_search_count
 
@@ -456,7 +465,7 @@ sharing_snapshot = run_query('sharing_snapshot', '''SELECT *, row_number() OVER 
       FROM shared_networks ORDER BY organization_name''')
 
 outward_sharing_agency_count = int(sharing_snapshot.outgoing.astype(bool).sum())
-parsed_events = event_details(con)
+parsed_events = event_details(audit_db_con)
 share_event_detail = parsed_events.loc[parsed_events.entity_type.eq('networkShare')].copy()
 
 # Match the logged access period and newly added agencies to the outward-sharing snapshot.
@@ -580,7 +589,7 @@ display(Markdown(notebook_markdown_template('misuse-sharing-summary', globals())
 # Match exact Flock labels once; one crosswalk row per source label.
 ice_agency_names = query(
     'SELECT DISTINCT org_name FROM network_august_typed '
-    'UNION SELECT DISTINCT org_name FROM network_september_typed', con,
+    'UNION SELECT DISTINCT org_name FROM network_september_typed', audit_db_con,
 ).org_name.tolist()
 ice_agency_names += sharing_snapshot.organization_name.tolist()
 ice_287g_crosswalk = crosswalk(ice_agency_names, ice_287g_roster)
@@ -592,11 +601,11 @@ ice_287g_sharing_detail = sharing_snapshot.merge(
 ice_287g_sharing_detail['roster_match'] = ice_287g_sharing_detail.match_status.ne('Unmatched')
 ice_287g_sharing_detail['signed_by_snapshot'] = (
     ice_287g_sharing_detail.roster_match
-    & ice_287g_sharing_detail.earliest_signed.le(pd.Timestamp('2026-10-05'))
+    & ice_287g_sharing_detail.earliest_signed.le(pd.Timestamp(SHARING_SNAPSHOT_DATE))
 )
 ice_sharing_summaries = []
 for label, mask in [
-    ('Novi sharing outward', ice_287g_sharing_detail.outgoing),
+    (f'{NOVI_AGENCY_GROUP} sharing outward', ice_287g_sharing_detail.outgoing),
     ('Both directions', ice_287g_sharing_detail.outgoing & ice_287g_sharing_detail.incoming),
 ]:
     agencies = ice_287g_sharing_detail.loc[mask]
@@ -615,7 +624,7 @@ ice_search_periods = [
     ('September 1–27', 'network_september_typed', '2026-09-01', '2026-09-28'),
     ('Full September export', 'network_september_typed', '2026-08-31', '2026-09-30'),
 ]
-con.register('ice_287g_crosswalk_df', ice_287g_crosswalk)
+audit_db_con.register('ice_287g_crosswalk_df', ice_287g_crosswalk)
 ice_search_summaries, ice_immigration_details, ice_search_agencies = [], [], []
 outside_immigration_ids = immigration_detail.loc[
     immigration_detail.org_name.ne(NOVI_AGENCY), 'id'
@@ -626,7 +635,7 @@ for label, table, start, end in ice_search_periods:
         c.match_status,c.roster_agency_names,c.roster_records,c.models,c.earliest_signed
         FROM {table} a LEFT JOIN ice_287g_crosswalk_df c USING(org_name)
         WHERE a.agency_group='Outside' AND a.local_date>=CAST(? AS DATE) AND a.local_date<CAST(? AS DATE)''',
-        con, [start, end])
+        audit_db_con, [start, end])
     if not searches.id.is_unique or not searches.match_status.notna().all():
         raise ValueError(f'ICE crosswalk changed search grain or left an unmapped label: {label}')
     searches['roster_match'] = searches.match_status.ne('Unmatched')
@@ -870,7 +879,7 @@ display(Markdown('\n\n'.join(foia_appendix_sections)))
 # Supporting exports use the materialized inputs; they do not add report sections.
 
 # %% tags=["report_internal"]
-cross_log_reconciliation = reconciliation(con)
+cross_log_reconciliation = reconciliation(audit_db_con)
 matched_groups = run_query('matched_groups', '''SELECT 'Novi organization audit' AS population, count(*) AS rows,
       count(DISTINCT id) AS distinct_ids, count(DISTINCT org_name) AS organizations FROM novi_searches
       UNION ALL SELECT 'Outside network audit', count(*),count(DISTINCT id),count(DISTINCT org_name) FROM outside_primary
@@ -1006,7 +1015,7 @@ export_tables = {
 }
 
 output_dir = write_outputs(export_tables, sql)
-con.close()
+audit_db_con.close()
 logger.info('Analysis outputs written to %s', output_dir)
 
 # %% tags=["report_internal"]
