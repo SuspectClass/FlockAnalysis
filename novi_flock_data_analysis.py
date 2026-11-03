@@ -156,7 +156,7 @@ report_display = ReportDisplay()
 
 def figure(fig, name):
     fig.savefig(EXPORTS_DIR / (name + '.png'), bbox_inches='tight')
-    plt.show()
+    display(fig, metadata={'filename': name + '.png'})
     plt.close(fig)
 
 
@@ -244,7 +244,7 @@ novi_daily_activity = novi_daily_activity.loc[
     & novi_daily_activity.local_date.lt(pd.Timestamp(STUDY_END))
 ]
 
-figure(novi_activity_chart(novi_daily_activity), 'story_novi_activity')
+figure(novi_activity_chart(novi_daily_activity), 'novi_daily_activity')
 
 # %% alt="Chart values and scope are described in the adjacent notebook text and exported tables."
 novi_reason_summary = summarize_novi_reasons(novi_documentation_detail)
@@ -317,13 +317,13 @@ michigan_statewide_agency_search_share_pct = int(michigan_group_search_counts.ge
 michigan_outside_oakland_county_search_share_pct = int(michigan_group_search_counts.get('Other Michigan agencies', 0)) / michigan_search_count
 
 display(Markdown(notebook_markdown_template('comparison-share-note', globals())))
-figure(comparison_share_chart(novi_search_count, outside_agency_search_count), 'novi_vs_outside_share')
+figure(comparison_share_chart(novi_search_count, outside_agency_search_count), 'novi_vs_outside_searches')
 identified_state_searches = state_searches.loc[
     ~state_searches.state_group.eq('Unknown / multistate / federal')
 ].sort_values('search_rows', ascending=False)
 figure(state_charts(identified_state_searches, michigan_search_count,
                     outside_searches_other_state_count, outside_searches_unknown_state_count,
-                    michigan_group_search_counts), 'outside_agency_states')
+                    michigan_group_search_counts), 'outside_agency_geography')
 
 
 # %% [markdown]
@@ -418,7 +418,7 @@ documentation_missing_case_and_reason_search_count = int(documentation_counts.lo
 documentation_gap_pct = documentation_missing_case_and_reason_search_count / documentation_search_count
 
 display(Markdown(notebook_markdown_template('documentation-requirements', globals())))
-figure(documentation(documentation_counts), 'story_directive_documentation')
+figure(documentation(documentation_counts), 'novi_directive_documentation')
 
 # %% [markdown] tags=["markdown-template:novi-safeguards-commentary"]
 # ## Novi Safeguards Commentary
@@ -485,7 +485,7 @@ outward_agencies_added_during_event_log_period_count = int((
 ).sum())
 
 display(Markdown(notebook_markdown_template('sharing-access-overview', globals())))
-figure(bars(outside_agencies, 'org_name', 'rows', 'Figure 4. Outside agencies with the most recorded searches', 'Network searches', limit=6), 'story_top_outside_agencies')
+figure(bars(outside_agencies, 'org_name', 'rows', 'Figure 4. Outside agencies with the most recorded searches', 'Network searches', limit=6), 'top_outside_agencies')
 
 # %% [markdown]
 # ## How are agencies approved?
@@ -520,8 +520,8 @@ outward_agencies_assumed_preexisting_count = (
 share_event_log_start_date_label = share_event_log_start.strftime('%B %-d')
 
 display(Markdown(notebook_markdown_template('share-approval-settings', globals())))
-figure(share_access_timeline(access_timeline), 'story_share_access_timeline')
-figure(approvals_chart(share_actors), 'story_share_approvals')
+figure(share_access_timeline(access_timeline), 'sharing_access_timeline')
+figure(approvals_chart(share_actors), 'sharing_approval_actors')
 
 # %% [markdown]
 # ## Novi-Approved Agencies with reports in public ALPR abuse databases
