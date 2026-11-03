@@ -52,3 +52,10 @@ versions:
 # Forward CLI options and paths with ARGS, for example: make baseline ARGS="--html"
 baseline:
 	$(POETRY) run python scripts/notebook_baseline.py repeat $(ARGS)
+
+# Flock misuse research sequential workflow
+research-batch:
+	$(PYTHON) scripts/flock_research_pipeline.py run $(if $(BATCH),--batch "$(BATCH)") $(if $(SIZE),--size $(SIZE)) $(if $(DELAY),--delay $(DELAY)) $(if $(LIMIT),--limit $(LIMIT))
+
+research-status:
+	$(PYTHON) scripts/flock_research_batch.py status
