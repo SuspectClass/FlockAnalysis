@@ -418,6 +418,8 @@ def misuse_detail_from_csv(accepted_articles, sharing_snapshot):
     detail = detail.merge(grouped, left_on=['snapshot_state_code', 'snapshot_agency_key'],
                           right_on=['matched_state_code', 'matched_agency_key'], how='left',
                           validate='one_to_one')
+    has_incidents = detail.misuse_incident_rows.fillna(0).gt(0)
+    detail.loc[has_incidents, 'matched_department'] = detail.loc[has_incidents, 'organization_name']
     for column in ['misuse_incident_rows', 'misuse_source_urls', 'august_search_rows', 'august_immigration_rows']:
         detail[column] = pd.to_numeric(detail[column], errors='coerce').fillna(0).astype(int)
     return detail

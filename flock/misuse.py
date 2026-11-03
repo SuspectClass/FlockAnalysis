@@ -617,6 +617,10 @@ def prepare_analysis_exports(con, output_dir=EXPORTS_DIR, import_agent_reviews=T
     detail = outgoing.merge(incident_agencies,
         left_on=['snapshot_state_code', 'snapshot_agency_key'],
         right_on=['matched_state_code', 'matched_agency_key'], how='left', validate='one_to_one')
+    # The report's agency label is a foreign-key display value from the Flock
+    # sharing snapshot. Article review labels may use aliases or older names.
+    has_incidents = detail.misuse_incident_rows.fillna(0).gt(0)
+    detail.loc[has_incidents, 'matched_department'] = detail.loc[has_incidents, 'organization_name']
     for field in ['misuse_incident_rows', 'misuse_source_urls', 'august_search_rows', 'august_immigration_rows']:
         detail[field] = pd.to_numeric(detail[field], errors='coerce').fillna(0).astype(int)
     tables['misuse_shared_agency_detail'] = detail[[
