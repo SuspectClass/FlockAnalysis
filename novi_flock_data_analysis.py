@@ -27,10 +27,15 @@
 # *Complete these items before sharing broadly*
 #
 # - [ ] Double-check FOIA identifiers and status
-# - [ ] Double-check IJ articles 
+# - [ ] IJ Section
+#   - [✅] Double-check IJ articles
+#   - [ ] Review and finalize article export TSV format
+#   - [ ] Add graph of IJ article types
+#   - [ ] Add salient examples from IJ article list
 # - [ ] Review policy recommendations against: https://www.aclu.org/documents/community-control-over-police-surveillance-model-bill
 # - [ ] Proofread Appendices
 # - [ ] Decide how to share data tables
+# - [ ] Reproducible runs
 
 # %% [markdown] tags=["report_internal"]
 # # Internal: Notebook Setup
