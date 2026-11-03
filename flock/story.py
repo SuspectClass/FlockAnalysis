@@ -7,6 +7,7 @@ from pathlib import Path
 import pandas as pd
 
 from .agreements import STATES, identity
+from .config import CODE_DIR, NOVI_NETWORK_NAME
 
 BLUE = '#27658A'
 GOLD = '#A66B13'
@@ -195,7 +196,7 @@ def approvals_chart(share_actors):
     return fig
 
 
-def share_access_timeline(share_events, sharing_snapshot):
+def share_access_timeline(share_events, sharing_snapshot, network_name=NOVI_NETWORK_NAME):
     """Reconstruct daily outward-sharing counts from logged events and snapshot.
 
     Snapshot agencies absent from all share events are assumed to predate the
@@ -215,7 +216,7 @@ def share_access_timeline(share_events, sharing_snapshot):
     events["recipient_key"] = events.receiving_organization.astype("string").str.strip()
     events = events[
         events.entity_type.eq("networkShare")
-        & events.network_name.fillna("").str.strip().eq("Novi MI PD")
+        & events.network_name.fillna("").str.strip().eq(network_name)
         & events.recipient_key.notna()
         & events.recipient_key.ne("")
     ].copy()
@@ -415,9 +416,7 @@ def misuse_detail_from_csv(accepted_articles, sharing_snapshot):
 def notebook_markdown_template(tag, values=None, notebook_path=None):
     """Read and expand an editable Markdown template from this notebook."""
     if notebook_path is None:
-        notebook_path = Path.cwd() / "novi_flock_data_analysis.ipynb"
-        if not notebook_path.is_file():
-            notebook_path = Path.cwd() / "code" / "novi_flock_data_analysis.ipynb"
+        notebook_path = CODE_DIR / "novi_flock_data_analysis.ipynb"
     notebook = json.loads(Path(notebook_path).read_text(encoding="utf-8"))
     target = f"markdown-template:{tag}"
     for cell in notebook.get("cells", []):

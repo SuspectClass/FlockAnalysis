@@ -10,6 +10,16 @@ from .analysis import export_tsv
 def write_outputs(frames, sql, output_dir=EXPORTS_DIR):
     directory=Path(output_dir);directory.mkdir(parents=True,exist_ok=True)
     code_root=Path(__file__).resolve().parents[1]
+    schema_path = directory/'SCHEMAS.md'
+    if schema_path.is_file():
+        previously_exported = {
+            line[3:].strip() for line in schema_path.read_text(encoding='utf-8').splitlines()
+            if line.startswith('## ') and line[3:].strip().endswith('.tsv')
+            and Path(line[3:].strip()).name == line[3:].strip()
+        }
+        current_exports = {name + '.tsv' for name in frames}
+        for stale_name in previously_exported - current_exports:
+            (directory / stale_name).unlink(missing_ok=True)
     for name,frame in frames.items():
         export_tsv(frame,name+'.tsv',directory)
     (directory/'queries.sql').write_text('\n\n'.join(f'-- {name}\n{statement};' for name,statement in sql.items()))

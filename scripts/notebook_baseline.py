@@ -5,6 +5,8 @@ from __future__ import annotations
 import argparse
 import csv
 import hashlib
+import difflib
+import html
 import json
 import os
 import re
@@ -12,6 +14,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import webbrowser
 import zipfile
 from datetime import datetime, timezone
 from importlib.metadata import PackageNotFoundError, version
@@ -492,10 +495,208 @@ def self_test(baseline: Path) -> dict:
         return {"self_test_passed": True, "detected_difference": expected}
 
 
-def repeat(baseline: Path, destination: Path, kernel_name: str) -> dict:
+def _review_files(run: Path) -> set[str]:
+    linked_images = _linked_report_images(run)
+    return {
+        str(path.relative_to(run))
+        for path in run.rglob("*")
+        if path.is_file()
+        and path.name != "novi_flock_data_analysis.ipynb"
+        and not (
+            str(path.relative_to(run)).startswith("exports/Novi_Flock_Analysis_files/")
+            and path.suffix.lower() == ".png"
+            and str(path.relative_to(run)) not in linked_images
+        )
+    }
+
+
+def _review_diff(left: Path, right: Path, relative: str) -> str:
+    """Return a compact, format-aware preview of an already-normalized diff."""
+    suffix = Path(relative).suffix.lower()
+    if suffix in {".md", ".txt", ".sql", ".csv", ".tsv", ".json"}:
+        def lines(path: Path) -> list[str]:
+            if suffix == ".tsv":
+                with path.open(encoding="utf-8-sig", newline="") as stream:
+                    reader = csv.reader(stream, delimiter="\t")
+                    rows = list(reader)
+                return (["\t".join(rows[0])] if rows else []) + [
+                    "\t".join(row) for row in sorted(rows[1:])
+                ]
+            if suffix == ".csv":
+                with path.open(encoding="utf-8-sig", newline="") as stream:
+                    rows = list(csv.reader(stream))
+                return ([",".join(rows[0])] if rows else []) + [
+                    ",".join(row) for row in sorted(rows[1:])
+                ]
+            if suffix == ".json":
+                try:
+                    return json.dumps(json.loads(path.read_text(encoding="utf-8")), indent=2, sort_keys=True).splitlines()
+                except (json.JSONDecodeError, UnicodeDecodeError):
+                    pass
+            return path.read_text(encoding="utf-8", errors="replace").splitlines()
+
+        diff = list(difflib.unified_diff(
+            lines(left), lines(right), fromfile="baseline (normalized)",
+            tofile="candidate (normalized)", lineterm="", n=2,
+        ))
+        limit = 160
+        if len(diff) > limit:
+            diff = diff[:limit] + [f"… truncated ({len(diff) - limit} more diff lines) …"]
+        return "\n".join(diff) or "No textual preview available; normalized comparison found a difference."
+    if suffix == ".ipynb":
+        a, b = _artifact_value(left), _artifact_value(right)
+        return "Differing normalized fields:\n" + "\n".join(_changed_paths(a, b, limit=80))
+    if suffix == ".png":
+        try:
+            from PIL import Image
+            with Image.open(left) as a, Image.open(right) as b:
+                return f"PNG pixels differ. Baseline size: {a.size}; candidate size: {b.size}."
+        except Exception:
+            return "PNG binary content differs."
+    if suffix == ".docx":
+        a, b = _docx_members(left), _docx_members(right)
+        names = sorted(a.keys() | b.keys())
+        changed = [name for name in names if name not in a or name not in b or a[name] != b[name]]
+        return "Changed DOCX package members:\n" + "\n".join(changed[:100])
+    return "Binary content differs."
+
+
+def html_report(baseline: Path, candidate: Path, output: Path) -> dict:
+    """Write a self-contained local HTML overview of capture differences."""
+    baseline, candidate, output = (p.expanduser().resolve() for p in (baseline, candidate, output))
+    grouped: dict[str, list[tuple[str, str, str]]] = {}
+    counts = {"added": 0, "removed": 0, "changed": 0}
+    for mode in sorted({p.name for p in baseline.iterdir() if p.is_dir()} | {p.name for p in candidate.iterdir() if p.is_dir()}):
+        left_run, right_run = baseline / mode, candidate / mode
+        left_files = _review_files(left_run) if left_run.is_dir() else set()
+        right_files = _review_files(right_run) if right_run.is_dir() else set()
+        for relative in sorted(left_files | right_files):
+            left, right = left_run / relative, right_run / relative
+            if relative not in left_files:
+                status, preview = "added", "File is present only in the candidate."
+            elif relative not in right_files:
+                status, preview = "removed", "File is present only in the baseline."
+            else:
+                try:
+                    if _artifact_value(left) == _artifact_value(right):
+                        continue
+                    status, preview = "changed", _review_diff(left, right, relative)
+                except Exception as exc:
+                    status, preview = "changed", f"Could not create preview: {exc}"
+            counts[status] += 1
+            grouped.setdefault(relative, []).append((mode, status, preview))
+    total = sum(counts.values())
+    output.parent.mkdir(parents=True, exist_ok=True)
+    cards = []
+    diff_payload = {}
+    diff_index = 0
+    for relative, mode_changes in sorted(grouped.items()):
+        statuses = {status for _, status, _ in mode_changes}
+        overall = next(iter(statuses)) if len(statuses) == 1 else "changed"
+        mode_fragments = []
+        for mode, status, preview in mode_changes:
+            if status == "changed" and Path(relative).suffix.lower() in {".md", ".txt", ".sql", ".csv", ".tsv", ".json"}:
+                diff_index += 1
+                diff_id = f"diff-{diff_index}"
+                diff_payload[diff_id] = preview
+                body = f'<div class="diff2html" id="{diff_id}"></div>'
+            else:
+                body = f'<pre>{html.escape(preview)}</pre>'
+            mode_fragments.append(
+                f'<details class="mode"><summary>{html.escape(mode)} <span class="badge">{html.escape(status)}</span></summary>{body}</details>'
+            )
+        mode_details = "".join(mode_fragments)
+        cards.append(
+            f'<details class="change {overall}" open><summary><span class="badge">{overall}</span> '
+            f'<code>{html.escape(relative)}</code> <small>({len(mode_changes)} mode(s))</small></summary>{mode_details}</details>'
+        )
+    diff_js = (CODE_DIR / "scripts" / "diff2html.min.js").read_text(encoding="utf-8")
+    diff_css = (CODE_DIR / "scripts" / "diff2html.min.css").read_text(encoding="utf-8")
+    diff_json = json.dumps(diff_payload, ensure_ascii=False).replace("<", "\\u003c")
+    content = f'''<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Notebook baseline review</title>
+<style>
+{diff_css}
+body{{font:15px/1.5 system-ui,sans-serif;max-width:1100px;margin:2rem auto;padding:0 1rem;color:#18212b}}
+h1{{margin-bottom:.25rem}} .meta{{color:#52606d;margin:0 0 1.2rem}} .counts{{display:flex;gap:.6rem;flex-wrap:wrap;margin:1rem 0 1.5rem}}
+.pill,.badge{{padding:.15rem .55rem;border-radius:1rem;background:#eef2f6}} .removed .badge{{background:#ffe1df}} .added .badge{{background:#dff5e5}} .changed .badge{{background:#fff0c2}}
+details.change{{border:1px solid #d6dde5;border-radius:6px;margin:.5rem 0;overflow:hidden}} summary{{cursor:pointer;padding:.65rem .8rem;background:#f7f9fb}}
+details.mode{{margin-left:1rem;border-top:1px solid #e2e7ec}} details.mode summary{{background:white;font-size:.92rem}}
+summary code{{overflow-wrap:anywhere}} pre{{white-space:pre-wrap;overflow-wrap:anywhere;max-height:32rem;overflow:auto;padding:.8rem;margin:0;font:12px/1.45 ui-monospace,monospace;background:#fbfcfd}}
+.diff2html{{max-height:36rem;max-width:100%;overflow:auto;min-width:0}} .d2h-wrapper{{font-size:12px;max-width:100%;overflow-wrap:anywhere}}
+.d2h-file-wrapper{{max-width:100%;overflow:hidden}} .d2h-diff-table{{width:100%}}
+.d2h-code-linenumber,.d2h-code-side-linenumber{{position:static!important;vertical-align:top}}
+.d2h-code-line,.d2h-code-side-line{{display:block!important;padding:0 .5em!important;width:auto!important;white-space:normal!important}}
+.d2h-code-line-ctn{{display:inline!important;white-space:pre-wrap!important;overflow-wrap:anywhere;word-break:break-word}}
+input{{padding:.55rem;width:min(100%,32rem);margin:.3rem 0 1rem}} .empty{{padding:1rem;background:#eef8f0}}
+</style>
+<h1>Notebook baseline review</h1>
+<p class="meta"><strong>Baseline:</strong> {html.escape(str(baseline))}<br><strong>Candidate:</strong> {html.escape(str(candidate))}</p>
+<div class="counts"><span class="pill">{total} mode/file changes</span><span class="pill">{counts['removed']} removed</span><span class="pill">{counts['added']} added</span><span class="pill">{counts['changed']} changed</span></div>
+<label for="filter">Filter changes by mode, path, or status</label><br><input id="filter" type="search" placeholder="e.g. SCHEMAS.md or removed">
+<main id="changes">{''.join(cards) if cards else '<p class="empty">No normalized differences.</p>'}</main>
+<script>{diff_js}</script>
+<script>const diffs={diff_json};Object.entries(diffs).forEach(([id,diff])=>{{const target=document.getElementById(id);if(target)target.innerHTML=Diff2Html.html(diff,{{drawFileList:false,matching:'lines',outputFormat:'line-by-line',colorScheme:'light'}});}});document.getElementById('filter').addEventListener('input',e=>{{const q=e.target.value.toLowerCase();document.querySelectorAll('.change').forEach(x=>x.hidden=!x.innerText.toLowerCase().includes(q));}});</script>
+</html>'''
+    output.write_text(content, encoding="utf-8")
+    return {"html": str(output), "mode_file_changes": total, **counts}
+
+
+def _baseline_root() -> Path:
+    return CODE_DIR / ".notebook-baselines"
+
+
+def _default_current() -> Path:
+    root = _baseline_root()
+    current = root / ".current"
+    # Support the pre-workflow symlink until the first explicit acceptance
+    # creates the new hidden .current link.
+    return current if current.exists() else root / "current"
+
+
+def _set_link(name: str, target: Path) -> Path:
+    """Atomically point a local baseline alias at a completed capture."""
+    root = _baseline_root()
+    root.mkdir(parents=True, exist_ok=True)
+    link = root / name
+    resolved_target = target.expanduser().resolve()
+    if not resolved_target.is_dir():
+        raise FileNotFoundError(f"Baseline run does not exist: {resolved_target}")
+    temporary = root / f".{name.lstrip('.')}-new-{os.getpid()}"
+    if temporary.exists() or temporary.is_symlink():
+        temporary.unlink()
+    os.symlink(os.path.relpath(resolved_target, root), temporary)
+    os.replace(temporary, link)
+    return link
+
+
+def accept(run: Path | None = None) -> dict:
+    """Promote a completed run to .current without executing another run."""
+    root = _baseline_root().resolve()
+    latest = root / ".latest"
+    selected = run.expanduser().resolve() if run is not None else latest.resolve()
+    if not selected.is_relative_to(root):
+        raise ValueError(f"Refusing to accept a capture outside {root}: {selected}")
+    # A completed capture must carry its manifest and both report modes.
+    verify(selected)
+    link = _set_link(".current", selected)
+    return {"accepted": str(selected), "current_link": str(link)}
+
+
+def repeat(
+    baseline: Path,
+    destination: Path,
+    kernel_name: str,
+    *,
+    include_html: bool = False,
+) -> dict:
     capture(destination, kernel_name)
     result = compare(baseline, destination)
     (destination / "comparison.json").write_text(json.dumps(result, indent=2) + "\n")
+    _set_link(".latest", destination)
+    if include_html:
+        result["html"] = html_report(baseline, destination, destination / "review.html")
     return result
 
 
@@ -505,8 +706,15 @@ def main() -> None:
     capture_parser = subparsers.add_parser("capture", help="Capture an immutable baseline")
     capture_parser.add_argument("destination", type=Path, help="New, non-existing baseline directory")
     repeat_parser = subparsers.add_parser("repeat", help="Run both modes and compare to a baseline")
-    repeat_parser.add_argument("baseline", type=Path)
-    repeat_parser.add_argument("destination", type=Path, help="New, non-existing repeat-run directory")
+    repeat_parser.add_argument(
+        "paths", nargs="*", type=Path,
+        help="No paths: compare current to a timestamped run; one path: output directory; two: baseline and output",
+    )
+    repeat_parser.add_argument("--html", action="store_true", help="Also generate a local HTML diff overview")
+    repeat_parser.add_argument(
+        "--accept", nargs="?", const="", metavar="RUN",
+        help="Promote RUN (or .latest when omitted) to .current; do not execute a run",
+    )
     compare_parser = subparsers.add_parser("compare", help="Compare two existing captures")
     compare_parser.add_argument("baseline", type=Path)
     compare_parser.add_argument("candidate", type=Path)
@@ -514,6 +722,10 @@ def main() -> None:
     verify_parser.add_argument("capture", type=Path)
     self_test_parser = subparsers.add_parser("self-test", help="Prove the comparator catches a changed report")
     self_test_parser.add_argument("baseline", type=Path)
+    html_parser = subparsers.add_parser("html", help="Generate a local HTML overview of capture differences")
+    html_parser.add_argument("baseline", type=Path)
+    html_parser.add_argument("candidate", type=Path)
+    html_parser.add_argument("--output", type=Path, help="Output HTML path (default: candidate/review.html)")
     parser.add_argument(
         "--kernel-name",
         default=os.environ.get("FLOCK_PAPERMILL_KERNEL", "flockdata"),
@@ -523,8 +735,28 @@ def main() -> None:
     if args.command == "capture":
         capture(args.destination, args.kernel_name)
     elif args.command == "repeat":
-        result = repeat(args.baseline, args.destination, args.kernel_name)
+        if args.accept is not None:
+            if args.paths or args.html:
+                parser.error("--accept cannot be combined with run paths or --html")
+            result = accept(Path(args.accept) if args.accept else None)
+            print(json.dumps(result, indent=2))
+            return
+        if len(args.paths) > 2:
+            parser.error("repeat accepts at most two paths")
+        if len(args.paths) == 2:
+            baseline, destination = args.paths
+        elif len(args.paths) == 1:
+            baseline, destination = _default_current(), args.paths[0]
+        else:
+            baseline = _default_current()
+            timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            destination = _baseline_root() / timestamp
+        result = repeat(baseline, destination, args.kernel_name, include_html=args.html)
         print(json.dumps(result, indent=2))
+        if args.html and result.get("html"):
+            review_path = Path(result["html"]["html"]).resolve()
+            print(f"Review HTML: {review_path}")
+            webbrowser.open_new_tab(review_path.as_uri())
         if not result["equal"]:
             raise SystemExit(1)
     elif args.command == "compare":
@@ -534,6 +766,9 @@ def main() -> None:
             raise SystemExit(1)
     elif args.command == "verify":
         print(json.dumps(verify(args.capture), indent=2))
+    elif args.command == "html":
+        output = args.output or args.candidate / "review.html"
+        print(json.dumps(html_report(args.baseline, args.candidate, output), indent=2))
     else:
         print(json.dumps(self_test(args.baseline), indent=2))
 

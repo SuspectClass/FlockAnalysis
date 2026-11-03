@@ -42,7 +42,6 @@ versions:
 	$(POETRY) run jupytext --version
 	@if command -v pandoc >/dev/null 2>&1; then pandoc --version | head -n 1; else echo "Pandoc: not installed (required for DOCX export)"; fi
 
-# Supply BASELINE and DESTINATION, for example via make baseline BASELINE=... DESTINATION=...
+# Forward CLI options and paths with ARGS, for example: make baseline ARGS="--html"
 baseline:
-	@test -n "$(BASELINE)" -a -n "$(DESTINATION)" || (echo "Set BASELINE and DESTINATION"; exit 2)
-	$(POETRY) run python scripts/notebook_baseline.py repeat "$(BASELINE)" "$(DESTINATION)"
+	$(POETRY) run python scripts/notebook_baseline.py repeat $(ARGS)

@@ -36,7 +36,7 @@ make versions
 
 In VS Code, select `.venv/bin/python` as the notebook kernel. The `flockdata` kernel is installed inside `.venv`; setup refreshes it for the current checkout. Pandoc is a separate system dependency required to create DOCX files and is reported by `make versions`.
 
-Other Makefile commands are `make test` for pytest, `make integration` for the opt-in full-notebook Papermill test, `make misuse-workflow` to refresh candidates, import review fields, and rebuild notebook inputs, `make notebook` to open JupyterLab, `make execute` to run the notebook in place, `make export` to export the saved notebook, and `make verify` to check the editable package and kernel. `make baseline BASELINE=... DESTINATION=...` runs the two-mode Papermill comparison against an existing Phase 0 capture.
+Other Makefile commands are `make test` for pytest, `make integration` for the opt-in full-notebook Papermill test, `make misuse-workflow` to refresh candidates, import review fields, and rebuild notebook inputs, `make notebook` to open JupyterLab, `make execute` to run the notebook in place, `make export` to export the saved notebook, and `make verify` to check the editable package and kernel. `make baseline` runs the two-mode Papermill comparison against the current accepted capture; use `make baseline ARGS="--help"` for its options.
 
 Notebook execution uses a local loopback socket and loads the large CSVs into memory. Each output run records package versions and hashes of the source files/code used.
 
@@ -74,12 +74,19 @@ To capture the pre-refactor notebook with Papermill in both commentary modes, ru
 
 The capture command uses the `flockdata` Jupyter kernel by default (`FLOCK_PAPERMILL_KERNEL` can override it). It runs each mode in a fresh mirrored project, links input data for reading, copies the accepted IJ input, exports reports from Papermill's saved notebooks, and records SHA-256 fingerprints plus source/runtime identity. The destination must not already exist; a completed baseline is never overwritten. Baseline directories contain full executed notebooks and analysis exports, so keep them local and do not commit or share them. Papermill's `INCLUDE_COMMENTARY` parameter and the environment override are both set for each mode.
 
-Repeat both runs against a baseline with a new destination:
+Run a review capture against the accepted baseline. With no arguments, `make baseline` creates a UTC timestamped directory under `.notebook-baselines/`, compares it with `.notebook-baselines/.current` (falling back to the legacy `.notebook-baselines/current` link until the first acceptance), and updates `.notebook-baselines/.latest` after the capture and comparison finish. A completed capture becomes `.latest` even when differences make the command exit nonzero.
 
 ```bash
-make baseline \
-  BASELINE=.notebook-baselines/pre-refactor-YYYY-MM-DD \
-  DESTINATION=.notebook-baselines/repeat-YYYY-MM-DD
+make baseline ARGS="--html"
+```
+
+`--html` also writes `review.html` beside the capture and opens it in the default browser. The page is self-contained and uses the pinned Diff2Html assets in `scripts/`; see `scripts/DIFF2HTML-LICENSE.txt` for its license.
+
+Pass one path to choose the output directory, or two paths to choose both baseline and output:
+
+```bash
+make baseline ARGS=".notebook-baselines/my-review"
+make baseline ARGS=".notebook-baselines/older .notebook-baselines/my-review --html"
 ```
 
 The comparator requires the same inputs, Python/Papermill versions, and kernel, then checks report text, executed notebook results, analytical exports, and figures referenced by the report. Source revision and working-tree identity remain in each manifest for provenance; code-cell source, regenerated cell IDs, source-serialization metadata, and the source-notebook copy are not compared. The executed notebook remains compared, including Markdown prose, non-empty cell tags, and outputs. The comparator ignores execution/Papermill bookkeeping, cell-layout metadata, empty tag arrays, generated table UUIDs, DOCX creation/modification timestamps, the run manifest's execution timestamp, and unlinked duplicate PNG resources left by older exports. Referenced PNGs are compared by decoded pixels. A mismatch is listed in `comparison.json`, and the command exits nonzero. Verify a capture and prove the comparator catches a changed report with:
@@ -91,22 +98,14 @@ The comparator requires the same inputs, Python/Papermill versions, and kernel, 
 
 Existing captures can also be compared using the `compare BASELINE CANDIDATE` subcommand.
 
-For routine notebook checks, `.notebook-baselines/current` is a local symlink to the latest reviewed and accepted capture. Keep every dated capture unchanged. Compare a new run against the current one with:
+After inspecting a run, accept either the latest run or a specific completed run. Acceptance only moves the `.current` symlink; it does not rerun the notebook or modify the capture:
 
 ```bash
-make baseline \
-  BASELINE=.notebook-baselines/current \
-  DESTINATION=.notebook-baselines/review-YYYY-MM-DD
+make baseline ARGS="--accept"
+make baseline ARGS="--accept .notebook-baselines/my-review"
 ```
 
-Review `comparison.json` and verify the candidate before accepting any differences. To make an accepted candidate current, repoint the symlink to its dated directory:
-
-```bash
-ln -sfn review-YYYY-MM-DD .notebook-baselines/current
-.venv/bin/python scripts/notebook_baseline.py verify .notebook-baselines/current
-```
-
-The symlink and captures are local and ignored by Git. The Phase 0 capture remains the fixed pre-refactor reference; do not repoint or replace it.
+Every capture directory remains unchanged after creation. The aliases `.latest` and `.current` and all captures are local and ignored by Git. The Phase 0 capture remains the fixed pre-refactor reference; it is separate from the routine `.current` review baseline.
 
 The full Papermill integration check is opt-in because it executes both complete analyses:
 

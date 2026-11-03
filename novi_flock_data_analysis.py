@@ -40,7 +40,8 @@
 # Set to False for a data-only report.
 INCLUDE_COMMENTARY = True
 from flock.config import (
-    CODE_DIR, DATASET_FILES as DEFAULT_DATASET_FILES, EXPORTS_DIR, NOVI as DEFAULT_NOVI,
+    CODE_DIR, DATASET_FILES as DEFAULT_DATASET_FILES, EXPORTS_DIR,
+    NOVI as DEFAULT_NOVI, NOVI_NETWORK_NAME as DEFAULT_NOVI_NETWORK_NAME,
     TIMEZONE as DEFAULT_TIMEZONE,
 )
 from flock.agreements import ROSTER as DEFAULT_ROSTER
@@ -50,6 +51,8 @@ STUDY_START = '2026-08-01'
 STUDY_END = '2026-08-28'  # Exclusive; includes August 1 through 27 in Detroit.
 STUDY_TIMEZONE = DEFAULT_TIMEZONE
 NOVI_AGENCY = DEFAULT_NOVI
+NOVI_FLOCK_NETWORK = DEFAULT_NOVI_NETWORK_NAME
+NOTEBOOK_PATH = CODE_DIR / 'novi_flock_data_analysis.ipynb'
 AUDIT_SOURCES = dict(DEFAULT_DATASET_FILES)
 ICE_ROSTER_SOURCE = DEFAULT_ROSTER
 IJ_REVIEW_SOURCE = EXPORTS_DIR / 'misuse_notebook_input.csv'
@@ -97,6 +100,7 @@ db_module = importlib.reload(db_module)
 get_db = db_module.get_db
 query = db_module.query
 from flock.config import EXPORTS_DIR
+from flock.report_display import ReportDisplay
 import flock.rigor as rigor_module
 rigor_module = importlib.reload(rigor_module)
 prepare = rigor_module.prepare
@@ -128,44 +132,7 @@ style()
 
 # %%
 
-# Feedback: This is action at a distance, move these to the cells where the tables are generated
-TABLE_CAPTIONS = {
-    'event_types': 'Logged events by entity and action type',
-    'settings_and_review_events': 'Selected sharing settings and organization audit events',
-    'ice_287g_sharing_summary': 'Outward-sharing agencies matched to ICE 287(g) roster',
-    'ice_287g_search_summary': 'August network searches by agencies matched to the ICE 287(g) roster',
-    'immigration_agencies': 'Outside agencies with immigration-related searches',
-    'agency_state_breakdown': 'Recorded searches by agency home state',
-    'michigan_agency_ranking': 'Michigan agencies ranked by recorded searches',
-    'michigan_county_examples': 'Michigan searches by county-classification group',
-    'federal_name_matches': 'Outside agency labels matching federal-agency name terms',
-    'audit_quality': 'Source and field quality checks',
-    'source_manifest': 'Source files and fingerprints',
-    'cross_log_reconciliation': 'Search totals reconciled across source audits',
-    'reconciliation_field_differences': 'Field differences among records with shared IDs',
-    'network_file_overlap': 'Shared identifiers across network-audit files',
-}
-_table_number = 0
-
-# Feedback: I think these belong in helper modules, what do you think?
-def next_table_caption(label):
-    global _table_number
-    _table_number += 1
-    return f'Table {_table_number}. {label}'
-
-def display_table(frame, label):
-    caption = next_table_caption(label)
-    display(frame.style.set_caption(caption).hide(axis='index'))
-
-# Feedback: "show" is a very vague name
-def show(name, columns=None, limit=20, caption=None, rename=None):
-    frame = tables[name]
-    selected = frame[columns] if columns else frame
-    if rename:
-        selected = selected.rename(columns=rename)
-    display_table(selected.head(limit), caption or TABLE_CAPTIONS.get(name, name.replace('_', ' ').capitalize()))
-    if len(frame) > limit:
-        display(Markdown(f'Showing {limit:,} of {len(frame):,} rows; the complete table is exported as `{name}.tsv`.'))
+report_display = ReportDisplay()
 
 def figure(fig, name):
     fig.savefig(EXPORTS_DIR / (name + '.png'), bbox_inches='tight')
@@ -189,21 +156,76 @@ logger.info('Preparing analytical tables')
 tables, sql = analyze(con, files=AUDIT_SOURCES)
 analyze_agreements(con, tables, roster_path=ICE_ROSTER_SOURCE)
 
+# Bind tables used directly by the report to descriptive local names. The
+# dictionary remains the calculation/export boundary for functions that operate
+# over collections of tables.
+matched_groups = tables['matched_groups']
+daily_activity = tables['daily_activity']
+outside_agencies = tables['outside_agencies']
+immigration_detail = tables['immigration_detail']
+immigration_categories = tables['immigration_categories']
+immigration_agencies = tables['immigration_agencies']
+novi_documentation_detail = tables['novi_documentation_detail']
+share_actors = tables['share_actors']
+share_event_detail = tables['share_event_detail']
+sharing_snapshot = tables['sharing_snapshot']
+ice_287g_sharing_summary = tables['ice_287g_sharing_summary']
+ice_287g_search_summary = tables['ice_287g_search_summary']
+
 if not MISUSE_NOTEBOOK_FILE.is_file():
     raise FileNotFoundError(f'Missing {MISUSE_NOTEBOOK_FILE}. Run `python scripts/misuse_workflow.py prepare` from code/ first.')
 misuse_articles = pd.read_csv(MISUSE_NOTEBOOK_FILE, encoding='utf-8-sig')
-misuse_snapshot_detail = misuse_detail_from_csv(misuse_articles, tables['sharing_snapshot'])
-# Feedback: Use named variables (e.g. TABLE_MISUSE_SHARED_AGENCY_DETAIL) instead of a dict like this
+misuse_snapshot_detail = misuse_detail_from_csv(misuse_articles, sharing_snapshot)
 tables['misuse_shared_agency_detail'] = misuse_snapshot_detail
-tables['misuse_shared_agency_summary'] = misuse_direction_summary(misuse_snapshot_detail)
-tables['agency_article_appendix'] = article_appendix(misuse_articles, misuse_snapshot_detail)
+misuse_shared_agency_summary = misuse_direction_summary(misuse_snapshot_detail)
+tables['misuse_shared_agency_summary'] = misuse_shared_agency_summary
+agency_article_appendix = article_appendix(misuse_articles, misuse_snapshot_detail)
+tables['agency_article_appendix'] = agency_article_appendix
 
-geo = geography_tables(tables['outside_agencies'])
+geo = geography_tables(outside_agencies)
 for name, frame in zip(['agency_geography', 'agency_state_breakdown', 'michigan_agency_ranking',
                         'michigan_county_examples'], geo):
     tables[name] = frame
+agency_geography, agency_state_breakdown, michigan_agency_ranking, michigan_county_examples = geo
 
-tables['novi_reason_summary'] = novi_reason_summary(tables['novi_documentation_detail'])
+novi_reason_summary = novi_reason_summary(novi_documentation_detail)
+tables['novi_reason_summary'] = novi_reason_summary
+
+# Export only the reusable report tables and audit summaries. Intermediate and
+# record-level detail frames remain available in memory for notebook analysis.
+export_tables = {
+    'source_manifest': tables['source_manifest'],
+    'audit_quality': tables['audit_quality'],
+    'cross_log_reconciliation': tables['cross_log_reconciliation'],
+    'reconciliation_field_differences': tables['reconciliation_field_differences'],
+    'network_file_overlap': tables['network_file_overlap'],
+    'outside_agencies': outside_agencies,
+    'outside_reasons': tables['outside_reasons'],
+    'search_types': tables['search_types'],
+    'immigration_agencies': immigration_agencies,
+    'immigration_categories': immigration_categories,
+    'federal_name_matches': tables['federal_name_matches'],
+    'novi_documentation': tables['novi_documentation'],
+    'novi_user_summary': tables['novi_user_summary'],
+    'event_quality': tables['event_quality'],
+    'event_types': tables['event_types'],
+    'share_actors': share_actors,
+    'sharing_snapshot': sharing_snapshot,
+    'snapshot_directions': tables['snapshot_directions'],
+    'ice_287g_provenance': tables['ice_287g_provenance'],
+    'ice_287g_crosswalk': tables['ice_287g_crosswalk'],
+    'ice_287g_sharing_detail': tables['ice_287g_sharing_detail'],
+    'ice_287g_sharing_summary': ice_287g_sharing_summary,
+    'ice_287g_search_summary': ice_287g_search_summary,
+    'ice_287g_search_agencies': tables['ice_287g_search_agencies'],
+    'misuse_shared_agency_summary': misuse_shared_agency_summary,
+    'agency_article_appendix': agency_article_appendix,
+    'agency_geography': agency_geography,
+    'agency_state_breakdown': agency_state_breakdown,
+    'michigan_agency_ranking': michigan_agency_ranking,
+    'michigan_county_examples': michigan_county_examples,
+    'novi_reason_summary': novi_reason_summary,
+}
 
 
 # %% [markdown] tags=["report_internal"]
@@ -211,8 +233,8 @@ tables['novi_reason_summary'] = novi_reason_summary(tables['novi_documentation_d
 
 # %%
 EXPORTS_DIR.mkdir(parents=True, exist_ok=True)
-output_dir = write_outputs(tables, sql)
-logger.info('Prepared %s analysis tables and source fingerprints', len(tables))
+output_dir = write_outputs(export_tables, sql)
+logger.info('Prepared %s selected export tables and source fingerprints', len(export_tables))
 
 # %% [markdown] tags=["markdown-template:executive-summary"]
 # # Executive summary (commentary)
@@ -224,13 +246,12 @@ logger.info('Prepared %s analysis tables and source fingerprints', len(tables))
 # Protections for sharing Novi's Flock data with other agencies appear to be even more inadequate.  We share Novi's data with {outward_sharing_agency_count:,} other agencies, with {auto_approved_share_creation_pct:.1%} approved automatically, possibly under the automatic approval rule for any agency within Michigan and/or within 500 miles. Of those agencies, {outward_agency_with_accepted_ij_incident_count:,} have at least one report of Flock misuse in the Institute for Justice (IJ) [Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/), and {outward_agency_with_ice_287g_match_count:,} have data sharing agreements with ICE, whose illegal detention of legal immigrants and citizens has been widely reported.
 
 # %%
-matched_population = tables['matched_groups'].set_index('population')['rows']
+matched_population = matched_groups.set_index('population')['rows']
 outside_agency_search_count = int(matched_population.loc['Outside network audit'])
 novi_search_count = int(matched_population.loc['Novi organization audit'])
 combined_recorded_search_count = outside_agency_search_count + novi_search_count
 outside_agency_search_share_pct = outside_agency_search_count / combined_recorded_search_count
 
-novi_documentation_detail = tables['novi_documentation_detail']
 documentation_search_count = len(novi_documentation_detail)
 documentation_missing_case_and_reason_search_count = int((
     novi_documentation_detail.case_status.eq('Blank')
@@ -238,23 +259,23 @@ documentation_missing_case_and_reason_search_count = int((
 ).sum())
 documentation_gap_pct = documentation_missing_case_and_reason_search_count / documentation_search_count
 
-share_events = tables['share_actors']
-# Feedback: Let's use constants for 'Auto-approved' and 'Named actor'
+share_events = share_actors
+AUTO_APPROVED_ACTOR = 'Auto-approved'
+NAMED_ACTOR = 'Named actor'
 share_actor_type = share_events['actor_type'] if 'actor_type' in share_events else share_events['actor'].map(
-    lambda actor: 'Auto-approved' if actor == 'Auto-approved' else 'Named actor'
+    lambda actor: AUTO_APPROVED_ACTOR if actor == AUTO_APPROVED_ACTOR else NAMED_ACTOR
 )
 share_creation_event_count = int(share_events.loc[share_events.event_type.eq('create'), 'rows'].sum())
 auto_approved_share_creation_count = int(share_events.loc[
-    share_events.event_type.eq('create') & share_actor_type.eq('Auto-approved'), 'rows'
+    share_events.event_type.eq('create') & share_actor_type.eq(AUTO_APPROVED_ACTOR), 'rows'
 ].sum())
 auto_approved_share_creation_pct = auto_approved_share_creation_count / share_creation_event_count
 
-# Feedback: sharing_outward seems like a data-wide variable but its derivation looks tied to the 287(g) recorsd?
-sharing_outward = tables['ice_287g_sharing_summary'].set_index('population').loc['Novi sharing outward']
-misuse_outward = tables['misuse_shared_agency_summary'].set_index('relationship_group').loc['Novi sharing outward']
-outward_sharing_agency_count = int(sharing_outward.agency_rows)
-outward_agency_with_accepted_ij_incident_count = int(misuse_outward.agencies_with_accepted_incidents)
-outward_agency_with_ice_287g_match_count = int(sharing_outward.roster_matched_agency_rows)
+ice_287g_outward_sharing = ice_287g_sharing_summary.set_index('population').loc['Novi sharing outward']
+misuse_outward_sharing = misuse_shared_agency_summary.set_index('relationship_group').loc['Novi sharing outward']
+outward_sharing_agency_count = int(ice_287g_outward_sharing.agency_rows)
+outward_agency_with_accepted_ij_incident_count = int(misuse_outward_sharing.agencies_with_accepted_incidents)
+outward_agency_with_ice_287g_match_count = int(ice_287g_outward_sharing.roster_matched_agency_rows)
 
 if INCLUDE_COMMENTARY:
     display(Markdown(notebook_markdown_template('executive-summary', globals())))
@@ -270,10 +291,10 @@ if INCLUDE_COMMENTARY:
 display(Markdown(notebook_markdown_template('novi-flock-usage-intro', globals())))
 
 # %% alt="Chart values and scope are described in the adjacent notebook text and exported tables."
-figure(novi_activity_chart(tables['daily_activity']), 'story_novi_activity')
+figure(novi_activity_chart(daily_activity), 'story_novi_activity')
 
 # %% alt="Chart values and scope are described in the adjacent notebook text and exported tables."
-figure(novi_reason_chart(tables['novi_reason_summary']), 'novi_search_reasons')
+figure(novi_reason_chart(novi_reason_summary), 'novi_search_reasons')
 
 # %% [markdown]
 # # How do other agencies use Novi's Flock data?
@@ -285,7 +306,7 @@ figure(novi_reason_chart(tables['novi_reason_summary']), 'novi_search_reasons')
 outside_searches_per_novi_search = outside_agency_search_count / novi_search_count
 
 # Geography shares use all outside-agency searches or all Michigan searches, as named.
-state_searches = tables['agency_state_breakdown']
+state_searches = agency_state_breakdown
 outside_searches_unknown_state_count = int(state_searches.loc[
     state_searches.state_group.eq('Unknown / multistate / federal'), 'search_rows'
 ].sum())
@@ -304,8 +325,8 @@ outside_agency_ohio_search_count = int(state_searches.loc[
     state_searches.state_group.eq('Ohio'), 'search_rows'
 ].sum())
 
-michigan_agencies = tables['agency_geography'].loc[
-    tables['agency_geography'].state_code.eq('MI')
+michigan_agencies = agency_geography.loc[
+    agency_geography.state_code.eq('MI')
 ]
 michigan_search_count = int(michigan_agencies.rows.sum())
 michigan_group_search_counts = michigan_agencies.groupby('michigan_jurisdiction_group').rows.sum()
@@ -316,7 +337,7 @@ michigan_outside_oakland_county_search_share_pct = int(michigan_group_search_cou
 
 display(Markdown(notebook_markdown_template('comparison-share-note', globals())))
 figure(comparison_share_chart(novi_search_count, outside_agency_search_count), 'novi_vs_outside_share')
-figure(state_charts(tables['agency_state_breakdown'], tables['agency_geography']), 'outside_agency_states')
+figure(state_charts(agency_state_breakdown, agency_geography), 'outside_agency_states')
 
 
 # %% [markdown]
@@ -331,17 +352,23 @@ figure(state_charts(tables['agency_state_breakdown'], tables['agency_geography']
 # During August 1–27, Novi's Flock data shows that Novi PD performed {novi_immigration_search_count:,} searches with an immigration-related reason, while outside agencies recorded {outside_agency_immigration_search_count:,} searches with an immigration-related reason.
 
 # %% alt="Chart values and scope are described in the adjacent notebook text and exported tables."
-novi_immigration_detail = tables['immigration_detail'].loc[
-    tables['immigration_detail'].org_name.eq(NOVI_AGENCY)
+novi_immigration_detail = immigration_detail.loc[
+    immigration_detail.org_name.eq(NOVI_AGENCY)
 ].copy()
 novi_immigration_search_count = len(novi_immigration_detail)
-immigration_summary = tables['immigration_categories'].iloc[0]
+immigration_summary = immigration_categories.iloc[0]
 outside_agency_immigration_search_count = int(immigration_summary.immigration_rows)
 outside_agency_immigration_civil_search_count = int(immigration_summary.civil_rows)
 outside_agency_immigration_criminal_search_count = int(immigration_summary.criminal_rows)
 display(Markdown(notebook_markdown_template('novi-immigration-summary', globals())))
-show('immigration_agencies', ['org_name', 'immigration_rows'], limit=50,
-     rename={'org_name': 'Outside agency', 'immigration_rows': 'Immigration-related searches'})
+report_display.preview_table(
+    immigration_agencies,
+    'Outside agencies with immigration-related searches',
+    columns=['org_name', 'immigration_rows'],
+    limit=50,
+    rename={'org_name': 'Outside agency', 'immigration_rows': 'Immigration-related searches'},
+    export_name='immigration_agencies.tsv',
+)
 
 
 # %% [markdown]
@@ -388,10 +415,10 @@ if INCLUDE_COMMENTARY:
 
 # %% alt="Stacked area chart of reconstructed outward-sharing agency counts by approval pathway over the recorded event-log period."
 # Match the logged access period and newly added agencies to the outward-sharing snapshot.
-share_access_events = tables['share_event_detail'].copy()
+share_access_events = share_event_detail.copy()
 share_access_events = share_access_events.loc[
     share_access_events.entity_type.eq('networkShare')
-    & share_access_events.network_name.fillna('').str.strip().eq('Novi MI PD') # Feedback - Let's use a constant for this
+    & share_access_events.network_name.fillna('').str.strip().eq(NOVI_FLOCK_NETWORK)
     & share_access_events.receiving_organization.notna()
     & share_access_events.receiving_organization.astype('string').str.strip().ne('')
 ].copy()
@@ -406,8 +433,8 @@ share_event_log_period_label = (
     f"{share_event_log_end.strftime('%B %-d, %Y')}"
 )
 final_outward_agency_names = set(
-    tables['sharing_snapshot'].loc[
-        tables['sharing_snapshot'].outgoing.astype(bool), 'organization_name'
+    sharing_snapshot.loc[
+        sharing_snapshot.outgoing.astype(bool), 'organization_name'
     ].dropna().astype(str).str.strip()
 )
 first_logged_access_event = share_access_events.drop_duplicates('recipient_key', keep='first')
@@ -417,7 +444,7 @@ outward_agencies_added_during_event_log_period_count = int((
 ).sum())
 
 display(Markdown(notebook_markdown_template('sharing-access-overview', globals())))
-figure(bars(tables['outside_agencies'], 'org_name', 'rows', 'Figure 4. Outside agencies with the most recorded searches', 'Network searches', limit=6), 'story_top_outside_agencies')
+figure(bars(outside_agencies, 'org_name', 'rows', 'Figure 4. Outside agencies with the most recorded searches', 'Network searches', limit=6), 'story_top_outside_agencies')
 
 # %% [markdown]
 # ## How are agencies approved?
@@ -439,8 +466,8 @@ outward_agencies_assumed_preexisting_count = (
 share_event_log_start_date_label = share_event_log_start.strftime('%B %-d')
 
 display(Markdown(notebook_markdown_template('share-approval-settings', globals())))
-figure(share_access_timeline(share_access_events, tables['sharing_snapshot']), 'story_share_access_timeline')
-figure(approvals_chart(tables['share_actors']), 'story_share_approvals')
+figure(share_access_timeline(share_access_events, sharing_snapshot, network_name=NOVI_FLOCK_NETWORK), 'story_share_access_timeline')
+figure(approvals_chart(share_actors), 'story_share_approvals')
 
 # %% [markdown]
 # ## Novi-Approved Agencies with reports in public ALPR abuse databases
@@ -458,7 +485,7 @@ figure(approvals_chart(tables['share_actors']), 'story_share_approvals')
 outward_agency_with_accepted_ij_report_pct = (
     outward_agency_with_accepted_ij_incident_count / outward_sharing_agency_count
 )
-ij_matched_agency_search_count = int(misuse_outward.august_search_rows)
+ij_matched_agency_search_count = int(misuse_outward_sharing.august_search_rows)
 ij_matched_agency_search_share_pct = ij_matched_agency_search_count / outside_agency_search_count
 display(Markdown(notebook_markdown_template('misuse-sharing-summary', globals())))
 
@@ -472,7 +499,7 @@ display(Markdown(notebook_markdown_template('misuse-sharing-summary', globals())
 # Cross-referencing an [ICE list of agencies with 287(g) agreements](https://www.ice.gov/file-download/download/public/209716) with Novi's sharing data shows that **Novi has approved {outward_agency_with_ice_287g_match_count:,} agencies with ICE 287(g) agreements to access our Flock camera data**.  These agencies used their access to perform {ice_287g_matched_outside_search_count:,} searches of Novi's Flock data during August 1–27, {ice_287g_matched_outside_immigration_search_count:,} of which were tagged as immigration-related.
 
 # %%
-ice_287g_searches = tables['ice_287g_search_summary'].set_index('period').loc['August 1–27']
+ice_287g_searches = ice_287g_search_summary.set_index('period').loc['August 1–27']
 outward_agency_with_ice_287g_match_share_pct = (
     outward_agency_with_ice_287g_match_count / outward_sharing_agency_count
 )
@@ -561,8 +588,13 @@ if INCLUDE_COMMENTARY:
 # This is the explicit list of agency labels classified as Oakland County in the Michigan breakdown. The classification reflects reviewed city, township, and village locations; unlisted Michigan agencies remain county-unclassified.
 
 # %%
-oakland_agency_list = tables['agency_geography'].query("county_group == 'Oakland County: reviewed example'").sort_values('org_name')
-display_table(oakland_agency_list[['org_name', 'rows']].rename(columns={'org_name': 'Agency label', 'rows': 'Recorded searches'}).reset_index(drop=True), 'Agency labels classified as Oakland County')
+oakland_agency_list = agency_geography.query("county_group == 'Oakland County: reviewed example'").sort_values('org_name')
+report_display.display_table(
+    oakland_agency_list[['org_name', 'rows']].rename(
+        columns={'org_name': 'Agency label', 'rows': 'Recorded searches'}
+    ).reset_index(drop=True),
+    'Agency labels classified as Oakland County',
+)
 
 # %% [markdown]
 # The full [agency state breakdown](agency_state_breakdown.tsv) and [Michigan agency ranking](michigan_agency_ranking.tsv) remain available in the exported data.
@@ -578,7 +610,7 @@ import html
 import re
 
 article_bullets = []
-for article_row in tables['agency_article_appendix'].itertuples(index=False):
+for article_row in agency_article_appendix.itertuples(index=False):
     department = article_row.matched_department
     searches = int(article_row.august_search_rows)
     fragments = str(article_row.article_titles_urls_and_review).split('<br>')
@@ -675,9 +707,5 @@ logger.info('Analysis outputs written to %s', output_dir)
 # %%
 from flock.report_export import write_report
 
-# Feedback: How can we avoid hardcoding this filename here, can't we detect the currently running notebook?  Or use a Poetry target?
-notebook_path = Path.cwd() / 'novi_flock_data_analysis.ipynb'
-if not notebook_path.is_file():
-    notebook_path = Path.cwd() / 'code' / 'novi_flock_data_analysis.ipynb'
-_report_paths = write_report(notebook_path, EXPORTS_DIR)
+_report_paths = write_report(NOTEBOOK_PATH, EXPORTS_DIR)
 
