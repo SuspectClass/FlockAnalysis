@@ -161,17 +161,9 @@ def figure(fig, name):
 
 
 
-# Retain the exact SQL alongside each section's named result for export.
-sql = {}
-
-def run_query(name, statement):
-    sql[name] = statement.strip()
-    return query(statement, audit_db_con)
-
-
 
 # %% [markdown] tags=["report_internal"]
-# ## Load Data
+# ## Load Data and Quality Checks
 
 # %%
 logger.info('Loading supplied audit sources')
@@ -182,31 +174,24 @@ prepare(audit_db_con, start=STUDY_START, end=STUDY_END,
         timezone=STUDY_TIMEZONE, novi_agency=NOVI_AGENCY)
 
 source_manifest = manifest(audit_db_con, AUDIT_SOURCES)
-
-ice_287g_roster, ice_287g_provenance = load_roster(ICE_ROSTER_SOURCE)
-if not IJ_REVIEW_SOURCE.is_file():
-    raise FileNotFoundError(f'Missing {IJ_REVIEW_SOURCE}. Run `python scripts/misuse_workflow.py prepare` from code/ first.')
-misuse_articles = pd.read_csv(IJ_REVIEW_SOURCE, encoding='utf-8-sig')
-
-
-# %% [markdown] tags=["report_internal"]
-# ## Data Quality Check
-
-# %%
-
 audit_quality = quality(audit_db_con)
 for field in ['missing_ids', 'repeated_id_rows', 'invalid_timestamps', 'unknown_agency_rows']:
     if audit_quality[field].sum():
         raise ValueError(f'Quality gate failed: {field}; inspect audit_quality before interpretation')
 
-event_quality = run_query('event_quality', '''SELECT count(*) AS rows,count(DISTINCT event_id) AS distinct_ids,
+event_quality = query('''SELECT count(*) AS rows,count(DISTINCT event_id) AS distinct_ids,
       count(*) FILTER(WHERE event_id IS NULL) AS missing_ids,
       count(*) FILTER(WHERE event_at_utc IS NULL) AS invalid_timestamps,
-      min(event_at_local) AS first_local,max(event_at_local) AS last_local FROM events''')
+      min(event_at_local) AS first_local,max(event_at_local) AS last_local FROM events''', audit_db_con)
 event_quality_row = event_quality.iloc[0]
 if (event_quality_row.invalid_timestamps or event_quality_row.missing_ids
         or event_quality_row.rows != event_quality_row.distinct_ids):
     raise ValueError('Event IDs/timestamps failed quality gate')
+
+ice_287g_roster, ice_287g_provenance = load_roster(ICE_ROSTER_SOURCE)
+if not IJ_REVIEW_SOURCE.is_file():
+    raise FileNotFoundError(f'Missing {IJ_REVIEW_SOURCE}. Run `python scripts/misuse_workflow.py prepare` from code/ first.')
+misuse_articles = pd.read_csv(IJ_REVIEW_SOURCE, encoding='utf-8-sig')
 
 # %% [markdown] tags=["report_internal"]
 # ## Prepare Output Directories
@@ -223,6 +208,9 @@ EXPORTS_DIR.mkdir(parents=True, exist_ok=True)
 #
 # Protections for sharing Novi's Flock data with other agencies appear to be even more inadequate.  We share Novi's data with {outward_sharing_agency_count:,} other agencies, with {auto_approved_share_creation_pct:.1%} approved automatically, possibly under the automatic approval rule for any agency within Michigan and/or within 500 miles. Of those agencies, {outward_agency_with_accepted_ij_incident_count:,} have at least one report of Flock misuse in the Institute for Justice (IJ) [Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/), and {outward_agency_with_ice_287g_match_count:,} have data sharing agreements with ICE, whose illegal detention of legal immigrants and citizens has been widely reported.
 
+# %%
+# The executive summary is resolved in finalization, after its section metrics exist.
+
 # %% [markdown]
 # # How is Novi using Flock data?
 
@@ -230,9 +218,9 @@ EXPORTS_DIR.mkdir(parents=True, exist_ok=True)
 # From August 1-27, records show {novi_search_count:,} Flock searches by Novi PD, between around 10 and 80 depending on the day.  Top reasons given for searches are theft (including vehicle theft), wanted persons, and property damage.
 
 # %%
-novi_documentation_detail = run_query('novi_documentation_detail', f'''SELECT {DETAIL_COLUMNS},
+novi_documentation_detail = query(f'''SELECT {DETAIL_COLUMNS},
       strpos(reason,' - ')>0 AND length(trim(substr(reason,strpos(reason,' - ')+3)))>0 AS has_reason_suffix
-      FROM novi_searches ORDER BY search_at_utc,id''')
+      FROM novi_searches ORDER BY search_at_utc,id''', audit_db_con)
 
 # Headline count uses the primary window; this detail is reused for safeguards.
 novi_search_count = len(novi_documentation_detail)
@@ -240,11 +228,11 @@ novi_search_count = len(novi_documentation_detail)
 display(Markdown(notebook_markdown_template('novi-flock-usage-intro', globals())))
 
 # %% alt="Chart values and scope are described in the adjacent notebook text and exported tables."
-daily_activity = run_query('daily_activity', '''SELECT 'Organization audit' AS source, agency_group, local_date,count(*) AS rows
+daily_activity = query('''SELECT 'Organization audit' AS source, agency_group, local_date,count(*) AS rows
       FROM organization_audit_typed GROUP BY 1,2,3
       UNION ALL SELECT 'August network audit',agency_group,local_date,count(*) FROM network_august_typed GROUP BY 1,2,3
       UNION ALL SELECT 'September network audit',agency_group,local_date,count(*) FROM network_september_typed GROUP BY 1,2,3
-      ORDER BY source,agency_group,local_date''')
+      ORDER BY source,agency_group,local_date''', audit_db_con)
 
 novi_daily_activity = daily_activity.loc[
     daily_activity.source.eq('Organization audit')
@@ -270,10 +258,10 @@ figure(novi_reason_chart(novi_reason_summary), 'novi_search_reasons')
 # Outside agencies performed {outside_agency_search_count:,} searches during {study_period_label} (far more than the {novi_search_count:,} Novi itself performed). {outside_agency_out_of_state_search_share_pct:.1%} of these searches came from other states, with Texas and Ohio the largest users. For the searches within Michigan, {michigan_oakland_county_search_share_pct:.1%} were from Oakland County, {michigan_statewide_agency_search_share_pct:.1%} from state-wide agencies, and {michigan_outside_oakland_county_search_share_pct:.1%} from agencies outside of Oakland County.
 
 # %% alt="Chart values and scope are described in the adjacent notebook text and exported tables."
-outside_agencies = run_query('outside_agencies', '''SELECT org_name,count(*) AS rows, count(*)*100.0/(SELECT count(*) FROM outside_primary) AS pct_of_outside_rows,
+outside_agencies = query('''SELECT org_name,count(*) AS rows, count(*)*100.0/(SELECT count(*) FROM outside_primary) AS pct_of_outside_rows,
       count(DISTINCT name) AS distinct_exported_user_names,
       count(*) FILTER(WHERE contains(lower(reason),'immigration')) AS immigration_reason_rows
-      FROM outside_primary GROUP BY org_name ORDER BY rows DESC,org_name''')
+      FROM outside_primary GROUP BY org_name ORDER BY rows DESC,org_name''', audit_db_con)
 
 outside_agency_search_count = int(outside_agencies.rows.sum())
 study_period_label = STUDY_PERIOD_LABEL
@@ -293,15 +281,6 @@ michigan_agency_ranking = (
     agency_geography.loc[agency_geography.state_code.eq('MI')]
     .sort_values('rows', ascending=False).rename(columns={'rows': 'search_rows'})
 )
-michigan_county_examples = (
-michigan_agency_ranking.groupby('county_group', as_index=False)
-    .agg(agency_labels=('org_name', 'nunique'), search_rows=('search_rows', 'sum'))
-)
-michigan_total = michigan_agency_ranking.search_rows.sum()
-michigan_county_examples['pct_michigan_rows'] = (
-    michigan_county_examples.search_rows / michigan_total if michigan_total else 0
-)
-
 outside_searches_per_novi_search = outside_agency_search_count / novi_search_count
 
 # Geography shares use all outside-agency searches or all Michigan searches, as named.
@@ -359,23 +338,23 @@ figure(state_charts(identified_state_searches, michigan_search_count,
 # During August 1–27, Novi's Flock data shows that Novi PD performed {novi_immigration_search_count:,} searches with an immigration-related reason, while outside agencies recorded {outside_agency_immigration_search_count:,} searches with an immigration-related reason.
 
 # %% alt="Chart values and scope are described in the adjacent notebook text and exported tables."
-immigration_detail = run_query('immigration_detail', f'''SELECT {DETAIL_COLUMNS},
+immigration_detail = query(f'''SELECT {DETAIL_COLUMNS},
       contains(reason,'Immigration (civil/administrative)') AS civil_category,
       contains(reason,'Immigration (criminal)') AS criminal_category
       FROM organization_audit_typed WHERE agency_group='Novi' AND contains(lower(reason),'immigration')
       UNION ALL SELECT {DETAIL_COLUMNS},
       contains(reason,'Immigration (civil/administrative)'),contains(reason,'Immigration (criminal)')
       FROM outside_primary WHERE contains(lower(reason),'immigration')
-      ORDER BY search_at_utc,id''')
+      ORDER BY search_at_utc,id''', audit_db_con)
 
-immigration_agencies = run_query('immigration_agencies', '''SELECT org_name,count(*) AS immigration_rows,
+immigration_agencies = query('''SELECT org_name,count(*) AS immigration_rows,
       count(*) FILTER(WHERE contains(reason,'Immigration (civil/administrative)')) AS civil_rows,
       count(*) FILTER(WHERE contains(reason,'Immigration (criminal)')) AS criminal_rows,
       count(*) FILTER(WHERE case_status='Blank') AS blank_case_rows,
       count(*) FILTER(WHERE case_status='Masked') AS masked_case_rows
-      FROM outside_primary WHERE contains(lower(reason),'immigration') GROUP BY org_name ORDER BY immigration_rows DESC,org_name''')
+      FROM outside_primary WHERE contains(lower(reason),'immigration') GROUP BY org_name ORDER BY immigration_rows DESC,org_name''', audit_db_con)
 
-immigration_categories = run_query('immigration_categories', '''SELECT
+immigration_categories = query('''SELECT
       count(*) FILTER(WHERE contains(lower(reason),'immigration')) AS immigration_rows,
       count(*) FILTER(WHERE contains(reason,'Immigration (civil/administrative)')) AS civil_rows,
       count(*) FILTER(WHERE contains(reason,'Immigration (criminal)')) AS criminal_rows,
@@ -383,7 +362,7 @@ immigration_categories = run_query('immigration_categories', '''SELECT
       count(DISTINCT org_name) FILTER(WHERE contains(lower(reason),'immigration')) AS organizations,
       count(*) FILTER(WHERE contains(reason,'Immigration (civil/administrative)') AND case_status='Blank') AS civil_blank_cases,
       count(*) FILTER(WHERE contains(reason,'Immigration (civil/administrative)') AND case_status='Masked') AS civil_masked_cases
-      FROM outside_primary''')
+      FROM outside_primary''', audit_db_con)
 
 novi_immigration_detail = immigration_detail.loc[
     immigration_detail.org_name.eq(NOVI_AGENCY)
@@ -459,10 +438,10 @@ if INCLUDE_COMMENTARY:
 # A total of {outward_sharing_agency_count:,} agencies have approved access to search Novi's Flock data, and as mentioned above these agencies used that access to perform {outside_agency_search_count:,} searches from August 1-27; {outward_agencies_added_during_event_log_period_count:,} of these were added during the period we have logs for, {share_event_log_period_label}.
 
 # %% alt="Stacked area chart of reconstructed outward-sharing agency counts by approval pathway over the recorded event-log period."
-sharing_snapshot = run_query('sharing_snapshot', '''SELECT *, row_number() OVER ()+1 AS source_record,
+sharing_snapshot = query('''SELECT *, row_number() OVER ()+1 AS source_record,
       coalesce(length(trim(networks_i_m_sharing))>0,false) AS outgoing,
       coalesce(length(trim(networks_shared_with_me))>0,false) AS incoming
-      FROM shared_networks ORDER BY organization_name''')
+      FROM shared_networks ORDER BY organization_name''', audit_db_con)
 
 outward_sharing_agency_count = int(sharing_snapshot.outgoing.astype(bool).sum())
 parsed_events = event_details(audit_db_con)
@@ -523,10 +502,10 @@ figure(bars(outside_agencies, 'org_name', 'rows', 'Figure 4. Outside agencies wi
 # %% alt="Pie chart of recorded share-creation events by actor label, with counts and shares."
 AUTO_APPROVED_ACTOR = 'Auto-approved'
 NAMED_ACTOR = 'Named actor'
-share_actors = run_query('share_actors', '''SELECT event_type,
+share_actors = query('''SELECT event_type,
       CASE WHEN "user"='Auto-approved' THEN 'Auto-approved' ELSE 'Named actor' END AS actor_type,
       count(*) AS rows FROM events
-      WHERE entity_type='networkShare' GROUP BY 1,2 ORDER BY event_type,rows DESC,actor_type''')
+      WHERE entity_type='networkShare' GROUP BY 1,2 ORDER BY event_type,rows DESC,actor_type''', audit_db_con)
 
 share_creation_event_count = int(share_actors.loc[share_actors.event_type.eq('create'), 'rows'].sum())
 auto_approved_share_creation_count = int(share_actors.loc[
@@ -722,7 +701,7 @@ if INCLUDE_COMMENTARY:
 # - Primary comparison: August 1–27, 2026, America/Detroit. Novi’s count comes from the organization audit; the outside count comes from the August network audit.
 # - The organization export contains 834 Novi searches; 832 are dated within the matched window. Two August 28 searches fall outside that comparison.
 # - The August and September network exports overlap on August 31 and are not concatenated. The report uses September records only for separately labeled settings and event evidence.
-# - Agency geography uses `../data/supplemental_agency_data.csv`, keyed by the exact department name. A listed value overrides state inference from the label. Blank county means unreviewed county; under the report's explicit assumption that every Oakland County department is listed, an unlisted Michigan agency is treated as outside Oakland County. An incomplete list would misclassify an Oakland County agency.
+# - For the Michigan breakdown, agencies on a reviewed list are identified as Oakland County. We assume the list includes every Oakland County agency; unlisted Michigan agencies are counted outside the county.
 # - The October 5 sharing snapshot and August search audit are separate populations. The ICE file was downloaded October 20; August search counts use all agency-name matches to that file, without a signing-date filter.
 #
 
@@ -757,7 +736,7 @@ if INCLUDE_COMMENTARY:
 # ## Agencies classified as Oakland County
 
 # %% [markdown]
-# This table lists agencies assigned Oakland County in `supplemental_agency_data.csv`. That file is keyed by exact department name and contains county, state, and optional statewide-jurisdiction classifications. We assume every Oakland County agency label in these data is listed; unlisted Michigan agencies are counted outside Oakland County.
+# This table lists the agencies counted as Oakland County in the Michigan breakdown. We assume the list includes every Oakland County agency; other Michigan agencies are counted outside the county.
 
 # %%
 oakland_agency_list = agency_geography.query("county_group == 'Oakland County: reviewed'").sort_values('org_name')
@@ -880,96 +859,96 @@ display(Markdown('\n\n'.join(foia_appendix_sections)))
 
 # %% tags=["report_internal"]
 cross_log_reconciliation = reconciliation(audit_db_con)
-matched_groups = run_query('matched_groups', '''SELECT 'Novi organization audit' AS population, count(*) AS rows,
+matched_groups = query('''SELECT 'Novi organization audit' AS population, count(*) AS rows,
       count(DISTINCT id) AS distinct_ids, count(DISTINCT org_name) AS organizations FROM novi_searches
       UNION ALL SELECT 'Outside network audit', count(*),count(DISTINCT id),count(DISTINCT org_name) FROM outside_primary
       UNION ALL SELECT 'Unknown agency in network audit',count(*),count(DISTINCT id),count(DISTINCT org_name)
-      FROM network_primary WHERE agency_group='Unknown' ''')
+      FROM network_primary WHERE agency_group='Unknown' ''', audit_db_con)
 
-agency_name_sensitivity = run_query('agency_name_sensitivity', '''SELECT count(DISTINCT org_name) AS exact_names,
+agency_name_sensitivity = query('''SELECT count(DISTINCT org_name) AS exact_names,
       count(DISTINCT trim(org_name)) AS trimmed_names,
       count(DISTINCT lower(trim(org_name))) AS casefolded_trimmed_names,
-      count(*) FILTER(WHERE org_name!=trim(org_name)) AS padded_rows FROM outside_primary''')
+      count(*) FILTER(WHERE org_name!=trim(org_name)) AS padded_rows FROM outside_primary''', audit_db_con)
 
-agency_name_variants = run_query('agency_name_variants', '''SELECT lower(trim(org_name)) AS normalized_name,
+agency_name_variants = query('''SELECT lower(trim(org_name)) AS normalized_name,
       count(DISTINCT org_name) AS spelling_variants, sum(1) AS rows,
       string_agg(DISTINCT org_name,' | ' ORDER BY org_name) AS original_names
-      FROM outside_primary GROUP BY 1 HAVING count(DISTINCT org_name)>1 ORDER BY rows DESC''')
+      FROM outside_primary GROUP BY 1 HAVING count(DISTINCT org_name)>1 ORDER BY rows DESC''', audit_db_con)
 
-reconciliation_field_differences = run_query('reconciliation_field_differences', ' UNION ALL '.join(
+reconciliation_field_differences = query(' UNION ALL '.join(
       f'''SELECT '{col}' AS field, count(*) AS shared_ids,
       count(*) FILTER(WHERE o."{col}" IS DISTINCT FROM n."{col}") AS differing_rows
       FROM novi_searches o JOIN network_primary n USING(id) WHERE n.agency_group='Novi' '''
-      for col in ['org_name','name','license_plate','reason','case','filters','search_time','search_type','total_networks_searched','time_frame','text_prompt','moderation']))
+      for col in ['org_name','name','license_plate','reason','case','filters','search_time','search_type','total_networks_searched','time_frame','text_prompt','moderation']), audit_db_con)
 
-network_file_overlap = run_query('network_file_overlap', '''SELECT count(*) AS shared_ids,
+network_file_overlap = query('''SELECT count(*) AS shared_ids,
       count(*) FILTER(WHERE a.search_at_utc IS DISTINCT FROM b.search_at_utc) AS timestamp_conflicts,
       count(*) FILTER(WHERE a.org_name IS DISTINCT FROM b.org_name) AS agency_conflicts,
       count(*) FILTER(WHERE a.reason IS DISTINCT FROM b.reason) AS reason_conflicts,
       min(a.local_date) AS first_august_date,max(a.local_date) AS last_august_date
-      FROM network_august_typed a JOIN network_september_typed b USING(id)''')
+      FROM network_august_typed a JOIN network_september_typed b USING(id)''', audit_db_con)
 
-network_period_comparison = run_query('network_period_comparison', '''SELECT 'August 1–27' AS period,count(*) AS outside_rows,
+network_period_comparison = query('''SELECT 'August 1–27' AS period,count(*) AS outside_rows,
       count(DISTINCT org_name) AS exact_agency_names,
       count(*) FILTER(WHERE contains(lower(reason),'immigration')) AS immigration_reason_rows
       FROM network_august_typed WHERE local_date BETWEEN DATE '2026-08-01' AND DATE '2026-08-27' AND agency_group='Outside'
       UNION ALL SELECT 'September 1–27',count(*),count(DISTINCT org_name),count(*) FILTER(WHERE contains(lower(reason),'immigration'))
-      FROM network_september_typed WHERE local_date BETWEEN DATE '2026-09-01' AND DATE '2026-09-27' AND agency_group='Outside' ''')
+      FROM network_september_typed WHERE local_date BETWEEN DATE '2026-09-01' AND DATE '2026-09-27' AND agency_group='Outside' ''', audit_db_con)
 
-outside_reasons = run_query('outside_reasons', '''SELECT reason,count(*) AS rows,
+outside_reasons = query('''SELECT reason,count(*) AS rows,
       count(*)*100.0/(SELECT count(*) FROM outside_primary) AS pct_of_outside_rows
-      FROM outside_primary GROUP BY reason ORDER BY rows DESC,reason''')
+      FROM outside_primary GROUP BY reason ORDER BY rows DESC,reason''', audit_db_con)
 
-search_types = run_query('search_types', '''SELECT 'Novi organization audit' AS population,search_type,count(*) AS rows
+search_types = query('''SELECT 'Novi organization audit' AS population,search_type,count(*) AS rows
       FROM novi_searches GROUP BY 1,2 UNION ALL SELECT 'Outside network audit',search_type,count(*)
-      FROM outside_primary GROUP BY 1,2 ORDER BY population,rows DESC''')
+      FROM outside_primary GROUP BY 1,2 ORDER BY population,rows DESC''', audit_db_con)
 
-network_scope = run_query('network_scope', '''SELECT 'Novi organization audit' AS population,
+network_scope = query('''SELECT 'Novi organization audit' AS population,
       min(networks_searched) AS minimum, quantile_cont(networks_searched,.5) AS median,
       quantile_cont(networks_searched,.9) AS p90,max(networks_searched) AS maximum FROM novi_searches
       UNION ALL SELECT 'Outside network audit',min(networks_searched),quantile_cont(networks_searched,.5),
-      quantile_cont(networks_searched,.9),max(networks_searched) FROM outside_primary''')
+      quantile_cont(networks_searched,.9),max(networks_searched) FROM outside_primary''', audit_db_con)
 
-federal_name_matches = run_query('federal_name_matches', '''SELECT org_name,count(*) AS rows FROM outside_primary
+federal_name_matches = query('''SELECT org_name,count(*) AS rows FROM outside_primary
       WHERE regexp_matches(org_name,'(?i)(\\bICE\\b|\\bCBP\\b|\\bDHS\\b|immigration|customs and border|homeland security)')
-      GROUP BY org_name ORDER BY rows DESC''')
+      GROUP BY org_name ORDER BY rows DESC''', audit_db_con)
 
-federal_reason_leads = run_query('federal_reason_leads', f'''SELECT {DETAIL_COLUMNS} FROM outside_primary
-      WHERE regexp_matches(reason,'(?i)(\\bICE\\b|\\bCBP\\b|\\bDHS\\b|\\bHSI\\b)') ORDER BY search_at_utc,id''')
+federal_reason_leads = query(f'''SELECT {DETAIL_COLUMNS} FROM outside_primary
+      WHERE regexp_matches(reason,'(?i)(\\bICE\\b|\\bCBP\\b|\\bDHS\\b|\\bHSI\\b)') ORDER BY search_at_utc,id''', audit_db_con)
 
-novi_documentation = run_query('novi_documentation', '''SELECT case_status,
+novi_documentation = query('''SELECT case_status,
       CASE WHEN reason IS NULL OR trim(reason)='' THEN 'Blank reason'
            WHEN strpos(reason,' - ')>0 AND length(trim(substr(reason,strpos(reason,' - ')+3)))>0
            THEN 'Has text after delimiter' ELSE 'No text after delimiter' END AS reason_structure,
       count(*) AS rows FROM novi_searches
-      GROUP BY 1,2 ORDER BY 1,2''')
+      GROUP BY 1,2 ORDER BY 1,2''', audit_db_con)
 
-novi_user_summary = run_query('novi_user_summary', '''SELECT name,count(*) AS rows,
+novi_user_summary = query('''SELECT name,count(*) AS rows,
       count(*) FILTER(WHERE case_status='Blank') AS blank_case_rows,
       count(*) FILTER(WHERE contains(lower(reason),'immigration')) AS immigration_reason_rows
-      FROM organization_audit_typed WHERE agency_group='Novi' GROUP BY name ORDER BY rows DESC,name''')
+      FROM organization_audit_typed WHERE agency_group='Novi' GROUP BY name ORDER BY rows DESC,name''', audit_db_con)
 
-event_types = run_query('event_types', '''SELECT entity_type,event_type,count(*) AS rows FROM events
-      GROUP BY 1,2 ORDER BY rows DESC,entity_type,event_type''')
+event_types = query('''SELECT entity_type,event_type,count(*) AS rows FROM events
+      GROUP BY 1,2 ORDER BY rows DESC,entity_type,event_type''', audit_db_con)
 
-share_months = run_query('share_months', '''SELECT date_trunc('month',event_at_local) AS month,event_type,
+share_months = query('''SELECT date_trunc('month',event_at_local) AS month,event_type,
       CASE WHEN "user"='Auto-approved' THEN 'Auto-approved' ELSE 'Named actor' END AS actor_type,
-      count(*) AS rows FROM events WHERE entity_type='networkShare' GROUP BY 1,2,3 ORDER BY 1,2,3''')
+      count(*) AS rows FROM events WHERE entity_type='networkShare' GROUP BY 1,2,3 ORDER BY 1,2,3''', audit_db_con)
 
-snapshot_quality = run_query('snapshot_quality', '''SELECT count(*) AS rows,count(DISTINCT organization_name) AS exact_organizations,
+snapshot_quality = query('''SELECT count(*) AS rows,count(DISTINCT organization_name) AS exact_organizations,
       count(*) FILTER(WHERE organization_name IS NULL OR trim(organization_name)='') AS missing_organizations,
-      count(DISTINCT lower(trim(organization_name))) AS normalized_organizations FROM shared_networks''')
+      count(DISTINCT lower(trim(organization_name))) AS normalized_organizations FROM shared_networks''', audit_db_con)
 
-snapshot_directions = run_query('snapshot_directions', '''SELECT
+snapshot_directions = query('''SELECT
       CASE WHEN coalesce(length(trim(networks_i_m_sharing))>0,false) AND coalesce(length(trim(networks_shared_with_me))>0,false) THEN 'Both directions'
       WHEN coalesce(length(trim(networks_i_m_sharing))>0,false) THEN 'Novi sharing outward only'
       WHEN coalesce(length(trim(networks_shared_with_me))>0,false) THEN 'Shared with Novi only'
       ELSE 'Neither field populated' END AS direction,count(*) AS organization_rows
-      FROM shared_networks GROUP BY 1 ORDER BY organization_rows DESC''')
+      FROM shared_networks GROUP BY 1 ORDER BY organization_rows DESC''', audit_db_con)
 
-snapshot_name_matches = run_query('snapshot_name_matches', '''SELECT organization_name,networks_i_m_sharing,networks_shared_with_me
+snapshot_name_matches = query('''SELECT organization_name,networks_i_m_sharing,networks_shared_with_me
       FROM shared_networks WHERE regexp_matches(organization_name,
-      '(?i)(\\bICE\\b|\\bCBP\\b|\\bDHS\\b|immigration|customs and border|homeland security)')''')
+      '(?i)(\\bICE\\b|\\bCBP\\b|\\bDHS\\b|immigration|customs and border|homeland security)')''', audit_db_con)
 
 settings_and_review_events = parsed_events.loc[
     parsed_events.entity_type.isin(['networkShareSettings', 'organization', 'organizationAudit'])
@@ -1007,14 +986,12 @@ export_tables = {
     'ice_287g_search_agencies': ice_287g_search_agencies,
     'misuse_shared_agency_summary': misuse_shared_agency_summary,
     'agency_article_appendix': agency_article_appendix,
-    'agency_geography': agency_geography,
     'agency_state_breakdown': agency_state_breakdown,
     'michigan_agency_ranking': michigan_agency_ranking,
-    'michigan_county_examples': michigan_county_examples,
     'novi_reason_summary': novi_reason_summary,
 }
 
-output_dir = write_outputs(export_tables, sql)
+output_dir = write_outputs(export_tables, input_files=[SUPPLEMENTAL_AGENCY_SOURCE])
 audit_db_con.close()
 logger.info('Analysis outputs written to %s', output_dir)
 

@@ -31,6 +31,7 @@ DATA_DIR = BASE_DIR / "data"
 REVIEW_INPUT = BASE_DIR / "data" / "derived" / "misuse_notebook_input.csv"
 SOURCE_INPUTS = [
     *(path for path in (BASE_DIR / "data" / "novi").glob("*") if path.is_file()),
+    BASE_DIR / "data" / "supplemental_agency_data.csv",
     BASE_DIR / "data" / "ij_alpr_abuse_all_2026_10_27.csv",
     REVIEW_INPUT,
     CODE_DIR / "foia" / "requests.md",
@@ -447,9 +448,6 @@ def _review_diff(left: Path, right: Path, relative: str) -> str:
             lines(left), lines(right), fromfile=relative,
             tofile=relative, lineterm="", n=2,
         ))
-        limit = 160
-        if len(diff) > limit:
-            diff = diff[:limit] + [f"… truncated ({len(diff) - limit} more diff lines) …"]
         return "\n".join(diff) or "No textual preview available; normalized comparison found a difference."
     if suffix == ".png":
         try:

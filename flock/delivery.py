@@ -1,5 +1,6 @@
-"""Export analytical tables, SQL, and run provenance."""
+"""Export selected analytical tables and run provenance."""
 import json
+import shutil
 from datetime import datetime,timezone
 from pathlib import Path
 from .config import EXPORTS_DIR,DATASET_FILES
@@ -7,7 +8,7 @@ from .rigor import runtime_versions, fingerprint
 from .analysis import export_tsv
 
 
-def write_outputs(frames, sql, output_dir=EXPORTS_DIR):
+def write_outputs(frames, output_dir=EXPORTS_DIR, input_files=()):
     directory=Path(output_dir);directory.mkdir(parents=True,exist_ok=True)
     code_root=Path(__file__).resolve().parents[1]
     schema_path = directory/'SCHEMAS.md'
@@ -22,12 +23,20 @@ def write_outputs(frames, sql, output_dir=EXPORTS_DIR):
             (directory / stale_name).unlink(missing_ok=True)
     for name,frame in frames.items():
         export_tsv(frame,name+'.tsv',directory)
-    (directory/'queries.sql').write_text('\n\n'.join(f'-- {name}\n{statement};' for name,statement in sql.items()))
+    input_hashes={}
+    for input_file in input_files:
+        source=Path(input_file)
+        if not source.is_file():
+            raise FileNotFoundError(source)
+        shutil.copy2(source,directory/source.name)
+        input_hashes[source.name]=fingerprint(source)
+    (directory/'queries.sql').unlink(missing_ok=True)
     code_files=[*Path(__file__).parent.glob('*.py')]
     record={'executed_at_utc':datetime.now(timezone.utc).isoformat(),
       'primary_window':{'start_inclusive':'2026-08-01','end_exclusive':'2026-08-28','timezone':'America/Detroit'},
       'supplemental_window':{'start_inclusive':'2026-09-01','end_exclusive':'2026-09-28'},
       'runtime':runtime_versions(),
+      'input_files_sha256':input_hashes,
       'code_sha256':{str(p.relative_to(code_root)):fingerprint(p) for p in sorted(code_files)}}
     (directory/'run_manifest.json').write_text(json.dumps(record,indent=2)+'\n')
     # Column inventory accompanies human-written selection and counting definitions.
