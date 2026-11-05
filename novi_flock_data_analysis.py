@@ -1388,7 +1388,6 @@ export_tables = {
 }
 
 output_dir = write_outputs(export_tables, input_files=[SUPPLEMENTAL_AGENCY_SOURCE])
-audit_db_con.close()
 logger.info('Analysis outputs written to %s', output_dir)
 
 # %% tags=["report_internal"]
