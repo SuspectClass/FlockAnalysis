@@ -34,10 +34,12 @@
 #     - [✅] Add graph of IJ article types
 #     - [✅] Add salient examples from IJ article list
 #     - [ ] Write Commentary
-#   - [ ] Refresh IJ Data
 #   - [ ] Review and finalize article export TSV format
 # - [ ] Add "since we last spoke" section
-# - [ ] Review policy recommendations against: https://www.aclu.org/documents/community-control-over-police-surveillance-model-bill
+# - [ ] Review and rework asks
+#   - [ ] Review policy recommendations against: https://www.aclu.org/documents/community-control-over-police-surveillance-model-bill
+#   - [ ] Consider firmer recommendations on auditing and suspending in the meantime
+#   - [ ] Consider firmer recommendations on external sharing policy and suspending external access in the meantime
 # - [ ] Proofread Appendices
 # - [ ] Decide how to share data tables
 # - [ ] Reproducible runs
