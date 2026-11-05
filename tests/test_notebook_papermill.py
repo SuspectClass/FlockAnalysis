@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts.notebook_baseline import capture
+from flock.baseline_adapter import FlockBaselineAdapter
 
 
 pytestmark = pytest.mark.integration
@@ -18,7 +18,7 @@ pytestmark = pytest.mark.integration
 )
 def test_notebook_executes_and_exports_both_commentary_modes(tmp_path: Path) -> None:
     baseline = tmp_path / "papermill-baseline"
-    capture(baseline, os.environ.get("FLOCK_PAPERMILL_KERNEL", "flockdata"))
+    FlockBaselineAdapter().capture(baseline, os.environ.get("FLOCK_PAPERMILL_KERNEL", "flockdata"))
 
     manifest = json.loads((baseline / "manifest.json").read_text(encoding="utf-8"))
     assert set(manifest["runs"]) == {"commentary-on", "commentary-off"}

@@ -143,8 +143,10 @@ Run `make test` and execute the notebook after updating its source or analytical
 To capture the pre-refactor notebook with Papermill in both commentary modes, run this from `code/`:
 
 ```bash
-.venv/bin/python scripts/notebook_baseline.py capture .notebook-baselines/pre-refactor-YYYY-MM-DD
+poetry run notebook-baseline capture .notebook-baselines/pre-refactor-YYYY-MM-DD
 ```
+
+The Poetry command targets `FlockBaselineAdapter.main()` directly. Project paths, run modes, mirror preparation, and report export live in `flock/baseline_adapter.py`; shared capture and comparison logic lives in `flock/baseline_runner.py`. Run `poetry install` after changing the entry point in `pyproject.toml`.
 
 The capture command uses the `flockdata` Jupyter kernel by default (`FLOCK_PAPERMILL_KERNEL` can override it). It runs each mode in a fresh mirrored project, links input data for reading, copies the accepted IJ input, exports reports from Papermill's saved notebooks, and records SHA-256 fingerprints plus source/runtime identity. The destination must not already exist; a completed baseline is never overwritten. Baseline directories contain full executed notebooks and analysis exports, so keep them local and do not commit or share them. Papermill's `INCLUDE_COMMENTARY` parameter and the environment override are both set for each mode.
 
@@ -166,8 +168,8 @@ make baseline ARGS=".notebook-baselines/older .notebook-baselines/my-review --ht
 The comparator requires the same inputs, Python/Papermill versions, and kernel, then checks report text, analytical exports, and report-linked figures. It compares the Markdown report images and omits the standalone root PNG copies, which are also exported for reuse. Executed notebooks remain in each capture and are checked for execution errors, but their serialized contents are omitted from comparison; report Markdown and analytical exports provide reviewable output comparisons. DOCX content is omitted because it is generated from Markdown; the comparison still detects if the DOCX file is missing. Source revision and working-tree identity remain in each manifest for provenance. The comparator ignores execution/Papermill bookkeeping, cell-layout metadata, empty tag arrays, generated table UUIDs, the run manifest's execution timestamp, and unlinked duplicate PNG resources left by older exports. Referenced PNGs are compared by decoded pixels. A mismatch is listed in `comparison.json`, and the command exits nonzero. Verify a capture and prove the comparator catches a changed report with:
 
 ```bash
-.venv/bin/python scripts/notebook_baseline.py verify .notebook-baselines/pre-refactor-YYYY-MM-DD
-.venv/bin/python scripts/notebook_baseline.py self-test .notebook-baselines/pre-refactor-YYYY-MM-DD
+poetry run notebook-baseline verify .notebook-baselines/pre-refactor-YYYY-MM-DD
+poetry run notebook-baseline self-test .notebook-baselines/pre-refactor-YYYY-MM-DD
 ```
 
 Existing captures can also be compared using the `compare BASELINE CANDIDATE` subcommand.

@@ -13,6 +13,9 @@ dependencies = [
     "nbconvert==7.17.2",
 ]
 
+[project.scripts]
+notebook-baseline = "flock.baseline_adapter:FlockBaselineAdapter.main"
+
 [tool.poetry]
 packages = [{ include = "flock" }]
 

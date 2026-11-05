@@ -5,7 +5,7 @@
 Install the project with `make setup`, then capture both commentary modes from `code/` with:
 
 ```bash
-.venv/bin/python scripts/notebook_baseline.py capture .notebook-baselines/pre-refactor-YYYY-MM-DD
+poetry run notebook-baseline capture .notebook-baselines/pre-refactor-YYYY-MM-DD
 ```
 
 The command requires the configured `flockdata` Jupyter kernel and Pandoc. It creates an `.ipynb` from the tracked Python percent-format source inside an isolated mirror, then refuses an existing destination and writes full run artifacts and a fingerprint manifest to the ignored, local-only `.notebook-baselines/` directory. Repeat against a fresh destination to compare every artifact; the comparator ignores only documented incidental metadata and reports differences in `comparison.json`.
@@ -13,8 +13,8 @@ The command requires the configured `flockdata` Jupyter kernel and Pandoc. It cr
 Check capture metadata and comparator sensitivity:
 
 ```bash
-.venv/bin/python scripts/notebook_baseline.py verify .notebook-baselines/pre-refactor-YYYY-MM-DD
-.venv/bin/python scripts/notebook_baseline.py self-test .notebook-baselines/pre-refactor-YYYY-MM-DD
+poetry run notebook-baseline verify .notebook-baselines/pre-refactor-YYYY-MM-DD
+poetry run notebook-baseline self-test .notebook-baselines/pre-refactor-YYYY-MM-DD
 ```
 
 Repeatability gate:
@@ -39,7 +39,7 @@ Review the candidate's `comparison.json` and verify it before accepting differen
 
 ```bash
 ln -sfn review-YYYY-MM-DD .notebook-baselines/current
-.venv/bin/python scripts/notebook_baseline.py verify .notebook-baselines/current
+poetry run notebook-baseline verify .notebook-baselines/current
 ```
 
 Both the symlink and full captures are local and ignored by Git. The immutable Phase 0 capture remains the pre-refactor reference and is not replaced when `current` moves.
