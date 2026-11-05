@@ -8,9 +8,9 @@
 #       format_version: '1.3'
 #       jupytext_version: 1.19.6
 #   kernelspec:
-#     display_name: Python (FlockData code .venv)
+#     display_name: .venv
 #     language: python
-#     name: flockdata
+#     name: python3
 # ---
 
 # %% [markdown]
@@ -99,8 +99,13 @@ from pathlib import Path
 import sys
 import subprocess
 import logging
+import re
+import textwrap
+import html
 import pandas as pd
 import matplotlib.pyplot as plt
+import matplotlib.dates as mdates
+from matplotlib.ticker import StrMethodFormatter
 from IPython.display import display, Markdown, HTML
 
 code_dir = Path.cwd() if (Path.cwd() / 'flock').is_dir() else Path.cwd() / 'code'
@@ -132,14 +137,13 @@ from flock.rigor import quality, manifest, reconciliation, event_details
 import flock.delivery as delivery_module
 delivery_module = importlib.reload(delivery_module)
 write_outputs = delivery_module.write_outputs
-from flock.plots import style, bars, documentation
+from flock.plots import BLUE, GOLD, GRAY, FigureManager, style
 import flock.story as story_module
 story_module = importlib.reload(story_module)
-from flock.story import (classify_agencies, comparison_share_chart, novi_activity_chart,
-                         novi_reason_summary as summarize_novi_reasons, novi_reason_chart, approvals_chart,
-                         state_charts, article_appendix, misuse_direction_summary,
+from flock.story import (classify_agencies, novi_reason_summary as summarize_novi_reasons,
+                         article_records, parse_markdown_sections, misuse_direction_summary,
                          misuse_detail_from_csv, notebook_markdown_template,
-                         reconstruct_access, share_access_timeline)
+                         reconstruct_access)
 MISUSE_NOTEBOOK_FILE = IJ_REVIEW_SOURCE
 
 logging.basicConfig(level=logging.INFO, format='%(levelname)s: %(message)s')
@@ -148,19 +152,12 @@ logger.setLevel(logging.WARNING)
 pd.set_option('display.max_columns', 20)
 pd.set_option('display.max_colwidth', 120)
 style()
+figman = FigureManager(EXPORTS_DIR)
 
 
 # %%
 
 report_display = ReportDisplay()
-
-def figure(fig, name):
-    fig.savefig(EXPORTS_DIR / (name + '.png'), bbox_inches='tight')
-    display(fig, metadata={'filename': name + '.png'})
-    plt.close(fig)
-
-
-
 
 # %% [markdown] tags=["report_internal"]
 # ## Load Data
@@ -248,12 +245,36 @@ novi_daily_activity = novi_daily_activity.loc[
     & novi_daily_activity.local_date.lt(pd.Timestamp(STUDY_END))
 ]
 
-figure(novi_activity_chart(novi_daily_activity), 'novi_daily_activity')
+fig, ax = plt.subplots(figsize=(11, 4.8), layout='constrained')
+ax.plot(novi_daily_activity.local_date, novi_daily_activity.rows, color=GOLD, marker='o', markersize=3)
+ax.set(
+    title=f"Daily searches recorded by {NOVI_AGENCY_GROUP} users · {STUDY_PERIOD_LABEL.replace('-', '–')}",
+    ylabel='Recorded searches',
+    ylim=(0, None),
+)
+ax.grid(axis='y', alpha=.2)
+ax.yaxis.set_major_formatter(StrMethodFormatter('{x:,.0f}'))
+ax.set_xlim(pd.Timestamp(STUDY_START), pd.Timestamp(STUDY_END) - pd.Timedelta(days=1))
+ax.xaxis.set_major_locator(mdates.DayLocator(interval=3))
+ax.xaxis.set_major_formatter(mdates.DateFormatter('%b %d'))
+ax.set_xlabel(f'{STUDY_TIMEZONE} date')
+figman.render(fig, 'novi_daily_activity')
 
 # %% alt="Chart values and scope are described in the adjacent notebook text and exported tables."
 novi_reason_summary = summarize_novi_reasons(novi_documentation_detail)
 
-figure(novi_reason_chart(novi_reason_summary), 'novi_search_reasons')
+novi_reason_chart_data = novi_reason_summary.sort_values('searches', ascending=True)
+fig, ax = plt.subplots(figsize=(11, max(3, .44 * len(novi_reason_chart_data) + 1.6)), layout='constrained')
+novi_reason_bars = ax.barh(
+    novi_reason_chart_data.reason_category,
+    novi_reason_chart_data.searches,
+    color=BLUE,
+)
+ax.bar_label(novi_reason_bars, labels=[f'{count:,}' for count in novi_reason_chart_data.searches], padding=4)
+ax.set(title=f'Most common recorded {NOVI_AGENCY_GROUP} search reasons', xlabel='Recorded searches')
+ax.grid(axis='x', alpha=.18)
+ax.set_axisbelow(True)
+figman.render(fig, 'novi_search_reasons')
 
 # %% [markdown]
 # # How do other agencies use Novi's Flock data?
@@ -321,13 +342,100 @@ michigan_statewide_agency_search_share_pct = int(michigan_group_search_counts.ge
 michigan_outside_oakland_county_search_share_pct = int(michigan_group_search_counts.get('Other Michigan agencies', 0)) / michigan_search_count
 
 display(Markdown(notebook_markdown_template('comparison-share-note', globals())))
-figure(comparison_share_chart(novi_search_count, outside_agency_search_count), 'novi_vs_outside_searches')
+novi_search_share_pct = novi_search_count / combined_recorded_search_count
+fig, ax = plt.subplots(figsize=(8, 5.2), layout='constrained')
+share_wedges, _ = ax.pie(
+    [novi_search_count, outside_agency_search_count],
+    startangle=90,
+    colors=[GOLD, BLUE],
+    wedgeprops={'edgecolor': 'white', 'linewidth': 1},
+)
+ax.set_title(
+    f"Share of recorded searches in the matched {pd.Timestamp(STUDY_START):%B} comparison"
+)
+ax.legend(
+    share_wedges,
+    [
+        f'{NOVI_AGENCY_GROUP} users: {novi_search_count:,} ({novi_search_share_pct:.3%})',
+        f'Other agencies: {outside_agency_search_count:,} ({outside_agency_search_share_pct:.3%})',
+    ],
+    loc='lower center', bbox_to_anchor=(.5, -.08), frameon=False,
+)
+ax.text(
+    0, 0, f'{combined_recorded_search_count:,}\nrecorded searches',
+    ha='center', va='center', fontsize=12, fontweight='bold',
+)
+ax.annotate(
+    f'{NOVI_AGENCY_GROUP} slice is too small to see at this scale',
+    xy=(.02, .05), xytext=(-1.2, .65),
+    arrowprops={'arrowstyle': '->', 'color': GOLD},
+    color=GOLD, fontweight='bold',
+)
+figman.render(fig, 'novi_vs_outside_searches')
 identified_state_searches = state_searches.loc[
     ~state_searches.state_group.eq('Unknown / multistate / federal')
 ].sort_values('search_rows', ascending=False)
-figure(state_charts(identified_state_searches, michigan_search_count,
-                    outside_searches_other_state_count, outside_searches_unknown_state_count,
-                    michigan_group_search_counts), 'outside_agency_geography')
+state_chart_colors = [GOLD, '#8B929A', BLUE]
+fig, axes = plt.subplots(
+    1, 3, figsize=(18, 6), layout='constrained',
+    gridspec_kw={'width_ratios': [1.35, 1, 1]},
+)
+top_identified_states = identified_state_searches.head(12).sort_values('search_rows')
+state_bars = axes[0].barh(top_identified_states.state_group, top_identified_states.search_rows, color=BLUE)
+axes[0].bar_label(
+    state_bars, labels=[f'{count:,}' for count in top_identified_states.search_rows],
+    padding=3, fontsize=9,
+)
+axes[0].set(
+    title='Outside searches by agency state label · top 12',
+    xlabel='Recorded searches (agency home state, not search location)',
+)
+axes[0].grid(axis='x', alpha=.18)
+axes[0].set_axisbelow(True)
+identified_state_search_count = michigan_search_count + outside_searches_other_state_count
+state_wedges, _ = axes[1].pie(
+    [michigan_search_count, outside_searches_other_state_count],
+    startangle=90, colors=[GOLD, BLUE],
+    wedgeprops={'edgecolor': 'white', 'linewidth': 1},
+)
+axes[1].set_title('Michigan vs other identified states')
+axes[1].legend(
+    state_wedges,
+    [
+        f'Michigan: {michigan_search_count:,} ({michigan_search_count / identified_state_search_count:.1%})',
+        f'Other identified states: {outside_searches_other_state_count:,} '
+        f'({outside_searches_other_state_count / identified_state_search_count:.1%})',
+    ],
+    loc='lower center', bbox_to_anchor=(.5, -.12), frameon=False,
+)
+axes[1].text(
+    0, 0, f'{identified_state_search_count:,}\nstate-identified searches',
+    ha='center', va='center', fontsize=10, fontweight='bold',
+)
+michigan_jurisdiction_wedges, _ = axes[2].pie(
+    michigan_group_search_counts.tolist(), startangle=90, colors=state_chart_colors,
+    wedgeprops={'edgecolor': 'white', 'linewidth': 1},
+)
+axes[2].set_title('Michigan searches by agency jurisdiction')
+axes[2].legend(
+    michigan_jurisdiction_wedges,
+    [
+        f'{label}: {value:,} ({value / michigan_search_count:.1%})' if michigan_search_count
+        else f'{label}: 0'
+        for label, value in michigan_group_search_counts.items()
+    ],
+    loc='lower center', bbox_to_anchor=(.5, -.12), frameon=False,
+)
+axes[2].text(
+    0, 0, f'{michigan_search_count:,}\nMichigan searches',
+    ha='center', va='center', fontsize=10, fontweight='bold',
+)
+fig.suptitle(
+    f'Agency home location · {outside_searches_unknown_state_count:,} searches have unknown, '
+    'multistate, or federal labels',
+    fontweight='bold',
+)
+figman.render(fig, 'outside_agency_geography')
 
 
 # %% [markdown]
@@ -386,7 +494,6 @@ report_display.preview_table(
     export_name='immigration_agencies.tsv',
 )
 
-
 # %% [markdown]
 # # What safeguards are in place to ensure Novi's safe use of Flock?
 
@@ -422,7 +529,31 @@ documentation_missing_case_and_reason_search_count = int(documentation_counts.lo
 documentation_gap_pct = documentation_missing_case_and_reason_search_count / documentation_search_count
 
 display(Markdown(notebook_markdown_template('documentation-requirements', globals())))
-figure(documentation(documentation_counts), 'novi_directive_documentation')
+documentation_chart_total = int(documentation_counts.sum())
+documentation_chart_colors = ['#27658A', '#6B9E78', '#D6A84B', '#B84A4A']
+fig, ax = plt.subplots(figsize=(8.5, 5.2), layout='constrained')
+documentation_wedges, _, _ = ax.pie(
+    documentation_counts.values,
+    startangle=90,
+    counterclock=False,
+    colors=documentation_chart_colors,
+    autopct=lambda pct: f'{pct:.1f}%\n({int(round(pct * documentation_chart_total / 100)):,})',
+    pctdistance=.68,
+    wedgeprops={'edgecolor': 'white', 'linewidth': 1.5},
+    textprops={'fontsize': 10},
+)
+ax.legend(
+    documentation_wedges,
+    [f'{label}: {count:,}' for label, count in documentation_counts.items()],
+    title='Recorded documentation',
+    loc='center left', bbox_to_anchor=(1, .5), frameon=False,
+)
+ax.set_title(
+    f'{NOVI_AGENCY_GROUP} searches by case field and reason text · '
+    f'{documentation_chart_total:,} recorded searches'
+)
+ax.set_aspect('equal')
+figman.render(fig, 'novi_directive_documentation')
 
 # %% [markdown] tags=["markdown-template:novi-safeguards-commentary"]
 # ## Novi Safeguards Commentary
@@ -489,7 +620,32 @@ outward_agencies_added_during_event_log_period_count = int((
 ).sum())
 
 display(Markdown(notebook_markdown_template('sharing-access-overview', globals())))
-figure(bars(outside_agencies, 'org_name', 'rows', 'Figure 4. Outside agencies with the most recorded searches', 'Network searches', limit=6), 'top_outside_agencies')
+top_outside_agency_chart_data = outside_agencies.head(6).iloc[::-1]
+top_outside_agency_labels = [
+    '\n'.join(textwrap.wrap(str(label), 44))
+    for label in top_outside_agency_chart_data.org_name
+]
+fig, ax = plt.subplots(
+    figsize=(12, max(3, .58 * len(top_outside_agency_chart_data) + 1.6)),
+    layout='constrained',
+)
+top_outside_agency_bars = ax.barh(
+    top_outside_agency_labels, top_outside_agency_chart_data.rows, color=BLUE,
+)
+ax.bar_label(
+    top_outside_agency_bars,
+    labels=[f'{count:,.0f}' for count in top_outside_agency_chart_data.rows],
+    padding=5, fontsize=10,
+)
+ax.set(
+    xlabel='Network searches',
+    title='Outside agencies with the most recorded searches',
+    xlim=(0, max(top_outside_agency_chart_data.rows.max() * 1.18, 1)),
+)
+ax.xaxis.set_major_formatter(StrMethodFormatter('{x:,.0f}'))
+ax.grid(axis='x', alpha=.18)
+ax.set_axisbelow(True)
+figman.render(fig, 'top_outside_agencies')
 
 # %% [markdown]
 # ## How are agencies approved?
@@ -524,8 +680,56 @@ outward_agencies_assumed_preexisting_count = (
 share_event_log_start_date_label = share_event_log_start.strftime('%B %-d')
 
 display(Markdown(notebook_markdown_template('share-approval-settings', globals())))
-figure(share_access_timeline(access_timeline), 'sharing_access_timeline')
-figure(approvals_chart(share_actors), 'sharing_approval_actors')
+access_path_order = access_timeline.columns.tolist()
+fig, ax = plt.subplots(figsize=(11, 5.4), layout='constrained')
+ax.stackplot(
+    access_timeline.index,
+    *(access_timeline[name].to_numpy() for name in access_path_order),
+    labels=access_path_order,
+    colors=['#8B929A', BLUE, GOLD],
+    alpha=.92,
+)
+ax.set_title(f'Agencies with {NOVI_AGENCY_GROUP} Flock Access')
+ax.set_ylabel('Agency Count')
+ax.set_xlabel('Date')
+ax.xaxis.set_major_locator(mdates.MonthLocator())
+ax.xaxis.set_major_formatter(mdates.DateFormatter('%b %d'))
+ax.yaxis.set_major_formatter(StrMethodFormatter('{x:,.0f}'))
+ax.grid(axis='y', alpha=.2)
+ax.set_axisbelow(True)
+ax.legend(loc='upper left', frameon=False)
+figman.render(fig, 'sharing_access_timeline')
+
+approval_chart_data = (
+    share_actors.loc[share_actors.event_type.eq('create')]
+    .groupby('actor_type', as_index=False).rows.sum()
+)
+approval_chart_total = int(approval_chart_data.rows.sum())
+approval_colors_by_actor = {'Auto-approved': GOLD, 'Manual Approval': BLUE}
+approval_chart_colors = [
+    approval_colors_by_actor.get(actor, GRAY) for actor in approval_chart_data.actor_type
+]
+fig, ax = plt.subplots(figsize=(8, 4.8), layout='constrained')
+approval_wedges, _ = ax.pie(
+    approval_chart_data.rows,
+    colors=approval_chart_colors,
+    startangle=90,
+    wedgeprops={'edgecolor': 'white', 'linewidth': 1},
+)
+approval_chart_legend = [
+    f'{actor}: {int(count):,} ({int(count) / approval_chart_total:.1%})'
+    for actor, count in zip(approval_chart_data.actor_type, approval_chart_data.rows)
+]
+ax.legend(
+    approval_wedges, approval_chart_legend, title='Approval Type',
+    loc='center left', bbox_to_anchor=(1, 0.5), frameon=False,
+)
+ax.set_title(
+    f"{NOVI_AGENCY_GROUP} Flock Agency Approvals {share_event_log_start:%B %-d}–"
+    f"{share_event_log_end:%B %-d, %Y}"
+)
+ax.set_aspect('equal')
+figman.render(fig, 'sharing_approval_actors')
 
 # %% [markdown]
 # ## Novi-Approved Agencies with reports in public ALPR abuse databases
@@ -761,52 +965,95 @@ report_display.display_table(
 # The [Institute for Justice (IJ) Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/) catalogs reported ALPR incidents identified from media reports and public records. This section contains the subset of IJ articles with a "fuzzy match" against the agencies Novi is sharing Flock data with.
 
 # %%
-agency_article_appendix = article_appendix(misuse_articles, misuse_snapshot_detail)
-
-import html
-import re
-
+ARTICLE_SUMMARY_OVERRIDES = {
+    'https://www.msn.com/en-us/news/other/gbi-arrests-former-polk-county-police-officer-for-allegedly-misusing-flock-camera-system/ar-AA29CxTW': (
+        'A former Polk County officer with task-force access to Cedartown’s Flock system was accused of using it for non-law-enforcement purposes.'
+    ),
+}
+agency_article_records = article_records(
+    misuse_articles,
+    misuse_snapshot_detail,
+    summary_overrides=ARTICLE_SUMMARY_OVERRIDES,
+)
 article_bullets = []
-for article_row in agency_article_appendix.itertuples(index=False):
+for article_row in agency_article_records.itertuples(index=False):
     department = article_row.matched_department
     searches = int(article_row.august_search_rows)
-    fragments = str(article_row.article_titles_urls_and_review).split('<br>')
-    for fragment in fragments:
-        match = re.search(r'<a href="(.*?)">(.*?)</a>(?: — (.*))?$', fragment)
-        if not match:
-            article_bullets.append(
-                f"- **{department}** — [Article details unavailable]({html.unescape(fragment)}) "
-                f"({int(article_row.incident_count):,} incidents, {searches:,} Novi searches)"
-            )
-            continue
-
-        url, title, detail = match.groups()
-        url = html.unescape(url)
-        title = html.unescape(title)
-        detail = html.unescape(detail or '').strip()
-        supplementary = re.findall(
-            r'<a class="supplementary-source" href="(.*?)">(.*?)</a>', detail)
-        detail = re.sub(r'\s*<a class="supplementary-source" href=".*?</a>', '', detail).strip()
-        incident_detail, separator, brief_description = detail.partition(' — ')
-        incident_parts = [part.strip() for part in incident_detail.split(' · ') if part.strip()]
-        incident_count = 1
-        if incident_parts and re.fullmatch(r'\d+ reported incidents?', incident_parts[0]):
-            incident_count = int(re.match(r'\d+', incident_parts.pop(0)).group())
-        category = incident_parts[0] if incident_parts else 'Category not specified'
-        month_year = incident_parts[1] if len(incident_parts) > 1 else 'Date not specified'
-        brief_description = brief_description.strip() if separator else title
-        brief_description = brief_description or title
-        brief_description = brief_description.replace('[', r'\[').replace(']', r'\]')
-        bullet = (
-            f"- **{department}** — {month_year}, {category} "
-            f"[{brief_description}]({url}) "
-            f"({incident_count:,} {'incident' if incident_count == 1 else 'incidents'}, "
-            f"{searches:,} Novi searches)"
+    if not article_row.source_url:
+        article_bullets.append(
+            f"- **{department}** — [Article details unavailable]({article_row.summary}) "
+            f"({int(article_row.agency_incident_count):,} incidents, {searches:,} Novi searches)"
         )
-        for supplementary_url, supplementary_text in supplementary:
-            bullet += f" ([{html.unescape(supplementary_text)}]({html.unescape(supplementary_url)}))"
-        article_bullets.append(bullet)
+        continue
+
+    incident_count = int(article_row.incident_count)
+    count_label = f'{incident_count} reported incidents' if incident_count > 1 else ''
+    incident_parts = [
+        part for part in (count_label, article_row.incident_type, article_row.report_date)
+        if part
+    ]
+    if incident_parts and re.fullmatch(r'\d+ reported incidents?', incident_parts[0]):
+        incident_count = int(re.match(r'\d+', incident_parts.pop(0)).group())
+    category = incident_parts[0] if incident_parts else 'Category not specified'
+    month_year = incident_parts[1] if len(incident_parts) > 1 else 'Date not specified'
+    brief_description = article_row.summary.strip() or article_row.source_title
+    brief_description = brief_description.replace('[', r'\[').replace(']', r'\]')
+    bullet = (
+        f"- **{department}** — {month_year}, {category} "
+        f"[{brief_description}]({article_row.source_url}) "
+        f"({incident_count:,} "
+        f"{'incident' if incident_count == 1 else 'incidents'}, "
+        f"{searches:,} Novi searches)"
+    )
+    for supplementary_source in article_row.supplementary_sources:
+        bullet += (
+            f" ([{supplementary_source['text']}]({supplementary_source['url']}))"
+        )
+    article_bullets.append(bullet)
 display(Markdown(chr(10).join(article_bullets)))
+
+# Keep the existing supporting-export schema; this HTML field is an output only.
+agency_article_appendix_rows = []
+for department, department_records in agency_article_records.groupby(
+    'matched_department', sort=False
+):
+    first_record = department_records.iloc[0]
+    article_links = []
+    for article_record in department_records.itertuples(index=False):
+        if not article_record.source_url:
+            continue
+        count_label = (
+            f"{int(article_record.incident_count)} reported incidents"
+            if int(article_record.incident_count) > 1 else ''
+        )
+        incident_detail = ' · '.join(
+            value for value in (count_label, article_record.incident_type, article_record.report_date)
+            if value
+        )
+        title = html.escape(str(article_record.source_title), quote=True)
+        source_url = html.escape(str(article_record.source_url), quote=True)
+        supplementary_html = ''.join(
+            f' <a class="supplementary-source" href="{html.escape(source["url"], quote=True)}">'
+            f'{html.escape(source["text"], quote=True)}</a>'
+            for source in article_record.supplementary_sources
+        )
+        escaped_summary = html.escape(str(article_record.summary), quote=True)
+        export_description = ' — '.join(
+            value for value in (incident_detail, escaped_summary) if value
+        )
+        article_links.append(
+            f'<a href="{source_url}">{title}</a>'
+            + (f' — {export_description}' if export_description else '')
+            + supplementary_html
+        )
+    agency_article_appendix_rows.append({
+        'matched_department': department,
+        'incident_count': int(first_record.agency_incident_count),
+        'august_search_rows': int(first_record.august_search_rows),
+        'distinct_article_count': int(first_record.distinct_article_count),
+        'article_titles_urls_and_review': '<br>'.join(article_links) or 'No accepted source URL in review data',
+    })
+agency_article_appendix = pd.DataFrame(agency_article_appendix_rows)
 
 
 # %% [markdown]
@@ -815,35 +1062,10 @@ display(Markdown(chr(10).join(article_bullets)))
 # The following request text and recorded response or status information are transcribed from the [FOIA tracking document](https://docs.google.com/document/d/13OIKJsUKPPOreV17hzUSDyuOBFsEEm8vGT1KRYQHR_s/edit?tab=t.oj8s9ey5h6dd#heading=h.j4z0izg4174d).
 
 # %%
-import re
-
-
-def _parse_markdown_sections(markdown_text):
-    """Return (heading, body) pairs for level-two Markdown sections.
-
-    Text before the first ``## `` heading is ignored; each section body runs
-    until the next level-two heading or the end of the input.
-    """
-    sections = []
-    current_title = None
-    current_lines = []
-    for line in markdown_text.splitlines():
-        if line.startswith('## '):
-            if current_title is not None:
-                sections.append((current_title, '\n'.join(current_lines).strip()))
-            current_title = line[3:].strip()
-            current_lines = []
-        elif current_title is not None:
-            current_lines.append(line)
-    if current_title is not None:
-        sections.append((current_title, '\n'.join(current_lines).strip()))
-    return sections
-
-
 foia_requests_text = FOIA_REQUESTS_SOURCE.read_text(encoding='utf-8')
 foia_responses_text = FOIA_RESPONSES_SOURCE.read_text(encoding='utf-8')
-foia_requests = _parse_markdown_sections(foia_requests_text)
-foia_responses = _parse_markdown_sections(foia_responses_text)
+foia_requests = parse_markdown_sections(foia_requests_text)
+foia_responses = parse_markdown_sections(foia_responses_text)
 response_by_title = dict(foia_responses)
 foia_appendix_sections = []
 for title, content in foia_requests:
