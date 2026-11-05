@@ -138,13 +138,9 @@ def compare(baseline: Path, candidate: Path) -> dict:
                     # copy can be serialized differently (e.g. Jupytext) and
                     # can contain a stale Papermill injected-parameters cell.
                     continue
-                if (
-                    relative.startswith("exports/Novi_Flock_Analysis_files/")
-                    and path.suffix.lower() == ".png"
-                    and relative not in linked_images
-                ):
-                    # Older exports contain unlinked duplicate output images;
-                    # only rendered report figures are part of the deliverable.
+                if _ignore_png_copy(relative, linked_images):
+                    # Compare report-linked images; omit the standalone root
+                    # copies and older unlinked media images.
                     continue
                 files.add(relative)
             return files
@@ -180,6 +176,19 @@ def _linked_report_images(run: Path) -> set[str]:
         if target_path.parent.name == "Novi_Flock_Analysis_files" and target_path.suffix.lower() == ".png":
             images.add(str(Path("exports") / target_path.parent / target_path.name))
     return images
+
+
+def _ignore_png_copy(relative: str, linked_images: set[str]) -> bool:
+    """Keep linked report images in comparisons, omitting duplicate PNG copies."""
+    path = Path(relative)
+    if path.suffix.lower() != ".png":
+        return False
+    report_media = Path("exports") / "Novi_Flock_Analysis_files"
+    if path.parent == report_media and relative not in linked_images:
+        return True
+    if path.parent == Path("exports") and str(report_media / path.name) in linked_images:
+        return True
+    return False
 
 
 def git_identity() -> dict[str, str]:
@@ -411,11 +420,7 @@ def _review_files(run: Path) -> set[str]:
         for path in run.rglob("*")
         if path.is_file()
         and path.name != "novi_flock_data_analysis.ipynb"
-        and not (
-            str(path.relative_to(run)).startswith("exports/Novi_Flock_Analysis_files/")
-            and path.suffix.lower() == ".png"
-            and str(path.relative_to(run)) not in linked_images
-        )
+        and not _ignore_png_copy(str(path.relative_to(run)), linked_images)
     }
 
 
@@ -459,6 +464,18 @@ def _review_diff(left: Path, right: Path, relative: str) -> str:
     return "Binary content differs."
 
 
+def _image_compare_html(left: Path, right: Path) -> str:
+    """Render changed PNGs side by side using their baseline and candidate files."""
+    figures = []
+    for label, path in (("Baseline", left), ("Candidate", right)):
+        source = html.escape(path.resolve().as_uri(), quote=True)
+        figures.append(
+            f'<figure><figcaption>{label}</figcaption>'
+            f'<img src="{source}" alt="{label} PNG image"></figure>'
+        )
+    return '<div class="image-compare">' + "".join(figures) + "</div>"
+
+
 def html_report(baseline: Path, candidate: Path, output: Path) -> dict:
     """Write a self-contained local HTML overview of capture differences."""
     baseline, candidate, output = (p.expanduser().resolve() for p in (baseline, candidate, output))
@@ -498,6 +515,16 @@ def html_report(baseline: Path, candidate: Path, output: Path) -> dict:
                 diff_id = f"diff-{diff_index}"
                 diff_payload[diff_id] = preview
                 body = f'<div class="diff2html" id="{diff_id}"></div>'
+            elif (
+                status == "changed"
+                and Path(relative).suffix.lower() == ".png"
+                and (baseline / mode / relative).is_file()
+                and (candidate / mode / relative).is_file()
+            ):
+                body = _image_compare_html(
+                    baseline / mode / relative,
+                    candidate / mode / relative,
+                )
             else:
                 body = f'<pre>{html.escape(preview)}</pre>'
             mode_fragments.append(
@@ -527,6 +554,9 @@ summary code{{overflow-wrap:anywhere}} pre{{white-space:pre-wrap;overflow-wrap:a
 .d2h-code-linenumber,.d2h-code-side-linenumber{{position:static!important;vertical-align:top}}
 .d2h-code-line,.d2h-code-side-line{{display:block!important;padding:0 .5em!important;width:auto!important;white-space:normal!important}}
 .d2h-code-line-ctn{{display:inline!important;white-space:pre-wrap!important;overflow-wrap:anywhere;word-break:break-word}}
+.image-compare{{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:1rem;padding:.8rem}}
+.image-compare figure{{margin:0;min-width:0}} .image-compare figcaption{{font-weight:600;margin-bottom:.35rem}}
+.image-compare img{{display:block;width:100%;height:auto;border:1px solid #d6dde5;background:white}}
 input{{padding:.55rem;width:min(100%,32rem);margin:.3rem 0 1rem}} .empty{{padding:1rem;background:#eef8f0}}
 </style>
 <h1>Notebook baseline review</h1>
