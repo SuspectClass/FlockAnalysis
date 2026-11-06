@@ -83,6 +83,7 @@ To reproduce the prepared misuse tables, run `make misuse-workflow` from `code/`
 - The paired Python percent-format file is now the tracked source; the `.ipynb` is ignored and remains a local working artifact.
 - `make notebook` materializes the local notebook if absent. `make sync` reconciles the paired files, and `make execute` synchronizes then executes the notebook.
 - Papermill captures now construct the notebook from the tracked Python source inside each isolated mirror.
+- After editing a helper module under `flock/`, restart the notebook kernel before rerunning; re-executing the import cell does not reload modules already cached by the kernel.
 
 ## Phase 3: current implementation and verification
 

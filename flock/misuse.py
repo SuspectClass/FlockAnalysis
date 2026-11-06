@@ -392,37 +392,6 @@ def analyze_misuse(con, tables):
     return reports
 
 
-def misuse_findings(tables):
-    total = int(tables['misuse_reports'].shape[0])
-    matched = int(tables['misuse_reports_joined'].roster_match.sum())
-    audit = int(tables['misuse_reports_joined'].audit_match.sum())
-    candidate = int(tables['misuse_reports_joined'].candidate_department_names.fillna('').ne('').sum())
-    review = tables['misuse_article_review']
-    total_articles = len(review)
-    candidate_articles = int(review.candidate_incident_rows.gt(0).sum())
-    verified_articles = int(review.verified_agency_name.fillna('').astype(str).str.strip().ne('').sum())
-    agent_accepted_articles = int(review.review_status.str.startswith('Agent recommendation accepted').sum())
-    accepted_outside_candidates = int((review.review_status.str.startswith('Agent recommendation accepted') &
-                                       review.review_candidate_check.str.contains('outside candidates', case=False, na=False)).sum())
-    candidate_queue = review.loc[review.candidate_incident_rows.gt(0) & review.verified_agency_name.fillna('').eq('')]
-    agent_reviewed_articles = int(candidate_queue.agent_model.str.contains('gpt-6-luna', na=False).sum())
-    agent_recommendations = int(candidate_queue.reviewed_department.fillna('').astype(str).str.strip().ne('').sum())
-    candidate_recommendations = int(candidate_queue.review_candidate_check.eq('candidate').sum())
-    outside_recommendations = int(candidate_queue.review_candidate_check.str.contains('outside candidates', case=False, na=False).sum())
-    unresolved_recommendations = int(candidate_queue.review_candidate_check.eq('unresolved').sum())
-    pending_articles = len(candidate_queue) - agent_reviewed_articles
-    no_candidate_articles = total_articles - candidate_articles
-    return f'''## ALPR misuse-report database linkage
-
-- The supplied IJ database contains **{total:,} incident records**. Each record is a reported incident, not an administrative Flock search row; it is not used as a denominator for audit activity.
-- **{candidate:,}** reports have one or more department candidates. **{matched:,}** have an accepted department match that also appears in the 287(g) roster; **{audit:,}** have an accepted match in the Flock outside-audit labels.
-- The database has **{total_articles:,} unique source URLs** for its 297 incident records. **{verified_articles} of {candidate_articles} candidate URLs currently have a department accepted into the analysis**; {agent_accepted_articles} were accepted under the temporary agent-confidence threshold. Of these, {agent_accepted_articles - accepted_outside_candidates} match the location-derived candidate list and {accepted_outside_candidates} name an agency outside that list. The remaining {len(candidate_queue):,} candidate URLs have recommendations below threshold or unresolved results; {agent_recommendations:,} propose a department: {candidate_recommendations:,} align with the location candidate list and {outside_recommendations:,} name an agency outside it; {unresolved_recommendations:,} remain unresolved. These confidence-based acceptances are provisional and can be revisited. The other {no_candidate_articles:,} URLs have no location candidate and remain available for a separate manual search.
-- The database has no shared agency ID, so candidate links use `location` and `state`; only the populated `matched_department` field drives agency counts. Under the temporary policy, agent recommendations at or above the configured threshold are accepted without human review; these acceptances can be revisited later. The notebook preserves source text and the candidate list for review.
-
-An empty matched department is not evidence that no corresponding agency exists. Similarity suggestions are review-only. Linked Flock search volume describes the confirmed department's audit label and does not establish that the report describes one of those searches, involved Novi, or involved a 287(g)-authorized search.
-'''
-
-
 ARTICLE_REVIEW_FIELDS = [
     'review_confidence', 'reviewed_department', 'review_evidence', 'review_basis',
     'proposed_summary', 'agent_model', 'review_candidate_check', 'review_scope_note',

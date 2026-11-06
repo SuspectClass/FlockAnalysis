@@ -63,13 +63,8 @@ from datetime import date, timedelta
 
 STUDY_START = '2026-08-01'
 STUDY_END = '2026-08-28'  # Exclusive; includes August 1 through 27 in Detroit.
-_study_start_date = date.fromisoformat(STUDY_START)
-_study_end_date = date.fromisoformat(STUDY_END) - timedelta(days=1)
-STUDY_PERIOD_LABEL = (
-    f'{_study_start_date:%B} {_study_start_date.day}-{_study_end_date.day}'
-    if (_study_start_date.year, _study_start_date.month) == (_study_end_date.year, _study_end_date.month)
-    else f'{_study_start_date:%B} {_study_start_date.day}-{_study_end_date:%B} {_study_end_date.day}, {_study_end_date.year}'
-)
+SUPPLEMENTAL_START = '2026-09-01'
+SUPPLEMENTAL_END = '2026-09-28'  # Exclusive; includes September 1 through 27.
 STUDY_TIMEZONE = DEFAULT_TIMEZONE
 NOVI_AGENCY = DEFAULT_NOVI
 NOVI_AGENCY_GROUP = 'Novi'
@@ -83,6 +78,15 @@ IJ_REPORTS_START_MONTH = '2024-01'
 IJ_REPORTS_END_MONTH = '2026-09'
 FOIA_REQUESTS_SOURCE = CODE_DIR / 'foia' / 'requests.md'
 FOIA_RESPONSES_SOURCE = CODE_DIR / 'foia' / 'responses.md'
+
+# %%
+_study_start_date = date.fromisoformat(STUDY_START)
+_study_end_date = date.fromisoformat(STUDY_END) - timedelta(days=1)
+STUDY_PERIOD_LABEL = (
+    f'{_study_start_date:%B} {_study_start_date.day}-{_study_end_date.day}'
+    if (_study_start_date.year, _study_start_date.month) == (_study_end_date.year, _study_end_date.month)
+    else f'{_study_start_date:%B} {_study_start_date.day}-{_study_end_date:%B} {_study_end_date.day}, {_study_end_date.year}'
+)
 
 # %% [markdown] tags=["report_internal"]
 # ## Logging Setup
@@ -124,31 +128,14 @@ _git_setup_check = subprocess.run(
 )
 if _git_setup_check.returncode and _git_setup_check.stdout.strip():
     display(Markdown(_git_setup_check.stdout))
-import importlib
-import flock.db as db_module
-db_module = importlib.reload(db_module)
-get_db = db_module.get_db
-query = db_module.query
+from flock.db import get_db, query
 from flock.config import EXPORTS_DIR
 from flock.report_display import ReportDisplay
-import flock.rigor as rigor_module
-rigor_module = importlib.reload(rigor_module)
-prepare = rigor_module.prepare
-import flock.agreements as agreements_module
-agreements_module = importlib.reload(agreements_module)
-load_roster = agreements_module.load_roster
-crosswalk = agreements_module.crosswalk
-identity = agreements_module.identity
-import flock.study as study_module
-study_module = importlib.reload(study_module)
-DETAIL_COLUMNS = study_module.DETAIL_COLUMNS
-from flock.rigor import quality, manifest, reconciliation, event_details
-import flock.delivery as delivery_module
-delivery_module = importlib.reload(delivery_module)
-write_outputs = delivery_module.write_outputs
+from flock.agreements import load_roster, crosswalk, identity
+from flock.rigor import prepare, quality, manifest, reconciliation, event_details
+from flock.study import DETAIL_COLUMNS
+from flock.delivery import write_outputs
 from flock.plots import BLUE, GOLD, GRAY, FigureManager, style
-import flock.story as story_module
-story_module = importlib.reload(story_module)
 from flock.story import (classify_agencies, novi_reason_summary as summarize_novi_reasons,
                          article_records, parse_markdown_sections, misuse_direction_summary,
                          misuse_detail_from_csv, notebook_markdown_template,
@@ -1374,7 +1361,19 @@ export_tables = {
     'novi_reason_summary': novi_reason_summary,
 }
 
-output_dir = write_outputs(export_tables, input_files=[SUPPLEMENTAL_AGENCY_SOURCE])
+output_dir = write_outputs(
+    export_tables,
+    input_files=[SUPPLEMENTAL_AGENCY_SOURCE],
+    primary_window={
+        'start_inclusive': STUDY_START,
+        'end_exclusive': STUDY_END,
+        'timezone': STUDY_TIMEZONE,
+    },
+    supplemental_window={
+        'start_inclusive': SUPPLEMENTAL_START,
+        'end_exclusive': SUPPLEMENTAL_END,
+    },
+)
 logger.info('Analysis outputs written to %s', output_dir)
 
 # %% tags=["report_internal"]

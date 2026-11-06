@@ -8,7 +8,14 @@ from .rigor import runtime_versions, fingerprint
 from .analysis import export_tsv
 
 
-def write_outputs(frames, output_dir=EXPORTS_DIR, input_files=()):
+def write_outputs(
+    frames,
+    output_dir=EXPORTS_DIR,
+    input_files=(),
+    *,
+    primary_window,
+    supplemental_window,
+):
     directory=Path(output_dir);directory.mkdir(parents=True,exist_ok=True)
     code_root=Path(__file__).resolve().parents[1]
     schema_path = directory/'SCHEMAS.md'
@@ -33,8 +40,8 @@ def write_outputs(frames, output_dir=EXPORTS_DIR, input_files=()):
     (directory/'queries.sql').unlink(missing_ok=True)
     code_files=[*Path(__file__).parent.glob('*.py')]
     record={'executed_at_utc':datetime.now(timezone.utc).isoformat(),
-      'primary_window':{'start_inclusive':'2026-08-01','end_exclusive':'2026-08-28','timezone':'America/Detroit'},
-      'supplemental_window':{'start_inclusive':'2026-09-01','end_exclusive':'2026-09-28'},
+      'primary_window':dict(primary_window),
+      'supplemental_window':dict(supplemental_window),
       'runtime':runtime_versions(),
       'input_files_sha256':input_hashes,
       'code_sha256':{str(p.relative_to(code_root)):fingerprint(p) for p in sorted(code_files)}}
