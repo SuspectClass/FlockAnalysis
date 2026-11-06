@@ -511,7 +511,7 @@ report_display.preview_table(
 #
 # Between **{ij_all_date_range_label}**, IJ reported **{ij_all_incident_count:,} ALPR misuse incidents** in the US.
 #
-# Many of these instances of Flock misuse were found during internal audits of Flock usage.  In other cases, it was found by media providing the oversight agencies were missing, and reporting these incidents to the press.
+# Some reported cases were uncovered through agencies’ own audits. In others, journalists examining search data identified suspicious patterns and prompted agencies to investigate, exposing gaps in routine oversight.
 #
 # IJ groups these report into {ij_all_report_type_count} types:
 #
@@ -665,12 +665,12 @@ ax.set_xlim(ij_monthly_first_month, ij_monthly_last_month)
 figman.render(fig, 'ij_all_reports_by_month')
 
 # %% [markdown]
-# # What safeguards are in place to ensure Novi's safe use of Flock?
+# # What safeguards are in place to prevent misuse by Novi?
 
 # %% [markdown]
 # ## FOIA response
 #
-# In FOIA request N000469-090326, dated September 3, 2026, I requested an assortment of evidence to learn more about the safeguards in place to ensure appropriate use of Novi Flock systems.  On September 29 I received a formal response of "No Responsive Records," which I have interpreted to mean that the City has no evidence of safeguards or auditing.  You can see the full FOIA request in the appendix, but key safeguards that the City was not able to provide evidence of include:
+# In FOIA request N000469-090326, dated September 3, 2026, I requested an assortment of evidence to learn more about the safeguards in place to ensure appropriate use of Novi Flock systems.  On September 29 I received a formal response of "No Responsive Records," that is, that the City has no evidence of the safeguards I asked about.  You can see the full FOIA request in the appendix, but key safeguards that the City was not able to provide evidence of include:
 #
 # * Any internal or external audit, assessment, review, study, or evaluation from July 1, 2023 to the present concerning compliance with City policy or Flock requirements.
 # * Standard account security controls, including: Individual user accounts; password requirements; multi-factor authentication; role-based or least-privilege access; account creation, modification, suspension, and termination; periodic review of user access.
@@ -727,7 +727,11 @@ figman.render(fig, 'novi_directive_documentation')
 
 # %% [markdown] tags=["markdown-template:novi-safeguards-commentary"]
 # ## Novi Safeguards Commentary
-# Based on the above, my conclusion is that Novi is not taking seriously its stewardship of this very sensitive license plate data for Novi residents and visitors.  While having a policy in place is better than not, the City was not able to produce any evidence it is actually following that policy, and the available data appears to show that it is being ignored about 20% of the time.  Despite recent reports of an Oakland County Sheriff's Officer continuing to access Flock after his employment was terminated, Novi was not able to provide any evidence of account management policies that would prevent similar errors.  While the City is collecting data in Flock's Audit logs, there is no evidence anyone is reviewing those logs to protect against misuse.  Despite advocating for the use of this technology, the City was not able to produce any evidence that it benefits Novi residents.  In addition to no evidence of standard IT controls in place to ensure protection of these systems, the City did not require that Flock have any IT controls in place to ensure their systems are secure, allowing the city no recourse or protection from liability if Novi or Flock systems were compromised and provided broad access to this data (as has been reported with other Flock systems, see e.g. [this report from 404 Media](https://www.404media.co/flock-exposed-its-ai-powered-cameras-to-the-internet-we-tracked-ourselves/)).
+# Based on the above, my conclusion is that Novi is not taking seriously its stewardship of this very sensitive license plate data for Novi residents and visitors.  While having a policy in place is better than not, the City was not able to produce any evidence it is actually following that policy, and the available data appears to show that it is being ignored about 20% of the time.  Despite recent reports of an Oakland County Sheriff's Officer continuing to access Flock after his employment was terminated, Novi was not able to provide any evidence of account management policies that would prevent similar errors.
+#
+# While the City is collecting data in Flock's Audit logs, there is no evidence anyone is reviewing those logs to protect against misuse, despite {ij_all_incident_count:,} reported instances of Flock misuse nationwide.  Without internal audits, we have no way of knowing whether Flock misuse is already happening in Novi, because nobody is checking for it.  Without external audits we have no way of validating our process and protecting against mistakes or intentional coverups, just like we use external audits of our finances to make protect against mistakes or embezzlement of our money.
+#
+# Despite advocating for the use of this technology, the City was not able to produce any evidence that it benefits Novi residents.  In addition to no evidence of standard IT controls in place to ensure protection of these systems, the City did not require that Flock have any IT controls in place to ensure their systems are secure, allowing the city no recourse or protection from liability if Novi or Flock systems were compromised and provided broad access to this data (as has been reported with other Flock systems, see e.g. [this report from 404 Media](https://www.404media.co/flock-exposed-its-ai-powered-cameras-to-the-internet-we-tracked-ourselves/)).
 #
 # This lack of safeguards is the reason why oversight by the Novi City Council is needed.  The primary job of law enforcement is to enforce the law, while it is the City Council's job to balance the risks and benefits and tradeoffs between the City's various stakeholders, in this case the law enforcement benefits of improved surveillance capabilities vs. the privacy risks they create, and the possible legal risk if the data is used illegally, whether because of unaudited actions by Novi employees, illegal use of the data by other agencies Novi has authorized to access our data, or a data breach caused by inadequate security controls by the City or by Flock.
 
@@ -736,11 +740,11 @@ if INCLUDE_COMMENTARY:
     display(Markdown(notebook_markdown_template('novi-safeguards-commentary', globals())))
 
 # %% [markdown]
-# # What safeguards are in place to ensure other agencies use Novi's Flock system responsibly?
+# # What safeguards are in place to prevent misuse by agencies we share with?
 
 # %% [markdown] tags=["markdown-template:sharing-access-overview"]
 # ## Which agencies have access?
-# A total of {outward_sharing_agency_count:,} agencies have approved access to search Novi's Flock data, and as mentioned above these agencies used that access to perform {outside_agency_search_count:,} searches from August 1-27; {outward_agencies_added_during_event_log_period_count:,} of these were added during the period we have logs for, {share_event_log_period_label}.
+# As mentioned above, a total of {outward_sharing_agency_count:,} agencies have approved access to search Novi's Flock data, and those agencies used their access to perform {outside_agency_search_count:,} searches from August 1-27; {outward_agencies_added_during_event_log_period_count:,} of these agencies were added during the period we have logs for, {share_event_log_period_label}.
 
 # %% alt="Stacked area chart of reconstructed outward-sharing agency counts by approval pathway over the recorded event-log period."
 sharing_snapshot = query('''SELECT *, row_number() OVER ()+1 AS source_record,
@@ -790,32 +794,6 @@ outward_agencies_added_during_event_log_period_count = int((
 ).sum())
 
 display(Markdown(notebook_markdown_template('sharing-access-overview', globals())))
-top_outside_agency_chart_data = outside_agencies.head(6).iloc[::-1]
-top_outside_agency_labels = [
-    '\n'.join(textwrap.wrap(str(label), 44))
-    for label in top_outside_agency_chart_data.org_name
-]
-fig, ax = plt.subplots(
-    figsize=(12, max(3, .58 * len(top_outside_agency_chart_data) + 1.6)),
-    layout='constrained',
-)
-top_outside_agency_bars = ax.barh(
-    top_outside_agency_labels, top_outside_agency_chart_data.rows, color=BLUE,
-)
-ax.bar_label(
-    top_outside_agency_bars,
-    labels=[f'{count:,.0f}' for count in top_outside_agency_chart_data.rows],
-    padding=5, fontsize=10,
-)
-ax.set(
-    xlabel='Network searches',
-    title='Outside agencies with the most recorded searches',
-    xlim=(0, max(top_outside_agency_chart_data.rows.max() * 1.18, 1)),
-)
-ax.xaxis.set_major_formatter(StrMethodFormatter('{x:,.0f}'))
-ax.grid(axis='x', alpha=.18)
-ax.set_axisbelow(True)
-figman.render(fig, 'top_outside_agencies')
 
 # %% [markdown]
 # ## How are agencies approved?
@@ -828,6 +806,9 @@ figman.render(fig, 'top_outside_agencies')
 # - Automatic approval enabled for requests within **500 miles** or within **Michigan**.
 # - Discoverability enabled within **50 miles**, within **Michigan**, and **nationwide**.
 # - Automatic permissions listed as **Search, Alerts, Analytics**.
+#
+# In response to the FOIA requests discussed earlier, Novi was not able to produce evidence of controls governing approval, modification, review, and termination of external sharing or access relationships.
+#
 
 # %% alt="Pie chart of recorded share-creation events by actor label, with counts and shares."
 AUTO_APPROVED_ACTOR = 'Auto-approved'
@@ -905,10 +886,16 @@ figman.render(fig, 'sharing_approval_actors')
 # ## Novi-Approved Agencies with reports in public ALPR abuse databases
 
 # %% [markdown] tags=["markdown-template:misuse-sharing-summary"]
-# The [Institute for Justice Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/) collects public reports of misuse of Flock, such as officers using Flock to [spy on romantic partners](https://www.firstalert4.com/2026/08/03/brentwood-officer-accused-using-license-plate-reader-stalk-ex-wife/), [accessing Flock after their employment ended (as in Oakland County)](https://www.cbsnews.com/detroit/news/oakland-county-sheriffs-office-investigate-flock-misuse/), or [wrongly detaining people based on Flock data](https://abc13.com/post/cypress-neighborhood-arrest-men-wrongfully-arrested-harris-county-sheriffs-office-investigation-deputies-wrong-suspects/13614720/).
+# As discussed above, the [Institute for Justice Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/) collects public reports of misuse of Flock, such as officers using Flock to [spy on romantic partners](https://www.firstalert4.com/2026/08/03/brentwood-officer-accused-using-license-plate-reader-stalk-ex-wife/), [accessing Flock after their employment ended (as in Oakland County)](https://www.cbsnews.com/detroit/news/oakland-county-sheriffs-office-investigate-flock-misuse/), or [wrongly detaining people based on Flock data](https://abc13.com/post/cypress-neighborhood-arrest-men-wrongfully-arrested-harris-county-sheriffs-office-investigation-deputies-wrong-suspects/13614720/).
 #
-# Of the agencies Novi has approved for sharing, {outward_agency_with_accepted_ij_incident_count:,} had at least one Flock misuse report in this database; these agencies performed
-# {ij_matched_agency_search_count:,} searches.
+# Of the agencies Novi has approved for sharing, {outward_agency_with_accepted_ij_incident_count:,} had at least one Flock misuse report in this database, and these agencies performed {ij_matched_agency_search_count:,} searches.
+#
+# Some additional examples from agencies on that sharing list:
+#
+# - **Kettering OH PD** — [The Dayton Daily News reported](https://www.daytondailynews.com/local/use-of-kettering-flock-cameras-for-immigration-violates-prior-police-pledge/article_04815c0e-b328-5878-a561-f6e7f51ad906.html) that Kettering's Flock system was used 184 times for immigration-related searches in January 2026, despite the police chief's pledge that the cameras would not be used for that reason.
+# - **Matteson IL PD** — [Internal documents obtained by StopFlock](https://stopflock.org/foias/matteson-internal-investigation.pdf) indicate that Officer Jaila Cole-Clark ran hundreds of Flock searches involving a former domestic partner and that person's new partner; she resigned during the investigation.
+# - **Kenosha County WI SO** — The sheriff’s office said an internal investigation found that Deputy Frank McGrath allegedly used Flock to track a coworker for personal reasons. The criminal complaint says he searched the coworker’s plate without official cause and also monitored their live squad-car GPS and body-camera locations; prosecutors charged him with two felony counts. ([FOX6 Milwaukee](https://www.fox6now.com/news/flock-misuse-former-kenosha-county-sheriffs-deputy-charged.amp))
+#
 #
 # For a full list of these incidents, see “Article list: Institute for Justice Database of ALPR Abuse” in the Appendix.
 #
