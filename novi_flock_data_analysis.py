@@ -34,7 +34,7 @@
 #     - [✅] Add graph of IJ article types
 #     - [✅] Add salient examples from IJ article list
 #     - [✅] Write Commentary
-#   - [ ] Review and finalize article export TSV format
+#   - [✅] Review and finalize article export TSV format
 # - [ ] Add "since we last spoke" section
 # - [ ] Review and rework asks
 #   - [ ] Review policy recommendations against: https://www.aclu.org/documents/community-control-over-police-surveillance-model-bill
@@ -1156,47 +1156,78 @@ for article_row in agency_article_records.itertuples(index=False):
     article_bullets.append(bullet)
 display(Markdown(chr(10).join(article_bullets)))
 
-# Keep the existing supporting-export schema; this HTML field is an output only.
+# Export one flat row per accepted incident–article–agency match. The IJ incident
+# ID is the row's stable incident key; agency-level counts repeat on its rows.
+# Supplementary citations are intentionally excluded from this table for now.
 agency_article_appendix_rows = []
+ij_date_display_by_id = dict(zip(
+    ij_all_incidents.incident_id.astype(str),
+    ij_all_incidents.date_display.fillna('').astype(str),
+))
 for department, department_records in agency_article_records.groupby(
     'matched_department', sort=False
 ):
     first_record = department_records.iloc[0]
-    article_links = []
-    for article_record in department_records.itertuples(index=False):
-        if not article_record.source_url:
-            continue
-        count_label = (
-            f"{int(article_record.incident_count)} reported incidents"
-            if int(article_record.incident_count) > 1 else ''
+    department_names = {name.strip() for name in department.split(' | ') if name.strip()}
+    department_incidents = misuse_articles[
+        misuse_articles.matched_department.fillna('').astype(str).str.strip().isin(department_names)
+    ].drop_duplicates('incident_id')
+    for incident in department_incidents.itertuples(index=False):
+        def report_value(corrected_name, original_name):
+            corrected = getattr(incident, corrected_name, None)
+            if pd.notna(corrected) and str(corrected).strip():
+                return str(corrected).strip()
+            original = getattr(incident, original_name, None)
+            return '' if pd.isna(original) else str(original).strip()
+
+        original_source_title = report_value('source_title', 'source_title')
+        reviewed_source_title = report_value('report_source_title', 'source_title')
+        original_source_url = report_value('original_source_url', 'original_source_url')
+        reviewed_source_url = report_value('report_source_url', 'original_source_url')
+        original_date_display = ij_date_display_by_id.get(str(incident.incident_id), '')
+        incident_date_display = (
+            report_value('report_date_display', 'date_display') or original_date_display
         )
-        incident_detail = ' · '.join(
-            value for value in (count_label, article_record.incident_type, article_record.report_date)
-            if value
-        )
-        title = html.escape(str(article_record.source_title), quote=True)
-        source_url = html.escape(str(article_record.source_url), quote=True)
-        supplementary_html = ''.join(
-            f' <a class="supplementary-source" href="{html.escape(source["url"], quote=True)}">'
-            f'{html.escape(source["text"], quote=True)}</a>'
-            for source in article_record.supplementary_sources
-        )
-        escaped_summary = html.escape(str(article_record.summary), quote=True)
-        export_description = ' — '.join(
-            value for value in (incident_detail, escaped_summary) if value
-        )
-        article_links.append(
-            f'<a href="{source_url}">{title}</a>'
-            + (f' — {export_description}' if export_description else '')
-            + supplementary_html
-        )
-    agency_article_appendix_rows.append({
-        'matched_department': department,
-        'incident_count': int(first_record.agency_incident_count),
-        'august_search_rows': int(first_record.august_search_rows),
-        'distinct_article_count': int(first_record.distinct_article_count),
-        'article_titles_urls_and_review': '<br>'.join(article_links) or 'No accepted source URL in review data',
-    })
+        incident_date_raw = report_value('date_raw', 'date_raw')
+        reviewed_incident_type = report_value('report_incident_type', 'incident_type')
+        incident_type = reviewed_incident_type
+        incident_type = {
+            'Error': 'Misidentification',
+            'Other Misuse': 'Other / Not Specified',
+            'Not specified': 'Other / Not Specified',
+        }.get(incident_type, incident_type)
+        correction_parts = []
+        if (reviewed_source_title != original_source_title
+                or reviewed_source_url != original_source_url):
+            correction_parts.append('source title/article URL updated')
+        if incident_date_display != original_date_display:
+            correction_parts.append(
+                f'date_display corrected from {original_date_display} to {incident_date_display}'
+            )
+        original_incident_type = report_value('incident_type', 'incident_type')
+        if reviewed_incident_type != original_incident_type:
+            correction_parts.append('incident_type updated')
+        original_summary = report_value('summary', 'summary')
+        reviewed_summary = report_value('report_summary', 'summary')
+        if reviewed_summary != original_summary:
+            correction_parts.append('incident_summary updated')
+        correction_reason = report_value('correction_notes', 'correction_notes')
+        if correction_parts and correction_reason:
+            correction_parts.append(correction_reason)
+        agency_article_appendix_rows.append({
+            'data_source': 'IJ',
+            'incident_id': str(incident.incident_id),
+            'flock_agency': department,
+            'state_code': str(incident.matched_state_code),
+            'novi_searches_august': int(first_record.august_search_rows),
+            'incident_type': incident_type,
+            'date_display': incident_date_display,
+            'date_raw': incident_date_raw,
+            'article_url': report_value('report_source_url', 'original_source_url'),
+            'incident_summary': report_value('report_summary', 'summary'),
+            'ij_entry_label': report_value('report_source_title', 'source_title'),
+            'correction_summary': '; '.join(correction_parts),
+        })
 agency_article_appendix = pd.DataFrame(agency_article_appendix_rows)
 
 
