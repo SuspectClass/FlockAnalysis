@@ -27,13 +27,13 @@
 # *Complete these items before sharing broadly*
 #
 # - [ ] Double-check FOIA identifiers and status
-# - [ ] IJ Section
+# - [✅] IJ Section
 #   - [✅] Double-check IJ articles
-#   - [ ] Create standalone IJ section
+#   - [✅] Create standalone IJ section
 #     - [✅] First Draft
 #     - [✅] Add graph of IJ article types
 #     - [✅] Add salient examples from IJ article list
-#     - [ ] Write Commentary
+#     - [✅] Write Commentary
 #   - [ ] Review and finalize article export TSV format
 # - [ ] Add "since we last spoke" section
 # - [ ] Review and rework asks
