@@ -87,10 +87,16 @@ To reproduce the prepared misuse tables, run `make misuse-workflow` from `code/`
 
 ## Phase 3: current implementation and verification
 
-- The notebook parameter cell lists the five CSV inputs by role, the ICE roster, accepted IJ review CSV, FOIA Markdown files, primary start/end dates, timezone, and Novi agency label. CSV inputs are normalized and materialized as in-memory DuckDB tables. Preparation receives the date window, timezone, and Novi label explicitly; the source manifest fingerprints the configured paths.
-- The ICE roster is read once with openpyxl for both cell values and hyperlinks. Excel error and default-NA cells preserve the prior blank-value behavior. IJ and FOIA inputs are each loaded once per notebook run.
+- The notebook parameter cell lists the five CSV inputs by role, the ICE roster, accepted IJ review CSV, FOIA source directory, primary start/end dates, timezone, and Novi agency label. CSV inputs are normalized and materialized as in-memory DuckDB tables. Preparation receives the date window, timezone, and Novi label explicitly; the source manifest fingerprints the configured paths.
+- The ICE roster is read once with openpyxl for both cell values and hyperlinks. Excel error and default-NA cells preserve the prior blank-value behavior. IJ and all Markdown FOIA records in `data/novi/foia/` are read from their source files during the notebook run.
 - `immigration_detail` combines Novi and outside-agency records. It carries `org_name` and per-row `local_date`, so it has no separate population/group field. The notebook selects Novi rows using `NOVI_AGENCY`. The Novi rows cover all available organization-audit dates; outside-agency rows use the August 1–27 primary window.
 - `.venv/bin/python -m pytest`: 6 passed; the opt-in full-notebook pytest was skipped.
 - The current 67-cell notebook completed fresh Papermill runs in both commentary modes with zero cell errors. `.notebook-baselines/current` points to the accepted capture; `verify` reports 71 exports in each mode.
 - The accepted capture reflects six reviewed differences from the previous capture: one additional notebook cell and Louisville article headings in Markdown and DOCX in both commentary modes. The headings show the combined accepted IJ names. No analytical tables or counts differ.
+
+## FOIA source setup (November 7, 2026)
+
+- The report appendix reads the six current FOIA Markdown records from `../data/novi/foia/` directly. Their contact-email metadata is omitted from the rendered appendix; each input file's SHA-256 is recorded in `run_manifest.json`.
+- `flock/config.py` maps the audit, sharing, and event CSVs to the Drive IDs in those records. The August network CSV records both source links because it combines the Aug 1–15 and Aug 16–31 exports.
+- The notebook executed end-to-end with the updated appendix, and `make export` regenerated the Markdown and DOCX reports. `source_manifest.tsv` records the updated URLs and local row counts.
 - `git diff --check` passed.

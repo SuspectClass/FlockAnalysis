@@ -50,7 +50,8 @@ Notebook execution uses a local loopback socket and loads the large CSVs into me
 
 ```text
 FlockData/
-├── data/novi/                      # Original source data and Directive 581 PDF
+├── data/novi/                      # Audit exports, FOIA source records, and Directive 581 PDF
+│   └── foia/                       # Current FOIA request, response, and production records
 ├── data/derived/                   # Generated notebook input data
 ├── exports/novi-analysis/          # Generated Markdown/Word reports and supporting data
 └── code/
@@ -64,6 +65,8 @@ FlockData/
 ```
 
 `novi_flock_data_analysis.py` is the reviewed, editable source for the narrative and analysis flow. The ignored `.ipynb` is generated from it when needed.
+
+The Markdown files in `../data/novi/foia/` are the source of truth for FOIA details. The notebook appendix reads those records directly; contact-email metadata is omitted from the rendered report.
 
 The article-by-article process and review decisions are documented in [MISUSE_ARTICLE_REVIEW.md](MISUSE_ARTICLE_REVIEW.md). Agent confidence is a review score, not a calibrated probability; the current provisional acceptance threshold is 0.90. The report reads `../data/derived/misuse_notebook_input.csv`; the separate article-review commands below prepare and apply its reviewed contents.
 

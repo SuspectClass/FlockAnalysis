@@ -13,6 +13,7 @@ def write_outputs(
     output_dir=EXPORTS_DIR,
     input_files=(),
     *,
+    provenance_files=(),
     primary_window,
     supplemental_window,
 ):
@@ -31,11 +32,18 @@ def write_outputs(
     for name,frame in frames.items():
         export_tsv(frame,name+'.tsv',directory)
     input_hashes={}
-    for input_file in input_files:
-        source=Path(input_file)
+    copied_inputs = [Path(input_file) for input_file in input_files]
+    provenance_inputs = [Path(input_file) for input_file in provenance_files]
+    provenance_dir = directory / 'foia-records'
+    if provenance_inputs:
+        provenance_dir.mkdir(parents=True, exist_ok=True)
+    for source in [*copied_inputs, *provenance_inputs]:
         if not source.is_file():
             raise FileNotFoundError(source)
-        shutil.copy2(source,directory/source.name)
+        if source in copied_inputs:
+            shutil.copy2(source,directory/source.name)
+        if source in provenance_inputs:
+            shutil.copy2(source,provenance_dir/source.name)
         input_hashes[source.name]=fingerprint(source)
     (directory/'queries.sql').unlink(missing_ok=True)
     code_files=[*Path(__file__).parent.glob('*.py')]

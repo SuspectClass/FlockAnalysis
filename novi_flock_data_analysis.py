@@ -26,7 +26,7 @@
 # # Document To-Do
 # *Complete these items before sharing broadly*
 #
-# - [ ] Double-check FOIA identifiers and status
+# - [✅] Double-check FOIA identifiers and status
 # - [✅] IJ Section
 #   - [✅] Double-check IJ articles
 #   - [✅] Create standalone IJ section
@@ -53,6 +53,7 @@
 INCLUDE_COMMENTARY = True
 from flock.config import (
     CODE_DIR, DATASET_FILES as DEFAULT_DATASET_FILES, DERIVED_DATA_DIR, EXPORTS_DIR,
+    FOIA_RECORD_FILES as DEFAULT_FOIA_RECORD_FILES,
     NOVI as DEFAULT_NOVI, NOVI_NETWORK_NAME as DEFAULT_NOVI_NETWORK_NAME,
     TIMEZONE as DEFAULT_TIMEZONE, SUPPLEMENTAL_AGENCY_DATA, SHARING_SNAPSHOT_DATE,
 )
@@ -76,8 +77,9 @@ ICE_ROSTER_SOURCE = DEFAULT_ROSTER
 IJ_REVIEW_SOURCE = DERIVED_DATA_DIR / 'misuse_notebook_input.csv'
 IJ_REPORTS_START_MONTH = '2024-01'
 IJ_REPORTS_END_MONTH = '2026-09'
-FOIA_REQUESTS_SOURCE = CODE_DIR / 'foia' / 'requests.md'
-FOIA_RESPONSES_SOURCE = CODE_DIR / 'foia' / 'responses.md'
+FOIA_RECORD_FILES = DEFAULT_FOIA_RECORD_FILES
+if not FOIA_RECORD_FILES:
+    raise FileNotFoundError('No FOIA record files found in data/novi/foia/')
 
 # %%
 _study_start_date = date.fromisoformat(STUDY_START)
@@ -137,7 +139,7 @@ from flock.study import DETAIL_COLUMNS
 from flock.delivery import write_outputs
 from flock.plots import BLUE, GOLD, GRAY, FigureManager, style
 from flock.story import (classify_agencies, novi_reason_summary as summarize_novi_reasons,
-                         article_records, parse_markdown_sections, misuse_direction_summary,
+                         article_records, misuse_direction_summary,
                          misuse_detail_from_csv, notebook_markdown_template,
                          reconstruct_access)
 from flock.misuse import load_misuse
@@ -167,7 +169,7 @@ audit_db_con = get_db(AUDIT_SOURCES)
 prepare(audit_db_con, start=STUDY_START, end=STUDY_END,
         timezone=STUDY_TIMEZONE, novi_agency=NOVI_AGENCY)
 
-source_manifest = manifest(audit_db_con, AUDIT_SOURCES)
+source_manifest = manifest(audit_db_con, AUDIT_SOURCES, provenance_files=FOIA_RECORD_FILES)
 ice_287g_roster, ice_287g_provenance = load_roster(ICE_ROSTER_SOURCE)
 if not IJ_REVIEW_SOURCE.is_file():
     raise FileNotFoundError(f'Missing {IJ_REVIEW_SOURCE}. Run `python scripts/misuse_workflow.py prepare` from code/ first.')
@@ -794,7 +796,7 @@ display(Markdown(notebook_markdown_template('sharing-access-overview', globals()
 # - Discoverability enabled within **50 miles**, within **Michigan**, and **nationwide**.
 # - Automatic permissions listed as **Search, Alerts, Analytics**.
 #
-# In response to the FOIA requests discussed earlier, Novi was not able to produce evidence of controls governing approval, modification, review, and termination of external sharing or access relationships.
+# The FOIA records available for this report do not include evidence of controls governing approval, modification, review, and termination of external sharing or access relationships.
 #
 
 # %% alt="Pie chart of recorded share-creation events by actor label, with counts and shares."
@@ -1052,6 +1054,8 @@ if INCLUDE_COMMENTARY:
 # %% [markdown]
 # - Primary comparison: August 1–27, 2026, America/Detroit. Novi’s count comes from the organization audit; the outside count comes from the August network audit.
 # - The organization export contains 834 Novi searches; 832 are dated within the matched window. Two August 28 searches fall outside that comparison.
+# - No organization-audit records dated August 29–30 appear in the local exports. This could mean no searches occurred or that coverage is missing; the export alone does not resolve which. These dates are outside the August 1–27 reporting window.
+# - The Aug 31–Sep 29 Network Audit Log is distinct from the Organization Audit Log. Its CSV headers and sample rows for other agencies support that classification.
 # - The August and September network exports overlap on August 31 and are not concatenated. The report uses September records only for separately labeled settings and event evidence.
 # - For the Michigan breakdown, agencies on a reviewed list are identified as Oakland County. We assume the list includes every Oakland County agency; unlisted Michigan agencies are counted outside the county.
 # - The October 5 sharing snapshot and August search audit are separate populations. The ICE file was downloaded October 20; August search counts use all agency-name matches to that file, without a signing-date filter.
@@ -1232,26 +1236,34 @@ agency_article_appendix = pd.DataFrame(agency_article_appendix_rows)
 
 
 # %% [markdown]
-# ## FOIA requests
+# ## FOIA requests and responses
 #
-# The following request text and recorded response or status information are transcribed from the [FOIA tracking document](https://docs.google.com/document/d/13OIKJsUKPPOreV17hzUSDyuOBFsEEm8vGT1KRYQHR_s/edit?tab=t.oj8s9ey5h6dd#heading=h.j4z0izg4174d).
+# The following records are rendered from the current source files in `data/novi/foia/`. Contact-email metadata is omitted from this appendix.
 
 # %%
-foia_requests_text = FOIA_REQUESTS_SOURCE.read_text(encoding='utf-8')
-foia_responses_text = FOIA_RESPONSES_SOURCE.read_text(encoding='utf-8')
-foia_requests = parse_markdown_sections(foia_requests_text)
-foia_responses = parse_markdown_sections(foia_responses_text)
-response_by_title = dict(foia_responses)
+foia_record_files = list(FOIA_RECORD_FILES)
 foia_appendix_sections = []
-for title, content in foia_requests:
-    metadata, request_text = content.split('### Request text', 1)
-    response_text = response_by_title[title].split('### Response and status', 1)[1].strip()
-    metadata = metadata.replace('Reference:', '**Reference:**').replace('Request date:', '**Request date:**')
-    foia_appendix_sections.append(
-        f"### {title}\n\n{metadata.strip()}\n\n#### Request text\n\n{request_text.strip()}"
-        f"\n\n#### Response and status\n\n{response_text}"
-    )
-display(Markdown('\n\n'.join(foia_appendix_sections)))
+for foia_record_file in foia_record_files:
+    record_lines = []
+    in_log_section = False
+    for line in foia_record_file.read_text(encoding='utf-8').splitlines():
+        if re.match(r'^## Log\s*$', line):
+            in_log_section = True
+            continue
+        if in_log_section:
+            if re.match(r'^## ', line):
+                in_log_section = False
+            else:
+                continue
+        if 'Contact E-Mail:' in line:
+            continue
+        if line.startswith('# '):
+            line = re.sub(r'^(# )(?:✅|0️⃣|～|🏳️)\s*', r'\1', line)
+        record_lines.append(line)
+    record_text = '\n'.join(record_lines).strip()
+    record_text = re.sub(r'(?m)^(#{1,4}) ', lambda match: f'##{match.group(1)} ', record_text)
+    foia_appendix_sections.append(record_text)
+display(Markdown('\n\n---\n\n'.join(foia_appendix_sections)))
 
 # %% [markdown] tags=["report_internal"]
 # # Internal: Supporting audit tables
@@ -1395,6 +1407,7 @@ export_tables = {
 output_dir = write_outputs(
     export_tables,
     input_files=[SUPPLEMENTAL_AGENCY_SOURCE],
+    provenance_files=FOIA_RECORD_FILES,
     primary_window={
         'start_inclusive': STUDY_START,
         'end_exclusive': STUDY_END,

@@ -49,8 +49,7 @@ class FlockBaselineAdapter(BaselineRunner):
             self.data_dir / "supplemental_agency_data.csv",
             self.data_dir / "ij_alpr_abuse_all_2026_10_27.csv",
             self.review_input,
-            self.code_dir / "foia" / "requests.md",
-            self.code_dir / "foia" / "responses.md",
+            *sorted((self.data_dir / "novi" / "foia").glob("N*.md")),
         ]
 
     @property
