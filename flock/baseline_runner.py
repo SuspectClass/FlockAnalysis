@@ -100,6 +100,10 @@ class BaselineRunner(ABC):
     @abstractmethod
     def verification_summary(self, parameters: dict) -> dict: ...
 
+    def configure_input_dir(self, path: Path) -> None:
+        """Allow project adapters to select a parallel input tree."""
+        raise NotImplementedError("This baseline adapter does not support input-directory overrides")
+
     @classmethod
     def main(cls) -> None:
         """Entry point shared by project adapters and callable from Poetry."""
@@ -154,8 +158,15 @@ class BaselineRunner(ABC):
         if path.suffix.lower() == ".tsv":
             with path.open(encoding="utf-8-sig", newline="") as stream:
                 reader = csv.DictReader(stream, delimiter="\t")
-                rows = [tuple(sorted(row.items())) for row in reader]
-                return (tuple(reader.fieldnames or ()), tuple(sorted(rows)))
+                fields = list(reader.fieldnames or ())
+                rows = list(reader)
+                if path.name == "source_manifest.tsv":
+                    # Redaction changes file byte counts and hashes; still require
+                    # matching sources, types, and parsed row counts.
+                    fields = [field for field in fields if field not in {"bytes", "sha256"}]
+                    rows = [{key: value for key, value in row.items() if key in fields} for row in rows]
+                stable_rows = [tuple(sorted(row.items())) for row in rows]
+                return (tuple(fields), tuple(sorted(stable_rows)))
         if path.name == "run_manifest.json":
             value = json.loads(path.read_text(encoding="utf-8"))
             value.pop("executed_at_utc", None)
@@ -163,6 +174,9 @@ class BaselineRunner(ABC):
             # run still retains its full hashes; content comparison checks all
             # other manifest fields and compares the actual report artifacts.
             value.pop("code_sha256", None)
+            # Input identity is retained in the manifest for provenance, while
+            # output equality is about report content, not source fingerprints.
+            value.pop("input_files_sha256", None)
             return value
         return path.read_bytes()
 
@@ -176,10 +190,10 @@ class BaselineRunner(ABC):
         differences = []
         # Git identity is retained in each manifest for provenance, while this
         # output comparison enforces the executable notebook, data, and runtime.
-        # Source revision and notebook hash are provenance, not compatibility
-        # requirements: each refactor checkpoint must be compared with the fixed
-        # Phase 0 output even though its source necessarily changes.
-        for key in ("python", "papermill", "kernel_name", "inputs"):
+        # Source revision, notebook hash, and input fingerprints are provenance,
+        # not output-compatibility requirements. Inputs and their row counts are
+        # retained in the captures for inspection.
+        for key in ("python", "papermill", "kernel_name"):
             if expected.get(key) != actual.get(key):
                 differences.append(f"manifest.json: {key} differs")
         if set(expected["runs"]) != set(actual["runs"]):
@@ -615,7 +629,10 @@ class BaselineRunner(ABC):
         kernel_name: str,
         *,
         include_html: bool = False,
+        input_dir: Path | None = None,
     ) -> dict:
+        if input_dir is not None:
+            self.configure_input_dir(input_dir)
         self.capture(destination, kernel_name)
         result = self.compare(baseline, destination)
         (destination / "comparison.json").write_text(json.dumps(result, indent=2) + "\n")
@@ -630,12 +647,14 @@ class BaselineRunner(ABC):
         subparsers = parser.add_subparsers(dest="command", required=True)
         capture_parser = subparsers.add_parser("capture", help="Capture an immutable baseline")
         capture_parser.add_argument("destination", type=Path, help="New, non-existing baseline directory")
+        capture_parser.add_argument("--input-dir", type=Path, help="Alternative project data root to capture")
         repeat_parser = subparsers.add_parser("repeat", help="Run both modes and compare to a baseline")
         repeat_parser.add_argument(
             "paths", nargs="*", type=Path,
             help="No paths: compare current to a timestamped run; one path: output directory; two: baseline and output",
         )
         repeat_parser.add_argument("--html", action="store_true", help="Also generate a local HTML diff overview")
+        repeat_parser.add_argument("--input-dir", type=Path, help="Alternative project data root for this run")
         repeat_parser.add_argument(
             "--accept", nargs="?", const="", metavar="RUN",
             help="Promote RUN (or .latest when omitted) to .current; do not execute a run",
@@ -658,11 +677,13 @@ class BaselineRunner(ABC):
         )
         args = parser.parse_args()
         if args.command == "capture":
+            if args.input_dir is not None:
+                self.configure_input_dir(args.input_dir)
             self.capture(args.destination, args.kernel_name)
         elif args.command == "repeat":
             if args.accept is not None:
-                if args.paths or args.html:
-                    parser.error("--accept cannot be combined with run paths or --html")
+                if args.paths or args.html or args.input_dir:
+                    parser.error("--accept cannot be combined with run paths or --input-dir")
                 result = self.accept(Path(args.accept) if args.accept else None)
                 print(json.dumps(result, indent=2))
                 return
@@ -676,7 +697,10 @@ class BaselineRunner(ABC):
                 baseline = self._default_current()
                 timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
                 destination = self._baseline_root() / timestamp
-            result = self.repeat(baseline, destination, args.kernel_name, include_html=args.html)
+            result = self.repeat(
+                baseline, destination, args.kernel_name,
+                include_html=args.html, input_dir=args.input_dir,
+            )
             print(json.dumps(result, indent=2))
             if args.html and result.get("html"):
                 review_path = Path(result["html"]["html"]).resolve()

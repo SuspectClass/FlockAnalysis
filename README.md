@@ -18,6 +18,25 @@ FLOCK_INCLUDE_COMMENTARY=false make execute
 make export
 ```
 
+For an isolated Papermill run, override `INPUT_DIR` (the project data root,
+containing `novi/`, `derived/`, and the supporting files) and `OUTPUT_DIR`.
+Paths may be absolute or relative to `code/`. For example, using the redacted
+copy from this repository:
+
+```bash
+make sync
+poetry run papermill novi_flock_data_analysis.ipynb /private/tmp/novi-redacted.ipynb \
+  -p INPUT_DIR ../redacted-data \
+  -p OUTPUT_DIR ../exports/novi-analysis-redacted
+poetry run python scripts/export_report.py \
+  --notebook /private/tmp/novi-redacted.ipynb \
+  --output-dir ../exports/novi-analysis-redacted
+```
+
+The output directory receives the report, figures, tables, and run manifest.
+The executed notebook is written to the Papermill output path. The default
+parameter values remain `../data` and `../exports/novi-analysis`.
+
 The notebook calculates and presents the findings, with supporting tables and source information in its appendix. After running it in VS Code, save the executed notebook and run the final cell. That cell writes `../exports/novi-analysis/Novi_Flock_Analysis.md` and generates `Novi_Flock_Analysis.docx` from that Markdown (requires Pandoc). If you execute the notebook with `nbconvert`, run `scripts/export_report.py` after execution so the exports use the newly saved cell outputs. Both files use the same rendered narrative, charts, and tables. Generated TSVs, figures, queries, and runtime/source fingerprints also go to `../exports/novi-analysis/`. The Python source file is the notebook's tracked representation; there is one report notebook.
 
 Each analytical section now calculates its own named results. The executive summary's editable template stays at the top, and its resolved preview appears in the final cell after those results exist. Export places that resolved text at the top of the report. Rerun finalization after changing a section's results; save the notebook text before rendering templates. The final cell also persists the resolved summary for later CLI export, so the CLI does not need the kernel's variables. Supporting audit queries occupy an internal appendix, and the selected analytical exports are written at finalization.
@@ -42,9 +61,91 @@ In VS Code, select `.venv/bin/python` as the notebook kernel. The `flockdata` ke
 
 When changing a Python helper under `flock/`, restart the notebook kernel before rerunning the notebook. Re-executing the import cell alone does not reload modules already imported by that kernel.
 
-Other Makefile commands are `make test` for pytest, `make integration` for the opt-in full-notebook Papermill test, `make misuse-workflow` to refresh candidate and notebook-input data, `make prepare-article-review` to prepare the default IJ queue, `make import-article-review FILE=...` to validate and apply an IJ export, `make notebook` to open JupyterLab, `make execute` to run the notebook in place, `make export` to export the saved notebook, and `make verify` to check the editable package and kernel. `make baseline` runs the two-mode Papermill comparison against the current accepted capture; use `make baseline ARGS="--help"` for its options.
+Other Makefile commands are `make test` for pytest, `make integration` for the opt-in full-notebook Papermill test, `make misuse-workflow` to refresh candidate and notebook-input data, `make prepare-article-review` to prepare the default IJ queue, `make import-article-review FILE=...` to validate and apply an IJ export, `make notebook` to open JupyterLab, `make execute` to run the notebook in place, `make export` to export the saved notebook, and `make verify` to check the editable package and kernel. `make baseline` runs the two-mode Papermill comparison against the current accepted capture; use `make baseline ARGS="--help"` for its options. To compare a parallel input tree such as `../redacted-data` with the accepted outputs, run `make baseline ARGS="--input-dir ../redacted-data --html"`. The capture retains hashes for provenance; equality compares report outputs and source row counts, while ignoring input hashes and byte sizes.
 
 Notebook execution uses a local loopback socket and loads the large CSVs into memory. Each output run records package versions and hashes of the source files/code used.
+
+## Data preparation: local redaction
+
+The redaction tools can prepare a separate, redacted copy of structured audit
+data. They never overwrite source files. The detector uses
+[Microsoft Presidio](https://github.com/data-privacy-stack/presidio) and
+[spaCy](https://spacy.io/). These are an optional Poetry dependency group
+because they add a substantial NLP dependency stack that is only needed for
+this workflow; the regular report and test workflows do not need it. Install
+the group and its English model once:
+
+```bash
+poetry install --with redaction
+poetry run python -m spacy download en_core_web_sm
+```
+
+The policy is designed for Flock audit CSV fields and may need adaptation for
+other data schemas. Before generating a copy, validate it against the input
+files. For example, these commands use the current project data; pass your own
+CSV paths when working with a different dataset:
+
+```bash
+poetry run python scripts/validate_audit_samples.py \
+  --input "../data/novi/Flock Organization Audit Log8_1_2026-8_29_2026-Novi MI PD-Audit.csv" \
+  --input "../data/novi/Network Audit Log8_1_2026-8_31_2026-Novi MI PD-Network-Audit.csv" \
+  --input "../data/novi/Flock Organization Audit Log8_31_2026-9_29_2026-Novi MI PD-Network-Audit.csv"
+poetry run python scripts/validate_redaction.py \
+  --input ../data/novi/event-logs.csv
+```
+
+The sample validator checks plate masking and preservation of selected
+structured fields. The event validator checks explicit plate and email
+patterns, DOB-cued dates, and sampled controls. Both report counts and avoid
+printing source text.
+
+For a human review of proposed removals and unflagged controls, build a local
+HTML page. Supply the event CSV and one or more audit CSVs to sample. By
+default, the generated page is written under `../tmp/`, outside the source data
+directory and Git repository; `--output` can select another location.
+
+```bash
+poetry run python scripts/build_redaction_review.py \
+  --event-file ../data/novi/event-logs.csv \
+  --audit-file "../data/novi/Flock Organization Audit Log8_1_2026-8_29_2026-Novi MI PD-Audit.csv" \
+  --audit-file "../data/novi/Network Audit Log8_1_2026-8_31_2026-Novi MI PD-Network-Audit.csv" \
+  --audit-file "../data/novi/Flock Organization Audit Log8_31_2026-9_29_2026-Novi MI PD-Network-Audit.csv"
+```
+
+Open `../tmp/redaction-review.html`. The page contains excerpts from source
+records, so keep it local and private. For flagged examples, **OK** means
+redact and **Oops** means keep. For unflagged controls, **OK** means no target
+PII was missed and **Oops** means review the detector. Decisions and notes
+autosave in that browser; **Export decisions JSON** saves statuses and
+identifiers, not the source excerpts. There is no importer for that JSON: use
+the review to refine the redaction policy, then rerun the validators.
+
+To build a parallel copy of selected inputs, list the files to redact and the
+reviewed-safe files to copy unchanged. The example uses the current project's
+data as input and writes generated files under `../tmp/`:
+
+```bash
+poetry run python scripts/redact_data_tree.py \
+  --input-root ../data \
+  --output-root ../tmp/redacted-data \
+  --redact-glob 'novi/*.csv' \
+  --copy-glob 'novi/foia/*.md' \
+  --copy-file novi/ParticipatingAgencies10202026pm.xlsx \
+  --copy-file ij_alpr_abuse_all_2026_10_27.csv \
+  --copy-file derived/misuse_notebook_input.csv \
+  --copy-file supplemental_agency_data.csv \
+  --copy-file ij_article_review_overrides.csv
+```
+
+The command preserves the selected files' relative paths, prints aggregate
+counts, and refuses to overwrite existing outputs. A full run can take hours.
+For one CSV, use `scripts/redact_inputs.py` with explicit `--input` and
+`--output` paths. Validate the generated event file with
+`scripts/validate_redaction.py --input ../tmp/redacted-data/novi/event-logs.csv`.
+The notebook reads from `../data/` by default; to analyze the generated tree,
+pass `../tmp/redacted-data` as Papermill's `INPUT_DIR` parameter as shown in
+[Run the report](#run-the-report). Treat generated output as a prototype until
+you have reviewed and accepted it.
 
 ## Project layout
 

@@ -32,7 +32,17 @@ class FlockBaselineAdapter(BaselineRunner):
 
     @property
     def data_dir(self) -> Path:
-        return self.base_dir / "data"
+        return getattr(self, "_input_dir", self.base_dir / "data")
+
+    def configure_input_dir(self, path: Path) -> None:
+        """Use a parallel project data tree for a baseline capture."""
+        selected = Path(path).expanduser()
+        if not selected.is_absolute():
+            selected = self.code_dir / selected
+        selected = selected.resolve()
+        if not selected.is_dir():
+            raise NotADirectoryError(f"Baseline input directory does not exist: {selected}")
+        self._input_dir = selected
 
     @property
     def review_input(self) -> Path:
