@@ -120,27 +120,18 @@ autosave in that browser; **Export decisions JSON** saves statuses and
 identifiers, not the source excerpts. There is no importer for that JSON: use
 the review to refine the redaction policy, then rerun the validators.
 
-To build a parallel copy of selected inputs, list the files to redact and the
-reviewed-safe files to copy unchanged. The example uses the current project's
-data as input and writes generated files under `../tmp/`:
+Build the standard redacted Novi input tree with:
 
 ```bash
-poetry run python scripts/redact_data_tree.py \
-  --input-root ../data \
-  --output-root ../tmp/redacted-data \
-  --redact-glob 'novi/*.csv' \
-  --copy-glob 'novi/foia/*.md' \
-  --copy-file novi/ParticipatingAgencies10202026pm.xlsx \
-  --copy-file ij_alpr_abuse_all_2026_10_27.csv \
-  --copy-file derived/misuse_notebook_input.csv \
-  --copy-file supplemental_agency_data.csv \
-  --copy-file ij_article_review_overrides.csv
+poetry run python scripts/redact_novi_inputs.py
 ```
 
-The command preserves the selected files' relative paths, prints aggregate
-counts, and refuses to overwrite existing outputs. A full run can take hours.
-For one CSV, use `scripts/redact_inputs.py` with explicit `--input` and
-`--output` paths. Validate the generated event file with
+The script redacts audit CSVs, copies the reviewed-safe FOIA and support files,
+preserves their relative paths, and prints aggregate counts. The default output
+root is `../tmp/redacted-data`; use `--output-root` to choose a fresh location.
+It refuses to overwrite existing outputs. A full run can take hours. For one
+CSV, use `scripts/redact_inputs.py` with explicit `--input` and `--output`
+paths. Validate the generated event file with
 `scripts/validate_redaction.py --input ../tmp/redacted-data/novi/event-logs.csv`.
 The notebook reads from `../data/` by default; to analyze the generated tree,
 pass `../tmp/redacted-data` as Papermill's `INPUT_DIR` parameter as shown in

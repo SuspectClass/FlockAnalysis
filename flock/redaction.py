@@ -68,13 +68,64 @@ REASON_SUFFIX_PERSON_PATTERN = re.compile(
     r"(?:\s+[A-Z][a-z]+)?)"
     r"(?=\s+(?i:threats?|harassment)\b|\s*$)"
 )
+RANKED_PERSON_PATTERN = re.compile(
+    r"(?i:\b(?:det(?:ective)?|sgt|sergeant|lt|lieutenant|cpl|corporal|capt|captain|dep|deputy|trooper)\.?\s+)"
+    r"(?P<name>(?:[A-Z][a-z]+(?:[-'][A-Z][a-z]+)?|[A-Z]{2,})"
+    r"(?:\s+(?:[A-Z][a-z]+(?:[-'][A-Z][a-z]+)?|[A-Z]{2,})){0,2})\b"
+)
+# Reviewed exact values that the statistical detector missed. Keep this list
+# short and scoped to person-bearing free-text fields; add entries only after
+# review to avoid masking ordinary words that happen to be names.
+KNOWN_PII_BLOCKLIST = (
+    ("Llovio", "PERSON"),
+    ("Comac", "PERSON"),
+    ("JAMEL JOY", "PERSON"),
+    ("Therese Calo", "PERSON"),
+    ("Damon Walker", "PERSON"),
+    ("627 Raymond", "ADDRESS"),
+)
+KNOWN_PII_BLOCKLIST_PATTERN = re.compile(
+    r"(?<!\w)(?:" + "|".join(
+        re.escape(value) for value, _ in sorted(KNOWN_PII_BLOCKLIST, key=lambda item: -len(item[0]))
+    ) + r")(?!\w)",
+    re.IGNORECASE,
+)
 # Non-PII phrases used in standardized Reason labels. A detector span is
 # exempted only when all its words can be composed from these reviewed phrases;
 # combinations and new suffixes do not need their own exact full-value entry.
 REASON_NON_PII_PHRASES = {
+    # Additional Reason phrases hand-reviewed by the user during output spot-checks.
+    "order violation", "arrest", "vehicle search", "cut down", "animal abuse",
+    "active incident", "warrant", "detroit highwaymen", "investigation atten",
+    "victim", "damage", "hit skip vehicle", "left scene", "pedestrian", "driver",
+    "crash", "crim", "of interest", "homicide vehicle", "criminal justice intel",
+    "weapons run", "alcohol theft", "boat larceny report", "academy sports",
+    "assist other agency", "serve", "missing endangered", "hasnt returned home",
+    "john doe", "biploar", "time line", "flash lookout", "suspect veh",
+    "stolen veh report", "stolen vehicle report", "whi kia forte", "showing offline",
+    "parts thereof", "overdue motorist", "exotic dancer", "non compliant sex",
+    "witness locate", "econo lodge", "warrant service", "dv agg",
+    "possibly being followed", "locate wanted person", "felony capias arrest",
+    "flock", "kia soul", "vehicle plate search", "dangerous", "find suspect",
+    "traffic incident", "season", "trespass general", "active warrant",
+    "match vehicle confirmation", "wanton endangerment", "vehicle possible",
+    "straw purchases", "spotlighting offense",
     # Reason categories.
     "homicide poi", "wb package theft", "flock mdop", "narcotic investigation",
     "rtf vehicle", "credit card fraud", "darker skin tone", "felony fraud warrants",
+    "space cadet", "robbery suspect", "wildlife commercial",
+    "suspect identification", "communications center",
+    "fled scene", "assault susp", "strangulation wyoming",
+    "crim reck", "wanted fugitive",
+    # Additional exact values from the original reviewed Reason-label list.
+    "felonious assault", "stolen property", "malicious mischief", "stolen veh",
+    "misch", "gross misdemeanor", "stolen mv", "felony crim damage",
+    "check fraud", "driver damage", "marijuana case", "felony fleeing",
+    "cherokee nc", "drop", "bulletin fraud bolo", "cc fraud", "stolen cc",
+    "felony hit", "run vehicle", "run crash invest", "murder invest",
+    "hunman trafficking", "toll violations", "alert felony",
+    "stolen truck trailer case", "jewel", "uhaul", "publix thefts",
+    "runaway juv", "whi",
     "disorderly conduct disturbance", "stolen property offenses",
     "criminal motor vehicle offense", "road rage", "reckless driving",
     "juvenile delinquency", "motor vehicle theft", "arson", "sex offenses",
@@ -140,6 +191,9 @@ REASON_SHORT_CODE_VALUES = {
 }
 REASON_SHORT_CODES = re.compile(
     r"(?i)\b(?:" + "|".join(re.escape(code) for code in sorted(REASON_SHORT_CODE_VALUES)) + r")\b"
+)
+REASON_SHORT_ALPHANUMERIC_CODE = re.compile(
+    r"(?i)\b(?=[\w]{1,6}\b)(?=[\w]*[a-z])\w{1,3}\d{1,3}\b"
 )
 US_STATE_FIELDS = {
     "alabama", "alaska", "arizona", "arkansas", "california", "colorado",
@@ -222,6 +276,7 @@ class Redactor:
         ]
         results = self.analyzer.analyze(text=text, language="en", entities=entities, context=context or ["victim", "suspect", "person", "name", "search for", "look for"])
         spans: list[tuple[int, int, str]] = []
+        ranked_names = list(RANKED_PERSON_PATTERN.finditer(text)) if person else []
         organization_spans = [
             (result.start, result.end) for result in results if result.entity_type == "ORGANIZATION"
         ]
@@ -231,12 +286,23 @@ class Redactor:
             if result.entity_type == "PERSON":
                 if not person or any(result.start < end and result.end > start for start, end in organization_spans):
                     continue
+                # The model sometimes labels the rank title itself as a person.
+                # The explicit rank rule below handles the following name.
+                if any(result.start < match.start("name") and result.end > match.start() for match in ranked_names):
+                    continue
                 tokens = re.findall(r"[A-Za-zÀ-ÖØ-öø-ÿ][A-Za-zÀ-ÖØ-öø-ÿ'’.-]*", text[result.start:result.end].strip(" .,'\""))
                 if not 1 <= len(tokens) <= 4 or any(not token[0].isupper() for token in tokens):
                     continue
                 if len(tokens) == 1 and tokens[0].isupper() and 2 <= len(tokens[0]) <= 5:
                     continue
             spans.append((result.start, result.end, result.entity_type))
+        spans.extend((match.start("name"), match.end("name"), "PERSON") for match in ranked_names)
+        if person:
+            blocklist_kinds = {value.casefold(): kind for value, kind in KNOWN_PII_BLOCKLIST}
+            spans.extend(
+                (match.start(), match.end(), blocklist_kinds[match.group().casefold()])
+                for match in KNOWN_PII_BLOCKLIST_PATTERN.finditer(text)
+            )
         if date_mode != "none":
             for match in DATE_VALUE_PATTERN.finditer(text):
                 before = text[max(0, match.start() - 80):match.start()]
@@ -258,7 +324,7 @@ class Redactor:
         if DOB_CUE.search(candidate):
             return True
         normalized = " ".join(re.findall(r"[a-z0-9]+", candidate.casefold()))
-        if normalized in REASON_SHORT_CODE_VALUES:
+        if normalized in REASON_SHORT_CODE_VALUES or REASON_SHORT_ALPHANUMERIC_CODE.fullmatch(normalized):
             return True
 
         words = normalized.split()
@@ -303,7 +369,7 @@ class Redactor:
         if field.strip().casefold() == "reason":
             non_pii_codes = [
                 (match.start(), match.end())
-                for pattern in (REASON_CASE_REFERENCE, REASON_SHORT_CODES)
+                for pattern in (REASON_CASE_REFERENCE, REASON_SHORT_CODES, REASON_SHORT_ALPHANUMERIC_CODE)
                 for match in pattern.finditer(text)
             ]
             spans = [

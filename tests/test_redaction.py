@@ -19,12 +19,12 @@ def redactor():
 
 def test_event_reason_masks_dates_and_pii_but_non_reason_dates_are_scoped(redactor):
     text = (
-        "DOB: 02/03/1980; John Doe contact john.doe@example.org, "
+        "DOB: 02/03/1980; John Smith contact john.doe@example.org, "
         "phone 248-555-0199; home 123 Main St, Lansing, MI 48375. "
         "The incident occurred 06/01/2022."
     )
     result = redactor.redact_text(text, field="Reason", date_mode="all")
-    assert "John Doe" not in result.text
+    assert "John Smith" not in result.text
     assert "john.doe@example.org" not in result.text
     assert "248-555-0199" not in result.text
     assert "123 Main St" not in result.text
@@ -118,6 +118,32 @@ def test_reason_suffix_person_and_acronym_filter(redactor):
         "Disorderly Conduct/Disturbance - Leo", field="Reason"
     )
     assert leo_code.text == "Disorderly Conduct/Disturbance - Leo"
+
+
+def test_ranked_person_names_are_redacted_and_rank_is_preserved(redactor):
+    for source, expected in (
+        ("Det. Llovio", "Det. [REDACTED]"),
+        ("Sgt. Comac", "Sgt. [REDACTED]"),
+    ):
+        result = redactor.redact_text(source, field="Reason")
+        assert result.text == expected
+
+    safe_label = redactor.redact_text("Officer Safety", field="Reason")
+    assert safe_label.text == "Officer Safety"
+
+
+def test_reviewed_pii_blocklist_catches_specific_missed_values(redactor):
+    for source in (
+        "Det. Llovio",
+        "Sgt. Comac",
+        "627 Raymond",
+        "JAMEL JOY",
+        "Therese Calo",
+        "Damon Walker",
+    ):
+        result = redactor.redact_text(source, field="Reason")
+        assert REDACTION in result.text
+        assert result.text != source
     leo_name = redactor.redact_text(
         "Disorderly Conduct/Disturbance - Leo Smith", field="Reason"
     )
@@ -133,6 +159,21 @@ def test_reason_suffix_person_and_acronym_filter(redactor):
 
 
 def test_reviewed_dropdown_reason_labels_stay_visible_and_dob_is_narrow(redactor):
+    for phrase in (
+        "Space Cadet",
+        "Robbery Suspect",
+        "Wildlife Commercial",
+        "Suspect Identification",
+        "Communications Center",
+        "Fled Scene",
+        "Assault Susp",
+        "Strangulation Wyoming",
+        "Crim Reck",
+        "Wanted Fugitive",
+    ):
+        result = redactor.redact_text(phrase, field="Reason")
+        assert result.text == phrase
+
     label = redactor.redact_text("Credit card fraud", field="Reason")
     assert label.text == "Credit card fraud"
     sex_offense = redactor.redact_text("Sex Offenses - CSC", field="Reason")
@@ -147,6 +188,115 @@ def test_reviewed_dropdown_reason_labels_stay_visible_and_dob_is_narrow(redactor
         "DOB: 11/19/1990 - FELONY FRAUD WARRANTS", field="Reason", date_mode="all"
     )
     assert dob_reason.text == "DOB: [REDACTED] - FELONY FRAUD WARRANTS"
+
+
+def test_full_reviewed_non_pii_reason_list_stays_visible(redactor):
+    labels = """Robbery Suspect
+Wildlife Commercial
+Suspect Identification
+Communications Center
+Fled Scene
+Assault Susp
+Vehicle
+Strangulation Wyoming
+Crim Reck
+Wanted Fugitive
+Offender Vehicle
+Felonious Assault
+Battery Home Invasion
+S2
+Officer Safety
+X3
+Stolen Property
+Shooting Suspect
+Involved Vehicle
+Malicious Mischief
+Order Violation
+Vehicle Search
+Stolen Veh
+Cut Down
+S33
+Misch
+Gross Misdemeanor
+Stolen MV
+Possible Repo
+I94
+Traffic Pursuit
+Felony Crim Damage
+Animal Abuse
+Active Incident
+Check Fraud
+Driver
+DRIVER DAMAGE
+Trailer
+Marijuana Case
+Felony Fleeing
+Cherokee NC
+B75
+Detroit Highwaymen
+Ram
+L6
+f150
+Investigation Atten
+Drop
+Stolen Property
+Wanted Fugitive
+Bulletin Fraud BOLO
+Victim
+CC Fraud
+Rogers PD
+Wicomico County Sheriff's
+Stolen CC
+Felony Hit
+Run Vehicle
+Damage
+Hit Skip Vehicle
+Run Crash Invest
+Vehicle Search
+Run - Vehicle
+Pedestrian
+Driver
+Crash
+Crim
+Of Interest
+Homicide Vehicle
+Murder Invest
+Criminal Justice Intel
+Hunman Trafficking
+Weapons Run
+Boat Larceny Report
+Toll Violations
+Alert Felony
+Academy Sports
+Assist Other Agency
+P59
+Stolen Truck/Trailer Case
+Of Interest
+Vehicle Search
+Jewel
+Uhaul
+Vehicle Seen
+Publix Thefts
+Serve
+Missing Endangered
+Runaway Juv
+Biploar
+Kia Forte
+Whi
+Possibly Being Followed
+Dangerous
+Driver
+Active Warrant
+Gross Misdemeanor
+Felony Warrants
+Wanton Endangerment
+Vehicle Possible
+Straw Purchases
+Spotlighting Offense
+Case
+Space Cadet""".splitlines()
+    for label in labels:
+        assert redactor.redact_text(label, field="Reason").text == label
     person_reason = redactor.redact_text(
         "DOB: 11/19/1990; John Smith was identified.", field="Reason", date_mode="all"
     )
