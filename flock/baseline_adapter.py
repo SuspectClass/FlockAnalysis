@@ -73,11 +73,19 @@ class FlockBaselineAdapter(BaselineRunner):
     def run_modes(self) -> dict:
         return {
             "commentary-on": {
-                "parameters": {"INCLUDE_COMMENTARY": True},
+                "parameters": {
+                    "INCLUDE_COMMENTARY": True,
+                    "INPUT_DIR": "../data",
+                    "OUTPUT_DIR": "../exports/novi-analysis",
+                },
                 "environment": {"FLOCK_INCLUDE_COMMENTARY": "true"},
             },
             "commentary-off": {
-                "parameters": {"INCLUDE_COMMENTARY": False},
+                "parameters": {
+                    "INCLUDE_COMMENTARY": False,
+                    "INPUT_DIR": "../data",
+                    "OUTPUT_DIR": "../exports/novi-analysis",
+                },
                 "environment": {"FLOCK_INCLUDE_COMMENTARY": "false"},
             },
         }

@@ -52,9 +52,10 @@
 # %% jupyter={"source_hidden": false} tags=["parameters"]
 # Set to False for a data-only report.
 INCLUDE_COMMENTARY = True
+INPUT_DIR = '../data'
+OUTPUT_DIR = '../exports/novi-analysis'
 from flock.config import (
-    CODE_DIR, DATASET_FILES as DEFAULT_DATASET_FILES, DERIVED_DATA_DIR, EXPORTS_DIR,
-    FOIA_RECORD_FILES as DEFAULT_FOIA_RECORD_FILES,
+    BASE_DIR, CODE_DIR, DATASET_FILES as DEFAULT_DATASET_FILES,
     NOVI as DEFAULT_NOVI, NOVI_NETWORK_NAME as DEFAULT_NOVI_NETWORK_NAME,
     TIMEZONE as DEFAULT_TIMEZONE, SUPPLEMENTAL_AGENCY_DATA, SHARING_SNAPSHOT_DATE,
 )
@@ -72,17 +73,31 @@ NOVI_AGENCY = DEFAULT_NOVI
 NOVI_AGENCY_GROUP = 'Novi'
 NOVI_FLOCK_NETWORK = DEFAULT_NOVI_NETWORK_NAME
 NOTEBOOK_PATH = CODE_DIR / 'novi_flock_data_analysis.ipynb'
-SUPPLEMENTAL_AGENCY_SOURCE = SUPPLEMENTAL_AGENCY_DATA
-AUDIT_SOURCES = dict(DEFAULT_DATASET_FILES)
-ICE_ROSTER_SOURCE = DEFAULT_ROSTER
-IJ_REVIEW_SOURCE = DERIVED_DATA_DIR / 'misuse_notebook_input.csv'
 IJ_REPORTS_START_MONTH = '2024-01'
 IJ_REPORTS_END_MONTH = '2026-09'
-FOIA_RECORD_FILES = DEFAULT_FOIA_RECORD_FILES
-if not FOIA_RECORD_FILES:
-    raise FileNotFoundError('No FOIA record files found in data/novi/foia/')
 
 # %%
+from pathlib import Path
+
+INPUT_DIR = Path(INPUT_DIR).expanduser()
+if not INPUT_DIR.is_absolute():
+    INPUT_DIR = (CODE_DIR / INPUT_DIR).resolve()
+OUTPUT_DIR = Path(OUTPUT_DIR).expanduser()
+if not OUTPUT_DIR.is_absolute():
+    OUTPUT_DIR = (CODE_DIR / OUTPUT_DIR).resolve()
+EXPORTS_DIR = OUTPUT_DIR
+DEFAULT_DATA_DIR = BASE_DIR / 'data'
+AUDIT_SOURCES = {
+    name: INPUT_DIR / path.relative_to(DEFAULT_DATA_DIR)
+    for name, path in DEFAULT_DATASET_FILES.items()
+}
+SUPPLEMENTAL_AGENCY_SOURCE = INPUT_DIR / SUPPLEMENTAL_AGENCY_DATA.relative_to(DEFAULT_DATA_DIR)
+ICE_ROSTER_SOURCE = INPUT_DIR / DEFAULT_ROSTER.relative_to(DEFAULT_DATA_DIR)
+IJ_REVIEW_SOURCE = INPUT_DIR / 'derived' / 'misuse_notebook_input.csv'
+FOIA_RECORD_FILES = tuple(sorted((INPUT_DIR / 'novi' / 'foia').glob('N*.md')))
+if not FOIA_RECORD_FILES:
+    raise FileNotFoundError(f'No FOIA records found in {INPUT_DIR / "novi" / "foia"}')
+
 _study_start_date = date.fromisoformat(STUDY_START)
 _study_end_date = date.fromisoformat(STUDY_END) - timedelta(days=1)
 STUDY_PERIOD_LABEL = (
@@ -132,7 +147,6 @@ _git_setup_check = subprocess.run(
 if _git_setup_check.returncode and _git_setup_check.stdout.strip():
     display(Markdown(_git_setup_check.stdout))
 from flock.db import get_db, query
-from flock.config import EXPORTS_DIR
 from flock.report_display import ReportDisplay
 from flock.agreements import load_roster, crosswalk, identity
 from flock.rigor import prepare, quality, manifest, reconciliation, event_details
@@ -1421,6 +1435,7 @@ output_dir = write_outputs(
         'start_inclusive': SUPPLEMENTAL_START,
         'end_exclusive': SUPPLEMENTAL_END,
     },
+    output_dir=OUTPUT_DIR,
 )
 logger.info('Analysis outputs written to %s', output_dir)
 
@@ -1433,7 +1448,7 @@ executive_summary_text = (
 )
 preview_deferred_markdown('executive-summary', executive_summary_text)
 _report_paths = write_report(
-    NOTEBOOK_PATH, EXPORTS_DIR,
+    NOTEBOOK_PATH, OUTPUT_DIR,
     deferred_markdown={'executive-summary': executive_summary_text},
 )
 
