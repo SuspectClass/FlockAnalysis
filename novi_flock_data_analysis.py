@@ -35,7 +35,8 @@
 #     - [✅] Add salient examples from IJ article list
 #     - [✅] Write Commentary
 #   - [✅] Review and finalize article export TSV format
-# - [ ] Add "since we last spoke" section
+# - [❌] Add "since we last spoke" section
+#   - Can't do this because our data is all from Aug
 # - [ ] Review and rework asks
 #   - [ ] Review policy recommendations against: https://www.aclu.org/documents/community-control-over-police-surveillance-model-bill
 #   - [ ] Consider firmer recommendations on auditing and suspending in the meantime
@@ -659,6 +660,8 @@ figman.render(fig, 'ij_all_reports_by_month')
 # %% [markdown]
 # ## FOIA response
 #
+# **Note: I do not yet have a formal declaration that the records do not exist, although the FOIA portal shows "no responsive records."  I am following up to confirm that, but preserving this writing in the meantime; it should be treated as provisional**
+#
 # In FOIA request N000469-090326, dated September 3, 2026, I requested an assortment of evidence to learn more about the safeguards in place to ensure appropriate use of Novi Flock systems.  On September 29 I received a formal response of "No Responsive Records," that is, that the City has no evidence of the safeguards I asked about.  You can see the full FOIA request in the appendix, but key safeguards that the City was not able to provide evidence of include:
 #
 # * Any internal or external audit, assessment, review, study, or evaluation from July 1, 2023 to the present concerning compliance with City policy or Flock requirements.
@@ -1023,22 +1026,23 @@ if INCLUDE_COMMENTARY:
 
 # %% [markdown] tags=["markdown-template:conclusion-and-asks"]
 # # Conclusion and Asks (Commentary)
-# While Flock may offer some public safety advantages, its privacy risks are well documented (for more information see [Privacy Protections for Flock Cameras in Novi](https://www.suspectclass.com/sgifford/takes/flock-novi/)), and having these cameras in our community requires controls to ensure the privacy of residents and visitors is protected. These privacy protections should be created by the City Council, whose role is to balance risks and benefits, set policy for risky programs, and establish oversight processes.
+# While Flock may offer some public safety advantages, its privacy risks are well documented (for more information see [Privacy Protections for Flock Cameras in Novi](https://www.suspectclass.com/sgifford/takes/flock-novi/)), and having these cameras in our community requires controls to ensure the privacy of residents and visitors is protected. These privacy protections should be created by the City Council, who play an oversight role in our city government, trading the risks and benefits of policy choices.
 #
 # Novi's Flock policy is a good start, but it does not offer adequate protection: It does not put in place IT controls for system security or account protection, define consequences for misuse of data, or specify how hotlists should be managed safely. Further, it was developed without public input, should be a formal policy adopted by the City Council, and needs a process for external audits of Flock usage to ensure compliance with policy, similar to the external audits of the City’s financial records.
 #
 # We should hold the same high bar for other agencies we share our data with.  Before approving a share request, we should ensure that agencies have policies offering protections for our data equivalent to or better than our own, review their external audits of compliance with their policies, and have a formal agreement that they accept liability for any unintended disclosure of Novi data via their systems.
 #
-# My asks for the Novi City Council are:
+# Based on the data above, I'm refining the asks I presented at the City Council's Sep 12 meeting to these asks for the Novi Police and City Council:
 #
-# * Immediately discontinue sharing Flock data with agencies with evidence of Flock misuse or 287(g) ICE agreements
-# * Create a Flock data sharing policy requiring evidence that an agency has data protections equivalent to or stronger than our own and accepts liability before sharing data with them
-# * Discontinue sharing with agencies that don't meet these requirements within 30 days
-# * Perform an internal audit of compliance with the current policy within 30 days
-# * Update Novi's own Flock policy to address gaps, such as lack of IT and account controls, lack of consequences for misuse, and lack of hotlist management requirements
-# * Get public input on these policies, in particular from groups who could be impacted by the privacy implications, such as domestic violence survivors and immigrants
-# * Elevate this from a department policy to a formal city policy, debated and adopted by the City Council
-# * Require external audits of Flock policy compliance, similar to our financial audits
+# * Immediately discontinue sharing Flock data with agencies with evidence of possible ALPR misuse or 287(g) ICE agreements
+# * Update our controls and policies for internal Flock use based on best practices and community input
+#   * Best practices include both internal and external audit and standard IT controls
+#   * Community input should include groups at particular risk from privacy breaches, such as domestic violence survivors and immigrants
+# * Update our controls and policies for allowing other agencies to access our Flock data
+#   * Before sharing with an agency, require evidence that agency has protections equivalent to or stronger than our own and accepts liability for any misuse of our data
+# * Elevate our Flock policies from an internal police policy to an enforceable city ordinance, using [Detroit’s Community Input Over Government Surveillance ordinance](https://detroitmi.gov/sites/detroitmi.localhost/files/2022-10/CIOGS%20Final.pdf) as a starting point, with public input, City Council oversight, and additional requirements for independent audits and data-sharing safeguards.
+# * Suspend Novi's use of Flock systems until we have improved our controls and policies and performed an internal audit
+# * Suspend Flock data sharing until we have defined and implemented controls for approving data sharing
 #
 
 # %%
