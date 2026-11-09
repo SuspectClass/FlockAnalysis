@@ -337,3 +337,27 @@ assignments with a positional CSV path, `--input`, `--review-name`, and
 local research entry points. These require the separately maintained local
 research scripts, which are not currently tracked in this repository. Batch
 options use `--batch`, `--size`, `--delay`, and `--limit`.
+
+## Git hooks (opt-in per clone)
+
+After installing the locked environment, enable both hooks explicitly:
+
+```bash
+poetry run poe enable-hooks
+```
+
+The versioned `.pre-commit-config.yaml` runs `poetry run poe check-static`
+(Ruff and MyPy) before commits and `poetry run poe check` (static checks plus
+unit tests) before pushes. These check the configured project scope rather than
+only the filenames in a commit. Failures block the commit or push. Hooks use the
+project's installed Poetry environment and do not fetch separate hook repositories.
+
+Installation is local to each clone and is not part of setup. Private notebook
+execution and baseline comparison remain explicit tasks; neither hook runs them.
+The push check will include synthetic smoke coverage when that task is added.
+Run the hook checks manually with:
+
+```bash
+poetry run pre-commit run --all-files --hook-stage pre-commit
+poetry run pre-commit run --all-files --hook-stage pre-push
+```

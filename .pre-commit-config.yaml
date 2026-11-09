@@ -1,0 +1,21 @@
+default_install_hook_types: [pre-commit, pre-push]
+minimum_pre_commit_version: "3.2.0"
+
+repos:
+  - repo: local
+    hooks:
+      - id: poe-check-static
+        name: Poe static checks
+        entry: poetry run poe check-static
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-commit]
+
+      - id: poe-check
+        name: Poe static and unit checks
+        entry: poetry run poe check
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-push]

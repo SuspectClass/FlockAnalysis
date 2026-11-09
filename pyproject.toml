@@ -38,6 +38,7 @@ jupytext = ">=1.17,<2"
 ruff = ">=0.14,<1"
 mypy = ">=1.13,<2"
 poethepoet = ">=0.37,<1"
+pre-commit = ">=3.2,<5"
 
 [build-system]
 requires = ["poetry-core>=2.0.0,<3.0.0"]
@@ -73,6 +74,7 @@ check-static = ["lint", "typecheck"]
 test = "python -m pytest -m 'not integration'"
 check = ["check-static", "test"]
 check-full = ["check", "baseline"]
+enable-hooks = "pre-commit install"
 setup = ["_install", "kernel"]
 kernel = "python -m ipykernel install --sys-prefix --name flockdata --display-name 'Python (FlockData)'"
 materialize = "python scripts/project_tasks.py materialize"
