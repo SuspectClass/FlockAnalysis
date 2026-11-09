@@ -141,7 +141,7 @@ def main():
     logging.basicConfig(level=logging.INFO, format='%(levelname)s: %(message)s')
     parser = argparse.ArgumentParser(
         description='Prepare the IJ ALPR misuse-report candidate and analysis files used by the Novi notebook.',
-        epilog='Interactive article review: make prepare-article-review, then make import-article-review FILE=... . Details: MISUSE_ARTICLE_REVIEW.md.',
+        epilog='Interactive article review: poetry run poe prepare-article-review, then poetry run poe import-article-review path/to/review.csv . Details: MISUSE_ARTICLE_REVIEW.md.',
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     subparsers = parser.add_subparsers(dest='command', required=True)

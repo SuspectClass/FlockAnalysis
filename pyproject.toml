@@ -37,6 +37,7 @@ papermill = "2.7.0"
 jupytext = ">=1.17,<2"
 ruff = ">=0.14,<1"
 mypy = ">=1.13,<2"
+poethepoet = ">=0.37,<1"
 
 [build-system]
 requires = ["poetry-core>=2.0.0,<3.0.0"]
@@ -57,10 +58,47 @@ select = ["F"]
 
 [tool.mypy]
 python_version = "3.11"
-files = ["flock", "novi_flock_data_analysis.py", "scripts/export_report.py", "scripts/lint.py", "scripts/verify_project_setup.py"]
+files = ["flock", "novi_flock_data_analysis.py", "scripts/export_report.py", "scripts/lint.py", "scripts/verify_project_setup.py", "scripts/project_tasks.py"]
 ignore_missing_imports = true
 check_untyped_defs = true
 warn_return_any = true
 warn_unused_configs = true
 warn_redundant_casts = true
 warn_unused_ignores = true
+
+[tool.poe.tasks]
+lint = "python scripts/lint.py"
+typecheck = "mypy"
+check-static = ["lint", "typecheck"]
+test = "python -m pytest -m 'not integration'"
+check = ["check-static", "test"]
+check-full = ["check", "baseline"]
+setup = ["_install", "kernel"]
+kernel = "python -m ipykernel install --sys-prefix --name flockdata --display-name 'Python (FlockData)'"
+materialize = "python scripts/project_tasks.py materialize"
+sync = "jupytext --sync novi_flock_data_analysis.py"
+notebook = { cmd = "jupyter lab novi_flock_data_analysis.ipynb", deps = ["materialize"] }
+execute = { cmd = "jupyter nbconvert --to notebook --execute --inplace novi_flock_data_analysis.ipynb --ExecutePreprocessor.timeout=300", deps = ["materialize", "sync"] }
+export = "python scripts/export_report.py"
+verify = "python scripts/verify_project_setup.py"
+versions = "python scripts/project_tasks.py versions"
+misuse-workflow = "python scripts/misuse_workflow.py all"
+prepare-article-review = "python scripts/misuse_workflow.py prepare-article-review"
+import-article-review = "python scripts/misuse_workflow.py import-article-review"
+baseline = "notebook-baseline repeat"
+baseline-capture = "notebook-baseline capture"
+baseline-compare = "notebook-baseline compare"
+baseline-verify = "notebook-baseline verify"
+baseline-self-test = "notebook-baseline self-test"
+baseline-html = "notebook-baseline html"
+baseline-cleanup = "notebook-baseline cleanup"
+research-batch = "python scripts/flock_research_pipeline.py run"
+research-status = "python scripts/flock_research_batch.py status"
+
+[tool.poe.tasks._install]
+cmd = "poetry sync"
+env = { POETRY_VIRTUALENVS_IN_PROJECT = "true" }
+
+[tool.poe.tasks.integration]
+cmd = "python -m pytest -m integration"
+env = { FLOCK_RUN_NOTEBOOK_INTEGRATION = "1" }

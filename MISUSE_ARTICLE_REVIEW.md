@@ -25,8 +25,8 @@ history remain outside the notebook. See `EXPORTS.md` for output purposes.
 From `code/`, use these two commands for the article-review phase:
 
 ```bash
-make prepare-article-review
-make import-article-review FILE="$HOME/Downloads/misuse_article_review-changes.csv"
+poetry run poe prepare-article-review
+poetry run poe import-article-review "$HOME/Downloads/misuse_article_review-changes.csv"
 ```
 
 The first refreshes the IJ review data and generates the local page. The second
@@ -49,14 +49,14 @@ the generator reports an error if a proposed name does not resolve. Do not add
    modify IJ data:
 
    ```bash
-   make prepare-article-review INPUT="$HOME/path/to/non_ij_misuse_article_review.tsv"
+   poetry run poe prepare-article-review --input "$HOME/path/to/non_ij_misuse_article_review.tsv"
    ```
 
    The command prints one instruction and then the generated page URL as its
    last line. The page and review queue are written to
    `../exports/novi-analysis/reviews/`, named from the input basename. Open the
    `.html` page in a browser. If another batch already uses that basename,
-   supply a unique `REVIEW_NAME=...` and use it on both prepare and import.
+   supply a unique `--review-name ...` and use it on both prepare and import.
 
 2. Review articles in the page. Drafts are saved in browser Local Storage under
    that page's identity. **Export changed rows CSV** downloads
@@ -65,8 +65,8 @@ the generator reports an error if a proposed name does not resolve. Do not add
 3. Import the downloaded CSV against the same input file:
 
    ```bash
-   make import-article-review INPUT="$HOME/path/to/non_ij_misuse_article_review.tsv" \
-     FILE="$HOME/Downloads/non_ij_misuse_article_review-changes.csv"
+   poetry run poe import-article-review --input "$HOME/path/to/non_ij_misuse_article_review.tsv" \
+     "$HOME/Downloads/non_ij_misuse_article_review-changes.csv"
    ```
 
    Import validates every URL, agency key, and incident correction against the
@@ -74,15 +74,15 @@ the generator reports an error if a proposed name does not resolve. Do not add
    its page. Importing one batch does not replace another batch's review data.
 
 4. If the reviewed decisions should replace the agent's original input, add
-   `MERGE_INPUT=1` to the import command. This is optional and only for non-IJ
+   `MERGE_--input 1` to the import command. This is optional and only for non-IJ
    inputs. It backs up the TSV, then atomically adds importer-owned
    `human_review_json` and `human_corrections_json` columns while preserving
    agent fields. The page is regenerated from the merged input. Never use this
    option with the IJ input; the workflow refuses it. For example:
 
    ```bash
-   make import-article-review INPUT="$HOME/path/to/non_ij_misuse_article_review.tsv" \
-     FILE="$HOME/Downloads/non_ij_misuse_article_review-changes.csv" MERGE_INPUT=1
+   poetry run poe import-article-review --input "$HOME/path/to/non_ij_misuse_article_review.tsv" \
+     "$HOME/Downloads/non_ij_misuse_article_review-changes.csv" MERGE_--input 1
    ```
 
 5. Use the imported decisions or merged file in a later notebook-integration
@@ -171,7 +171,7 @@ incident IDs and input context so every recommendation can be traced to the
 IJ record and candidate list. The current file contains all 97 completed
 candidate-URL reviews.
 
-`misuse_article_review.tsv` is a generated agent-recommendation summary, not the human decision form. Use the local multi-agency review page described above, then export its CSV and import it with `make import-article-review`.
+`misuse_article_review.tsv` is a generated agent-recommendation summary, not the human decision form. Use the local multi-agency review page described above, then export its CSV and import it with `poetry run poe import-article-review`.
 Keep `review_confidence` as the agent's score; human reviewers make a categorical
 decision and record their name and optional notes in the browser page.
 
@@ -185,7 +185,7 @@ apply that rule and refresh the analysis tables:
 
 The lower-level `apply-reviews` command applies agent recommendations using
 the agent-confidence threshold. For current human decisions, use the browser
-page and `make import-article-review`. Imported article association snapshots
+page and `poetry run poe import-article-review`. Imported article association snapshots
 override agent acceptance for those URLs: an accepted row enters the notebook
 input when it has a key in Novi's outward-sharing set and a reviewer name.
 Confidence is not required for a human decision. Pending, rejected, and
@@ -242,7 +242,7 @@ contains one.
 - After review, check each article's agency rows and ensure every accepted key is
   in the allowlist. Agent confidence and evidence describe the recommendation;
   human decisions are recorded by status, reviewer, and optional notes.
-- Import human decisions with `make import-article-review FILE=...`; it
+- Import human decisions with `poetry run poe import-article-review path/to/review.csv`; it
   validates the export and rebuilds the notebook input and review page. Then
   rerun the standard report workflow and inspect the prepared joined results
   before reporting counts. Distinguish agent recommendations from human

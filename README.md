@@ -7,15 +7,15 @@ This project builds a story-driven Jupyter report about searches recorded in Nov
 From `code/`, refresh the misuse article candidates/review import and open the notebook:
 
 ```bash
-make misuse-workflow
-make notebook
+poetry run poe misuse-workflow
+poetry run poe notebook
 ```
 
 Run the notebook from top to bottom. The commentary is written in ordinary, visible Markdown cells tagged as templates; `{variable}` placeholders are expanded by nearby code cells for the generated report. Those template cells remain visible and editable in VS Code but are omitted from the exported report, which includes the expanded commentary instead. The tagged parameter cell controls `INCLUDE_COMMENTARY`; the default report contains the owner’s draft commentary. To run the same notebook in data-only mode, set it to `False` in the parameter cell, or use the environment override below. The command updates the executed outputs in the same notebook file:
 
 ```bash
-FLOCK_INCLUDE_COMMENTARY=false make execute
-make export
+FLOCK_INCLUDE_COMMENTARY=false poetry run poe execute
+poetry run poe export
 ```
 
 For an isolated Papermill run, override `INPUT_DIR` (the project data root,
@@ -24,7 +24,7 @@ Paths may be absolute or relative to `code/`. For example, using the redacted
 copy from this repository:
 
 ```bash
-make sync
+poetry run poe sync
 poetry run papermill novi_flock_data_analysis.ipynb /private/tmp/novi-redacted.ipynb \
   -p INPUT_DIR ../redacted-data \
   -p OUTPUT_DIR ../exports/novi-analysis-redacted
@@ -47,21 +47,22 @@ The repository expects the complete audit CSVs and supporting data in `../data/n
 
 Reviewed agency geography is maintained in `../data/supplemental_agency_data.csv`, keyed by exact department name. It records county, state, and optional statewide jurisdiction. The report assumes every Oakland County agency label in the data is listed there; a Michigan label absent from the file is treated as outside Oakland County. State is inferred from unlisted department labels.
 
-Install Poetry 2.x once as a separate command-line tool (for example, with pipx). Use Python 3.14 for the tested environment; Python 3.11–3.14 are supported. Poetry reads dependencies from `pyproject.toml` and the committed `poetry.lock`. From `code/`, the Makefile is the project entry point:
+Install Poetry 2.x once as a separate command-line tool (for example, with pipx). Use Python 3.14 for the tested environment; Python 3.11–3.14 are supported. Poetry reads dependencies from `pyproject.toml` and the committed `poetry.lock`. From `code/`, install the locked environment first; Poe then provides the project tasks:
 
 ```bash
-make setup
-make verify
-make versions
+POETRY_VIRTUALENVS_IN_PROJECT=true poetry sync
+poetry run poe setup
+poetry run poe verify
+poetry run poe versions
 ```
 
-`make setup` installs the locked dependencies into the project-local `.venv` and registers the `flockdata` Jupyter kernel in that environment. The tracked source is `novi_flock_data_analysis.py`, a Python file with notebook cell markers. The `.ipynb` is a local working copy and is ignored by Git. `make notebook` creates it from the tracked source if it is missing; `make sync` synchronizes changes between the paired files.
+`poetry run poe setup` refreshes the locked dependencies into the project-local `.venv` and registers the `flockdata` Jupyter kernel in that environment. The tracked source is `novi_flock_data_analysis.py`, a Python file with notebook cell markers. The `.ipynb` is a local working copy and is ignored by Git. `poetry run poe notebook` creates it from the tracked source if it is missing; `poetry run poe sync` synchronizes changes between the paired files.
 
-In VS Code, select `.venv/bin/python` as the notebook kernel. The `flockdata` kernel is installed inside `.venv`; setup refreshes it for the current checkout. Pandoc is a separate system dependency required to create DOCX files and is reported by `make versions`.
+In VS Code, select `.venv/bin/python` as the notebook kernel. The `flockdata` kernel is installed inside `.venv`; setup refreshes it for the current checkout. Pandoc is a separate system dependency required to create DOCX files and is reported by `poetry run poe versions`.
 
 When changing a Python helper under `flock/`, restart the notebook kernel before rerunning the notebook. Re-executing the import cell alone does not reload modules already imported by that kernel.
 
-Other Makefile commands are `make test` for pytest, `make integration` for the opt-in full-notebook Papermill test, `make misuse-workflow` to refresh candidate and notebook-input data, `make prepare-article-review` to prepare the default IJ queue, `make import-article-review FILE=...` to validate and apply an IJ export, `make notebook` to open JupyterLab, `make execute` to run the notebook in place, `make export` to export the saved notebook, and `make verify` to check the editable package and kernel. `make baseline` runs the two-mode Papermill comparison against the current accepted capture; use `make baseline ARGS="--help"` for its options. To compare a parallel input tree such as `../redacted-data` with the accepted outputs, run `make baseline ARGS="--input-dir ../redacted-data --html"`. The capture retains hashes for provenance; equality compares report outputs and source row counts, while ignoring input hashes and byte sizes.
+Other Poe tasks are `poetry run poe test` for pytest, `poetry run poe integration` for the opt-in full-notebook Papermill test, `poetry run poe misuse-workflow` to refresh candidate and notebook-input data, `poetry run poe prepare-article-review` to prepare the default IJ queue, `poetry run poe import-article-review path/to/review.csv` to validate and apply an IJ export, `poetry run poe notebook` to open JupyterLab, `poetry run poe execute` to run the notebook in place, `poetry run poe export` to export the saved notebook, and `poetry run poe verify` to check the editable package and kernel. `poetry run poe baseline` runs the two-mode Papermill comparison against the current accepted capture; use `poetry run poe baseline --help` for its options. To compare a parallel input tree such as `../redacted-data` with the accepted outputs, run `poetry run poe baseline --input-dir ../redacted-data --html`. The capture retains hashes for provenance; equality compares report outputs and source row counts, while ignoring input hashes and byte sizes.
 
 Notebook execution uses a local loopback socket and loads the large CSVs into memory. Each output run records package versions and hashes of the source files/code used.
 
@@ -167,7 +168,7 @@ The article-by-article process and review decisions are documented in [MISUSE_AR
 From `code/`, prepare the IJ review queue and generate its local page:
 
 ```bash
-make prepare-article-review
+poetry run poe prepare-article-review
 ```
 
 Open `../exports/novi-analysis/reviews/misuse_article_review.html` in a
@@ -189,14 +190,14 @@ Import the downloaded CSV to validate and persist the changes, then rebuild
 the notebook input and review page:
 
 ```bash
-make import-article-review FILE="$HOME/Downloads/misuse_article_review-changes.csv"
+poetry run poe import-article-review "$HOME/Downloads/misuse_article_review-changes.csv"
 ```
 
 Import validates the whole CSV before writing, merges it into the durable
 `../data/ij_article_review_overrides.csv`, backs up the previous store under
 `code/tmp/article-review-backups/`, and rebuilds the review exports. The
 notebook is not rerun automatically; run it after importing to use the updated
-agency associations and article corrections. `make misuse-workflow` also
+agency associations and article corrections. `poetry run poe misuse-workflow` also
 preserves and applies the imported overrides when rebuilding its outputs.
 
 ### Review an alternate article batch
@@ -206,13 +207,13 @@ same format as `misuse_article_review.tsv`. Prepare a separate page by passing
 that file; IJ data is not refreshed for this command:
 
 ```bash
-make prepare-article-review INPUT="$HOME/path/to/non_ij_misuse_article_review.tsv"
+poetry run poe prepare-article-review --input "$HOME/path/to/non_ij_misuse_article_review.tsv"
 ```
 
 The page and review queue are written under
 `../exports/novi-analysis/reviews/` using the input basename. The browser
 downloads `<basename>-changes.csv`. If two inputs share a basename, pass
-`REVIEW_NAME=...` to both commands to give the batch a unique name. Drafts are
+`--review-name ...` to both commands to give the batch a unique name. Drafts are
 isolated by generated page path, and imported results are kept in a separate
 `../data/article_review_batches/` store for each batch.
 
@@ -220,37 +221,37 @@ Import against the same input file. This validates all URLs and incident IDs
 against that batch and rebuilds its page:
 
 ```bash
-make import-article-review INPUT="$HOME/path/to/non_ij_misuse_article_review.tsv" \
-  FILE="$HOME/Downloads/non_ij_misuse_article_review-changes.csv"
+poetry run poe import-article-review --input "$HOME/path/to/non_ij_misuse_article_review.tsv" \
+  "$HOME/Downloads/non_ij_misuse_article_review-changes.csv"
 ```
 
-For non-IJ batches only, add `MERGE_INPUT=1` to also write association-level
+For non-IJ batches only, add `--merge-input` to also write association-level
 human decisions into an importer-managed `human_review_json` column in the input
 TSV. The command validates first, saves a timestamped backup, then atomically
 replaces the input and regenerates the page. IJ input is never changed, and
-`MERGE_INPUT=1` is refused for it. This review phase records decisions and
+`--merge-input` is refused for it. This review phase records decisions and
 corrections; it does not add articles or incidents to the notebook.
 
 The prior Google Doc used for numeric comparison is available at: https://docs.google.com/document/d/1yndDCXsbwjGoai9rYCRNW-Eo-nEMuo8hhHnzxsOyH6U/edit
 
 ## Validation
 
-Run `make test` and execute the notebook after updating its source or analytical helpers. See [VALIDATION.md](VALIDATION.md) for the latest completed checks. See [EXPORTS.md](EXPORTS.md) for the intended report outputs and the purpose of supporting files.
+Run `poetry run poe test` and execute the notebook after updating its source or analytical helpers. See [VALIDATION.md](VALIDATION.md) for the latest completed checks. See [EXPORTS.md](EXPORTS.md) for the intended report outputs and the purpose of supporting files.
 
 To capture the pre-refactor notebook with Papermill in both commentary modes, run this from `code/`:
 
 ```bash
-poetry run notebook-baseline capture .notebook-baselines/pre-refactor-YYYY-MM-DD
+poetry run poe baseline-capture .notebook-baselines/pre-refactor-YYYY-MM-DD
 ```
 
-The Poetry command targets `FlockBaselineAdapter.main()` directly. Project paths, run modes, mirror preparation, and report export live in `flock/baseline_adapter.py`; shared capture and comparison logic lives in `flock/baseline_runner.py`. Run `poetry install` after changing the entry point in `pyproject.toml`.
+The Poe baseline tasks invoke the `notebook-baseline` entry point, which targets `FlockBaselineAdapter.main()`. Project paths, run modes, mirror preparation, and report export live in `flock/baseline_adapter.py`; shared capture and comparison logic lives in `flock/baseline_runner.py`. Run `poetry install` after changing the entry point in `pyproject.toml`.
 
 The capture command uses the `flockdata` Jupyter kernel by default (`FLOCK_PAPERMILL_KERNEL` can override it). It runs each mode in a fresh mirrored project, links input data for reading, copies the accepted IJ input, exports reports from Papermill's saved notebooks, and records SHA-256 fingerprints plus source/runtime identity. The destination must not already exist; a completed baseline is never overwritten. Baseline directories contain full executed notebooks and analysis exports, so keep them local and do not commit or share them. Papermill's `INCLUDE_COMMENTARY` parameter and the environment override are both set for each mode.
 
-Run a review capture against the accepted baseline. With no arguments, `make baseline` creates a UTC timestamped directory under `.notebook-baselines/`, compares it with `.notebook-baselines/.current` (falling back to the legacy `.notebook-baselines/current` link until the first acceptance), and updates `.notebook-baselines/.latest` after the capture and comparison finish. A completed capture becomes `.latest` even when differences make the command exit nonzero.
+Run a review capture against the accepted baseline. With no arguments, `poetry run poe baseline` creates a UTC timestamped directory under `.notebook-baselines/`, compares it with `.notebook-baselines/.current` (falling back to the legacy `.notebook-baselines/current` link until the first acceptance), and updates `.notebook-baselines/.latest` after the capture and comparison finish. A completed capture becomes `.latest` even when differences poetry run poe the command exit nonzero.
 
 ```bash
-make baseline ARGS="--html"
+poetry run poe baseline --html
 ```
 
 `--html` also writes `review.html` beside the capture and opens it in the default browser. The page is self-contained and uses the pinned Diff2Html assets in `scripts/`; see `scripts/DIFF2HTML-LICENSE.txt` for its license.
@@ -258,15 +259,15 @@ make baseline ARGS="--html"
 Pass one path to choose the output directory, or two paths to choose both baseline and output:
 
 ```bash
-make baseline ARGS=".notebook-baselines/my-review"
-make baseline ARGS=".notebook-baselines/older .notebook-baselines/my-review --html"
+poetry run poe baseline .notebook-baselines/my-review
+poetry run poe baseline .notebook-baselines/older .notebook-baselines/my-review --html
 ```
 
 The comparator requires the same inputs, Python/Papermill versions, and kernel, then checks report text, analytical exports, and report-linked figures. It compares the Markdown report images and omits the standalone root PNG copies, which are also exported for reuse. Executed notebooks remain in each capture and are checked for execution errors, but their serialized contents are omitted from comparison; report Markdown and analytical exports provide reviewable output comparisons. DOCX content is omitted because it is generated from Markdown; the comparison still detects if the DOCX file is missing. Source revision and working-tree identity remain in each manifest for provenance. The comparator ignores execution/Papermill bookkeeping, cell-layout metadata, empty tag arrays, generated table UUIDs, the run manifest's execution timestamp, and unlinked duplicate PNG resources left by older exports. Referenced PNGs are compared by decoded pixels. A mismatch is listed in `comparison.json`, and the command exits nonzero. Verify a capture and prove the comparator catches a changed report with:
 
 ```bash
-poetry run notebook-baseline verify .notebook-baselines/pre-refactor-YYYY-MM-DD
-poetry run notebook-baseline self-test .notebook-baselines/pre-refactor-YYYY-MM-DD
+poetry run poe baseline-verify .notebook-baselines/pre-refactor-YYYY-MM-DD
+poetry run poe baseline-self-test .notebook-baselines/pre-refactor-YYYY-MM-DD
 ```
 
 Existing captures can also be compared using the `compare BASELINE CANDIDATE` subcommand.
@@ -274,12 +275,12 @@ Existing captures can also be compared using the `compare BASELINE CANDIDATE` su
 After inspecting a run, accept either the latest run or a specific completed run. Acceptance only moves the `.current` symlink; it does not rerun the notebook or modify the capture:
 
 ```bash
-make baseline ARGS="--accept"
-make baseline ARGS="--accept .notebook-baselines/my-review"
+poetry run poe baseline --accept
+poetry run poe baseline --accept .notebook-baselines/my-review
 ```
 
-Clean up older snapshots with `poetry run notebook-baseline cleanup`, or preview
-the planned removals with `poetry run notebook-baseline cleanup --dry-run`.
+Clean up older snapshots with `poetry run poe baseline-cleanup`, or preview
+the planned removals with `poetry run poe baseline-cleanup --dry-run`.
 Cleanup keeps the five newest captures by manifest capture time and any capture
 targeted by `.current`, `.latest`, or the legacy `current` symlink. It removes
 whole older capture directories. Loose files, symlinks, and directories without
@@ -291,14 +292,14 @@ Every capture directory remains unchanged after creation. The aliases `.latest` 
 The full Papermill integration check is opt-in because it executes both complete analyses:
 
 ```bash
-make integration
+poetry run poe integration
 ```
 
 The repository does not publish or send the draft externally. The owner should review and edit the commentary before sharing the report.
 
 ## Pyflakes checks
 
-Run `make lint` (or `poetry run python scripts/lint.py`) to check tracked Python
+Run `poetry run poe lint` (or `poetry run python scripts/lint.py`) to check tracked Python
 sources, including the notebook source, with Ruff's Pyflakes (F) rules. Local untracked research
 scripts are left outside this check. Generated notebooks, baseline captures and
 `tmp/` are excluded. Check new Python files explicitly with
@@ -306,8 +307,8 @@ scripts are left outside this check. Generated notebooks, baseline captures and
 
 ## Type checks
 
-Run `make typecheck` (or `poetry run mypy`) to check `flock/`, the tracked
-notebook source, and the export, lint, and setup-verification entry points.
+Run `poetry run poe typecheck` (or `poetry run mypy`) to check `flock/`, the tracked
+notebook source, and the export, lint, setup-verification, and task-helper entry points.
 MyPy targets Python 3.11, the declared minimum, and checks untyped function
 bodies. This is incremental typing: missing third-party stubs are allowed and
 unannotated interfaces still limit what it can prove. Tests and the remaining
@@ -316,3 +317,23 @@ does not establish runtime support across all declared Python versions.
 
 Papermill's `INPUT_DIR` and `OUTPUT_DIR` remain literal string parameters;
 `INPUT_ROOT` and `OUTPUT_ROOT` are their derived Path values used by the report.
+
+## Task groups and command arguments
+
+Run `poetry run poe` to list tasks. `poetry run poe check-static` runs Ruff and
+MyPy; `poetry run poe check` adds unit tests without private notebook execution.
+`poetry run poe check-full` also runs the local two-mode baseline comparison and
+requires the private inputs and an accepted baseline. Synthetic smoke coverage
+is planned separately; it is not included in `check` yet.
+
+Poe forwards arguments directly: use `poetry run poe baseline --help`,
+`poetry run poe export --notebook /path/to/executed.ipynb --output-dir /path/to/output`,
+or `poetry run poe prepare-article-review --input /path/to/articles.tsv --review-name batch`.
+The old Makefile has been removed. Replace FILE/INPUT/REVIEW_NAME/MERGE_INPUT
+assignments with a positional CSV path, `--input`, `--review-name`, and
+`--merge-input`, respectively; baseline options no longer need an ARGS wrapper.
+
+`poetry run poe research-batch` and `poetry run poe research-status` preserve the
+local research entry points. These require the separately maintained local
+research scripts, which are not currently tracked in this repository. Batch
+options use `--batch`, `--size`, `--delay`, and `--limit`.
