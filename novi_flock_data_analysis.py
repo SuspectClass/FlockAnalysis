@@ -1042,7 +1042,7 @@ if INCLUDE_COMMENTARY:
 
 # %% [markdown] tags=["markdown-template:conclusion-and-asks"]
 # # Conclusion and Asks (Commentary)
-# While Flock may offer some public safety advantages, its privacy risks are well documented (for more information see [Privacy Protections for Flock Cameras in Novi](https://www.suspectclass.com/sgifford/takes/flock-novi/)), and having these cameras in our community requires controls to ensure the privacy of residents and visitors is protected. These privacy protections should be created by the City Council, who play an oversight role in our city government, trading the risks and benefits of policy choices.
+# While Flock may offer some public safety advantages, its privacy risks are well documented (for more information see [Privacy Protections for Flock Cameras in Novi](https://www.suspectclass.com/sgifford/takes/flock-novi/)), and having these cameras in our community requires controls to protect the privacy of our residents and visitors. These privacy protections should be created by the City Council, who play an oversight role in our city government, trading the risks and benefits of policy choices among all of the city's stakeholders.
 #
 # Novi's Flock policy is a good start, but it does not offer adequate protection: It does not put in place IT controls for system security or account protection, define consequences for misuse of data, or specify how hotlists should be managed safely. Further, it was developed without public input, should be a formal policy adopted by the City Council, and needs a process for external audits of Flock usage to ensure compliance with policy, similar to the external audits of the City’s financial records.
 #
