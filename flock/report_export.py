@@ -141,10 +141,27 @@ def _html_table_to_markdown(table_html):
     return "\n".join(lines)
 
 
+def validate_saved_execution(notebook):
+    """Reject failed, unexecuted, or interrupted saved notebooks before export."""
+    cells = [cell for cell in notebook.cells if cell.cell_type == "code" and cell.source.strip()]
+    if not cells or any(cell.get("execution_count") is None for cell in cells):
+        raise ValueError("Notebook execution is incomplete; execute every code cell and save first")
+    if any(output.get("output_type") == "error" for cell in cells for output in cell.get("outputs", [])):
+        raise ValueError("Notebook contains execution errors; export refused")
+    papermill = notebook.metadata.get("papermill", {})
+    if papermill and (papermill.get("exception") or not papermill.get("end_time")):
+        raise ValueError("Papermill execution did not complete successfully")
+
+
 def write_report(notebook_path, output_dir, *, deferred_markdown=None):
     """Write a portable Markdown report and make the DOCX from that Markdown."""
     notebook_path = Path(notebook_path)
     output_dir = Path(output_dir)
+    notebook = nbformat.read(notebook_path, as_version=4)
+    validate_saved_execution(notebook)
+    pandoc = shutil.which("pandoc")
+    if pandoc is None:
+        raise RuntimeError("Pandoc is required to create Novi_Flock_Analysis.docx.")
     output_dir.mkdir(parents=True, exist_ok=True)
 
     exporter = MarkdownExporter()
@@ -153,7 +170,6 @@ def write_report(notebook_path, output_dir, *, deferred_markdown=None):
     remove_internal_cells.remove_cell_tags = {"report_internal"}
     exporter.register_preprocessor(remove_internal_cells, enabled=True)
     exporter.register_preprocessor(_RemoveMarkdownTemplatePreprocessor(), enabled=True)
-    notebook = nbformat.read(notebook_path, as_version=4)
     resolve_deferred_markdown(notebook, deferred_markdown)
     markdown, resources = exporter.from_notebook_node(notebook)
 
@@ -184,9 +200,6 @@ def write_report(notebook_path, output_dir, *, deferred_markdown=None):
     markdown_path = output_dir / "Novi_Flock_Analysis.md"
     markdown_path.write_text(markdown, encoding="utf-8")
     docx_path = output_dir / "Novi_Flock_Analysis.docx"
-    pandoc = shutil.which("pandoc")
-    if pandoc is None:
-        raise RuntimeError("Pandoc is required to create Novi_Flock_Analysis.docx.")
     subprocess.run(
         [
             pandoc,

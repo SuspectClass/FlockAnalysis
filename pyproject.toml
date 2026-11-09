@@ -59,7 +59,7 @@ select = ["F"]
 
 [tool.mypy]
 python_version = "3.11"
-files = ["flock", "novi_flock_data_analysis.py", "scripts/export_report.py", "scripts/lint.py", "scripts/verify_project_setup.py", "scripts/project_tasks.py"]
+files = ["flock", "novi_flock_data_analysis.py", "scripts/export_report.py", "scripts/lint.py", "scripts/verify_project_setup.py", "scripts/project_tasks.py", "scripts/execute_report.py"]
 ignore_missing_imports = true
 check_untyped_defs = true
 warn_return_any = true
@@ -80,7 +80,7 @@ kernel = "python -m ipykernel install --sys-prefix --name flockdata --display-na
 materialize = "python scripts/project_tasks.py materialize"
 sync = "jupytext --sync novi_flock_data_analysis.py"
 notebook = { cmd = "jupyter lab novi_flock_data_analysis.ipynb", deps = ["materialize"] }
-execute = { cmd = "jupyter nbconvert --to notebook --execute --inplace novi_flock_data_analysis.ipynb --ExecutePreprocessor.timeout=300", deps = ["materialize", "sync"] }
+execute = "python scripts/execute_report.py"
 export = "python scripts/export_report.py"
 verify = "python scripts/verify_project_setup.py"
 versions = "python scripts/project_tasks.py versions"

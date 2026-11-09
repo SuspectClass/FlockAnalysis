@@ -11,33 +11,68 @@ poetry run poe misuse-workflow
 poetry run poe notebook
 ```
 
-Run the notebook from top to bottom. The commentary is written in ordinary, visible Markdown cells tagged as templates; `{variable}` placeholders are expanded by nearby code cells for the generated report. Those template cells remain visible and editable in VS Code but are omitted from the exported report, which includes the expanded commentary instead. The tagged parameter cell controls `INCLUDE_COMMENTARY`; the default report contains the owner’s draft commentary. To run the same notebook in data-only mode, set it to `False` in the parameter cell, or use the environment override below. The command updates the executed outputs in the same notebook file:
+For automated execution, run the tracked Python notebook source in a fresh kernel:
 
 ```bash
-FLOCK_INCLUDE_COMMENTARY=false poetry run poe execute
+poetry run poe execute
+poetry run poe execute --commentary off
+```
+
+Each command creates a unique directory under `../exports/novi-runs/` containing
+`source.ipynb`, the completed `executed.ipynb`, `execution.json`, and `exports/`
+with Markdown, DOCX, tables, figures, and the report run manifest. Export runs
+after Papermill saves the completed notebook. Failed runs retain their notebook
+and status for diagnosis. The command never synchronizes or overwrites the
+interactive notebook and never reuses an earlier output directory.
+
+Use a parallel input tree (containing `novi/`, `derived/`, and support files) or
+choose a different parent directory for isolated outputs:
+
+```bash
+poetry run poe execute --input-dir ../redacted-data \
+  --output-root ../exports/novi-redacted-runs --commentary off
+```
+
+Relative paths are resolved from `code/`. `--output-root` selects a parent;
+each run gets a fresh child directory. Outputs inside the input tree are refused.
+`--timeout` sets the per-cell timeout (default 300 seconds). `--kernel-name`
+overrides `FLOCK_PAPERMILL_KERNEL`, whose default is `flockdata`; the selected
+kernel must use the current project environment. Missing inputs, kernel, or
+Pandoc fail explicitly. Runs read saved local inputs without refreshing them;
+input bytes and live package source are not frozen snapshots by this command.
+
+For interactive work, save and synchronize edits deliberately with
+`poetry run poe sync`, then run all cells from top to bottom in a fresh kernel.
+The final cell previews and persists the resolved executive summary; it no
+longer exports from an incompletely saved notebook. Save the completed notebook,
+then run:
+
+```bash
 poetry run poe export
 ```
 
-For an isolated Papermill run, override `INPUT_DIR` (the project data root,
-containing `novi/`, `derived/`, and the supporting files) and `OUTPUT_DIR`.
-Paths may be absolute or relative to `code/`. For example, using the redacted
-copy from this repository:
+That exports the saved interactive notebook to `../exports/novi-analysis/`.
+To re-export an automated run, point at that exact run's notebook and exports:
 
 ```bash
-poetry run poe sync
-poetry run papermill novi_flock_data_analysis.ipynb /private/tmp/novi-redacted.ipynb \
-  -p INPUT_DIR ../redacted-data \
-  -p OUTPUT_DIR ../exports/novi-analysis-redacted
-poetry run python scripts/export_report.py \
-  --notebook /private/tmp/novi-redacted.ipynb \
-  --output-dir ../exports/novi-analysis-redacted
+poetry run poe export --notebook /path/to/run/executed.ipynb \
+  --output-dir /path/to/run/exports
 ```
 
-The output directory receives the report, figures, tables, and run manifest.
-The executed notebook is written to the Papermill output path. The default
-parameter values remain `../data` and `../exports/novi-analysis`.
+Export refuses notebooks with unexecuted code cells, error outputs, or unfinished
+Papermill execution. Interactive execution counts cannot prove a fresh or
+in-order run; the automated command provides that guarantee.
 
-The notebook calculates and presents the findings, with supporting tables and source information in its appendix. After running it in VS Code, save the executed notebook and run the final cell. That cell writes `../exports/novi-analysis/Novi_Flock_Analysis.md` and generates `Novi_Flock_Analysis.docx` from that Markdown (requires Pandoc). If you execute the notebook with `nbconvert`, run `scripts/export_report.py` after execution so the exports use the newly saved cell outputs. Both files use the same rendered narrative, charts, and tables. Generated TSVs, figures, queries, and runtime/source fingerprints also go to `../exports/novi-analysis/`. The Python source file is the notebook's tracked representation; there is one report notebook.
+The commentary lives in visible Markdown template cells; `{variable}` values
+are expanded into report outputs. Interactive defaults remain `INCLUDE_COMMENTARY=True`,
+`INPUT_DIR='../data'`, and `OUTPUT_DIR='../exports/novi-analysis'`.
+`TEMPLATE_NOTEBOOK_PATH=''` defaults to the saved interactive notebook; automated
+runs inject their materialized source so template edits in another notebook
+cannot affect the run. The tagged parameter cell contains only independent
+literal defaults; derived paths and setup run after Papermill injects overrides.
+For automated runs, `--commentary` wins over `FLOCK_INCLUDE_COMMENTARY`, then the
+default is on. For interactive runs, the environment override wins over the
+parameter cell. Invalid environment values fail when used.
 
 Each analytical section now calculates its own named results. The executive summary's editable template stays at the top, and its resolved preview appears in the final cell after those results exist. Export places that resolved text at the top of the report. Rerun finalization after changing a section's results; save the notebook text before rendering templates. The final cell also persists the resolved summary for later CLI export, so the CLI does not need the kernel's variables. Supporting audit queries occupy an internal appendix, and the selected analytical exports are written at finalization.
 
@@ -62,7 +97,7 @@ In VS Code, select `.venv/bin/python` as the notebook kernel. The `flockdata` ke
 
 When changing a Python helper under `flock/`, restart the notebook kernel before rerunning the notebook. Re-executing the import cell alone does not reload modules already imported by that kernel.
 
-Other Poe tasks are `poetry run poe test` for pytest, `poetry run poe integration` for the opt-in full-notebook Papermill test, `poetry run poe misuse-workflow` to refresh candidate and notebook-input data, `poetry run poe prepare-article-review` to prepare the default IJ queue, `poetry run poe import-article-review path/to/review.csv` to validate and apply an IJ export, `poetry run poe notebook` to open JupyterLab, `poetry run poe execute` to run the notebook in place, `poetry run poe export` to export the saved notebook, and `poetry run poe verify` to check the editable package and kernel. `poetry run poe baseline` runs the two-mode Papermill comparison against the current accepted capture; use `poetry run poe baseline --help` for its options. To compare a parallel input tree such as `../redacted-data` with the accepted outputs, run `poetry run poe baseline --input-dir ../redacted-data --html`. The capture retains hashes for provenance; equality compares report outputs and source row counts, while ignoring input hashes and byte sizes.
+Other Poe tasks are `poetry run poe test` for pytest, `poetry run poe integration` for the opt-in full-notebook Papermill test, `poetry run poe misuse-workflow` to refresh candidate and notebook-input data, `poetry run poe prepare-article-review` to prepare the default IJ queue, `poetry run poe import-article-review path/to/review.csv` to validate and apply an IJ export, `poetry run poe notebook` to open JupyterLab, `poetry run poe execute` to execute and export into a fresh run directory, `poetry run poe export` to export the saved notebook, and `poetry run poe verify` to check the editable package and kernel. `poetry run poe baseline` runs the two-mode Papermill comparison against the current accepted capture; use `poetry run poe baseline --help` for its options. To compare a parallel input tree such as `../redacted-data` with the accepted outputs, run `poetry run poe baseline --input-dir ../redacted-data --html`. The capture retains hashes for provenance; equality compares report outputs and source row counts, while ignoring input hashes and byte sizes.
 
 Notebook execution uses a local loopback socket and loads the large CSVs into memory. Each output run records package versions and hashes of the source files/code used.
 

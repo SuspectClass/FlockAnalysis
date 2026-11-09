@@ -1,0 +1,94 @@
+"""Saved-artifact and isolated-run failure contracts, without private inputs."""
+import ast
+from pathlib import Path
+from types import SimpleNamespace
+
+import jupytext
+import nbformat
+import pytest
+
+from flock import runner
+from flock.report_export import validate_saved_execution, write_report
+
+
+def notebook():
+    return nbformat.v4.new_notebook(cells=[nbformat.v4.new_code_cell(
+        'value = 1', execution_count=1, outputs=[]
+    )])
+
+
+@pytest.mark.parametrize('problem', ['unexecuted', 'error', 'interrupted'])
+def test_export_rejects_incomplete_execution_before_writing(tmp_path, problem):
+    nb = notebook()
+    if problem == 'unexecuted':
+        nb.cells[0].execution_count = None
+    elif problem == 'error':
+        nb.cells[0].outputs = [nbformat.v4.new_output('error', ename='ValueError', evalue='failure', traceback=[])]
+    else:
+        nb.metadata.papermill = {'exception': False, 'end_time': None}
+    saved = tmp_path / 'executed.ipynb'
+    nbformat.write(nb, saved)
+    with pytest.raises(ValueError):
+        write_report(saved, tmp_path / 'exports')
+    assert not (tmp_path / 'exports').exists()
+
+
+def test_saved_complete_notebook_and_missing_pandoc(tmp_path, monkeypatch):
+    nb = notebook()
+    validate_saved_execution(nb)
+    saved = tmp_path / 'executed.ipynb'
+    nbformat.write(nb, saved)
+    monkeypatch.setattr('flock.report_export.shutil.which', lambda _: None)
+    with pytest.raises(RuntimeError, match='Pandoc'):
+        write_report(saved, tmp_path / 'exports')
+    assert not (tmp_path / 'exports').exists()
+
+
+def test_parameter_cell_is_literal_defaults_only():
+    nb = jupytext.read(str(runner.CODE_DIR / 'novi_flock_data_analysis.py'))
+    cells = [cell for cell in nb.cells if 'parameters' in cell.metadata.get('tags', [])]
+    assert len(cells) == 1
+    for statement in ast.parse(cells[0].source).body:
+        assert isinstance(statement, ast.Assign)
+        ast.literal_eval(statement.value)
+
+
+def test_run_preflight_and_failed_execution_retention(tmp_path, monkeypatch):
+    inputs = tmp_path / 'inputs'
+    runs = tmp_path / 'runs'
+    with pytest.raises(FileNotFoundError, match='Required inputs'):
+        runner.execute(input_dir=inputs, output_root=runs)
+    assert not runs.exists()
+    with pytest.raises(ValueError, match='outside'):
+        runner.execute(input_dir=inputs, output_root=inputs / 'exports')
+    required = [inputs / path.relative_to(runner.BASE_DIR / 'data') for path in (
+        *runner.DATASET_FILES.values(), runner.ROSTER, runner.SUPPLEMENTAL_AGENCY_DATA
+    )]
+    required += [inputs / 'derived' / 'misuse_notebook_input.csv',
+                 inputs / 'ij_alpr_abuse_all_2026_10_27.csv', inputs / 'novi' / 'foia' / 'N-example.md']
+    for path in required:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text('synthetic placeholder')
+    monkeypatch.setattr(runner.shutil, 'which', lambda _: '/synthetic/pandoc')
+    monkeypatch.setattr(runner.KernelSpecManager, 'get_kernel_spec', lambda self, _: SimpleNamespace(argv=['/wrong/python']))
+    with pytest.raises(ValueError, match='project Python'):
+        runner.execute(input_dir=inputs, output_root=runs)
+    assert not runs.exists()
+    monkeypatch.setattr(runner.KernelSpecManager, 'get_kernel_spec', lambda self, _: SimpleNamespace(argv=[runner.sys.executable]))
+    monkeypatch.setenv('FLOCK_INCLUDE_COMMENTARY', 'true')
+
+    def fail_execution(source, saved, **kwargs):
+        assert kwargs['parameters']['INCLUDE_COMMENTARY'] is False
+        assert runner.os.environ['FLOCK_INCLUDE_COMMENTARY'] == 'false'
+        assert Path(source).is_file()
+        Path(saved).write_text('retained failure artifact')
+        raise RuntimeError('synthetic kernel failure')
+
+    monkeypatch.setattr(runner.papermill, 'execute_notebook', fail_execution)
+    with pytest.raises(RuntimeError, match='synthetic kernel failure'):
+        runner.execute(input_dir=inputs, output_root=runs, commentary=False)
+    assert runner.os.environ['FLOCK_INCLUDE_COMMENTARY'] == 'true'
+    run, = runs.iterdir()
+    assert (run / 'executed.ipynb').read_text() == 'retained failure artifact'
+    assert '"status": "failed"' in (run / 'execution.json').read_text()
+    assert not (run / 'exports').exists()
