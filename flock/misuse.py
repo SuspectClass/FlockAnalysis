@@ -402,7 +402,7 @@ ARTICLE_RESULTS_FILE = EXPORTS_DIR / 'ij_alpr_abuse_article_review_results.csv'
 
 def collect_audit_names():
     """Read organization labels from both Flock network exports."""
-    names = set()
+    names: set[str] = set()
     for key in ('network_august', 'network_september'):
         path = DATASET_FILES[key]
         column = next((c for c in pd.read_csv(path, nrows=0, encoding='utf-8-sig').columns
@@ -417,7 +417,6 @@ def collect_audit_names():
 def build_match_file(output_path=MISUSE_MATCH_FILE):
     """Build candidate CSV while preserving human decisions and model reviews."""
     from .agreements import load_roster
-    from .rigor import fingerprint
     output_path = Path(output_path)
     reports, _ = load_misuse(MISUSE_FILE)
     roster, _ = load_roster()

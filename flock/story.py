@@ -235,7 +235,7 @@ def article_records(articles, outward_agencies, *, summary_overrides=None):
     return pd.DataFrame(rows)
 
 
-def parse_markdown_sections(markdown_text):
+def parse_markdown_sections(markdown_text: str) -> list[tuple[str, str]]:
     """Return level-two Markdown headings paired with their section bodies.
 
     Text before the first ``## `` heading is ignored. Each body continues to
@@ -243,7 +243,7 @@ def parse_markdown_sections(markdown_text):
     """
     sections = []
     current_title = None
-    current_lines = []
+    current_lines: list[str] = []
     for line in markdown_text.splitlines():
         if line.startswith("## "):
             if current_title is not None:

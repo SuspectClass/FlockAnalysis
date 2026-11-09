@@ -35,6 +35,8 @@ presidio-anonymizer = "2.2.366"
 pytest = "9.1.1"
 papermill = "2.7.0"
 jupytext = ">=1.17,<2"
+ruff = ">=0.14,<1"
+mypy = ">=1.13,<2"
 
 [build-system]
 requires = ["poetry-core>=2.0.0,<3.0.0"]
@@ -46,3 +48,19 @@ addopts = "-v --tb=short"
 markers = [
     "integration: tests that execute the full analysis notebook with Papermill",
 ]
+
+[tool.ruff]
+extend-exclude = [".notebook-baselines", "tmp", "*.ipynb"]
+
+[tool.ruff.lint]
+select = ["F"]
+
+[tool.mypy]
+python_version = "3.11"
+files = ["flock", "novi_flock_data_analysis.py", "scripts/export_report.py", "scripts/lint.py", "scripts/verify_project_setup.py"]
+ignore_missing_imports = true
+check_untyped_defs = true
+warn_return_any = true
+warn_unused_configs = true
+warn_redundant_casts = true
+warn_unused_ignores = true

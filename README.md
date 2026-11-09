@@ -295,3 +295,24 @@ make integration
 ```
 
 The repository does not publish or send the draft externally. The owner should review and edit the commentary before sharing the report.
+
+## Pyflakes checks
+
+Run `make lint` (or `poetry run python scripts/lint.py`) to check tracked Python
+sources, including the notebook source, with Ruff's Pyflakes (F) rules. Local untracked research
+scripts are left outside this check. Generated notebooks, baseline captures and
+`tmp/` are excluded. Check new Python files explicitly with
+`poetry run ruff check path/to/file.py` before staging them.
+
+## Type checks
+
+Run `make typecheck` (or `poetry run mypy`) to check `flock/`, the tracked
+notebook source, and the export, lint, and setup-verification entry points.
+MyPy targets Python 3.11, the declared minimum, and checks untyped function
+bodies. This is incremental typing: missing third-party stubs are allowed and
+unannotated interfaces still limit what it can prove. Tests and the remaining
+workflow/research scripts are outside the initial check scope. A passing check
+does not establish runtime support across all declared Python versions.
+
+Papermill's `INPUT_DIR` and `OUTPUT_DIR` remain literal string parameters;
+`INPUT_ROOT` and `OUTPUT_ROOT` are their derived Path values used by the report.

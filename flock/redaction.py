@@ -12,7 +12,7 @@ import re
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Iterable
+from typing import Iterable, Protocol, Sequence
 
 REDACTION = "[REDACTED]"
 DETAIL_FIELD = re.compile(r"(?im)^\s*([A-Za-z][A-Za-z0-9 _/#-]{0,40})\s*:[ \t]*")
@@ -236,9 +236,22 @@ class RedactionResult:
     counts: Counter[str]
 
 
+class AnalyzerResult(Protocol):
+    start: int
+    end: int
+    entity_type: str
+    score: float
+
+
+class Analyzer(Protocol):
+    def analyze(
+        self, *, text: str, language: str, entities: list[str], context: list[str]
+    ) -> Sequence[AnalyzerResult]: ...
+
+
 @dataclass
 class Redactor:
-    analyzer: object
+    analyzer: Analyzer
     _user_aliases: dict[str, str] = field(default_factory=dict, init=False, repr=False)
     _user_initial_counts: Counter[str] = field(default_factory=Counter, init=False, repr=False)
 
@@ -251,7 +264,9 @@ class Redactor:
         except ImportError as exc:
             raise RuntimeError("Install the optional redaction group and en_core_web_sm") from exc
         # Prevent Presidio's email recognizer from fetching a public suffix list.
-        tldextract.extract = tldextract.TLDExtract(suffix_list_urls=(), cache_dir=None)
+        # tldextract exposes a wrapped function here; Presidio accepts the callable
+        # extractor instance too. Preserve this offline-only replacement.
+        tldextract.extract = tldextract.TLDExtract(suffix_list_urls=(), cache_dir=None)  # type: ignore[assignment]
         nlp_engine = NlpEngineProvider(
             nlp_configuration={
                 "nlp_engine_name": "spacy",

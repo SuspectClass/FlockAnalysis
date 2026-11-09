@@ -1,4 +1,3 @@
-from pathlib import Path
 import csv
 import pytest
 from flock import get_db, query

@@ -150,7 +150,6 @@ class BaselineRunner(ABC):
         if path.suffix.lower() == ".png":
             try:
                 from PIL import Image
-                import io
                 image = Image.open(path).convert("RGBA")
                 return (image.size, image.tobytes())
             except ImportError:
@@ -241,7 +240,7 @@ class BaselineRunner(ABC):
         return {"equal": not differences, "difference_count": len(differences), "differences": differences}
 
 
-    def git_identity(self) -> dict[str, str]:
+    def git_identity(self) -> dict[str, str | dict[str, str]]:
         def git(*args: str) -> str:
             return subprocess.check_output(
                 ["git", *args], cwd=self.code_dir, text=True, stderr=subprocess.DEVNULL

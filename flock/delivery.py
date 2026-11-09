@@ -3,7 +3,7 @@ import json
 import shutil
 from datetime import datetime,timezone
 from pathlib import Path
-from .config import EXPORTS_DIR,DATASET_FILES
+from .config import EXPORTS_DIR
 from .rigor import runtime_versions, fingerprint
 from .analysis import export_tsv
 

@@ -4,6 +4,7 @@ __pycache__/
 .ipynb_checkpoints/
 novi_flock_data_analysis.ipynb
 .pytest_cache/
+.mypy_cache/
 .env
 .DS_Store
 *.log

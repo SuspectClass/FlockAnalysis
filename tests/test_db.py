@@ -1,4 +1,3 @@
-from pathlib import Path
 import pytest
 from flock import get_db, dataset_inventory
 

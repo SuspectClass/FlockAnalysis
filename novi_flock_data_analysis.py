@@ -81,24 +81,24 @@ IJ_REPORTS_END_MONTH = '2026-09'
 # %%
 from pathlib import Path
 
-INPUT_DIR = Path(INPUT_DIR).expanduser()
-if not INPUT_DIR.is_absolute():
-    INPUT_DIR = (CODE_DIR / INPUT_DIR).resolve()
-OUTPUT_DIR = Path(OUTPUT_DIR).expanduser()
-if not OUTPUT_DIR.is_absolute():
-    OUTPUT_DIR = (CODE_DIR / OUTPUT_DIR).resolve()
-EXPORTS_DIR = OUTPUT_DIR
+INPUT_ROOT = Path(INPUT_DIR).expanduser()
+if not INPUT_ROOT.is_absolute():
+    INPUT_ROOT = (CODE_DIR / INPUT_ROOT).resolve()
+OUTPUT_ROOT = Path(OUTPUT_DIR).expanduser()
+if not OUTPUT_ROOT.is_absolute():
+    OUTPUT_ROOT = (CODE_DIR / OUTPUT_ROOT).resolve()
+EXPORTS_DIR = OUTPUT_ROOT
 DEFAULT_DATA_DIR = BASE_DIR / 'data'
 AUDIT_SOURCES = {
-    name: INPUT_DIR / path.relative_to(DEFAULT_DATA_DIR)
+    name: INPUT_ROOT / path.relative_to(DEFAULT_DATA_DIR)
     for name, path in DEFAULT_DATASET_FILES.items()
 }
-SUPPLEMENTAL_AGENCY_SOURCE = INPUT_DIR / SUPPLEMENTAL_AGENCY_DATA.relative_to(DEFAULT_DATA_DIR)
-ICE_ROSTER_SOURCE = INPUT_DIR / DEFAULT_ROSTER.relative_to(DEFAULT_DATA_DIR)
-IJ_REVIEW_SOURCE = INPUT_DIR / 'derived' / 'misuse_notebook_input.csv'
-FOIA_RECORD_FILES = tuple(sorted((INPUT_DIR / 'novi' / 'foia').glob('N*.md')))
+SUPPLEMENTAL_AGENCY_SOURCE = INPUT_ROOT / SUPPLEMENTAL_AGENCY_DATA.relative_to(DEFAULT_DATA_DIR)
+ICE_ROSTER_SOURCE = INPUT_ROOT / DEFAULT_ROSTER.relative_to(DEFAULT_DATA_DIR)
+IJ_REVIEW_SOURCE = INPUT_ROOT / 'derived' / 'misuse_notebook_input.csv'
+FOIA_RECORD_FILES = tuple(sorted((INPUT_ROOT / 'novi' / 'foia').glob('N*.md')))
 if not FOIA_RECORD_FILES:
-    raise FileNotFoundError(f'No FOIA records found in {INPUT_DIR / "novi" / "foia"}')
+    raise FileNotFoundError(f'No FOIA records found in {INPUT_ROOT / "novi" / "foia"}')
 
 _study_start_date = date.fromisoformat(STUDY_START)
 _study_end_date = date.fromisoformat(STUDY_END) - timedelta(days=1)
@@ -133,13 +133,11 @@ import sys
 import subprocess
 import logging
 import re
-import textwrap
-import html
 import pandas as pd
 import matplotlib.pyplot as plt
 import matplotlib.dates as mdates
 from matplotlib.ticker import StrMethodFormatter
-from IPython.display import display, Markdown, HTML
+from IPython.display import display, Markdown
 
 code_dir = Path.cwd() if (Path.cwd() / 'flock').is_dir() else Path.cwd() / 'code'
 _git_setup_check = subprocess.run(
@@ -1161,7 +1159,7 @@ for article_row in agency_article_records.itertuples(index=False):
         if part
     ]
     if incident_parts and re.fullmatch(r'\d+ reported incidents?', incident_parts[0]):
-        incident_count = int(re.match(r'\d+', incident_parts.pop(0)).group())
+        incident_count = int(incident_parts.pop(0).split()[0])
     category = incident_parts[0] if incident_parts else 'Category not specified'
     month_year = incident_parts[1] if len(incident_parts) > 1 else 'Date not specified'
     brief_description = article_row.summary.strip() or article_row.source_title
@@ -1281,7 +1279,10 @@ for foia_record_file in foia_record_files:
             line = re.sub(r'^(# )(?:✅|0️⃣|～|🏳️)\s*', r'\1', line)
         record_lines.append(line)
     record_text = '\n'.join(record_lines).strip()
-    record_text = re.sub(r'(?m)^(#{1,4}) ', lambda match: f'##{match.group(1)} ', record_text)
+    def _deepen_heading(match: re.Match[str]) -> str:
+        return f'##{match.group(1)} '
+
+    record_text = re.sub(r'(?m)^(#{1,4}) ', _deepen_heading, record_text)
     foia_appendix_sections.append(record_text)
 display(Markdown('\n\n---\n\n'.join(foia_appendix_sections)))
 
@@ -1437,7 +1438,7 @@ output_dir = write_outputs(
         'start_inclusive': SUPPLEMENTAL_START,
         'end_exclusive': SUPPLEMENTAL_END,
     },
-    output_dir=OUTPUT_DIR,
+    output_dir=OUTPUT_ROOT,
 )
 logger.info('Analysis outputs written to %s', output_dir)
 
@@ -1450,7 +1451,7 @@ executive_summary_text = (
 )
 preview_deferred_markdown('executive-summary', executive_summary_text)
 _report_paths = write_report(
-    NOTEBOOK_PATH, OUTPUT_DIR,
+    NOTEBOOK_PATH, OUTPUT_ROOT,
     deferred_markdown={'executive-summary': executive_summary_text},
 )
 

@@ -11,6 +11,12 @@ setup:
 test:
 	$(POETRY) run python -m pytest
 
+lint:
+	$(POETRY) run python scripts/lint.py
+
+typecheck:
+	$(POETRY) run mypy
+
 integration:
 	FLOCK_RUN_NOTEBOOK_INTEGRATION=1 $(POETRY) run python -m pytest -m integration
 

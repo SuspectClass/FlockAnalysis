@@ -12,7 +12,7 @@ from pathlib import Path
 import pandas as pd
 
 from .agreements import identity
-from .config import BASE_DIR, DATASET_FILES, EXPORTS_DIR
+from .config import BASE_DIR, DATASET_FILES
 
 CODE_DIR = Path(__file__).resolve().parents[1]
 ARTICLE_REVIEW_STORE = BASE_DIR / "data" / "ij_article_review_overrides.csv"
@@ -67,7 +67,7 @@ def _known_articles(source_file=MISUSE_SOURCE_FILE):
     if "original_source_url" not in frame:
         raise ValueError(f"Review input must contain original_source_url: {source_file}")
     urls = set(frame.original_source_url.str.strip())
-    incidents = {}
+    incidents: dict[str, set[str]] = {}
     if "incident_id" in frame:
         for row in frame[["original_source_url", "incident_id"]].to_dict("records"):
             incidents.setdefault(row["original_source_url"].strip(), set()).add(row["incident_id"].strip())
@@ -93,7 +93,7 @@ def _validate(rows, *, source_file=MISUSE_SOURCE_FILE):
     known_urls, incidents = _known_articles(source_file)
     allowed = _allowed_agencies()
     seen = set()
-    rows_by_url = {}
+    rows_by_url: dict[str, list[dict[str, str]]] = {}
     for line, source in enumerate(rows, start=2):
         if str(source.get("schema_version", "")).strip() != "1":
             raise ValueError(f"Row {line}: schema_version must be 1.")
@@ -262,7 +262,7 @@ def load_review_overrides(store_path=ARTICLE_REVIEW_STORE):
     """Return stored review rows grouped by URL and record type."""
     if not Path(store_path).is_file():
         return {}
-    grouped = {}
+    grouped: dict[str, dict[str, list[dict[str, str]]]] = {}
     for row in _read_csv(store_path):
         grouped.setdefault(row.get("original_source_url", ""), {}).setdefault(row.get("record_type", ""), []).append(row)
     return grouped
