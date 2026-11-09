@@ -642,9 +642,46 @@ class BaselineRunner(ABC):
         return result
 
 
+    def cleanup(self, *, dry_run: bool = False, keep: int = 5) -> dict:
+        """Remove older capture directories while preserving aliases and newest captures."""
+        if keep < 0:
+            raise ValueError("keep must be non-negative")
+        root = self._baseline_root().resolve()
+        if not root.exists():
+            return {"dry_run": dry_run, "kept": [], "removed": []}
+        protected = {
+            (root / name).resolve()
+            for name in (".current", ".latest", "current")
+            if (root / name).is_symlink()
+        }
+        captures = []
+        # Read and validate all manifests before making any deletion.
+        for path in root.iterdir():
+            if path.is_symlink() or not path.is_dir():
+                continue
+            manifest = path / "manifest.json"
+            if not manifest.is_file():
+                continue
+            metadata = json.loads(manifest.read_text(encoding="utf-8"))
+            captured = datetime.fromisoformat(metadata["captured_at_utc"])
+            if captured.tzinfo is None:
+                raise ValueError(f"Capture timestamp has no timezone: {manifest}")
+            captures.append((captured, path))
+        captures.sort(key=lambda item: (item[0], item[1].name), reverse=True)
+        protected.update(path for _, path in captures[:keep])
+        kept = [path for _, path in captures if any(target.is_relative_to(path) for target in protected)]
+        removed = [path for _, path in captures if path not in kept]
+        if not dry_run:
+            for path in removed:
+                shutil.rmtree(path)
+        return {"dry_run": dry_run, "kept": list(map(str, kept)), "removed": list(map(str, removed))}
+
     def _cli(self) -> None:
         parser = argparse.ArgumentParser(description=__doc__)
         subparsers = parser.add_subparsers(dest="command", required=True)
+        cleanup_parser = subparsers.add_parser("cleanup", help="Keep the newest five captures and alias targets; delete older captures")
+        cleanup_parser.add_argument("--dry-run", action="store_true", help="List captures without deleting")
+        cleanup_parser.add_argument("--keep", type=int, default=5, help="Number of newest captures to retain (default: 5)")
         capture_parser = subparsers.add_parser("capture", help="Capture an immutable baseline")
         capture_parser.add_argument("destination", type=Path, help="New, non-existing baseline directory")
         capture_parser.add_argument("--input-dir", type=Path, help="Alternative project data root to capture")
@@ -676,7 +713,9 @@ class BaselineRunner(ABC):
             help=f"Jupyter kernel to use (default: {self.default_kernel_name}; override with {self.kernel_env_var})",
         )
         args = parser.parse_args()
-        if args.command == "capture":
+        if args.command == "cleanup":
+            print(json.dumps(self.cleanup(dry_run=args.dry_run, keep=args.keep), indent=2))
+        elif args.command == "capture":
             if args.input_dir is not None:
                 self.configure_input_dir(args.input_dir)
             self.capture(args.destination, args.kernel_name)

@@ -278,6 +278,14 @@ make baseline ARGS="--accept"
 make baseline ARGS="--accept .notebook-baselines/my-review"
 ```
 
+Clean up older snapshots with `poetry run notebook-baseline cleanup`, or preview
+the planned removals with `poetry run notebook-baseline cleanup --dry-run`.
+Cleanup keeps the five newest captures by manifest capture time and any capture
+targeted by `.current`, `.latest`, or the legacy `current` symlink. It removes
+whole older capture directories. Loose files, symlinks, and directories without
+a `manifest.json` are left alone. Invalid capture manifests abort cleanup before
+deletion. Use `--keep N` to choose a different retention count.
+
 Every capture directory remains unchanged after creation. The aliases `.latest` and `.current` and all captures are local and ignored by Git. The Phase 0 capture remains the fixed pre-refactor reference; it is separate from the routine `.current` review baseline.
 
 The full Papermill integration check is opt-in because it executes both complete analyses:
