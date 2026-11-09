@@ -37,10 +37,12 @@
 #   - [✅] Review and finalize article export TSV format
 # - [❌] Add "since we last spoke" section
 #   - Can't do this because our data is all from Aug
-# - [ ] Review and rework asks
-#   - [ ] Review policy recommendations against: https://www.aclu.org/documents/community-control-over-police-surveillance-model-bill
-#   - [ ] Consider firmer recommendations on auditing and suspending in the meantime
-#   - [ ] Consider firmer recommendations on external sharing policy and suspending external access in the meantime
+# - [✅] Review and rework asks
+#   - [✅] Review policy recommendations against: https://www.aclu.org/documents/community-control-over-police-surveillance-model-bill
+#   - [✅] Consider firmer recommendations on auditing and suspending in the meantime
+#   - [✅] Consider firmer recommendations on external sharing policy and suspending external access in the meantime
+# - [ ] Get and incorporate final FOIA response for existing protections
+# - [ ] Think about liability angle
 # - [ ] Proofread Appendices
 # - [ ] Decide how to share data tables
 # - [ ] Reproducible runs
