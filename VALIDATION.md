@@ -100,3 +100,12 @@ To reproduce the prepared misuse tables, run `make misuse-workflow` from `code/`
 - `flock/config.py` maps the audit, sharing, and event CSVs to the Drive IDs in those records. The August network CSV records both source links because it combines the Aug 1–15 and Aug 16–31 exports.
 - The notebook executed end-to-end with the updated appendix, and `make export` regenerated the Markdown and DOCX reports. `source_manifest.tsv` records the updated URLs and local row counts.
 - `git diff --check` passed.
+
+## Explicit report/export contracts (November 9, 2026)
+
+- `flock/report_contract.py` declares required templates, parameters, displayed tables, figures/alt text, TSVs, and final artifacts. Export filters code outputs by explicit `flock_report_v1` identity; logs, implicit previews and internal-cell outputs are omitted.
+- `poetry run poe check`: Ruff and MyPy (25 source files) passed; 47 tests passed, 1 private integration test deselected. The final defensive identity-validation change and its additional test passed all 12 focused contract tests afterward.
+- Both Papermill baseline modes completed for candidate `2026-11-10T01:42:44Z` against the existing accepted baseline. Exactly two comparison differences remain: the Markdown report in each mode contains descriptive alt text on its nine images. Removing only the image descriptions makes each report byte-identical. Analytical tables, PNG pixels and all other compared artifacts match.
+- Word document XML is identical after excluding only image description attributes, including all text, table structure and image sizes. Nine accessibility descriptions match the declared figures. No rendered page comparison was performed; LibreOffice is not installed locally.
+- The baseline comparator was not loosened, and the candidate has not been accepted. Use `poetry run poe baseline-html .notebook-baselines/.current .notebook-baselines/.latest` to inspect it, then accept separately after review.
+- Older executed notebooks need a fresh execution to acquire the required saved-output metadata. Re-export into the original complete artifact bundle; missing supporting tables/run files fail validation.

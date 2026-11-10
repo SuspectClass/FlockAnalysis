@@ -152,7 +152,7 @@ _git_setup_check = subprocess.run(
 if _git_setup_check.returncode and _git_setup_check.stdout.strip():
     display(Markdown(_git_setup_check.stdout))
 from flock.db import get_db, query
-from flock.report_display import ReportDisplay
+from flock.report_display import ReportDisplay, report_markdown
 from flock.agreements import load_roster, crosswalk, identity
 from flock.rigor import prepare, quality, manifest, reconciliation, event_details
 from flock.study import DETAIL_COLUMNS
@@ -245,7 +245,7 @@ novi_documentation_detail = query(f'''SELECT {DETAIL_COLUMNS},
 # Headline count uses the primary window; this detail is reused for safeguards.
 novi_search_count = len(novi_documentation_detail)
 
-display(Markdown(notebook_markdown_template('novi-flock-usage-intro', globals(), notebook_path=NOTEBOOK_PATH)))
+report_markdown(notebook_markdown_template('novi-flock-usage-intro', globals(), notebook_path=NOTEBOOK_PATH), 'novi-flock-usage-intro')
 
 # %% alt="Chart values and scope are described in the adjacent notebook text and exported tables."
 daily_activity = query('''SELECT 'Organization audit' AS source, agency_group, local_date,count(*) AS rows
@@ -360,7 +360,7 @@ michigan_statewide_agency_search_share_pct = int(michigan_group_search_counts.ge
 # The remaining local Michigan agency labels are treated as outside Oakland County.
 michigan_outside_oakland_county_search_share_pct = int(michigan_group_search_counts.get('Other Michigan agencies', 0)) / michigan_search_count
 
-display(Markdown(notebook_markdown_template('comparison-share-note', globals(), notebook_path=NOTEBOOK_PATH)))
+report_markdown(notebook_markdown_template('comparison-share-note', globals(), notebook_path=NOTEBOOK_PATH), 'comparison-share-note')
 novi_search_share_pct = novi_search_count / combined_recorded_search_count
 fig, ax = plt.subplots(figsize=(8, 5.2), layout='constrained')
 share_wedges, _ = ax.pie(
@@ -503,7 +503,7 @@ immigration_summary = immigration_categories.iloc[0]
 outside_agency_immigration_search_count = int(immigration_summary.immigration_rows)
 outside_agency_immigration_civil_search_count = int(immigration_summary.civil_rows)
 outside_agency_immigration_criminal_search_count = int(immigration_summary.criminal_rows)
-display(Markdown(notebook_markdown_template('novi-immigration-summary', globals(), notebook_path=NOTEBOOK_PATH)))
+report_markdown(notebook_markdown_template('novi-immigration-summary', globals(), notebook_path=NOTEBOOK_PATH), 'novi-immigration-summary')
 report_display.preview_table(
     immigration_agencies,
     'Outside agencies with immigration-related searches',
@@ -511,6 +511,7 @@ report_display.preview_table(
     limit=50,
     rename={'org_name': 'Outside agency', 'immigration_rows': 'Immigration-related searches'},
     export_name='immigration_agencies.tsv',
+    name='immigration-agencies',
 )
 
 # %% [markdown] tags=["markdown-template:ij-risks-summary"]
@@ -601,7 +602,7 @@ ij_all_date_range_label = f'{ij_all_date_start:%B %Y}–{ij_all_date_end:%B %Y}'
 ij_chart_date_start_label = pd.Period(IJ_REPORTS_START_MONTH, freq='M').to_timestamp().strftime('%B %Y')
 ij_chart_date_end_label = pd.Period(IJ_REPORTS_END_MONTH, freq='M').to_timestamp().strftime('%B %Y')
 ij_excluded_partial_month_label = 'October 2026'
-display(Markdown(notebook_markdown_template('ij-risks-summary', globals(), notebook_path=NOTEBOOK_PATH)))
+report_markdown(notebook_markdown_template('ij-risks-summary', globals(), notebook_path=NOTEBOOK_PATH), 'ij-risks-summary')
 
 # %% alt="Pie chart of all IJ database incidents in the supplied export, grouped by reviewed report type where available."
 ij_incident_type_counts = ij_all_incidents.incident_type.value_counts()
@@ -709,7 +710,7 @@ documentation_search_count = int(documentation_counts.sum())
 documentation_missing_case_and_reason_search_count = int(documentation_counts.loc['Neither'])
 documentation_gap_pct = documentation_missing_case_and_reason_search_count / documentation_search_count
 
-display(Markdown(notebook_markdown_template('documentation-requirements', globals(), notebook_path=NOTEBOOK_PATH)))
+report_markdown(notebook_markdown_template('documentation-requirements', globals(), notebook_path=NOTEBOOK_PATH), 'documentation-requirements')
 documentation_chart_total = int(documentation_counts.sum())
 documentation_chart_colors = ['#27658A', '#6B9E78', '#D6A84B', '#B84A4A']
 fig, ax = plt.subplots(figsize=(8.5, 5.2), layout='constrained')
@@ -748,7 +749,7 @@ figman.render(fig, 'novi_directive_documentation')
 
 # %%
 if INCLUDE_COMMENTARY:
-    display(Markdown(notebook_markdown_template('novi-safeguards-commentary', globals(), notebook_path=NOTEBOOK_PATH)))
+    report_markdown(notebook_markdown_template('novi-safeguards-commentary', globals(), notebook_path=NOTEBOOK_PATH), 'novi-safeguards-commentary')
 
 # %% [markdown]
 # # What safeguards are in place to prevent misuse by agencies we share with?
@@ -804,7 +805,7 @@ outward_agencies_added_during_event_log_period_count = int((
     & access_agency_history.in_final_snapshot
 ).sum())
 
-display(Markdown(notebook_markdown_template('sharing-access-overview', globals(), notebook_path=NOTEBOOK_PATH)))
+report_markdown(notebook_markdown_template('sharing-access-overview', globals(), notebook_path=NOTEBOOK_PATH), 'sharing-access-overview')
 
 # %% [markdown]
 # ## How are agencies approved?
@@ -841,7 +842,7 @@ outward_agencies_assumed_preexisting_count = (
 )
 share_event_log_start_date_label = share_event_log_start.strftime('%B %-d')
 
-display(Markdown(notebook_markdown_template('share-approval-settings', globals(), notebook_path=NOTEBOOK_PATH)))
+report_markdown(notebook_markdown_template('share-approval-settings', globals(), notebook_path=NOTEBOOK_PATH), 'share-approval-settings')
 access_path_order = access_timeline.columns.tolist()
 fig, ax = plt.subplots(figsize=(11, 5.4), layout='constrained')
 ax.stackplot(
@@ -929,7 +930,7 @@ outward_agency_with_accepted_ij_report_pct = (
 )
 ij_matched_agency_search_count = int(misuse_outward_sharing.august_search_rows)
 ij_matched_agency_search_share_pct = ij_matched_agency_search_count / outside_agency_search_count
-display(Markdown(notebook_markdown_template('misuse-sharing-summary', globals(), notebook_path=NOTEBOOK_PATH)))
+report_markdown(notebook_markdown_template('misuse-sharing-summary', globals(), notebook_path=NOTEBOOK_PATH), 'misuse-sharing-summary')
 
 
 # %% [markdown]
@@ -1033,7 +1034,7 @@ outward_agency_with_ice_287g_match_share_pct = (
 ice_287g_matched_outside_search_count = int(ice_287g_searches.roster_matched_rows)
 ice_287g_matched_outside_search_share_pct = ice_287g_matched_outside_search_count / outside_agency_search_count
 ice_287g_matched_outside_immigration_search_count = int(ice_287g_searches.roster_matched_immigration_rows)
-display(Markdown(notebook_markdown_template('287g-network-context', globals(), notebook_path=NOTEBOOK_PATH)))
+report_markdown(notebook_markdown_template('287g-network-context', globals(), notebook_path=NOTEBOOK_PATH), '287g-network-context')
 
 # %% [markdown] tags=["markdown-template:external-agency-commentary"]
 # ## External Agency Safeguards Commentary
@@ -1041,7 +1042,7 @@ display(Markdown(notebook_markdown_template('287g-network-context', globals(), n
 
 # %%
 if INCLUDE_COMMENTARY:
-    display(Markdown(notebook_markdown_template('external-agency-commentary', globals(), notebook_path=NOTEBOOK_PATH)))
+    report_markdown(notebook_markdown_template('external-agency-commentary', globals(), notebook_path=NOTEBOOK_PATH), 'external-agency-commentary')
 
 # %% [markdown] tags=["markdown-template:conclusion-and-asks"]
 # # Conclusion and Asks (Commentary)
@@ -1066,7 +1067,7 @@ if INCLUDE_COMMENTARY:
 
 # %%
 if INCLUDE_COMMENTARY:
-    display(Markdown(notebook_markdown_template('conclusion-and-asks', globals(), notebook_path=NOTEBOOK_PATH)))
+    report_markdown(notebook_markdown_template('conclusion-and-asks', globals(), notebook_path=NOTEBOOK_PATH), 'conclusion-and-asks')
 
 # %% [markdown]
 # # Appendix: methods, sources, and FAQ
@@ -1124,6 +1125,7 @@ report_display.display_table(
         columns={'org_name': 'Agency label', 'rows': 'Recorded searches'}
     ).reset_index(drop=True),
     'Agency labels classified as Oakland County',
+    name='oakland-agencies',
 )
 
 # %% [markdown]
@@ -1181,7 +1183,7 @@ for article_row in agency_article_records.itertuples(index=False):
             f" ([{supplementary_source['text']}]({supplementary_source['url']}))"
         )
     article_bullets.append(bullet)
-display(Markdown(chr(10).join(article_bullets)))
+report_markdown(chr(10).join(article_bullets), 'article-appendix')
 
 # Export one flat row per accepted incident–article–agency match. The IJ incident
 # ID is the row's stable incident key; agency-level counts repeat on its rows.
@@ -1289,7 +1291,7 @@ for foia_record_file in foia_record_files:
 
     record_text = re.sub(r'(?m)^(#{1,4}) ', _deepen_heading, record_text)
     foia_appendix_sections.append(record_text)
-display(Markdown('\n\n---\n\n'.join(foia_appendix_sections)))
+report_markdown('\n\n---\n\n'.join(foia_appendix_sections), 'foia-appendix')
 
 # %% [markdown] tags=["report_internal"]
 # # Internal: Supporting audit tables

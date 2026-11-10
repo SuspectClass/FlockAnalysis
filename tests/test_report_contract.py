@@ -1,0 +1,155 @@
+"""Required report content, filtering, and figure identity failure contracts."""
+from copy import deepcopy
+
+from matplotlib.figure import Figure
+import nbformat
+import pandas as pd
+import pytest
+
+from flock.report_contract import (
+    COMMENTARY_TEMPLATES, FIGURES, OUTPUT_KEY, REPORT_TABLES, REQUIRED_ARTIFACTS,
+    TEMPLATES, validate_artifacts, validate_templates,
+)
+from flock.report_display import ReportDisplay
+from flock.report_export import (
+    DEFERRED_MARKDOWN_MIME, filter_report_outputs, validate_report_outputs,
+)
+from flock.plots import FigureManager
+
+
+def output(kind, name, text='intended'):
+    mime = {'markdown': 'text/markdown', 'table': 'text/html', 'figure': 'image/png'}[kind]
+    identity = {'kind': kind, 'name': name}
+    if kind == 'figure':
+        identity['alt'] = FIGURES[name]
+    return nbformat.v4.new_output('display_data', data={mime: text}, metadata={OUTPUT_KEY: identity})
+
+
+def report_notebook(commentary=True):
+    cells = [nbformat.v4.new_markdown_cell('Template {' + name + '}', metadata={
+        'tags': ['markdown-template:' + name]}) for name in TEMPLATES]
+    names = set(TEMPLATES) - {'executive-summary'}
+    if not commentary:
+        names -= COMMENTARY_TEMPLATES
+    cells += [nbformat.v4.new_code_cell('render', outputs=[output('markdown', name)])
+              for name in sorted(names | {'article-appendix', 'foia-appendix'})]
+    cells += [nbformat.v4.new_code_cell('render', outputs=[output('figure', name)]) for name in FIGURES]
+    cells += [nbformat.v4.new_code_cell('render', outputs=[output('table', name)]) for name in REPORT_TABLES]
+    cells += [nbformat.v4.new_code_cell('finalize', metadata={'tags': ['report_internal']}, outputs=[
+        nbformat.v4.new_output('display_data', data={DEFERRED_MARKDOWN_MIME: {
+            'executive-summary': 'Resolved summary' if commentary else ''
+        }})])]
+    return nbformat.v4.new_notebook(cells=cells)
+
+
+@pytest.mark.parametrize('commentary', [True, False])
+def test_required_report_outputs_and_internal_precedence(commentary):
+    nb = report_notebook(commentary)
+    validate_templates(nb)
+    validate_report_outputs(nb)
+    nb.cells.append(nbformat.v4.new_code_cell('debug', metadata={'tags': ['report_internal']},
+                                            outputs=[deepcopy(nb.cells[-2].outputs[0])]))
+    validate_report_outputs(nb)
+    nb.cells[-1].metadata.tags = []
+    with pytest.raises(ValueError, match='duplicate'):
+        validate_report_outputs(nb)
+
+
+@pytest.mark.parametrize('problem', ['missing', 'duplicate', 'empty', 'alt'])
+def test_incomplete_report_outputs_fail(problem):
+    nb = report_notebook()
+    index = next(i for i, cell in enumerate(nb.cells) if cell.get('outputs')
+                 and cell.outputs[0].metadata.get(OUTPUT_KEY, {}).get('kind') == 'figure')
+    if problem == 'missing':
+        nb.cells.pop(index)
+    elif problem == 'duplicate':
+        nb.cells.append(deepcopy(nb.cells[index]))
+    elif problem == 'empty':
+        nb.cells[index].outputs[0].data['image/png'] = ''
+    else:
+        nb.cells[index].outputs[0].metadata[OUTPUT_KEY]['alt'] = ''
+    with pytest.raises(ValueError):
+        validate_report_outputs(nb)
+
+
+def test_template_duplicates_and_missing_template_fail():
+    nb = report_notebook()
+    nb.cells.append(deepcopy(nb.cells[0]))
+    with pytest.raises(ValueError, match='unique'):
+        validate_templates(nb)
+    nb.cells.pop()
+    nb.cells.pop(0)
+    with pytest.raises(ValueError, match='inventory'):
+        validate_templates(nb)
+
+
+def test_only_explicit_report_representations_survive_filtering():
+    marked = output('markdown', 'article-appendix')
+    marked.data['text/html'] = '<b>UNINTENDED HTML</b>'
+    nb = nbformat.v4.new_notebook(cells=[
+        nbformat.v4.new_code_cell('debug', outputs=[
+            nbformat.v4.new_output('stream', text='PRIVATE LOG'),
+            nbformat.v4.new_output('execute_result', data={'text/html': '<table>QA</table>'}, execution_count=1),
+            marked,
+        ]),
+        nbformat.v4.new_code_cell('internal', metadata={'tags': ['report_internal']},
+                                 outputs=[output('markdown', 'foia-appendix')]),
+    ])
+    filter_report_outputs(nb)
+    assert len(nb.cells[0].outputs) == 1
+    assert nb.cells[0].outputs[0].data == {'text/markdown': 'intended'}
+    assert nb.cells[1].outputs == []
+
+
+def test_artifact_inventory_requires_every_file_and_nonempty_bytes(tmp_path):
+    with pytest.raises(ValueError, match='Missing or empty'):
+        validate_artifacts(tmp_path)
+    for name in REQUIRED_ARTIFACTS:
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b'synthetic fixture')
+    validate_artifacts(tmp_path)
+    (tmp_path / REQUIRED_ARTIFACTS[0]).write_bytes(b'')
+    with pytest.raises(ValueError, match='Missing or empty'):
+        validate_artifacts(tmp_path)
+
+
+def test_figure_identity_alt_and_numbering(tmp_path, monkeypatch):
+    captured = []
+    monkeypatch.setattr('flock.plots.display', lambda fig, **kwargs: captured.append(kwargs))
+    manager = FigureManager(tmp_path)
+    fig = Figure()
+    ax = fig.subplots()
+    ax.set_title('Existing title')
+    name = next(iter(FIGURES))
+    manager.render(fig, name)
+    assert ax.get_title() == 'Figure 1. Existing title'
+    assert captured[0]['metadata'][OUTPUT_KEY]['alt'] == FIGURES[name]
+    with pytest.raises(ValueError, match='Duplicate'):
+        manager.render(fig, name)
+    with pytest.raises(ValueError, match='alt text'):
+        manager.render(fig, 'unregistered')
+    with pytest.raises(ValueError, match='Invalid'):
+        manager.render(fig, '../escape')
+    assert manager.number == 1
+
+
+def test_qa_preview_has_no_report_identity(monkeypatch):
+    captured = []
+    monkeypatch.setattr('flock.report_display.display', lambda obj, **kwargs: captured.append(kwargs))
+    renderer = ReportDisplay()
+    frame = pd.DataFrame({'count': [1, 2]})
+    renderer.preview_table(frame, 'QA', limit=1)
+    assert captured == [{}]
+    renderer.display_table(frame, 'Report caption', name='oakland-agencies')
+    assert captured[-1]['metadata'][OUTPUT_KEY] == {'kind': 'table', 'name': 'oakland-agencies'}
+    assert renderer._table_number == 1
+
+
+def test_malformed_output_identity_fails_clearly():
+    nb = report_notebook()
+    cell = next(cell for cell in nb.cells if cell.get('outputs')
+                and OUTPUT_KEY in cell.outputs[0].metadata)
+    cell.outputs[0].metadata[OUTPUT_KEY]['name'] = ['not', 'a', 'name']
+    with pytest.raises(ValueError, match='must be strings'):
+        validate_report_outputs(nb)

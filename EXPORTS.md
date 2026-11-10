@@ -1,15 +1,15 @@
 # Novi analysis outputs
 
-The notebook is the report source. Run it with `INCLUDE_COMMENTARY` on or off to choose the narrative mode, then save the executed notebook and run its final export cell. That cell writes `Novi_Flock_Analysis.md` from the rendered notebook and creates `Novi_Flock_Analysis.docx` from that Markdown. The Markdown is the reader-facing report source for both formats; the DOCX is a review copy.
+The notebook is the report source. Run it with `INCLUDE_COMMENTARY` on or off to choose the narrative mode, then save the completed notebook and run `poetry run poe export`. The exporter writes `Novi_Flock_Analysis.md` from the rendered notebook and creates `Novi_Flock_Analysis.docx` from that Markdown. The Markdown is the reader-facing report source for both formats; the DOCX is a review copy.
 
 ## The two useful outputs
 
 - **Story report:** [`novi_flock_data_analysis.ipynb`](novi_flock_data_analysis.ipynb), with the draft owner commentary available for review.
 - **Markdown report:** `../exports/novi-analysis/Novi_Flock_Analysis.md`, a rendered report with charts, tables, and captions. Its chart images are stored beside it in `Novi_Flock_Analysis_files/` so the Markdown remains portable.
 - **Article and incident table:** [`../exports/novi-analysis/agency_article_appendix.tsv`](../exports/novi-analysis/agency_article_appendix.tsv), with one row per accepted incident–article–agency match. Incident details, the Flock agency name, article URL, and IJ entry label are separate fields; the IJ entry label is often a location/month label rather than the news headline. `date_display` and `date_raw` preserve IJ’s date fields, with reviewed display-date corrections applied to `date_display`. `correction_summary` names any reviewed field changes and their recorded reason; it is blank when no corrections were applied. `data_source` identifies the incident dataset (currently `IJ`). `novi_searches_august` is the agency-level Novi search count and repeats for each incident row. Agency incident and article counts can be derived by grouping on `flock_agency` and counting distinct incident IDs and article URLs. Supplementary citations and review workflow status are excluded from this table for now.
-- **Word review copy:** `../exports/novi-analysis/Novi_Flock_Analysis.docx`, generated from the Markdown report by the notebook’s final cell. Requires Pandoc.
+- **Word review copy:** `../exports/novi-analysis/Novi_Flock_Analysis.docx`, generated from the Markdown report by the saved-notebook exporter. Requires Pandoc.
 
-For command-line notebook execution, run `.venv/bin/python scripts/export_report.py` after `nbconvert` finishes; this exports the outputs from the newly saved notebook. The script also shows its options with `--help`.
+For automated execution, `poetry run poe execute` runs tracked source in a fresh directory and exports after saving the completed notebook. Its `exports/` folder contains the complete bundle; the paths below show the interactive defaults. `poetry run poe export --help` shows saved-notebook export options.
 
 ## Supporting files
 
@@ -37,3 +37,14 @@ Agency geography overrides are maintained in `../data/supplemental_agency_data.c
 - A network-audit row is surveillance activity involving Novi’s shared Flock system whether or not it returned a result. The logs do not show hits, particular camera images, or later disclosures.
 
 See the notebook’s Methods and FAQ for the full definitions, limitations, and source links. See `VALIDATION.md` for checks performed on the current notebook.
+
+## Enforced export inventory
+
+`flock/report_contract.py` declares the required templates, named displayed
+outputs, figures/alt text, analytical TSVs and final artifacts. Report output
+metadata is `flock_report_v1`; unmarked code outputs and internal cells are not
+exported. The immigration table remains a deliberately bounded report table;
+unnamed QA previews remain notebook-only. The selected table dictionary must
+match the declared TSV inventory. Missing or duplicate required rendered
+content, unsupported representations, and missing/empty required artifacts fail.
+Re-export into the original complete bundle, rather than an empty directory.

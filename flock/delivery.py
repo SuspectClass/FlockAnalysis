@@ -4,6 +4,7 @@ import shutil
 from datetime import datetime,timezone
 from pathlib import Path
 from .config import EXPORTS_DIR
+from .report_contract import EXPORTED_TABLES
 from .rigor import runtime_versions, fingerprint
 from .analysis import export_tsv
 
@@ -17,6 +18,8 @@ def write_outputs(
     primary_window,
     supplemental_window,
 ):
+    if set(frames) != set(EXPORTED_TABLES):
+        raise ValueError('Exported table names differ from the report contract')
     directory=Path(output_dir);directory.mkdir(parents=True,exist_ok=True)
     code_root=Path(__file__).resolve().parents[1]
     schema_path = directory/'SCHEMAS.md'

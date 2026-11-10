@@ -5,6 +5,11 @@ import subprocess
 from html.parser import HTMLParser
 from pathlib import Path
 
+from .report_contract import (
+    OUTPUT_KEY, REPORT_STEM, FIGURES, TEMPLATES, COMMENTARY_TEMPLATES,
+    REPORT_TABLES, validate_templates, validate_artifacts, validate_parameters,
+)
+
 import nbformat
 from nbconvert import MarkdownExporter
 from nbconvert.preprocessors import Preprocessor, TagRemovePreprocessor
@@ -153,6 +158,70 @@ def validate_saved_execution(notebook):
         raise ValueError("Papermill execution did not complete successfully")
 
 
+def filter_report_outputs(notebook):
+    """Keep only explicitly identified report representations, in notebook order."""
+    for cell in notebook.cells:
+        if cell.cell_type != 'code':
+            continue
+        outputs = []
+        if 'report_internal' not in cell.metadata.get('tags', []):
+            for output in cell.get('outputs', []):
+                payload = output.get('metadata', {}).get(OUTPUT_KEY)
+                if not isinstance(payload, dict):
+                    continue
+                kind = payload.get('kind')
+                if not isinstance(kind, str):
+                    raise ValueError('Report output has no supported kind')
+                mime = {'markdown': 'text/markdown', 'table': 'text/html', 'figure': 'image/png'}.get(kind)
+                if mime is None or mime not in output.get('data', {}):
+                    raise ValueError('Report output has no supported representation')
+                output['data'] = {mime: output['data'][mime]}
+                outputs.append(output)
+        cell['outputs'] = outputs
+    return notebook
+
+
+def validate_report_outputs(notebook):
+    """Require each declared report output once, with commentary-mode awareness."""
+    values = [output.get('data', {}).get(DEFERRED_MARKDOWN_MIME, {})['executive-summary']
+              for cell in notebook.cells for output in cell.get('outputs', [])
+              if 'executive-summary' in output.get('data', {}).get(DEFERRED_MARKDOWN_MIME, {})]
+    if len(values) != 1 or not isinstance(values[0], str):
+        raise ValueError('Require exactly one final executive-summary value')
+    required_markdown = set(TEMPLATES) - {'executive-summary'}
+    if not values[0]:
+        required_markdown -= COMMENTARY_TEMPLATES
+    required_markdown |= {'article-appendix', 'foia-appendix'}
+    required = ({('markdown', name) for name in required_markdown}
+                | {('table', name) for name in REPORT_TABLES}
+                | {('figure', name) for name in FIGURES})
+    allowed = required | {('markdown', 'immigration-agencies-note')}
+    seen = set()
+    for cell in notebook.cells:
+        if 'report_internal' in cell.metadata.get('tags', []):
+            continue
+        for output in cell.get('outputs', []):
+            payload = output.get('metadata', {}).get(OUTPUT_KEY)
+            if payload is None:
+                continue
+            if not isinstance(payload, dict):
+                raise ValueError('Invalid report output identity')
+            kind, name = payload.get('kind'), payload.get('name')
+            if not isinstance(kind, str) or not isinstance(name, str):
+                raise ValueError('Report output kind and name must be strings')
+            key = (kind, name)
+            if key not in allowed or key in seen:
+                raise ValueError(f'Unexpected or duplicate report output: {key}')
+            seen.add(key)
+            mime = {'markdown': 'text/markdown', 'table': 'text/html', 'figure': 'image/png'}[key[0]]
+            if not output.get('data', {}).get(mime):
+                raise ValueError(f'Empty required report output: {key}')
+            if key[0] == 'figure' and payload.get('alt') != FIGURES[key[1]]:
+                raise ValueError(f'Missing or incorrect figure alt text: {key[1]}')
+    if required - seen:
+        raise ValueError(f'Missing required report outputs: {sorted(required-seen)}')
+
+
 def write_report(notebook_path, output_dir, *, deferred_markdown=None):
     """Write a portable Markdown report and make the DOCX from that Markdown."""
     notebook_path = Path(notebook_path)
@@ -162,7 +231,9 @@ def write_report(notebook_path, output_dir, *, deferred_markdown=None):
     pandoc = shutil.which("pandoc")
     if pandoc is None:
         raise RuntimeError("Pandoc is required to create Novi_Flock_Analysis.docx.")
-    output_dir.mkdir(parents=True, exist_ok=True)
+    validate_templates(notebook)
+    validate_parameters(notebook)
+    validate_report_outputs(notebook)
 
     exporter = MarkdownExporter()
     exporter.exclude_input = True
@@ -171,22 +242,25 @@ def write_report(notebook_path, output_dir, *, deferred_markdown=None):
     exporter.register_preprocessor(remove_internal_cells, enabled=True)
     exporter.register_preprocessor(_RemoveMarkdownTemplatePreprocessor(), enabled=True)
     resolve_deferred_markdown(notebook, deferred_markdown)
+    filter_report_outputs(notebook)
     markdown, resources = exporter.from_notebook_node(notebook)
+    output_dir.mkdir(parents=True, exist_ok=True)
 
-    media_dir_name = "Novi_Flock_Analysis_files"
+    media_dir_name = f"{REPORT_STEM}_files"
     media_dir = output_dir / media_dir_name
     media_dir.mkdir(parents=True, exist_ok=True)
     for name, data in resources.get("outputs", {}).items():
         (media_dir / Path(name).name).write_bytes(data)
 
-    # Notebook plot outputs use the generic alt text "png". Since each chart
-    # already carries its own figure title, make the image decorative here so
-    # Pandoc does not turn "png" into a visible figure caption in Word.
-    markdown = re.sub(
-        r"!\[png\]\(([^)]+)\)",
-        lambda match: f"![]({media_dir_name}/{Path(match.group(1)).name})",
-        markdown,
-    )
+    # Preserve semantic filenames; Pandoc's implicit captions are disabled below
+    # so descriptive alt text does not add visible Word captions.
+    def image_link(match):
+        name = Path(match.group(1)).stem
+        if name not in FIGURES:
+            raise ValueError(f'Undeclared report image: {name}')
+        return f'![{FIGURES[name]}]({media_dir_name}/{name}.png)'
+
+    markdown = re.sub(r"!\[png\]\(([^)]+)\)", image_link, markdown)
     # HTML table styling is notebook-specific and otherwise bloats the Markdown.
     markdown = re.sub(r"(?is)<style\b[^>]*>.*?</style\s*>", "", markdown)
     # Convert rendered Styler tables to pipe tables so Markdown readers show
@@ -197,14 +271,14 @@ def write_report(notebook_path, output_dir, *, deferred_markdown=None):
         markdown,
     )
 
-    markdown_path = output_dir / "Novi_Flock_Analysis.md"
+    markdown_path = output_dir / f"{REPORT_STEM}.md"
     markdown_path.write_text(markdown, encoding="utf-8")
-    docx_path = output_dir / "Novi_Flock_Analysis.docx"
+    docx_path = output_dir / f"{REPORT_STEM}.docx"
     subprocess.run(
         [
             pandoc,
             str(markdown_path),
-            "--from=markdown+raw_html+pipe_tables+table_captions",
+            "--from=markdown+raw_html+pipe_tables+table_captions-implicit_figures",
             "--to=docx",
             "--resource-path",
             str(output_dir),
@@ -215,4 +289,5 @@ def write_report(notebook_path, output_dir, *, deferred_markdown=None):
         capture_output=True,
         text=True,
     )
+    validate_artifacts(output_dir)
     return markdown_path, docx_path

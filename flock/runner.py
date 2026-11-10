@@ -18,6 +18,7 @@ import papermill
 from .agreements import ROSTER
 from .config import BASE_DIR, CODE_DIR, DATASET_FILES, SUPPLEMENTAL_AGENCY_DATA
 from .report_export import write_report
+from .report_contract import validate_artifacts
 
 
 def resolve_path(path: Path) -> Path:
@@ -90,9 +91,7 @@ def execute(*, input_dir: Path = BASE_DIR / 'data',
                                        kernel_name=kernel, cwd=str(CODE_DIR),
                                        execution_timeout=timeout, log_output=False)
         write_report(executed, exports)
-        for name in ('Novi_Flock_Analysis.md', 'Novi_Flock_Analysis.docx', 'run_manifest.json'):
-            if not (exports / name).is_file():
-                raise RuntimeError(f'Missing required artifact: {name}')
+        validate_artifacts(exports)
         record['status'] = 'complete'
     except Exception as error:
         record.update(status='failed', error_type=type(error).__name__)

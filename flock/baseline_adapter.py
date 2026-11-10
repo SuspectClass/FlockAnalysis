@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 from .baseline_runner import BaselineRunner
+from .report_contract import REQUIRED_ARTIFACTS
 
 
 class FlockBaselineAdapter(BaselineRunner):
@@ -92,7 +93,7 @@ class FlockBaselineAdapter(BaselineRunner):
 
     @property
     def required_exports(self) -> tuple[str, ...]:
-        return ("Novi_Flock_Analysis.md", "Novi_Flock_Analysis.docx", "run_manifest.json")
+        return REQUIRED_ARTIFACTS
 
     @property
     def diff_assets_dir(self) -> Path:

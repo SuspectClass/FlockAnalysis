@@ -396,3 +396,38 @@ Run the hook checks manually with:
 poetry run pre-commit run --all-files --hook-stage pre-commit
 poetry run pre-commit run --all-files --hook-stage pre-push
 ```
+
+## Report and export requirements
+
+`flock/report_contract.py` is the Novi report's small, explicit inventory:
+parameter names, required Markdown templates, two displayed tables, nine named
+figures with alt text, 29 analytical TSVs, and required report/media/run files.
+Keep that inventory aligned with intentional changes to notebook sections.
+
+Dynamic report narrative uses `report_markdown(text, name)`. Report tables use
+`ReportDisplay.display_table(..., name=...)` or an explicitly named bounded
+`preview_table`. An unnamed preview stays notebook-only and does not increment
+the report table counter. Figures use `figman.render(fig, semantic_name)`;
+unknown names, duplicate names and missing alt descriptions fail. These helpers
+persist `flock_report_v1` output metadata so export can select the intended
+Markdown, HTML table, or PNG representation without a live kernel.
+
+Export ignores unmarked code outputs, logs, implicit DataFrame results, and all
+`report_internal` cells. Static Markdown remains report content unless tagged
+internal or as a template. Required templates and rendered outputs must be
+present exactly once. Commentary-off intentionally omits the declared commentary
+sections and leaves the deferred executive summary empty. Missing/duplicate
+identities, unsupported output representations, and missing/empty required files
+fail export. Save and rerun older notebooks before exporting: outputs created
+before this contract have no report identities and are refused.
+
+Reports keep relative semantic media paths. Descriptive alt text is included in
+Markdown and Word accessibility descriptions without adding visible captions.
+This deliberately changes the nine Markdown image descriptions relative to the
+pre-contract baseline; figure titles, numbering, pixels and report wording stay
+the same. Review the candidate before separately accepting it.
+
+Re-export to the original run's `exports/` directory (or copy its complete
+artifact bundle first). Export validates supporting tables and run files too;
+a fresh destination containing only Markdown and DOCX is an incomplete report.
+This inventory checks file presence/content boundaries, not analytical validity.

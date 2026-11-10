@@ -288,6 +288,9 @@ def notebook_markdown_template(tag, values=None, notebook_path=None):
     if notebook_path is None:
         notebook_path = CODE_DIR / "novi_flock_data_analysis.ipynb"
     notebook = json.loads(Path(notebook_path).read_text(encoding="utf-8"))
+    from .report_contract import validate_templates
+    import nbformat
+    validate_templates(nbformat.from_dict(notebook))
     target = f"markdown-template:{tag}"
     for cell in notebook.get("cells", []):
         if target in cell.get("metadata", {}).get("tags", []):

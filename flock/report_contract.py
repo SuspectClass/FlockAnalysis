@@ -1,0 +1,88 @@
+"""Novi report identity and required saved-output/artifact contracts."""
+import ast
+from pathlib import Path
+import re
+
+REPORT_ID = 'novi-analysis'
+REPORT_STEM = 'Novi_Flock_Analysis'
+OUTPUT_KEY = 'flock_report_v1'
+PARAMETERS = ('INCLUDE_COMMENTARY', 'INPUT_DIR', 'OUTPUT_DIR', 'TEMPLATE_NOTEBOOK_PATH')
+TEMPLATES = (
+    'executive-summary', 'novi-flock-usage-intro', 'comparison-share-note',
+    'novi-immigration-summary', 'ij-risks-summary', 'documentation-requirements',
+    'novi-safeguards-commentary', 'sharing-access-overview', 'share-approval-settings',
+    'misuse-sharing-summary', '287g-network-context', 'external-agency-commentary',
+    'conclusion-and-asks',
+)
+COMMENTARY_TEMPLATES = {'novi-safeguards-commentary', 'external-agency-commentary', 'conclusion-and-asks'}
+REPORT_TABLES = ('immigration-agencies', 'oakland-agencies')
+FIGURES = {
+    'novi_daily_activity': 'Line chart of daily recorded Novi-user searches in the primary local-date window.',
+    'novi_search_reasons': 'Horizontal bars showing recorded Novi-user searches by reported reason category.',
+    'novi_vs_outside_searches': 'Comparison of recorded Novi-user and outside-agency searches in the matched primary window.',
+    'outside_agency_geography': 'Three panels show outside-agency searches by home-state label, Michigan versus other identified states, and Michigan agency jurisdiction; agency home location is not search location.',
+    'ij_all_report_types': 'Pie chart of all supplied IJ ALPR abuse incidents by reviewed report type, with counts and percentages in the legend.',
+    'ij_all_reports_by_month': 'Line chart of supplied IJ ALPR abuse incidents by corrected recorded month in the selected chart window.',
+    'novi_directive_documentation': 'Recorded Novi searches grouped by whether a case number or reason was present under Directive 581.',
+    'sharing_access_timeline': 'Stacked area chart of agencies with Novi Flock access over time by reconstructed approval path.',
+    'sharing_approval_actors': 'Pie chart of recorded sharing approvals by automatic or manual approval, with counts and percentages in the legend.',
+}
+EXPORTED_TABLES = (
+    'source_manifest', 'audit_quality', 'cross_log_reconciliation',
+    'reconciliation_field_differences', 'network_file_overlap', 'outside_agencies',
+    'outside_reasons', 'search_types', 'immigration_agencies', 'immigration_categories',
+    'federal_name_matches', 'novi_documentation', 'novi_user_summary', 'event_quality',
+    'event_types', 'share_actors', 'sharing_snapshot', 'snapshot_directions',
+    'ice_287g_provenance', 'ice_287g_crosswalk', 'ice_287g_sharing_detail',
+    'ice_287g_sharing_summary', 'ice_287g_search_summary', 'ice_287g_search_agencies',
+    'misuse_shared_agency_summary', 'agency_article_appendix', 'agency_state_breakdown',
+    'michigan_agency_ranking', 'novi_reason_summary',
+)
+REQUIRED_ARTIFACTS = (
+    f'{REPORT_STEM}.md', f'{REPORT_STEM}.docx', 'run_manifest.json', 'SCHEMAS.md',
+    *(f'{name}.tsv' for name in EXPORTED_TABLES),
+    *(f'{REPORT_STEM}_files/{name}.png' for name in FIGURES),
+)
+
+
+def safe_name(name: str) -> str:
+    if not re.fullmatch(r'[a-z0-9][a-z0-9_-]*', name):
+        raise ValueError(f'Invalid report output name: {name!r}')
+    return name
+
+
+def validate_artifacts(directory: Path) -> None:
+    missing = [name for name in REQUIRED_ARTIFACTS
+               if not (directory / name).is_file() or not (directory / name).stat().st_size]
+    if missing:
+        raise ValueError(f'Missing or empty required report artifacts: {missing}')
+
+
+def validate_templates(notebook) -> None:
+    seen: set[str] = set()
+    for cell in notebook.cells:
+        names = [tag.split(':', 1)[1] for tag in cell.metadata.get('tags', [])
+                 if tag.startswith('markdown-template:')]
+        if not names:
+            continue
+        if cell.cell_type != 'markdown' or len(names) != 1 or names[0] in seen:
+            raise ValueError('Markdown template tags must be unique and belong to Markdown cells')
+        if 'report_internal' in cell.metadata.get('tags', []):
+            raise ValueError(f'Required report template is internal: {names[0]}')
+        seen.add(names[0])
+    if seen != set(TEMPLATES):
+        raise ValueError(f'Report template inventory differs: missing={set(TEMPLATES)-seen}, unexpected={seen-set(TEMPLATES)}')
+
+
+def validate_parameters(notebook) -> None:
+    cells = [cell for cell in notebook.cells if 'parameters' in cell.metadata.get('tags', [])]
+    if len(cells) != 1:
+        raise ValueError('Require one parameters cell')
+    names = []
+    for node in ast.parse(cells[0].source).body:
+        if not isinstance(node, ast.Assign) or len(node.targets) != 1 or not isinstance(node.targets[0], ast.Name):
+            raise ValueError('Parameters must be independent literal defaults')
+        ast.literal_eval(node.value)
+        names.append(node.targets[0].id)
+    if tuple(names) != PARAMETERS:
+        raise ValueError('Parameter names/order differ from the report contract')
