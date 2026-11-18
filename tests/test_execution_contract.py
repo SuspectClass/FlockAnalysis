@@ -92,3 +92,9 @@ def test_run_preflight_and_failed_execution_retention(tmp_path, monkeypatch):
     assert (run / 'executed.ipynb').read_text() == 'retained failure artifact'
     assert '"status": "failed"' in (run / 'execution.json').read_text()
     assert not (run / 'exports').exists()
+
+
+def test_parameter_only_papermill_metadata_is_not_an_interrupted_run():
+    nb = notebook()
+    nb.metadata.papermill = {"parameters": {"INCLUDE_COMMENTARY": True}}
+    validate_saved_execution(nb)

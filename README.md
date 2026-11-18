@@ -43,9 +43,10 @@ input bytes and live package source are not frozen snapshots by this command.
 
 For interactive work, save and synchronize edits deliberately with
 `poetry run poe sync`, then run all cells from top to bottom in a fresh kernel.
-The final cell previews and persists the resolved executive summary; it no
-longer exports from an incompletely saved notebook. Save the completed notebook,
-then run:
+The final cell previews the resolved executive summary and automatically writes
+the Markdown and DOCX to `../exports/novi-analysis/` using displays collected from
+the current run. A full interactive run does not require an extra export command.
+To export a completed, saved notebook separately, run:
 
 ```bash
 poetry run poe export

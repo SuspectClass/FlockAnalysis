@@ -32,7 +32,7 @@ def report_notebook(commentary=True):
     if not commentary:
         names -= COMMENTARY_TEMPLATES
     cells += [nbformat.v4.new_code_cell('render', outputs=[output('markdown', name)])
-              for name in sorted(names | {'article-appendix', 'foia-appendix'})]
+              for name in sorted(names | {'article-appendix'})]
     cells += [nbformat.v4.new_code_cell('render', outputs=[output('figure', name)]) for name in FIGURES]
     cells += [nbformat.v4.new_code_cell('render', outputs=[output('table', name)]) for name in REPORT_TABLES]
     cells += [nbformat.v4.new_code_cell('finalize', metadata={'tags': ['report_internal']}, outputs=[
@@ -93,7 +93,7 @@ def test_only_explicit_report_representations_survive_filtering():
             marked,
         ]),
         nbformat.v4.new_code_cell('internal', metadata={'tags': ['report_internal']},
-                                 outputs=[output('markdown', 'foia-appendix')]),
+                                 outputs=[output('markdown', 'article-appendix')]),
     ])
     filter_report_outputs(nb)
     assert len(nb.cells[0].outputs) == 1

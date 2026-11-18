@@ -17,6 +17,61 @@ from nbconvert.preprocessors import Preprocessor, TagRemovePreprocessor
 DEFERRED_MARKDOWN_MIME = "application/vnd.flock.deferred-markdown+json"
 
 
+class InteractiveReport:
+    """Collect current-run displays against source cells, independent of autosave."""
+
+    def __init__(self, notebook_path):
+        from IPython import get_ipython
+        from copy import deepcopy
+
+        self.shell = get_ipython()
+        if self.shell is None:
+            raise RuntimeError("Interactive report capture requires an IPython kernel")
+        previous = getattr(self.shell, "_flock_report_capture", None)
+        if previous is not None:
+            previous.close()
+        self.notebook = nbformat.read(notebook_path, as_version=4)
+        self.notebook.metadata.pop("papermill", None)
+        for cell in self.notebook.cells:
+            if cell.cell_type == "code":
+                cell.outputs = []
+        self.outputs: dict[str, list[nbformat.NotebookNode]] = {}
+        self.failed = False
+        self.original_publish = self.shell.display_pub.publish
+
+        def publish(data, metadata=None, **kwargs):
+            source = self.shell.history_manager.input_hist_raw[-1].strip()
+            self.outputs.setdefault(source, []).append(nbformat.v4.new_output(
+                "display_data", data=deepcopy(data), metadata=deepcopy(metadata or {})))
+            return self.original_publish(data, metadata=metadata, **kwargs)
+
+        self.shell.display_pub.publish = publish
+        self.shell.events.register("pre_run_cell", self._before_cell)
+        self.shell.events.register("post_run_cell", self._after_cell)
+        self.shell._flock_report_capture = self
+
+    def _before_cell(self, info):
+        self.outputs[info.raw_cell.strip()] = []
+
+    def _after_cell(self, result):
+        if result.error_before_exec or result.error_in_exec:
+            self.failed = True
+
+    def close(self):
+        self.shell.display_pub.publish = self.original_publish
+        self.shell.events.unregister("pre_run_cell", self._before_cell)
+        self.shell.events.unregister("post_run_cell", self._after_cell)
+        self.shell._flock_report_capture = None
+
+    def write(self, output_dir):
+        if self.failed:
+            raise ValueError("Interactive run contains errors; restart and run all cells")
+        for cell in self.notebook.cells:
+            if cell.cell_type == "code":
+                cell.outputs = self.outputs.get(cell.source.strip(), [])
+        return _write_report(self.notebook, output_dir)
+
+
 def preview_deferred_markdown(key, text):
     """Display a final preview and persist its text for saved-notebook export."""
     from IPython.display import display
@@ -154,7 +209,8 @@ def validate_saved_execution(notebook):
     if any(output.get("output_type") == "error" for cell in cells for output in cell.get("outputs", [])):
         raise ValueError("Notebook contains execution errors; export refused")
     papermill = notebook.metadata.get("papermill", {})
-    if papermill and (papermill.get("exception") or not papermill.get("end_time")):
+    if (papermill.get("exception") or ("end_time" in papermill and not papermill["end_time"])
+            or (papermill.get("start_time") and not papermill.get("end_time"))):
         raise ValueError("Papermill execution did not complete successfully")
 
 
@@ -191,7 +247,7 @@ def validate_report_outputs(notebook):
     required_markdown = set(TEMPLATES) - {'executive-summary'}
     if not values[0]:
         required_markdown -= COMMENTARY_TEMPLATES
-    required_markdown |= {'article-appendix', 'foia-appendix'}
+    required_markdown.add('article-appendix')
     required = ({('markdown', name) for name in required_markdown}
                 | {('table', name) for name in REPORT_TABLES}
                 | {('figure', name) for name in FIGURES})
@@ -228,6 +284,11 @@ def write_report(notebook_path, output_dir, *, deferred_markdown=None):
     output_dir = Path(output_dir)
     notebook = nbformat.read(notebook_path, as_version=4)
     validate_saved_execution(notebook)
+    return _write_report(notebook, output_dir, deferred_markdown=deferred_markdown)
+
+
+def _write_report(notebook, output_dir, *, deferred_markdown=None):
+    output_dir = Path(output_dir)
     pandoc = shutil.which("pandoc")
     if pandoc is None:
         raise RuntimeError("Pandoc is required to create Novi_Flock_Analysis.docx.")

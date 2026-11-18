@@ -80,6 +80,10 @@ NOVI_FLOCK_NETWORK = DEFAULT_NOVI_NETWORK_NAME
 # Automated runs supply the materialized source; interactive runs use the saved notebook.
 from pathlib import Path
 NOTEBOOK_PATH = Path(TEMPLATE_NOTEBOOK_PATH) if TEMPLATE_NOTEBOOK_PATH else CODE_DIR / 'novi_flock_data_analysis.ipynb'
+
+from flock.report_export import InteractiveReport
+
+interactive_report = InteractiveReport(NOTEBOOK_PATH) if not TEMPLATE_NOTEBOOK_PATH else None
 IJ_REPORTS_START_MONTH = '2024-01'
 IJ_REPORTS_END_MONTH = '2026-09'
 
@@ -1457,3 +1461,7 @@ executive_summary_text = (
     if INCLUDE_COMMENTARY else ''
 )
 preview_deferred_markdown('executive-summary', executive_summary_text)
+
+if interactive_report is not None:
+    _report_paths = interactive_report.write(OUTPUT_ROOT)
+    logger.info('Report written to %s', _report_paths)
