@@ -41,7 +41,7 @@
 #   - [✅] Review policy recommendations against: https://www.aclu.org/documents/community-control-over-police-surveillance-model-bill
 #   - [✅] Consider firmer recommendations on auditing and suspending in the meantime
 #   - [✅] Consider firmer recommendations on external sharing policy and suspending external access in the meantime
-# - [ ] Get and incorporate final FOIA response for existing protections
+# - [✅] Get and incorporate final FOIA response for existing protections
 # - [ ] Think about liability angle
 # - [ ] Proofread Appendices
 # - [ ] Decide how to share data tables
@@ -686,13 +686,19 @@ figman.render(fig, 'ij_all_reports_by_month')
 # %% [markdown]
 # ## Novi's policies
 #
-# [Novi Police Directive 581, Flock Safety Camera System](https://public.powerdms.com/NOVI/tree/documents/3182088) restricts searches to authorized law enforcement purposes, prohibits personal use and searches based solely on protected characteristics, requires individual credentials and search documentation, and requires officers to verify alerts before taking enforcement action. These are meaningful safeguards.
+# [Novi Police Directive 581, Flock Safety Camera System](https://public.powerdms.com/NOVI/tree/documents/3182088) restricts searches to authorized law enforcement purposes, prohibits personal use and searches based solely on protected characteristics, requires individual credentials and search documentation, and requires officers to verify alerts before taking enforcement action.
 #
-# Broader department policies add protections beyond Directive 581. Directive 856 establishes password standards for systems storing non-public Novi Police information. Directive 895 requires annual account reviews and immediate deactivation after separation for the criminal-justice systems within its scope. Directives 891 and 894 address protection of Criminal Justice Information (CJI), including security and dissemination controls. The FAQ describes these policies and the remaining questions about their application to Flock. Their existence means that an omission from Directive 581 alone does not establish that Novi has no corresponding requirement.
+# Broader department policies add protections beyond Directive 581. Directive 856 establishes password standards for systems storing non-public Novi Police information. Directive 895 requires annual account reviews and immediate deactivation after separation for the criminal-justice systems within its scope. Directives 891 and 894 address protection of Criminal Justice Information (CJI), including security and dissemination controls. The FAQ describes these policies and the remaining questions about their application to Flock.
 #
-# However, Directive 581 does not require a recurring program of search audits. Sections V.B and VII.A establish that searches and users can be audited at any time, but do not specify how often reviews must occur, who must conduct them, which searches must be examined, or how findings must be addressed. Directive 850, §IV.F permits quarterly computer-system audits, but does not require them or establish a review of Flock search justifications. The written policies reviewed therefore do not establish a mandatory recurring Flock search-audit program.
+# However, Directive 581 does not require a recurring program of search audits, and I saw no evidence such audits were occuring. Sections V.B and VII.A establish that searches and users can be audited at any time, but do not specify how often reviews must occur, who must conduct them, which searches must be examined, or how findings must be addressed. Directive 850, §IV.F permits quarterly computer-system audits, but does not require them or establish a review of Flock search justifications.
+#
+# Directive 581 does not establish a policy to ensure we only share Novi's Flock data with agencies who have policies ensuring its protection, or any policy at all setting standards for which agencies can search our camera data.
 #
 # Directive 581 also does not specify approval, documented justification, expiration, or periodic review requirements for locally created hotlist entries. It requires verification of alerts before enforcement action, but that is a different safeguard from reviewing why a plate was placed on a hotlist and whether it should remain there.
+#
+# No directive provided by the city requires two-factor authentication or prohibits account sharing, standard IT safeguards for protecting sensitive data.
+#
+# No policy provided by the city requires that the effectiveness of Flock be periodically reevaluated, and I saw no evidence an evaluation of its effectiveness has been performed.
 
 # %% [markdown]
 # ## Agreements with Flock
@@ -1105,13 +1111,13 @@ if INCLUDE_COMMENTARY:
 # %% [markdown]
 # **Do other Novi policies provide safeguards beyond the Flock directive?** Yes. Directive 581 should be read alongside Novi PD's broader policies, available through the [public policy directory](https://public.powerdms.com/NOVI/tree). A safeguard missing from Directive 581 may be addressed elsewhere:
 #
-# - **Directive 856, Computer Passwords, §§III–IV:** Requires at least eight characters, upper- and lowercase letters, changes every 90 days, and password confidentiality. Its scope includes systems storing non-public Novi Police Department information, providing a strong basis for applying it to Flock. This establishes written password standards, but does not establish a Flock MFA requirement or technical enforcement against credential sharing.
-# - **Directive 895, User Account–Access Validation, §II and §III.C–F:** Requires annual account reviews, assigns account-management responsibility, requires notification of changed access needs, and requires immediate removal or disablement of accounts following separation. Its scope concerns criminal-justice networks and systems containing Criminal Justice Information (CJI); Flock's inclusion in these procedures remains unconfirmed. Directive 856, §III also requires termination of network access upon separation or retirement.
+# - **Directive 856, Computer Passwords, §§III–IV:** Requires at least eight characters, upper- and lowercase letters, changes every 90 days, and password confidentiality.  This establishes written password standards, but does not establish a Flock MFA requirement or technical enforcement against credential sharing.
+# - **Directive 895, User Account–Access Validation, §II and §III.C–F:** Requires annual account reviews, assigns account-management responsibility, requires notification of changed access needs, and requires immediate removal or disablement of accounts following separation. Its scope concerns criminal-justice networks and systems containing Criminal Justice Information (CJI). Directive 856, §III also requires termination of network access upon separation or retirement.
 # - **Directive 850, Computers, §IV.F:** Provides that computer-system audits may occur quarterly. This is discretionary and does not establish mandatory quarterly Flock search audits, sampling criteria, or review of search justifications.
-# - **Directive 894, Physical Protection, §V.E:** Adds provisions for patching, malware protection, event logging, account controls, firewalls, network segmentation, encryption, and advanced authentication. These materially supplement the security framework, but their CJI scope leaves application to Flock's platform, ordinary plate reads, and vendor infrastructure unconfirmed.
+# - **Directive 894, Physical Protection, §V.E:** Adds provisions for patching, malware protection, event logging, account controls, firewalls, network segmentation, encryption, and advanced authentication.
 # - **Directive 891, Media Protection, §IV.C–E:** Addresses recipient eligibility and restrictions on dissemination, transfer, and access to CJI. It does not establish a complete process for approving, periodically reviewing, requiring equivalent safeguards from, or terminating Flock partner-agency sharing.
 #
-# The related IT policies reviewed did not establish approval, documented justification, expiration, or periodic review requirements for locally created Flock hotlists. LEIN/NCIC entry rules should not automatically be treated as rules for those hotlists. Written requirements and actual implementation are separate questions: confirming Flock's account inventory, MFA settings, access-review records, departure procedures, and completed search audits would help establish which safeguards are applied in practice.
+# The related IT policies reviewed did not establish approval, documented justification, expiration, or periodic review requirements for locally created Flock hotlists.  Written requirements and actual implementation are separate questions: confirming Flock's account inventory, MFA settings, access-review records, departure procedures, and completed search audits would help establish which safeguards are applied in practice.
 #
 # **What does a network-audit entry mean?** It records a search involving Novi’s shared Flock system. Searching the shared network is surveillance whether or not the log records a returned result. The supplied logs do not show results or identify the specific person or vehicle targeted.
 #
