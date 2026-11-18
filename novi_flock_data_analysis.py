@@ -17,7 +17,7 @@
 # # How is Novi's Flock System Used, and By Whom?
 #
 # # Introduction
-# To better understand who is using Novi's Flock system and for what purpose, and what safeguards are in place, I made several FOIA requests for Novi's Flock records and their audit records (see Appendix for details).  This report presents an analysis of the data, along with my own interpretation and commentary, for August 1-27, 2026.  It also incorporates an [ICE list of agencies with 287(g) agreements](https://www.ice.gov/file-download/download/public/209716), the Institute for Justice’s [Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/), and [Novi Police Directive 581](https://public.powerdms.com/NOVI/tree/documents/3182088).
+# To better understand who is using Novi's Flock system and for what purpose, and what safeguards are in place, I made several FOIA requests for Novi's Flock records and their audit records.  This report presents an analysis of the data, along with my own interpretation and commentary, for August 1-27, 2026.  It also incorporates an [ICE list of agencies with 287(g) agreements](https://www.ice.gov/file-download/download/public/209716), the Institute for Justice’s [Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/), and [Novi Police Directive 581](https://public.powerdms.com/NOVI/tree/documents/3182088).
 #
 #
 # According to the Flock user agreement, Novi owns the data collected by our Flock cameras, so requests to access this data must be allowed by Novi, and these requests and any searches are logged by Flock.  In this document we look at which agencies are allowed to search the Novi-owned Flock data, the searches they do, and the self-reported reasons for those searches.  The data we have does not tell us how many results were returned for these searches, but in analyzing the privacy implications and safeguards, the ability to search is what matters, not whether that search returns results.  Nonetheless, if Novi PD or Flock provides more detailed data, we will happily incorporate it.
@@ -228,7 +228,7 @@ EXPORTS_DIR.mkdir(parents=True, exist_ok=True)
 #
 # Novi's Flock system is primarily used as a tool for outside agencies to surveil Novi residents and visitors.  During August 1–27, outside agencies recorded {outside_agency_search_count:,} searches involving Novi’s Flock data, compared with {novi_search_count:,} searches by Novi users; **outside agencies account for {outside_agency_search_share_pct:.1%} of Novi Flock searches**.
 #
-# Protections for Novi's use of Flock data appear inadequate. [Novi Police Directive 581](https://public.powerdms.com/NOVI/tree/documents/3182088) is the agency's policy for using Flock, but when I requested via FOIA evidence Novi was following its own Flock policies, the agency responded it had no such evidence.  Novi's policy requires that all searches have either a case number or an explanation, but audit records show that policy was not followed consistently, with {documentation_gap_pct:.1%} of records missing both fields.
+# Protections for Novi's use of Flock data need stronger oversight. [Novi Police Directive 581](https://public.powerdms.com/NOVI/tree/documents/3182088) and broader department policies establish meaningful safeguards, but the policies reviewed do not establish a mandatory recurring Flock search-audit program.  Novi's policy requires that all searches have either a case number or an explanation, but audit records show that policy was not followed consistently, with {documentation_gap_pct:.1%} of records missing both fields.
 #
 # Protections for sharing Novi's Flock data with other agencies appear to be even more inadequate.  We share Novi's data with {outward_sharing_agency_count:,} other agencies, with {auto_approved_share_creation_pct:.1%} approved automatically, possibly under the automatic approval rule for any agency within Michigan and/or within 500 miles. Of those agencies, {outward_agency_with_accepted_ij_incident_count:,} have at least one report of Flock misuse in the Institute for Justice (IJ) [Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/), and {outward_agency_with_ice_287g_match_count:,} have data sharing agreements with ICE, whose illegal detention of legal immigrants and citizens has been widely reported.
 
@@ -679,23 +679,33 @@ ax.set_xlim(ij_monthly_first_month, ij_monthly_last_month)
 figman.render(fig, 'ij_all_reports_by_month')
 
 # %% [markdown]
-# # What safeguards are in place to prevent misuse by Novi?
+# # Policies and Agreements
+#
+# Protecting Novi residents' license plate data requires rules for how police use the system, requirements for how Flock protects the data, and a process for checking that both are followed.
 
 # %% [markdown]
-# ## FOIA response
+# ## Novi's policies
 #
-# **Note: I do not yet have a formal declaration that the records do not exist, although the FOIA portal shows "no responsive records."  I am following up to confirm that, but preserving this writing in the meantime; it should be treated as provisional**
+# [Novi Police Directive 581, Flock Safety Camera System](https://public.powerdms.com/NOVI/tree/documents/3182088) restricts searches to authorized law enforcement purposes, prohibits personal use and searches based solely on protected characteristics, requires individual credentials and search documentation, and requires officers to verify alerts before taking enforcement action. These are meaningful safeguards.
 #
-# In FOIA request N000469-090326, dated September 3, 2026, I requested an assortment of evidence to learn more about the safeguards in place to ensure appropriate use of Novi Flock systems.  On September 29 I received a formal response of "No Responsive Records," that is, that the City has no evidence of the safeguards I asked about.  You can see the full FOIA request in the appendix, but key safeguards that the City was not able to provide evidence of include:
+# Broader department policies add protections beyond Directive 581. Directive 856 establishes password standards for systems storing non-public Novi Police information. Directive 895 requires annual account reviews and immediate deactivation after separation for the criminal-justice systems within its scope. Directives 891 and 894 address protection of Criminal Justice Information (CJI), including security and dissemination controls. The FAQ describes these policies and the remaining questions about their application to Flock. Their existence means that an omission from Directive 581 alone does not establish that Novi has no corresponding requirement.
 #
-# * Any internal or external audit, assessment, review, study, or evaluation from July 1, 2023 to the present concerning compliance with City policy or Flock requirements.
-# * Standard account security controls, including: Individual user accounts; password requirements; multi-factor authentication; role-based or least-privilege access; account creation, modification, suspension, and termination; periodic review of user access.
-# * Standard IT security controls, including: encryption in transit and at rest; physical security; network security;
-# third-party security certifications or audits; access by Flock Safety employees, contractors, support personnel, subprocessors, or other third parties; and security requirements applicable to APIs or integrations with other systems.
-# * Controls governing approval, modification, review, and termination of these external sharing or access relationships.
-# * Any existing analysis, report, presentation, memorandum, chart, table, data compilation, or other record created, received, reviewed, or relied upon by the City of Novi or Novi Police Department evaluating the effectiveness or operational impact of Flock or other ALPR systems.
+# However, Directive 581 does not require a recurring program of search audits. Sections V.B and VII.A establish that searches and users can be audited at any time, but do not specify how often reviews must occur, who must conduct them, which searches must be examined, or how findings must be addressed. Directive 850, §IV.F permits quarterly computer-system audits, but does not require them or establish a review of Flock search justifications. The written policies reviewed therefore do not establish a mandatory recurring Flock search-audit program.
 #
-# In FOIA request N000433-082326, I obtained a copy of the [Novi's contract with Flock](https://www.suspectclass.com/sgifford/documents/flock-novi/novi-flock-contract-2023.pdf), which was a short click-through agreement incorporating Flock's Terms and Conditions.  For comparison I also obtained a copy of Oakland County's Flock contract, which was a 30 page document requiring that Flock meet a variety of technical and operational requirements, such as undergoing security and compliance audits.
+# Directive 581 also does not specify approval, documented justification, expiration, or periodic review requirements for locally created hotlist entries. It requires verification of alerts before enforcement action, but that is a different safeguard from reviewing why a plate was placed on a hotlist and whether it should remain there.
+
+# %% [markdown]
+# ## Agreements with Flock
+#
+# In FOIA request N000433-082326, I obtained [Novi's 2023 agreement with Flock](https://www.suspectclass.com/sgifford/documents/flock-novi/novi-flock-contract-2023.pdf). Novi signed a single-page acceptance of Flock's online Terms and Conditions, accompanied by a cover page, pricing and billing schedules, and product descriptions. The order form itself does not set out detailed security requirements or customer audit rights; those obligations must be assessed together with the incorporated terms.
+#
+# For comparison, [Oakland County's signed contract 010599 for license plate readers for Parks and Recreation](https://drive.google.com/file/d/1iJePnPUWW5huxGRAdukq8YL2OjakAQ89/view) contains extensive County contract terms and exhibits, including explicit protections concerning security and oversight:
+#
+# - **Security measures and inspection rights (§12.2):** Flock must maintain administrative, technical, and organizational safeguards consistent with industry best practice. The County has the right to audit, inspect, and test Flock's network and system security.
+# - **Security reporting (§12.3):** Flock must provide an independently assessed SOC 2 Type 2 report, or a completed County security questionnaire if it has no such report, at the outset and within five business days of a written request. Requests are ordinarily limited to once per year, with additional requests allowed for reasonable cause; an existing SOC 2 Type 2 report must be kept up to date.
+# - **Control over contract changes (§§3.5–3.7 and 5.2):** The contract establishes precedence for the County's terms and restricts changes through click-through licenses or vendor website terms.
+#
+# This comparison shows that a local government can put specific security obligations, evidence requirements, and oversight rights directly into its agreement with Flock. Novi's short order form instead relies on incorporated vendor terms. The [copy of Flock's online terms saved in August 2026](https://drive.google.com/file/d/1Rbyeojdp0Wvi4F_Hpn6j1LUJXLwCj292/view) incorporates an Information Security Addendum, so the order form's brevity does not establish that Novi has no contractual security protections. Establishing the precise differences requires confirming the terms and addenda applicable to Novi's agreement. Novi should make those protections clear and seek explicit security reporting and inspection rights comparable to the County's.
 
 # %% [markdown] tags=["markdown-template:documentation-requirements"]
 # ## Recorded adherence to documentation requirements
@@ -743,13 +753,13 @@ figman.render(fig, 'novi_directive_documentation')
 
 # %% [markdown] tags=["markdown-template:novi-safeguards-commentary"]
 # ## Novi Safeguards Commentary
-# Based on the above, my conclusion is that Novi is not taking seriously its stewardship of this very sensitive license plate data for Novi residents and visitors.  While having a policy in place is better than not, the City was not able to produce any evidence it is actually following that policy, and the available data appears to show that it is being ignored about 20% of the time.  Despite recent reports of an Oakland County Sheriff's Officer continuing to access Flock after his employment was terminated, Novi was not able to provide any evidence of account management policies that would prevent similar errors.
+# Novi has meaningful written safeguards, but those rules need a defined process for checking compliance. The audit records show {documentation_missing_case_and_reason_search_count:,} searches ({documentation_gap_pct:.1%}) with neither a case field nor added reason text. Under the field mapping described in the FAQ, these searches appear not to meet Directive 581's documentation requirement. That finding supports requiring regular review of search documentation and justification.
 #
-# While the City is collecting data in Flock's Audit logs, there is no evidence anyone is reviewing those logs to protect against misuse, despite {ij_all_incident_count:,} reported instances of Flock misuse nationwide.  Without internal audits, we have no way of knowing whether Flock misuse is already happening in Novi, because nobody is checking for it.  Without external audits we have no way of validating our process and protecting against mistakes or intentional coverups, just like we use external audits of our finances to make protect against mistakes or embezzlement of our money.
+# The policies reviewed allow audits without establishing a recurring Flock search-audit program. This does not prove that no reviews occur. It means the policy should require them, identify who is responsible, define how searches are selected and assessed, and require correction of problems. Independent audits should also test whether the process works, much as external financial audits help protect the City's money.
 #
-# Despite advocating for the use of this technology, the City was not able to produce any evidence that it benefits Novi residents.  In addition to no evidence of standard IT controls in place to ensure protection of these systems, the City did not require that Flock have any IT controls in place to ensure their systems are secure, allowing the city no recourse or protection from liability if Novi or Flock systems were compromised and provided broad access to this data (as has been reported with other Flock systems, see e.g. [this report from 404 Media](https://www.404media.co/flock-exposed-its-ai-powered-cameras-to-the-internet-we-tracked-ourselves/)).
+# Broader password, account-management, and security policies should be explicitly applied to Flock where appropriate. The City should confirm that Flock accounts are included in access reviews and departure procedures, and identify the authentication and data-protection requirements that apply to the platform and exported records. The agreement with Flock should also give Novi clear rights to obtain security evidence and inspect compliance.
 #
-# This lack of safeguards is the reason why oversight by the Novi City Council is needed.  The primary job of law enforcement is to enforce the law, while it is the City Council's job to balance the risks and benefits and tradeoffs between the City's various stakeholders, in this case the law enforcement benefits of improved surveillance capabilities vs. the privacy risks they create, and the possible legal risk if the data is used illegally, whether because of unaudited actions by Novi employees, illegal use of the data by other agencies Novi has authorized to access our data, or a data breach caused by inadequate security controls by the City or by Flock.
+# In my view, these safeguards should be subject to City Council oversight and public input. Law enforcement operates the system, while City Council must weigh its public-safety benefits against the privacy risks to residents and visitors. Mandatory reviews, clear contractual protections, and public reporting would make that oversight more effective.
 
 # %%
 if INCLUDE_COMMENTARY:
@@ -823,7 +833,7 @@ report_markdown(notebook_markdown_template('sharing-access-overview', globals(),
 # - Discoverability enabled within **50 miles**, within **Michigan**, and **nationwide**.
 # - Automatic permissions listed as **Search, Alerts, Analytics**.
 #
-# The FOIA records available for this report do not include evidence of controls governing approval, modification, review, and termination of external sharing or access relationships.
+# Directive 581 does not establish criteria or a recurring review process for external sharing. Directive 891 restricts dissemination of CJI, but does not establish a complete process for approving, reviewing, and terminating Flock partner-agency access or requiring equivalent safeguards from recipients.
 #
 
 # %% alt="Pie chart of recorded share-creation events by actor label, with counts and shares."
@@ -1042,7 +1052,7 @@ report_markdown(notebook_markdown_template('287g-network-context', globals(), no
 
 # %% [markdown] tags=["markdown-template:external-agency-commentary"]
 # ## External Agency Safeguards Commentary
-# Looking at the above data, it appears that Novi is placing a very low value on the privacy of its residents and visitors, treating their license plate data as a low-value commodity, available to nearly any agency for the asking; the risks of these low standards are apparent from the {outward_agency_with_accepted_ij_incident_count:,} agencies who continue to have access to our data despite reports of Flock misuse.  Novi has policies which offer some protections for its own use of Flock, but FOIA records do not show any evidence that Novi requires agencies with access to our Flock data to have similar policies to use the data only for lawful purposes, protect the security of their systems, or ensure the integrity of their processes.  The privacy of Novi residents deserves serious protection, not an automatic approval of any agency who wants access for any purpose based only on their location.
+# Looking at the above data, it appears that Novi is placing a very low value on the privacy of its residents and visitors, treating their license plate data as a low-value commodity, available to nearly any agency for the asking; the risks of these low standards are apparent from the {outward_agency_with_accepted_ij_incident_count:,} agencies who continue to have access to our data despite reports of Flock misuse.  Novi has policies which offer some protections for its own use of Flock, but the policies reviewed do not establish a requirement that Flock partner agencies demonstrate equivalent safeguards as a condition of access, or undergo recurring review to retain that access.  The privacy of Novi residents deserves serious protection, not an automatic approval of any agency who wants access for any purpose based only on their location.
 
 # %%
 if INCLUDE_COMMENTARY:
@@ -1052,7 +1062,7 @@ if INCLUDE_COMMENTARY:
 # # Conclusion and Asks (Commentary)
 # While Flock may offer some public safety advantages, its privacy risks are well documented (for more information see [Privacy Protections for Flock Cameras in Novi](https://www.suspectclass.com/sgifford/takes/flock-novi/)), and having these cameras in our community requires controls to protect the privacy of our residents and visitors. These privacy protections should be created by the City Council, who play an oversight role in our city government, trading the risks and benefits of policy choices among all of the city's stakeholders.
 #
-# Novi's Flock policy is a good start, but it does not offer adequate protection: It does not put in place IT controls for system security or account protection, define consequences for misuse of data, or specify how hotlists should be managed safely. Further, it was developed without public input, should be a formal policy adopted by the City Council, and needs a process for external audits of Flock usage to ensure compliance with policy, similar to the external audits of the City’s financial records.
+# Novi's Flock directive and broader department policies are a starting point, but important oversight requirements remain unspecified. The City should require recurring internal and independent audits of Flock searches, define controls for custom hotlists and partner-agency sharing, and explicitly identify how its account-management and security policies apply to Flock. Its agreement with Flock should provide clear security reporting and inspection rights. These protections should be developed with public input and adopted through City Council action.
 #
 # We should hold the same high bar for other agencies we share our data with.  Before approving a share request, we should ensure that agencies have policies offering protections for our data equivalent to or better than our own, review their external audits of compliance with their policies, and have a formal agreement that they accept liability for any unintended disclosure of Novi data via their systems.
 #
@@ -1093,6 +1103,16 @@ if INCLUDE_COMMENTARY:
 # ## Frequently asked questions
 
 # %% [markdown]
+# **Do other Novi policies provide safeguards beyond the Flock directive?** Yes. Directive 581 should be read alongside Novi PD's broader policies, available through the [public policy directory](https://public.powerdms.com/NOVI/tree). A safeguard missing from Directive 581 may be addressed elsewhere:
+#
+# - **Directive 856, Computer Passwords, §§III–IV:** Requires at least eight characters, upper- and lowercase letters, changes every 90 days, and password confidentiality. Its scope includes systems storing non-public Novi Police Department information, providing a strong basis for applying it to Flock. This establishes written password standards, but does not establish a Flock MFA requirement or technical enforcement against credential sharing.
+# - **Directive 895, User Account–Access Validation, §II and §III.C–F:** Requires annual account reviews, assigns account-management responsibility, requires notification of changed access needs, and requires immediate removal or disablement of accounts following separation. Its scope concerns criminal-justice networks and systems containing Criminal Justice Information (CJI); Flock's inclusion in these procedures remains unconfirmed. Directive 856, §III also requires termination of network access upon separation or retirement.
+# - **Directive 850, Computers, §IV.F:** Provides that computer-system audits may occur quarterly. This is discretionary and does not establish mandatory quarterly Flock search audits, sampling criteria, or review of search justifications.
+# - **Directive 894, Physical Protection, §V.E:** Adds provisions for patching, malware protection, event logging, account controls, firewalls, network segmentation, encryption, and advanced authentication. These materially supplement the security framework, but their CJI scope leaves application to Flock's platform, ordinary plate reads, and vendor infrastructure unconfirmed.
+# - **Directive 891, Media Protection, §IV.C–E:** Addresses recipient eligibility and restrictions on dissemination, transfer, and access to CJI. It does not establish a complete process for approving, periodically reviewing, requiring equivalent safeguards from, or terminating Flock partner-agency sharing.
+#
+# The related IT policies reviewed did not establish approval, documented justification, expiration, or periodic review requirements for locally created Flock hotlists. LEIN/NCIC entry rules should not automatically be treated as rules for those hotlists. Written requirements and actual implementation are separate questions: confirming Flock's account inventory, MFA settings, access-review records, departure procedures, and completed search audits would help establish which safeguards are applied in practice.
+#
 # **What does a network-audit entry mean?** It records a search involving Novi’s shared Flock system. Searching the shared network is surveillance whether or not the log records a returned result. The supplied logs do not show results or identify the specific person or vehicle targeted.
 #
 # **Why do the Novi and outside counts use different audit files?** The organization audit records searches by Novi users; the network audit records searches by other agencies involving Novi’s shared system. The counts use the same dates but describe different audit populations.
@@ -1263,39 +1283,6 @@ for department, department_records in agency_article_records.groupby(
         })
 agency_article_appendix = pd.DataFrame(agency_article_appendix_rows)
 
-
-# %% [markdown]
-# ## FOIA requests and responses
-#
-# The following records are rendered from the current source files in `data/novi/foia/`. Contact-email metadata is omitted from this appendix.
-
-# %%
-foia_record_files = list(FOIA_RECORD_FILES)
-foia_appendix_sections = []
-for foia_record_file in foia_record_files:
-    record_lines = []
-    in_log_section = False
-    for line in foia_record_file.read_text(encoding='utf-8').splitlines():
-        if re.match(r'^## Log\s*$', line):
-            in_log_section = True
-            continue
-        if in_log_section:
-            if re.match(r'^## ', line):
-                in_log_section = False
-            else:
-                continue
-        if 'Contact E-Mail:' in line:
-            continue
-        if line.startswith('# '):
-            line = re.sub(r'^(# )(?:✅|0️⃣|～|🏳️)\s*', r'\1', line)
-        record_lines.append(line)
-    record_text = '\n'.join(record_lines).strip()
-    def _deepen_heading(match: re.Match[str]) -> str:
-        return f'##{match.group(1)} '
-
-    record_text = re.sub(r'(?m)^(#{1,4}) ', _deepen_heading, record_text)
-    foia_appendix_sections.append(record_text)
-report_markdown('\n\n---\n\n'.join(foia_appendix_sections), 'foia-appendix')
 
 # %% [markdown] tags=["report_internal"]
 # # Internal: Supporting audit tables
