@@ -42,7 +42,7 @@
 #   - [✅] Consider firmer recommendations on auditing and suspending in the meantime
 #   - [✅] Consider firmer recommendations on external sharing policy and suspending external access in the meantime
 # - [✅] Get and incorporate final FOIA response for existing protections
-# - [ ] Think about liability angle
+# - [✅] Think about liability angle
 # - [ ] Proofread Appendices
 # - [ ] Decide how to share data tables
 # - [ ] Reproducible runs
@@ -1066,6 +1066,24 @@ report_markdown(notebook_markdown_template('287g-network-context', globals(), no
 # %%
 if INCLUDE_COMMENTARY:
     report_markdown(notebook_markdown_template('external-agency-commentary', globals(), notebook_path=NOTEBOOK_PATH), 'external-agency-commentary')
+
+# %%
+
+# %% [markdown] vscode={"languageId": "raw"}
+# # Legal Risks to Novi
+#
+# Recent lawsuits show that public agencies can be named in claims alleging harmful or retaliatory use of Flock data:
+#
+# - In [*Elser v. Flock Group*](https://dockets.justia.com/docket/colorado/codce/1%3A2026cv04977/259953), filed in October 2026, a woman sued Flock, Bow Mar, Columbine Valley, and police officials. She alleges a Columbine Valley officer searched a month of her vehicle's Flock location history while investigating a package theft, then issued her a theft summons based on her vehicle being in the area. The complaint alleges that Bow Mar's cameras were accessible to Columbine Valley officers under their police-services arrangement and that the towns had not placed meaningful limits on those searches. These are allegations, not court findings.
+# - In [*Murkerson v. Flock Group*](https://dockets.justia.com/docket/georgia/gandce/3%3A2026cv00223/366113), filed in October 2026, a man sued Flock, Coweta County, the sheriff, and deputies. He alleges deputies used Flock to search for and monitor his vehicle in retaliation while his earlier lawsuit against the sheriff's office was pending. These allegations also have not been adjudicated.
+#
+# California's Attorney General also sued El Cajon over sharing ALPR data with out-of-state agencie.  In [Lagleva v. Doyle](https://oag.ca.gov/system/files/attachments/press-docs/El%20Cajon%20Complaint%20-%20Filed%2010.3.25.pdf), plaintiffs challenged Marin County's sharing with federal and out-of-state agencies; [the case settled](https://www.courthousenews.com/wp-content/uploads/2022/06/Lagleva_v_Doyle_Settlement_Agreement_fully_executed-1.pdf) after the County agreed to change its policy.
+#
+# Separately, [Tan v. San Jose](https://clearinghouse-umich-production.s3.amazonaws.com/media/doc/170060.pdf) challenges San Jose's ALPR collection and retention as warrantless tracking.
+#
+# [Flock's Terms and Conditions](https://drive.google.com/file/d/1Rbyeojdp0Wvi4F_Hpn6j1LUJXLwCj292/view) assign ownership of data and responsibility for approving access to Novi, and limit Flock's liability to a refund for our cameras.
+#
+# In short, this is an area of the law which is still unsettled, and there is a risk of expensive lawsuits for misuse of data collected by our Flock systems, regardless of whether it's misused by Novi or one of the hundreds of agents we share our data with.
 
 # %% [markdown] tags=["markdown-template:conclusion-and-asks"]
 # # Conclusion and Asks (Commentary)
