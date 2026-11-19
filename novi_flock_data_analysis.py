@@ -22,31 +22,6 @@
 #
 # According to the Flock user agreement, Novi owns the data collected by our Flock cameras, so requests to access this data must be allowed by Novi, and these requests and any searches are logged by Flock.  In this document we look at which agencies are allowed to search the Novi-owned Flock data, the searches they do, and the self-reported reasons for those searches.  The data we have does not tell us how many results were returned for these searches, but in analyzing the privacy implications and safeguards, the ability to search is what matters, not whether that search returns results.  Nonetheless, if Novi PD or Flock provides more detailed data, we will happily incorporate it.
 
-# %% [markdown]
-# # Document To-Do
-# *Complete these items before sharing broadly*
-#
-# - [✅] Double-check FOIA identifiers and status
-# - [✅] IJ Section
-#   - [✅] Double-check IJ articles
-#   - [✅] Create standalone IJ section
-#     - [✅] First Draft
-#     - [✅] Add graph of IJ article types
-#     - [✅] Add salient examples from IJ article list
-#     - [✅] Write Commentary
-#   - [✅] Review and finalize article export TSV format
-# - [❌] Add "since we last spoke" section
-#   - Can't do this because our data is all from Aug
-# - [✅] Review and rework asks
-#   - [✅] Review policy recommendations against: https://www.aclu.org/documents/community-control-over-police-surveillance-model-bill
-#   - [✅] Consider firmer recommendations on auditing and suspending in the meantime
-#   - [✅] Consider firmer recommendations on external sharing policy and suspending external access in the meantime
-# - [✅] Get and incorporate final FOIA response for existing protections
-# - [✅] Think about liability angle
-# - [ ] Proofread Appendices
-# - [ ] Decide how to share data tables
-# - [ ] Reproducible runs
-
 # %% [markdown] tags=["report_internal"]
 # # Internal: Notebook Setup
 # ## Configuration Settings
@@ -230,7 +205,9 @@ EXPORTS_DIR.mkdir(parents=True, exist_ok=True)
 #
 # Protections for Novi's use of Flock data need stronger oversight. [Novi Police Directive 581, Flock Cameras](https://public.powerdms.com/NOVI/documents/3182088) and broader department policies establish meaningful safeguards, but the policies reviewed do not establish a mandatory recurring Flock search-audit program.  Novi's policy requires that all searches have either a case number or an explanation, but audit records show that policy was not followed consistently, with {documentation_gap_pct:.1%} of records missing both fields.
 #
-# Protections for sharing Novi's Flock data with other agencies appear to be even more inadequate.  We share Novi's data with {outward_sharing_agency_count:,} other agencies, with {auto_approved_share_creation_pct:.1%} approved automatically, possibly under the automatic approval rule for any agency within Michigan and/or within 500 miles. Of those agencies, {outward_agency_with_accepted_ij_incident_count:,} have at least one report of Flock misuse in the Institute for Justice (IJ) [Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/), and {outward_agency_with_ice_287g_match_count:,} have data sharing agreements with ICE, whose illegal detention of legal immigrants and citizens has been widely reported.  In addition to putting the privacy of our residents and visitors at risk, our lack of care with Flock data may create legal risk for the City.
+# Protections for sharing Novi's Flock data with other agencies appear to be even more inadequate.  We share Novi's data with {outward_sharing_agency_count:,} other agencies, with {auto_approved_share_creation_pct:.1%} approved automatically, possibly under the automatic approval rule for any agency within Michigan and/or within 500 miles. Of those agencies, {outward_agency_with_accepted_ij_incident_count:,} have at least one report of Flock misuse in the Institute for Justice (IJ) [Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/), and {outward_agency_with_ice_287g_match_count:,} have 287(g) immigration enforcement agreements with ICE, whose illegal detention of legal immigrants and citizens has been widely reported.  In addition to putting the privacy of our residents and visitors at risk, our lack of care with Flock data may create legal risk for the City.
+#
+# Novi City Council should establish rules governing the collection and sharing of license plate data, and an audit poilcy to ensure they are followed.  Until this is done, we should suspend sharing license plate data with any external agencies, especially the ones with a record of misuse.
 
 # %%
 # The executive summary is resolved in finalization, after its section metrics exist.
@@ -462,8 +439,7 @@ figman.render(fig, 'outside_agency_geography')
 
 
 # %% [markdown]
-# The full Michigan agency ranking is available in `michigan_agency_ranking.tsv`.
-
+#
 # %% [markdown]
 # # How is Novi's Flock system being used for immigration enforcement?
 
@@ -521,13 +497,13 @@ report_display.preview_table(
 # %% [markdown] tags=["markdown-template:ij-risks-summary"]
 # # How has Flock Data Been Misused?
 #
-# The [Institute for Justice (IJ) Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/) records publicly reported incidents involving misuse of automated license plate reader systems like Flock.
+# The [Institute for Justice (IJ) Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/) records publicly reported incidents involving misuse or failures of automated license plate reader systems like Flock.
 #
-# Between **{ij_all_date_range_label}**, IJ reported **{ij_all_incident_count:,} ALPR misuse incidents** in the US.
+# Between **{ij_all_date_range_label}**, IJ reported **{ij_all_incident_count:,} ALPR misuse or failure incidents** in the US.
 #
 # Some reported cases were uncovered through agencies’ own audits. In others, journalists examining search data identified suspicious patterns and prompted agencies to investigate, exposing gaps in routine oversight.
 #
-# IJ groups these report into {ij_all_report_type_count} types:
+# IJ groups these reports into {ij_all_report_type_count} types:
 #
 # ## Stalking
 # An officer used an ALPR system to track a current, former, or prospective romantic partner, a romantic rival, or a family member.
@@ -690,13 +666,13 @@ figman.render(fig, 'ij_all_reports_by_month')
 #
 # Broader department policies add protections beyond Directive 581. [Directive 856, Computer Passwords](https://public.powerdms.com/NOVI/documents/436162) establishes password standards for systems storing non-public Novi Police information. [Directive 850, Computers](https://public.powerdms.com/NOVI/documents/436155) permits quarterly computer-system audits. [Directive 895, User Account–Access Validation](https://public.powerdms.com/NOVI/documents/436179) requires annual account reviews and immediate deactivation after separation for the criminal-justice systems within its scope. [Directive 891, Media Protection Policy](https://public.powerdms.com/NOVI/documents/436172) and [Directive 894, Physical Protection Policy](https://public.powerdms.com/NOVI/documents/436177) address protection of Criminal Justice Information (CJI), including security and dissemination controls. The FAQ describes these policies and the remaining questions about their application to Flock.
 #
-# However, Directive 581 does not require a recurring program of search audits, and I saw no evidence such audits were occuring. Sections V.B and VII.A establish that searches and users can be audited at any time, but do not specify how often reviews must occur, who must conduct them, which searches must be examined, or how findings must be addressed. Directive 850, §IV.F permits quarterly computer-system audits, but does not require them or establish a review of Flock search justifications.
+# However, Directive 581 does not require a recurring program of search audits, and I saw no evidence such audits were occurring. Sections V.B and VII.A establish that searches and users can be audited at any time, but do not specify how often reviews must occur, who must conduct them, which searches must be examined, or how findings must be addressed. Directive 850, §IV.F permits quarterly computer-system audits, but does not require them or establish a review of Flock search justifications.
 #
 # Directive 581 does not establish a policy to ensure we only share Novi's Flock data with agencies who have policies ensuring its protection, or any policy at all setting standards for which agencies can search our camera data.
 #
 # Directive 581 also does not specify approval, documented justification, expiration, or periodic review requirements for locally created hotlist entries. It requires verification of alerts before enforcement action, but that is a different safeguard from reviewing why a plate was placed on a hotlist and whether it should remain there.
 #
-# No directive provided by the city requires two-factor authentication or prohibits account sharing, standard IT safeguards for protecting sensitive data.
+# The policies reviewed do not require multi-factor authentication, a standard IT safeguard for accessing privacy-sensitive data.
 #
 # No policy provided by the city requires that the effectiveness of Flock be periodically reevaluated, and I saw no evidence an evaluation of its effectiveness has been performed.
 
@@ -921,9 +897,9 @@ figman.render(fig, 'sharing_approval_actors')
 # ## Novi-Approved Agencies with reports in public ALPR abuse databases
 
 # %% [markdown] tags=["markdown-template:misuse-sharing-summary"]
-# As discussed above, the [Institute for Justice Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/) collects public reports of misuse of Flock, such as officers using Flock to [spy on romantic partners](https://www.firstalert4.com/2026/08/03/brentwood-officer-accused-using-license-plate-reader-stalk-ex-wife/), [accessing Flock after their employment ended (as in Oakland County)](https://www.cbsnews.com/detroit/news/oakland-county-sheriffs-office-investigate-flock-misuse/), or [wrongly detaining people based on Flock data](https://abc13.com/post/cypress-neighborhood-arrest-men-wrongfully-arrested-harris-county-sheriffs-office-investigation-deputies-wrong-suspects/13614720/).
+# As discussed above, the [Institute for Justice Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/) collects public reports of misuse or failures of Flock, such as officers using Flock to [spy on romantic partners](https://www.firstalert4.com/2026/08/03/brentwood-officer-accused-using-license-plate-reader-stalk-ex-wife/), [accessing Flock after their employment ended (as in Oakland County)](https://www.cbsnews.com/detroit/news/oakland-county-sheriffs-office-investigate-flock-misuse/), or [wrongly detaining people based on Flock data](https://abc13.com/post/cypress-neighborhood-arrest-men-wrongfully-arrested-harris-county-sheriffs-office-investigation-deputies-wrong-suspects/13614720/).
 #
-# Of the agencies Novi has approved for sharing, {outward_agency_with_accepted_ij_incident_count:,} had at least one Flock misuse report in this database, and these agencies performed {ij_matched_agency_search_count:,} searches.
+# Of the agencies Novi has approved for sharing, {outward_agency_with_accepted_ij_incident_count:,} had at least one Flock misuse or failure report in this database, and these agencies performed {ij_matched_agency_search_count:,} searches.
 #
 # Some additional examples from agencies on that sharing list:
 #
@@ -1077,7 +1053,7 @@ if INCLUDE_COMMENTARY:
 # - In [*Elser v. Flock Group*](https://dockets.justia.com/docket/colorado/codce/1%3A2026cv04977/259953), filed in October 2026, a woman sued Flock, Bow Mar, Columbine Valley, and police officials. She alleges a Columbine Valley officer searched a month of her vehicle's Flock location history while investigating a package theft, then issued her a theft summons based on her vehicle being in the area. The complaint alleges that Bow Mar's cameras were accessible to Columbine Valley officers under their police-services arrangement and that the towns had not placed meaningful limits on those searches.
 # - In [*Murkerson v. Flock Group*](https://dockets.justia.com/docket/georgia/gandce/3%3A2026cv00223/366113), filed in October 2026, a man sued Flock, Coweta County, the sheriff, and deputies. He alleges deputies used Flock to search for and monitor his vehicle in retaliation while his earlier lawsuit against the sheriff's office was pending.
 #
-# California's Attorney General also [sued the City of El Cajon](https://www.oag.ca.gov/news/press-releases/attorney-general-bonta-sues-el-cajon-illegally-sharing-license-plate-data-out) over sharing ALPR data with out-of-state agencie.  In another case, [Lagleva v. Doyle](https://oag.ca.gov/system/files/attachments/press-docs/El%20Cajon%20Complaint%20-%20Filed%2010.3.25.pdf), plaintiffs challenged Marin County's sharing with federal and out-of-state agencies; [the case settled](https://www.courthousenews.com/wp-content/uploads/2022/06/Lagleva_v_Doyle_Settlement_Agreement_fully_executed-1.pdf) after the County agreed to change its policy.
+# California's Attorney General also [sued the City of El Cajon](https://www.oag.ca.gov/news/press-releases/attorney-general-bonta-sues-el-cajon-illegally-sharing-license-plate-data-out) over sharing ALPR data with out-of-state agencies. In another case, [Lagleva v. Doyle](https://oag.ca.gov/system/files/attachments/press-docs/El%20Cajon%20Complaint%20-%20Filed%2010.3.25.pdf), plaintiffs challenged Marin County's sharing with federal and out-of-state agencies; [the case settled](https://www.courthousenews.com/wp-content/uploads/2022/06/Lagleva_v_Doyle_Settlement_Agreement_fully_executed-1.pdf) after the County agreed to change its policy.
 #
 # Separately, [Tan v. San Jose](https://clearinghouse-umich-production.s3.amazonaws.com/media/doc/170060.pdf) challenges San Jose's ALPR collection and retention as warrantless tracking.
 #
@@ -1093,7 +1069,7 @@ if INCLUDE_COMMENTARY:
 #
 # We should hold the same high bar for other agencies we share our data with.  Before approving a share request, we should ensure that agencies have policies offering protections for our data equivalent to or better than our own, review their external audits of compliance with their policies, and have a formal agreement that they accept liability for any unintended disclosure of Novi data via their systems.
 #
-# Based on the data above, I'm refining the asks I presented at the City Council's Sep 12 meeting to these asks for the Novi Police and City Council:
+# Based on the data above, I'm refining the asks I presented at the City Council's [September 14 meeting](https://www.cityofnovi.org/agendas-minutes/city-council/2026/sep-14-2026/) to these asks for the Novi Police and City Council:
 #
 # * Immediately discontinue sharing Flock data with agencies with evidence of possible ALPR misuse or 287(g) ICE agreements
 # * Update our controls and policies for internal Flock use based on best practices and community input
@@ -1119,7 +1095,7 @@ if INCLUDE_COMMENTARY:
 # %% [markdown]
 # **Do other Novi policies provide safeguards beyond the Flock directive?** Yes. [Directive 581, Flock Cameras](https://public.powerdms.com/NOVI/documents/3182088) should be read alongside Novi PD's broader policies, available through the [public policy directory](https://public.powerdms.com/NOVI/tree).  Some additional related policies:
 #
-# - **[Directive 856, Computer Passwords](https://public.powerdms.com/NOVI/documents/436162), §§III–IV:** Requires at least eight characters, upper- and lowercase letters, changes every 90 days, and password confidentiality.  This establishes written password standards, but does not establish a Flock MFA requirement or restrictions on account sharing.
+# - **[Directive 856, Computer Passwords](https://public.powerdms.com/NOVI/documents/436162), §§III–IV:** Requires at least eight characters, upper- and lowercase letters, changes every 90 days, and password confidentiality. It does not establish a requirement for MFA on every Flock account.
 # - **[Directive 895, User Account–Access Validation](https://public.powerdms.com/NOVI/documents/436179), §II and §III.C–F:** Requires annual account reviews, assigns account-management responsibility, requires notification of changed access needs, and requires immediate removal or disablement of accounts following separation. Its scope concerns criminal-justice networks and systems containing Criminal Justice Information (CJI). Directive 856, §III also requires termination of network access upon separation or retirement.
 # - **[Directive 850, Computers](https://public.powerdms.com/NOVI/documents/436155), §IV.F:** Provides that computer-system audits may occur quarterly. This is discretionary and does not establish mandatory quarterly Flock search audits, sampling criteria, or review of search justifications.
 # - **[Directive 894, Physical Protection Policy](https://public.powerdms.com/NOVI/documents/436177), §V.E:** Adds provisions for patching, malware protection, event logging, account controls, firewalls, network segmentation, encryption, and advanced authentication.
