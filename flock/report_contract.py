@@ -23,6 +23,7 @@ FIGURES = {
     'outside_agency_geography': 'Three panels show outside-agency searches by home-state label, Michigan versus other identified states, and Michigan agency jurisdiction; agency home location is not search location.',
     'ij_all_report_types': 'Pie chart of all supplied IJ ALPR abuse incidents by reviewed report type, with counts and percentages in the legend.',
     'ij_all_reports_by_month': 'Line chart of supplied IJ ALPR abuse incidents by corrected recorded month in the selected chart window.',
+    'ij_novi_access_report_types': 'Pie chart of distinct reviewed IJ incidents associated with agencies in Novi’s outward-sharing snapshot, grouped by incident type, with counts and percentages in the legend.',
     'novi_directive_documentation': 'Recorded Novi searches grouped by whether a case number or reason was present under Directive 581.',
     'sharing_access_timeline': 'Stacked area chart of agencies with Novi Flock access over time by reconstructed approval path.',
     'sharing_approval_actors': 'Pie chart of recorded sharing approvals by automatic or manual approval, with counts and percentages in the legend.',

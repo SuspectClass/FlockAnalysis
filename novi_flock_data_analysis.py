@@ -205,9 +205,11 @@ EXPORTS_DIR.mkdir(parents=True, exist_ok=True)
 #
 # Protections for Novi's use of Flock data need stronger oversight. [Novi Police Directive 581, Flock Cameras](https://public.powerdms.com/NOVI/documents/3182088) and broader department policies establish meaningful safeguards, but the policies reviewed do not establish a mandatory recurring Flock search-audit program.  Novi's policy requires that all searches have either a case number or an explanation, but audit records show that policy was not followed consistently, with {documentation_gap_pct:.1%} of records missing both fields.
 #
-# Protections for sharing Novi's Flock data with other agencies appear to be even more inadequate.  We share Novi's data with {outward_sharing_agency_count:,} other agencies, with {auto_approved_share_creation_pct:.1%} approved automatically, possibly under the automatic approval rule for any agency within Michigan and/or within 500 miles. Of those agencies, {outward_agency_with_accepted_ij_incident_count:,} have at least one report of Flock misuse in the Institute for Justice (IJ) [Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/), and {outward_agency_with_ice_287g_match_count:,} have 287(g) immigration enforcement agreements with ICE, whose illegal detention of legal immigrants and citizens has been widely reported.  In addition to putting the privacy of our residents and visitors at risk, our lack of care with Flock data may create legal risk for the City.
+# Protections for sharing Novi's Flock data with other agencies appear to be even more inadequate.  We share Novi's data with {outward_sharing_agency_count:,} other agencies, with {auto_approved_share_creation_pct:.1%} approved automatically, possibly under the automatic approval rule for any agency within Michigan and/or within 500 miles. Of those agencies, {outward_agency_with_accepted_ij_incident_count:,} have at least one report of Flock misuse or failure in the Institute for Justice (IJ) [Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/), and {outward_agency_with_ice_287g_match_count:,} have 287(g) immigration enforcement agreements with ICE, whose illegal detention of legal immigrants and citizens has been widely reported.  In addition to putting the privacy of our residents and visitors at risk, our lack of care with Flock data may create legal risk for the City.
 #
 # Novi City Council should establish rules governing the collection and sharing of license plate data, and an audit poilcy to ensure they are followed.  Until this is done, we should suspend sharing license plate data with any external agencies, especially the ones with a record of misuse.
+#
+# For the {outward_agency_with_accepted_ij_incident_count:,} which have at least one report of Flock misuse or failure to see if Novi data was involved, Novi Police should ask Flock and the agencies involved to preserve relevant records and review each documented misuse case where the agency had access to Novi’s license-plate reader data, starting with Oakland County, to determine if Novi residents or visitors were impacted.
 
 # %%
 # The executive summary is resolved in finalization, after its section metrics exist.
@@ -679,7 +681,16 @@ figman.render(fig, 'ij_all_reports_by_month')
 # %% [markdown]
 # ## Agreements with Flock
 #
-# In FOIA request N000433-082326, I obtained [Novi's 2023 agreement with Flock](https://www.suspectclass.com/sgifford/documents/flock-novi/novi-flock-contract-2023.pdf). Novi signed a single-page acceptance of Flock's online [Terms and Conditions](https://drive.google.com/file/d/1Rbyeojdp0Wvi4F_Hpn6j1LUJXLwCj292/view), accompanied by a cover page, pricing and billing schedules, and product descriptions; Flocks Terms and Conditions incorporates an Information Security Addendum with some limited safeguards.
+# In FOIA request N000433-082326, I obtained [Novi's 2023 agreement with Flock](https://www.suspectclass.com/sgifford/documents/flock-novi/novi-flock-contract-2023.pdf). Novi signed a single-page acceptance of Flock's online [Terms and Conditions](https://drive.google.com/file/d/1Rbyeojdp0Wvi4F_Hpn6j1LUJXLwCj292/view), accompanied by a cover page, pricing and billing schedules, and product descriptions; Flocks Terms and Conditions incorporates a [Customer InfoSec Addendum](https://www.flocksafety.com/legal/customer-infosec-addendum) with some limited safeguards.
+#
+# ### InfoSec Assessment and Notification Clause
+#
+# Section 8.2 of the Flock Customer InfoSec Addendum promises that:
+# > Flock will promptly investigate all reported or detected security issues and assess the impact. If a confirmed incident affects Customer Data, Flock will notify Customer within the timeframe required by Applicable Law, and in any event within seventy-two (72) hours, at the email address provided by Customer for reporting security incidents.
+#
+# This provides an avenue for Novi to find out if its data was involved in the Flock misuses and failures reported above, particularly the recent reported misuse by the Oakland County Sheriff's department.
+#
+# ### Comparison to Oakland County Flock agreement
 #
 # For comparison, [Oakland County's signed contract 010599 for license plate readers for Parks and Recreation](https://drive.google.com/file/d/1iJePnPUWW5huxGRAdukq8YL2OjakAQ89/view) contains extensive County contract terms and exhibits, including explicit protections concerning security and oversight:
 #
@@ -899,7 +910,9 @@ figman.render(fig, 'sharing_approval_actors')
 # %% [markdown] tags=["markdown-template:misuse-sharing-summary"]
 # As discussed above, the [Institute for Justice Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/) collects public reports of misuse or failures of Flock, such as officers using Flock to [spy on romantic partners](https://www.firstalert4.com/2026/08/03/brentwood-officer-accused-using-license-plate-reader-stalk-ex-wife/), [accessing Flock after their employment ended (as in Oakland County)](https://www.cbsnews.com/detroit/news/oakland-county-sheriffs-office-investigate-flock-misuse/), or [wrongly detaining people based on Flock data](https://abc13.com/post/cypress-neighborhood-arrest-men-wrongfully-arrested-harris-county-sheriffs-office-investigation-deputies-wrong-suspects/13614720/).
 #
-# Of the agencies Novi has approved for sharing, {outward_agency_with_accepted_ij_incident_count:,} had at least one Flock misuse or failure report in this database, and these agencies performed {ij_matched_agency_search_count:,} searches.
+# Of the agencies Novi has approved for sharing, {outward_agency_with_accepted_ij_incident_count:,} had at least one Flock misuse or failure report in this database. Those reports cover {ij_novi_access_incident_count:,} distinct incidents, and the matched agencies performed {ij_matched_agency_search_count:,} searches.
+#
+# The chart below shows distinct IJ incidents associated with those agencies, grouped by the reviewed incident type. An incident associated with more than one agency is counted once.
 #
 # Some additional examples from agencies on that sharing list:
 #
@@ -924,12 +937,61 @@ misuse_shared_agency_summary = misuse_direction_summary(misuse_snapshot_detail)
 misuse_outward_sharing = misuse_shared_agency_summary.set_index('relationship_group').loc['Novi sharing outward']
 outward_agency_with_accepted_ij_incident_count = int(misuse_outward_sharing.agencies_with_accepted_incidents)
 
+ij_novi_access_agencies = set(
+    misuse_snapshot_detail.loc[
+        misuse_snapshot_detail.outgoing.astype(bool)
+        & pd.to_numeric(misuse_snapshot_detail.misuse_incident_rows, errors='coerce').fillna(0).gt(0),
+        'organization_name',
+    ].dropna().astype(str).str.strip()
+)
+ij_novi_access_incidents = misuse_articles.loc[
+    misuse_articles.matched_department.fillna('').astype(str).str.strip().isin(ij_novi_access_agencies)
+].drop_duplicates('incident_id').copy()
+ij_novi_access_incidents['incident_type'] = (
+    ij_novi_access_incidents.report_incident_type.fillna(ij_novi_access_incidents.incident_type)
+    .fillna('Not specified').replace('', 'Not specified')
+    .replace({
+        'Error': 'Misidentification',
+        'Other Misuse': 'Other / Not Specified',
+        'Not specified': 'Other / Not Specified',
+    })
+)
+ij_novi_access_type_counts = ij_novi_access_incidents.incident_type.value_counts()
+if ij_novi_access_type_counts.empty:
+    raise ValueError('No reviewed IJ incidents matched agencies in Novi’s outward-sharing snapshot')
+ij_novi_access_incident_count = int(ij_novi_access_type_counts.sum())
+
 outward_agency_with_accepted_ij_report_pct = (
     outward_agency_with_accepted_ij_incident_count / outward_sharing_agency_count
 )
 ij_matched_agency_search_count = int(misuse_outward_sharing.august_search_rows)
 ij_matched_agency_search_share_pct = ij_matched_agency_search_count / outside_agency_search_count
 report_markdown(notebook_markdown_template('misuse-sharing-summary', globals(), notebook_path=NOTEBOOK_PATH), 'misuse-sharing-summary')
+
+# %% alt="Pie chart of distinct reviewed IJ incidents associated with agencies in Novi's outward-sharing snapshot, grouped by incident type."
+ij_novi_access_total = ij_novi_access_incident_count
+fig, ax = plt.subplots(figsize=(8.4, 5.2), layout='constrained')
+ij_novi_access_wedges, _ = ax.pie(
+    ij_novi_access_type_counts,
+    startangle=90,
+    colors=[ij_report_type_colors[index % len(ij_report_type_colors)]
+            for index in range(len(ij_novi_access_type_counts))],
+    wedgeprops={'edgecolor': 'white', 'linewidth': 1},
+)
+ij_novi_access_legend = [
+    f'{name}: {int(count):,} ({int(count) / ij_novi_access_total:.1%})'
+    for name, count in ij_novi_access_type_counts.items()
+]
+ax.legend(
+    ij_novi_access_wedges, ij_novi_access_legend, title='Report Type',
+    loc='center left', bbox_to_anchor=(1, 0.5), frameon=False,
+)
+ax.set_title(
+    f'Reports of ALPR Abuse from IJ Involving Agencies with Novi Flock Access: '
+    f'{ij_novi_access_total:,} distinct incidents'
+)
+ax.set_aspect('equal')
+figman.render(fig, 'ij_novi_access_report_types')
 
 
 # %% [markdown]
@@ -1071,15 +1133,14 @@ if INCLUDE_COMMENTARY:
 #
 # Based on the data above, I'm refining the asks I presented at the City Council's [September 14 meeting](https://www.cityofnovi.org/agendas-minutes/city-council/2026/sep-14-2026/) to these asks for the Novi Police and City Council:
 #
-# * Immediately discontinue sharing Flock data with agencies with evidence of possible ALPR misuse or 287(g) ICE agreements
+# * Suspend external sharing of Flock data, especially for agencies with evidence of possible ALPR misuse or 287(g) ICE agreements, until effective sharing policies can be established.
 # * Update our controls and policies for internal Flock use based on best practices and community input
 #   * Best practices include both internal and external audit and standard IT controls
 #   * Community input should include groups at particular risk from privacy breaches, such as domestic violence survivors and immigrants
 # * Update our controls and policies for allowing other agencies to access our Flock data
 #   * Before sharing with an agency, require evidence that agency has protections equivalent to or stronger than our own and accepts liability for any misuse of our data
 # * Elevate our Flock policies from an internal police policy to an enforceable city ordinance, using [Detroit’s Community Input Over Government Surveillance ordinance](https://detroitmi.gov/sites/detroitmi.localhost/files/2022-10/CIOGS%20Final.pdf) as a starting point, with public input, City Council oversight, and additional requirements for independent audits and data-sharing safeguards.
-# * Suspend Novi's use of Flock systems until we have improved our controls and policies and performed an internal audit
-# * Suspend Flock data sharing until we have defined and implemented controls for approving data sharing
+# * Investigate whether reported Flock misuse involved Novi’s data. Starting with the unauthorized searches reported by the Oakland County Sheriff’s Office, direct Novi Police to ask Flock and the agencies involved to preserve relevant records and review each reported incident involving an agency that had access to Novi’s license-plate reader data at the time. Report back publicly on whether Novi’s records were accessed, exported, or shared, what the review found about any impact on residents and visitors, and what corrective action was taken.
 #
 
 # %%
