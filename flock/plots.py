@@ -16,6 +16,7 @@ class FigureManager:
 
     def __init__(self, export_dir):
         self.export_dir = Path(export_dir)
+        self.unnumbered_dir = self.export_dir / 'figures-unnumbered'
         self.number = 0
         self.names: set[str] = set()
 
@@ -30,11 +31,14 @@ class FigureManager:
             (axis.title for axis in fig.axes if axis.get_title()), None)
         if title_artist is None:
             raise ValueError(f'Figure {name!r} has no title to number')
+        title = re.sub(r'^Figure\s+\d+\.\s*', '', title_artist.get_text())
+        image_name = f'{name}.png'
+        self.unnumbered_dir.mkdir(parents=True, exist_ok=True)
+        title_artist.set_text(title)
+        fig.savefig(self.unnumbered_dir / image_name, bbox_inches='tight')
         self.number += 1
         self.names.add(name)
-        title = re.sub(r'^Figure\s+\d+\.\s*', '', title_artist.get_text())
         title_artist.set_text(f'Figure {self.number}. {title}')
-        image_name = f'{name}.png'
         fig.savefig(self.export_dir / image_name, bbox_inches='tight')
         display(fig, metadata={'filename': image_name, OUTPUT_KEY: {
             'kind': 'figure', 'name': name, 'alt': FIGURES[name]}})
