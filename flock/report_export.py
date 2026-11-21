@@ -244,14 +244,15 @@ def validate_report_outputs(notebook):
               if 'executive-summary' in output.get('data', {}).get(DEFERRED_MARKDOWN_MIME, {})]
     if len(values) != 1 or not isinstance(values[0], str):
         raise ValueError('Require exactly one final executive-summary value')
-    required_markdown = set(TEMPLATES) - {'executive-summary'}
+    optional_markdown = {'agency-state-summary'}
+    required_markdown = set(TEMPLATES) - {'executive-summary'} - optional_markdown
     if not values[0]:
         required_markdown -= COMMENTARY_TEMPLATES
     required_markdown.add('article-appendix')
     required = ({('markdown', name) for name in required_markdown}
                 | {('table', name) for name in REPORT_TABLES}
                 | {('figure', name) for name in FIGURES})
-    allowed = required | {('markdown', 'immigration-agencies-note')}
+    allowed = required | {('markdown', name) for name in optional_markdown} | {('markdown', 'immigration-agencies-note')}
     seen = set()
     for cell in notebook.cells:
         if 'report_internal' in cell.metadata.get('tags', []):

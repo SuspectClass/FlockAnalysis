@@ -20,7 +20,8 @@ poetry run poe execute --commentary off
 
 Each command creates a unique directory under `../exports/novi-runs/` containing
 `source.ipynb`, the completed `executed.ipynb`, `execution.json`, and `exports/`
-with Markdown, DOCX, tables, figures, and the report run manifest. Export runs
+with Markdown, DOCX, a Council presentation (`flock_council_highlights.pptx`),
+tables, figures, and the report run manifest. Export runs
 after Papermill saves the completed notebook. Failed runs retain their notebook
 and status for diagnosis. The command never synchronizes or overwrites the
 interactive notebook and never reuses an earlier output directory.
@@ -193,7 +194,7 @@ FlockData/
     └── EXPORTS.md                  # Export row grains and interpretation
 ```
 
-`novi_flock_data_analysis.py` is the reviewed, editable source for the narrative and analysis flow. The ignored `.ipynb` is generated from it when needed.
+`novi_flock_data_analysis.py` is the reviewed, editable source for the narrative and analysis flow, including the Council presentation title, slide order, copy, notes, metrics, figure selection, and blog URL/QR settings. The QR code is regenerated from the configured URL for each notebook run. Standard slides use a visible, clickable URL and QR in the footer; the opening and closing slides use larger body callouts. Reusable PowerPoint composition lives in `flock/presentation.py`; slide figures are read from the unnumbered images generated in the same notebook run. The ignored `.ipynb` is generated from it when needed.
 
 The Markdown files in `../data/novi/foia/` are the source of truth for FOIA details. The notebook appendix reads those records directly; contact-email metadata is omitted from the rendered report.
 

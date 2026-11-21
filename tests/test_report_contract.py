@@ -55,6 +55,16 @@ def test_required_report_outputs_and_internal_precedence(commentary):
         validate_report_outputs(nb)
 
 
+def test_agency_state_summary_output_is_optional():
+    nb = report_notebook()
+    nb.cells = [
+        cell for cell in nb.cells
+        if not any(output.get('metadata', {}).get(OUTPUT_KEY, {}).get('name') == 'agency-state-summary'
+                   for output in cell.get('outputs', []))
+    ]
+    validate_report_outputs(nb)
+
+
 @pytest.mark.parametrize('problem', ['missing', 'duplicate', 'empty', 'alt'])
 def test_incomplete_report_outputs_fail(problem):
     nb = report_notebook()
@@ -132,6 +142,20 @@ def test_figure_identity_alt_and_numbering(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match='Invalid'):
         manager.render(fig, '../escape')
     assert manager.number == 1
+
+
+def test_unnumbered_figure_is_saved_for_reuse_without_report_output(tmp_path):
+    manager = FigureManager(tmp_path)
+    fig = Figure()
+    fig.subplots().set_title('Standalone agency-state chart')
+
+    path = manager.save_unnumbered(fig, 'agency-state-pie')
+
+    assert path == tmp_path / 'figures-unnumbered' / 'agency-state-pie.png'
+    assert path.is_file() and path.stat().st_size > 0
+    assert manager.number == 0
+    with pytest.raises(ValueError, match='Duplicate'):
+        manager.save_unnumbered(Figure(), 'agency-state-pie')
 
 
 def test_qa_preview_has_no_report_identity(monkeypatch):

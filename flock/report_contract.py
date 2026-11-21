@@ -5,10 +5,12 @@ import re
 
 REPORT_ID = 'novi-analysis'
 REPORT_STEM = 'Novi_Flock_Analysis'
+PRESENTATION_FILENAME = 'flock_council_highlights.pptx'
 OUTPUT_KEY = 'flock_report_v1'
 PARAMETERS = ('INCLUDE_COMMENTARY', 'INPUT_DIR', 'OUTPUT_DIR', 'TEMPLATE_NOTEBOOK_PATH')
 TEMPLATES = (
     'executive-summary', 'novi-flock-usage-intro', 'comparison-share-note',
+    'agency-geography-summary', 'agency-state-summary',
     'novi-immigration-summary', 'ij-risks-summary', 'documentation-requirements',
     'novi-safeguards-commentary', 'sharing-access-overview', 'share-approval-settings',
     'misuse-sharing-summary', '287g-network-context', 'external-agency-commentary',
@@ -20,7 +22,8 @@ FIGURES = {
     'novi_daily_activity': 'Line chart of daily recorded Novi-user searches in the primary local-date window.',
     'novi_search_reasons': 'Horizontal bars showing recorded Novi-user searches by reported reason category.',
     'novi_vs_outside_searches': 'Comparison of recorded Novi-user and outside-agency searches in the matched primary window.',
-    'outside_agency_geography': 'Three panels show outside-agency searches by home-state label, Michigan versus other identified states, and Michigan agency jurisdiction; agency home location is not search location.',
+    'outside_agency_geography_pies': 'Two side-by-side pie charts show state-identified outside-agency searches by Oakland County and Michigan affiliations, in that order.',
+    'outside_agency_searches_by_state': 'Horizontal bars show outside-agency searches by identified agency home state, with Texas first; agency home location is not search location.',
     'ij_all_report_types': 'Pie chart of all supplied IJ ALPR abuse incidents by reviewed report type, with counts and percentages in the legend.',
     'ij_all_reports_by_month': 'Line chart of supplied IJ ALPR abuse incidents by corrected recorded month in the selected chart window.',
     'ij_novi_access_report_types': 'Pie chart of distinct reviewed IJ incidents associated with agencies in Novi’s outward-sharing snapshot, grouped by incident type, with counts and percentages in the legend.',
@@ -40,7 +43,8 @@ EXPORTED_TABLES = (
     'michigan_agency_ranking', 'novi_reason_summary',
 )
 REQUIRED_ARTIFACTS = (
-    f'{REPORT_STEM}.md', f'{REPORT_STEM}.docx', 'run_manifest.json', 'SCHEMAS.md',
+    f'{REPORT_STEM}.md', f'{REPORT_STEM}.docx', PRESENTATION_FILENAME,
+    'run_manifest.json', 'SCHEMAS.md',
     *(f'{name}.tsv' for name in EXPORTED_TABLES),
     *(f'{REPORT_STEM}_files/{name}.png' for name in FIGURES),
 )

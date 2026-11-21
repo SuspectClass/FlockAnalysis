@@ -52,6 +52,7 @@ STUDY_TIMEZONE = DEFAULT_TIMEZONE
 NOVI_AGENCY = DEFAULT_NOVI
 NOVI_AGENCY_GROUP = 'Novi'
 NOVI_FLOCK_NETWORK = DEFAULT_NOVI_NETWORK_NAME
+HOME_STATE = 'Michigan'
 # Automated runs supply the materialized source; interactive runs use the saved notebook.
 from pathlib import Path
 NOTEBOOK_PATH = Path(TEMPLATE_NOTEBOOK_PATH) if TEMPLATE_NOTEBOOK_PATH else CODE_DIR / 'novi_flock_data_analysis.ipynb'
@@ -201,7 +202,7 @@ EXPORTS_DIR.mkdir(parents=True, exist_ok=True)
 # %% [markdown] tags=["markdown-template:executive-summary"]
 # # Executive summary (commentary)
 #
-# Novi's Flock system is primarily used as a tool for outside agencies to surveil Novi residents and visitors.  During August 1–27, outside agencies recorded {outside_agency_search_count:,} searches involving Novi’s Flock data, compared with {novi_search_count:,} searches by Novi users; **outside agencies account for {outside_agency_search_share_pct:.1%} of Novi Flock searches**.
+# Novi's Flock system is primarily used as a tool for outside agencies to surveil Novi residents and visitors.  During August 1–27, outside agencies performed {outside_agency_search_count:,} searches involving Novi’s Flock data, compared with {novi_search_count:,} searches by Novi PD; **outside agencies account for {outside_agency_search_share_pct:.1%} of Novi Flock searches**.
 #
 # Protections for Novi's use of Flock data need stronger oversight. [Novi Police Directive 581, Flock Cameras](https://public.powerdms.com/NOVI/documents/3182088) and broader department policies establish meaningful safeguards, but the policies reviewed do not establish a mandatory recurring Flock search-audit program.  Novi's policy requires that all searches have either a case number or an explanation, but audit records show that policy was not followed consistently, with {documentation_gap_pct:.1%} of records missing both fields.
 #
@@ -282,7 +283,7 @@ figman.render(fig, 'novi_search_reasons')
 # # How do other agencies use Novi's Flock data?
 
 # %% [markdown] tags=["markdown-template:comparison-share-note"]
-# Outside agencies performed {outside_agency_search_count:,} searches during {study_period_label} (far more than the {novi_search_count:,} Novi itself performed). {outside_agency_out_of_state_search_share_pct:.1%} of these searches came from other states, with Texas and Ohio the largest users. For the searches within Michigan, {michigan_oakland_county_search_share_pct:.1%} were from Oakland County, {michigan_statewide_agency_search_share_pct:.1%} from state-wide agencies, and {michigan_outside_oakland_county_search_share_pct:.1%} from agencies outside of Oakland County.
+# Outside agencies performed {outside_agency_search_count:,} searches during {study_period_label}, accounting for {outside_agency_search_share_pct:.1%} of all recorded searches, and making about {outside_searches_per_novi_search:,.0f} times as many as the {novi_search_count:,} searches as Novi PD.
 
 # %% alt="Chart values and scope are described in the adjacent notebook text and exported tables."
 outside_agencies = query('''SELECT org_name,count(*) AS rows, count(*)*100.0/(SELECT count(*) FROM outside_primary) AS pct_of_outside_rows,
@@ -310,38 +311,50 @@ michigan_agency_ranking = (
 )
 outside_searches_per_novi_search = outside_agency_search_count / novi_search_count
 
-# Geography shares use all outside-agency searches or all Michigan searches, as named.
+# State and county shares use outside-agency searches with an identified state.
 state_searches = agency_state_breakdown
 outside_searches_unknown_state_count = int(state_searches.loc[
     state_searches.state_group.eq('Unknown / multistate / federal'), 'search_rows'
 ].sum())
-outside_searches_identified_state_count = int(state_searches.loc[
+identified_state_search_count = int(state_searches.loc[
     ~state_searches.state_group.eq('Unknown / multistate / federal'), 'search_rows'
 ].sum())
 outside_searches_other_state_count = int(state_searches.loc[
     ~state_searches.state_group.isin(['Unknown / multistate / federal', 'Michigan']), 'search_rows'
 ].sum())
-outside_searches_other_state_share_pct = outside_searches_other_state_count / outside_searches_identified_state_count
-outside_agency_out_of_state_search_share_pct = outside_searches_other_state_count / outside_agency_search_count
-outside_agency_texas_search_count = int(state_searches.loc[
-    state_searches.state_group.eq('Texas'), 'search_rows'
-].sum())
-outside_agency_ohio_search_count = int(state_searches.loc[
-    state_searches.state_group.eq('Ohio'), 'search_rows'
-].sum())
+identified_state_searches = state_searches.loc[
+    ~state_searches.state_group.eq('Unknown / multistate / federal')
+].sort_values('search_rows', ascending=False)
+identified_searches_by_state = identified_state_searches.set_index('state_group').search_rows
+top_search_state = str(identified_state_searches.iloc[0].state_group)
+top_search_count = int(identified_searches_by_state.loc[top_search_state])
+home_state_search_count = int(identified_searches_by_state.get(HOME_STATE, 0))
+states_above_home = identified_state_searches.loc[
+    identified_state_searches.search_rows.gt(home_state_search_count)
+]
+has_state_above_home = home_state_search_count > 0 and not states_above_home.empty
+if has_state_above_home:
+    state_above_home = str(states_above_home.iloc[0].state_group)
+    state_above_home_count = int(identified_searches_by_state.loc[state_above_home])
+    state_above_home_pct_more = state_above_home_count / home_state_search_count - 1
+    other_top_states = identified_state_searches.loc[
+        ~identified_state_searches.state_group.isin([HOME_STATE, state_above_home]), 'state_group'
+    ].head(4).tolist()
 
 michigan_agencies = agency_geography.loc[
     agency_geography.state_code.eq('MI')
 ]
 michigan_search_count = int(michigan_agencies.rows.sum())
-michigan_group_search_counts = (
-    michigan_agencies.groupby('michigan_jurisdiction_group').rows.sum()
-    .reindex(['Oakland County', 'State-wide', 'Other Michigan agencies'], fill_value=0).astype(int)
+oakland_county_search_count = int(agency_geography.loc[
+    agency_geography.county_group.eq('Oakland County: reviewed'), 'rows'
+].sum())
+outside_oakland_county_identified_search_count = identified_state_search_count - oakland_county_search_count
+outside_oakland_county_identified_search_share_pct = (
+    outside_oakland_county_identified_search_count / identified_state_search_count
 )
-michigan_oakland_county_search_share_pct = int(michigan_group_search_counts.get('Oakland County', 0)) / michigan_search_count
-michigan_statewide_agency_search_share_pct = int(michigan_group_search_counts.get('State-wide', 0)) / michigan_search_count
-# The remaining local Michigan agency labels are treated as outside Oakland County.
-michigan_outside_oakland_county_search_share_pct = int(michigan_group_search_counts.get('Other Michigan agencies', 0)) / michigan_search_count
+outside_michigan_identified_search_share_pct = (
+    outside_searches_other_state_count / identified_state_search_count
+)
 
 report_markdown(notebook_markdown_template('comparison-share-note', globals(), notebook_path=NOTEBOOK_PATH), 'comparison-share-note')
 novi_search_share_pct = novi_search_count / combined_recorded_search_count
@@ -374,70 +387,80 @@ ax.annotate(
     color=GOLD, fontweight='bold',
 )
 figman.render(fig, 'novi_vs_outside_searches')
-identified_state_searches = state_searches.loc[
-    ~state_searches.state_group.eq('Unknown / multistate / federal')
-].sort_values('search_rows', ascending=False)
-state_chart_colors = [GOLD, '#8B929A', BLUE]
-fig, axes = plt.subplots(
-    1, 3, figsize=(18, 6), layout='constrained',
-    gridspec_kw={'width_ratios': [1.35, 1, 1]},
-)
+
+# %% [markdown] tags=["markdown-template:agency-geography-summary"]
+#
+# {outside_oakland_county_identified_search_share_pct:.0%} of searches were from agencies outside of Oakland County and, {outside_michigan_identified_search_share_pct:.0%} from agencies outside Michigan.
+
+# %%
+report_markdown(notebook_markdown_template('agency-geography-summary', globals(), notebook_path=NOTEBOOK_PATH), 'agency-geography-summary')
+
+# %%
+def draw_agency_geography_pie(ax, outside_count, outside_label, local_count, local_label, outside_share, title):
+    """Draw one independently titled pie using the identified-state denominator."""
+    wedges, _ = ax.pie(
+        [outside_count, local_count], startangle=90, colors=[BLUE, GOLD],
+        wedgeprops={'edgecolor': 'white', 'linewidth': 1},
+    )
+    ax.set_title(f'{outside_share:.0%} {title}', fontweight='bold')
+    ax.legend(
+        wedges,
+        [
+            f'{outside_label}: {outside_count:,} ({outside_share:.1%})',
+            f'{local_label}: {local_count:,} ({local_count / identified_state_search_count:.1%})',
+        ],
+        loc='center left', bbox_to_anchor=(1.02, .5), frameon=False, fontsize=11,
+    )
+    ax.set_aspect('equal')
+
+
+geography_pies = [
+    (
+        'agency_searches_outside_oakland_county',
+        outside_oakland_county_identified_search_count, 'Outside Oakland County',
+        oakland_county_search_count, 'Oakland County',
+        outside_oakland_county_identified_search_share_pct, 'outside Oakland County',
+    ),
+    (
+        'agency_searches_outside_michigan',
+        outside_searches_other_state_count, 'Outside Michigan',
+        michigan_search_count, 'Michigan',
+        outside_michigan_identified_search_share_pct, 'outside Michigan',
+    ),
+]
+for name, outside_count, outside_label, local_count, local_label, share, title in geography_pies:
+    standalone_fig, standalone_ax = plt.subplots(figsize=(7, 4.6), layout='constrained')
+    draw_agency_geography_pie(
+        standalone_ax, outside_count, outside_label, local_count, local_label, share, title,
+    )
+    figman.save_unnumbered(standalone_fig, name)
+
+fig, axes = plt.subplots(1, 2, figsize=(14, 4.8), layout='constrained')
+for ax, chart in zip(axes, geography_pies):
+    _, outside_count, outside_label, local_count, local_label, share, title = chart
+    draw_agency_geography_pie(ax, outside_count, outside_label, local_count, local_label, share, title)
+fig.suptitle('Agency home location', fontweight='bold')
+figman.render(fig, 'outside_agency_geography_pies')
+
+# %% [markdown] tags=["markdown-template:agency-state-summary"]
+# {HOME_STATE} is not even the top searcher of Novi's Flock data; {state_above_home} performed {state_above_home_count:,} searches, {state_above_home_pct_more:.0%} more than {HOME_STATE}'s {home_state_search_count:,}. Other top states include {other_top_states[0]}, {other_top_states[1]}, {other_top_states[2]}, and {other_top_states[3]}.
+
+# %%
+if has_state_above_home:
+    report_markdown(notebook_markdown_template('agency-state-summary', globals(), notebook_path=NOTEBOOK_PATH), 'agency-state-summary')
+
+# %%
 top_identified_states = identified_state_searches.head(12).sort_values('search_rows')
-state_bars = axes[0].barh(top_identified_states.state_group, top_identified_states.search_rows, color=BLUE)
-axes[0].bar_label(
-    state_bars, labels=[f'{count:,}' for count in top_identified_states.search_rows],
-    padding=3, fontsize=9,
-)
-axes[0].set(
-    title='Outside searches by agency state label · top 12',
+fig, ax = plt.subplots(figsize=(13, 5.2), layout='constrained')
+state_bars = ax.barh(top_identified_states.state_group, top_identified_states.search_rows, color=BLUE)
+ax.bar_label(state_bars, labels=[f'{count:,}' for count in top_identified_states.search_rows], padding=3)
+ax.set(
+    title='Outside-agency searches by identified home state · top 12',
     xlabel='Recorded searches (agency home state, not search location)',
 )
-axes[0].grid(axis='x', alpha=.18)
-axes[0].set_axisbelow(True)
-identified_state_search_count = michigan_search_count + outside_searches_other_state_count
-state_wedges, _ = axes[1].pie(
-    [michigan_search_count, outside_searches_other_state_count],
-    startangle=90, colors=[GOLD, BLUE],
-    wedgeprops={'edgecolor': 'white', 'linewidth': 1},
-)
-axes[1].set_title('Michigan vs other identified states')
-axes[1].legend(
-    state_wedges,
-    [
-        f'Michigan: {michigan_search_count:,} ({michigan_search_count / identified_state_search_count:.1%})',
-        f'Other identified states: {outside_searches_other_state_count:,} '
-        f'({outside_searches_other_state_count / identified_state_search_count:.1%})',
-    ],
-    loc='lower center', bbox_to_anchor=(.5, -.12), frameon=False,
-)
-axes[1].text(
-    0, 0, f'{identified_state_search_count:,}\nstate-identified searches',
-    ha='center', va='center', fontsize=10, fontweight='bold',
-)
-michigan_jurisdiction_wedges, _ = axes[2].pie(
-    michigan_group_search_counts.tolist(), startangle=90, colors=state_chart_colors,
-    wedgeprops={'edgecolor': 'white', 'linewidth': 1},
-)
-axes[2].set_title('Michigan searches by agency jurisdiction')
-axes[2].legend(
-    michigan_jurisdiction_wedges,
-    [
-        f'{label}: {value:,} ({value / michigan_search_count:.1%})' if michigan_search_count
-        else f'{label}: 0'
-        for label, value in michigan_group_search_counts.items()
-    ],
-    loc='lower center', bbox_to_anchor=(.5, -.12), frameon=False,
-)
-axes[2].text(
-    0, 0, f'{michigan_search_count:,}\nMichigan searches',
-    ha='center', va='center', fontsize=10, fontweight='bold',
-)
-fig.suptitle(
-    f'Agency home location · {outside_searches_unknown_state_count:,} searches have unknown, '
-    'multistate, or federal labels',
-    fontweight='bold',
-)
-figman.render(fig, 'outside_agency_geography')
+ax.grid(axis='x', alpha=.18)
+ax.set_axisbelow(True)
+figman.render(fig, 'outside_agency_searches_by_state')
 
 
 # %% [markdown]
@@ -1448,6 +1471,310 @@ settings_and_review_events = parsed_events.loc[
     parsed_events.entity_type.isin(['networkShareSettings', 'organization', 'organizationAudit'])
 ].copy()
 
+
+# %% [markdown] tags=["report_internal"]
+# # Council presentation: three-minute highlights
+#
+# This draft uses the current notebook's calculated values and figure exports. Edit slide order, copy, notes, and colors here. Reusable PowerPoint layout and file-writing logic lives in `flock/presentation.py`.
+
+# %% tags=["report_internal"]
+from flock.presentation import FlockDeck
+from flock.report_contract import PRESENTATION_FILENAME
+
+PRESENTATION_OUTPUT = OUTPUT_ROOT / PRESENTATION_FILENAME
+PRESENTATION_TARGET_MINUTES = 3
+PRESENTATION_SPEAKING_RATE_WPM = 130
+PRESENTATION_TITLE = f'{NOVI_AGENCY_GROUP} Flock Data: City Council Briefing'
+PRESENTATION_COLORS = {
+    'navy': '15354A',
+    'blue': '27658A',
+    'gold': 'E0B24F',
+    'gray': '66717D',
+    'pale': 'EEF4F7',
+    'white': 'FFFFFF',
+    'ink': '18242D',
+}
+presentation_deck = FlockDeck(
+    organization=NOVI_AGENCY_GROUP,
+    period=STUDY_PERIOD_LABEL,
+    palette=PRESENTATION_COLORS,
+    presentation_title=PRESENTATION_TITLE,
+)
+
+
+def presentation_figure(name):
+    """Resolve a chart generated by this notebook run by its semantic name."""
+    return figman.unnumbered_dir / f'{name}.png'
+
+
+PRESENTATION_REPORT_URL = 'https://docs.google.com/document/d/1wtev0DjScY9n2_FffBnEh-0UMh2KgkP6/edit#bookmark=id.56n8s0tth0zh'
+PRESENTATION_BLOG_URL = 'https://www.suspectclass.com/sgifford/takes/flock-novi-data/'
+PRESENTATION_QR_OUTPUT = OUTPUT_ROOT / 'presentation_blog_qr.png'
+PRESENTATION_QR_SIZE_INCHES = 1.25
+PRESENTATION_BODY_QR_SIZE_INCHES = 1.65
+PRESENTATION_SOURCE_URLS = {
+    'report': PRESENTATION_REPORT_URL,
+    'directive_581': 'https://public.powerdms.com/NOVI/documents/3182088',
+    'ij_database': 'https://ij.org/the-ij-database-of-alpr-abuse/',
+    'ice_287g': 'https://www.ice.gov/file-download/download/public/209716',
+    'elser': 'https://dockets.justia.com/docket/colorado/codce/1%3A2026cv04977/259953',
+    'murkerson': 'https://dockets.justia.com/docket/georgia/gandce/3%3A2026cv00223/366113',
+    'el_cajon': 'https://www.oag.ca.gov/news/press-releases/attorney-general-bonta-sues-el-cajon-illegally-sharing-license-plate-data-out',
+}
+presentation_deck.set_blog_footer(
+    PRESENTATION_BLOG_URL,
+    PRESENTATION_QR_OUTPUT,
+    qr_size=PRESENTATION_QR_SIZE_INCHES,
+)
+
+# %% tags=["report_internal", "presentation_slide"]
+slide = presentation_deck.add_slide(
+    f"Who is searching {NOVI_AGENCY_GROUP}’s Flock data?",
+    subtitle=f"A {NOVI_AGENCY_GROUP} City Council briefing, {STUDY_PERIOD_LABEL}",
+    cover=True,
+)
+presentation_deck.text(
+    slide, f'{outside_searches_per_novi_search:,.0f}×',
+    0.72, 3.0, 5.6, 1.25, 58, PRESENTATION_COLORS['gold'], True,
+)
+presentation_deck.text(
+    slide, f'more searches by outside agencies than by {NOVI_AGENCY_GROUP} users',
+    0.78, 4.28, 8.8, 0.62, 22, PRESENTATION_COLORS['white'],
+)
+presentation_deck.blog_callout(
+    slide, 0.72, 5.25, 11.9, 1.65, PRESENTATION_BODY_QR_SIZE_INCHES,
+    url_size=20, url_color=PRESENTATION_COLORS['white'],
+)
+presentation_deck.notes(
+    slide,
+    'Novi owns the data from its cameras. The logs show outside agencies used that data far more often than Novi users did.',
+    [PRESENTATION_SOURCE_URLS['report']],
+)
+
+# %% tags=["report_internal", "presentation_slide"]
+slide = presentation_deck.add_slide(
+    f'Outside agencies recorded {outside_agency_search_count:,} searches',
+    subtitle=f'{novi_search_count:,} searches were recorded for {NOVI_AGENCY_GROUP} users during the same period.',
+)
+presentation_deck.image(
+    slide, presentation_figure('novi_vs_outside_searches'),
+    0.72, 1.72, 11.9, 4.35,
+    'Notebook chart comparing Novi-user and outside-agency recorded searches.',
+)
+presentation_deck.notes(
+    slide,
+    f'Outside agencies recorded {outside_agency_search_count:,} searches, compared with {novi_search_count:,} by Novi users.',
+    [PRESENTATION_SOURCE_URLS['report']],
+)
+
+# %% tags=["report_internal", "presentation_slide"]
+slide = presentation_deck.add_slide(
+    f'{outside_oakland_county_identified_search_share_pct:.0%} of searches came from outside Oakland County',
+    subtitle=(
+        f'Among state-identified searches, {outside_michigan_identified_search_share_pct:.0%} came from outside Michigan. '
+        'Agency home location is not search location.'
+    ),
+)
+presentation_deck.image(
+    slide, presentation_figure('agency_searches_outside_oakland_county'),
+    0.62, 1.65, 5.9, 4.35,
+    'Pie chart comparing identified-state agency searches inside and outside Oakland County.',
+)
+presentation_deck.image(
+    slide, presentation_figure('agency_searches_outside_michigan'),
+    6.82, 1.65, 5.9, 4.35,
+    'Pie chart comparing identified-state agency searches inside and outside Michigan.',
+)
+presentation_deck.notes(
+    slide,
+    f'Among {identified_state_search_count:,} searches linked to a resolved agency state, {outside_oakland_county_identified_search_share_pct:.1%} were associated with agencies outside Oakland County and {outside_michigan_identified_search_share_pct:.1%} with agencies outside Michigan. Agency home location is not search location.',
+    [PRESENTATION_SOURCE_URLS['report']],
+)
+
+# %% tags=["report_internal", "presentation_slide"]
+slide = presentation_deck.add_slide(
+    f'{top_search_state} agencies recorded {top_search_count:,} searches, the most of any state',
+    subtitle='Top 12 identified agency home states; location is not where a search occurred.',
+)
+presentation_deck.image(
+    slide, presentation_figure('outside_agency_searches_by_state'),
+    0.72, 1.65, 11.9, 4.35,
+    'Bar chart ranking outside-agency searches by identified agency home state.',
+)
+presentation_deck.notes(
+    slide,
+    f'{top_search_state} agencies recorded {top_search_count:,} searches, more than any other state. The chart shows agency home state, not where a search occurred; state labels that could not be resolved are excluded.',
+    [PRESENTATION_SOURCE_URLS['report']],
+)
+
+# %% tags=["report_internal", "presentation_slide"]
+slide = presentation_deck.add_slide(
+    f'{outward_sharing_agency_count:,} outside agencies had approved access',
+    subtitle=f'Access recorded in the {share_event_log_period_label}.',
+)
+presentation_deck.image(
+    slide, presentation_figure('sharing_access_timeline'),
+    0.72, 1.72, 11.9, 4.35,
+    'Notebook chart showing the reconstructed count of agencies with access over time.',
+)
+presentation_deck.notes(
+    slide,
+    f'The {NOVI_AGENCY_GROUP} sharing snapshot lists {outward_sharing_agency_count:,} agencies with access. The event log covers {share_event_log_period_label}.',
+    [PRESENTATION_SOURCE_URLS['report']],
+)
+
+# %% tags=["report_internal", "presentation_slide"]
+slide = presentation_deck.add_slide(
+    f'{auto_approved_share_creation_pct:.0%} of recorded approvals were automatic',
+    subtitle=f'{auto_approved_share_creation_count:,} of {share_creation_event_count:,} recorded approvals.',
+)
+presentation_deck.image(
+    slide, presentation_figure('sharing_approval_actors'),
+    1.6, 1.72, 10.1, 4.35,
+    'Notebook chart breaking down recorded share-creation approvals by approval actor.',
+)
+presentation_deck.notes(
+    slide,
+    f'The recorded share-creation events include {auto_approved_share_creation_count:,} automatic approvals ({auto_approved_share_creation_pct:.1%}). The event log does not provide a complete request-by-request history.',
+    [PRESENTATION_SOURCE_URLS['report']],
+)
+
+# %% tags=["report_internal", "presentation_slide"]
+slide = presentation_deck.add_slide(
+    f'IJ has documented {ij_all_incident_count:,} ALPR abuse or failure reports',
+    subtitle=f'{ij_all_date_range_label} · reports in the Institute for Justice database.',
+)
+presentation_deck.image(
+    slide, presentation_figure('ij_all_report_types'),
+    1.6, 1.72, 10.1, 4.35,
+    'Notebook chart grouping nationwide IJ database reports by reviewed incident type.',
+)
+presentation_deck.notes(
+    slide,
+    'These are public reports of ALPR misuse or failure. The database does not establish that every report involved Flock or Novi data.',
+    [PRESENTATION_SOURCE_URLS['ij_database'], PRESENTATION_SOURCE_URLS['report']],
+)
+
+# %% tags=["report_internal", "presentation_slide"]
+slide = presentation_deck.add_slide(
+    f'{outward_agency_with_accepted_ij_incident_count:,} agencies with Novi access have IJ reports',
+    subtitle=f'Those matched agencies recorded {ij_matched_agency_search_count:,} searches in August.',
+)
+presentation_deck.image(
+    slide, presentation_figure('ij_novi_access_report_types'),
+    1.6, 1.72, 10.1, 4.35,
+    'Notebook chart grouping distinct IJ incidents associated with Novi-access agencies by report type.',
+)
+presentation_deck.notes(
+    slide,
+    f'The agency matches link {outward_agency_with_accepted_ij_incident_count:,} agencies in the sharing snapshot to {ij_novi_access_incident_count:,} distinct reports. The database reports are not linked to searches of Novi’s shared system.',
+    [PRESENTATION_SOURCE_URLS['ij_database'], PRESENTATION_SOURCE_URLS['report']],
+)
+
+# %% tags=["report_internal", "presentation_slide"]
+slide = presentation_deck.add_slide(
+    f'{outward_agency_with_ice_287g_match_count:,} agencies with 287(g) agreements had access',
+    subtitle='The agreement list identifies agencies that assist ICE with immigration enforcement.',
+)
+presentation_deck.metric(
+    slide, f'{ice_287g_matched_outside_search_count:,}',
+    'searches by matched agencies', 0.82, 2.1, 3.75, 1.55,
+    accent=PRESENTATION_COLORS['gold'], value_size=30,
+)
+presentation_deck.metric(
+    slide, f'{ice_287g_matched_outside_immigration_search_count:,}',
+    'tagged as immigration-related', 4.78, 2.1, 3.75, 1.55,
+    value_size=30,
+)
+presentation_deck.text(
+    slide, 'The match does not show that ICE received or used Flock data.',
+    0.95, 4.25, 10.9, 0.72, 20, PRESENTATION_COLORS['navy'], True,
+)
+presentation_deck.notes(
+    slide,
+    f'The later ICE roster matched {outward_agency_with_ice_287g_match_count:,} agencies in the {NOVI_AGENCY_GROUP} sharing snapshot. Those agencies recorded {ice_287g_matched_outside_search_count:,} searches, including {ice_287g_matched_outside_immigration_search_count:,} tagged as immigration-related. These records do not establish that ICE received or used the data.',
+    [PRESENTATION_SOURCE_URLS['ice_287g'], PRESENTATION_SOURCE_URLS['report']],
+)
+
+# %% tags=["report_internal", "presentation_slide"]
+slide = presentation_deck.add_slide(
+    'The City provided no evidence that audits were being performed',
+    subtitle=f'{documentation_missing_case_and_reason_search_count:,} {NOVI_AGENCY_GROUP} searches lacked both a case number and an explanation.',
+)
+presentation_deck.image(
+    slide, presentation_figure('novi_directive_documentation'),
+    0.72, 1.72, 11.9, 4.35,
+    'Notebook chart showing Novi searches by the presence of a case number or explanation.',
+)
+presentation_deck.notes(
+    slide,
+    f'The audit records show {documentation_missing_case_and_reason_search_count:,} searches ({documentation_gap_pct:.1%}) with neither a case number nor an explanation. The City provided no evidence that audits were being performed.',
+    [PRESENTATION_SOURCE_URLS['directive_581'], PRESENTATION_SOURCE_URLS['report']],
+)
+
+# %% tags=["report_internal", "presentation_slide"]
+slide = presentation_deck.add_slide('Lawsuits allege harmful use and sharing of ALPR data')
+presentation_deck.text(
+    slide,
+    'Colorado: A driver alleges an officer searched a month of vehicle history and issued a theft summons.\n\n'
+    'Georgia: A driver alleges deputies tracked him in retaliation for earlier litigation.\n\n'
+    'California: The Attorney General sued El Cajon over sharing ALPR data with out-of-state agencies.',
+    0.92, 1.65, 11.4, 4.4, 21, PRESENTATION_COLORS['ink'], valign='top',
+)
+presentation_deck.notes(
+    slide,
+    'These cases remain allegations or ongoing litigation. They show legal exposure that can arise from agencies’ own use and sharing decisions.',
+    [PRESENTATION_SOURCE_URLS['elser'], PRESENTATION_SOURCE_URLS['murkerson'],
+     PRESENTATION_SOURCE_URLS['el_cajon']],
+)
+
+# %% tags=["report_internal", "presentation_slide"]
+slide = presentation_deck.add_slide('Immediate steps can reduce risk')
+presentation_deck.text(
+    slide,
+    'Pause external sharing until enforceable safeguards are in place.\n\n'
+    f'Preserve and review records for reported misuse involving agencies with {NOVI_AGENCY_GROUP} access.\n\n'
+    'Require recurring internal and independent reviews of Flock searches.',
+    0.92, 1.65, 11.4, 4.4, 23, PRESENTATION_COLORS['ink'], valign='top',
+)
+presentation_deck.notes(
+    slide,
+    'The report asks the City to pause sharing, investigate whether Novi data was involved in reported misuse, and establish recurring audits.',
+    [PRESENTATION_SOURCE_URLS['report']],
+)
+
+# %% tags=["report_internal", "presentation_slide"]
+slide = presentation_deck.add_slide(
+    'Learn more and set clear rules before access resumes',
+    show_blog_footer=False,
+)
+presentation_deck.text(
+    slide,
+    'Set minimum protections for Novi’s internal use and every outside agency.\n\n'
+    'Adopt enforceable citywide policy with Council oversight and public input.\n\n'
+    'Read the report and blog post before deciding whether sharing should resume.',
+    0.92, 1.65, 11.4, 3.55, 22, PRESENTATION_COLORS['ink'], valign='top',
+)
+presentation_deck.blog_callout(
+    slide, 0.92, 5.32, 11.5, 1.65, PRESENTATION_BODY_QR_SIZE_INCHES,
+    url_size=20, url_color=PRESENTATION_COLORS['blue'],
+)
+presentation_deck.notes(
+    slide,
+    'The full analysis is available in the linked report and blog post.',
+    [PRESENTATION_SOURCE_URLS['report']],
+)
+
+# %% tags=["report_internal"]
+presentation_path = presentation_deck.save(PRESENTATION_OUTPUT)
+logger.info(
+    'Council presentation written to %s (%d slides, %d spoken words, %.1f estimated minutes; target %.1f minutes)',
+    presentation_path,
+    len(presentation_deck.presentation.slides),
+    presentation_deck.narration_word_count,
+    presentation_deck.estimated_minutes(PRESENTATION_SPEAKING_RATE_WPM),
+    PRESENTATION_TARGET_MINUTES,
+)
 
 # %% [markdown] tags=["report_internal"]
 # # Internal: Write final report

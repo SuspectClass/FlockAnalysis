@@ -11,6 +11,8 @@ dependencies = [
     "matplotlib==3.11.2",
     "seaborn==0.13.2",
     "nbconvert==7.17.2",
+    "python-pptx>=1.0,<2",
+    "qrcode[pil]>=8,<9",
 ]
 
 [project.scripts]
