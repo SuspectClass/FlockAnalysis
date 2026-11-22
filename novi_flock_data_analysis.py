@@ -1539,11 +1539,10 @@ PRESENTATION_SOURCE_URLS = {
     'elser': 'https://dockets.justia.com/docket/colorado/codce/1%3A2026cv04977/259953',
     'murkerson': 'https://dockets.justia.com/docket/georgia/gandce/3%3A2026cv00223/366113',
     'el_cajon': 'https://www.oag.ca.gov/news/press-releases/attorney-general-bonta-sues-el-cajon-illegally-sharing-license-plate-data-out',
+    'flock_terms': 'https://www.flocksafety.com/legal/terms-and-conditions',
 }
 PRESENTATION_OAKLAND_AGREEMENT_WORD_COUNT = 17067
 PRESENTATION_NOVI_AGREEMENT_WORD_COUNT = 536
-PRESENTATION_OAKLAND_AGREEMENT_PAGE_COUNT = 40
-PRESENTATION_NOVI_AGREEMENT_PAGE_COUNT = 5
 presentation_deck.set_blog_footer(
     PRESENTATION_BLOG_URL,
     PRESENTATION_QR_OUTPUT,
@@ -1552,22 +1551,23 @@ presentation_deck.set_blog_footer(
 )
 
 # %% [markdown] tags=["report_internal"]
-# ## Who Is Novi’s Flock System For?
+# ## Who Is Using Novi’s Flock Data?
 
 # %% tags=["report_internal"]
 PRESENTATION_COVER_TITLE = 'Who Is Novi’s Flock System For?'
 PRESENTATION_COVER_SUBTITLE = f'Report to {NOVI_AGENCY_GROUP} City Council, November 23, 2026'
 
 
-def add_presentation_cover():
+def add_presentation_cover(*, title=PRESENTATION_COVER_TITLE,
+                           artwork_x=4.7, artwork_y=2.05, notes_text=None):
     """Add the shared opening/closing cover slide."""
     slide = presentation_deck.add_slide(
-        PRESENTATION_COVER_TITLE,
+        title,
         subtitle=PRESENTATION_COVER_SUBTITLE,
         cover=True,
     )
     presentation_deck.image(
-        slide, PRESENTATION_COVER_ART, 4.7, 2.05, 7.65, 2.75,
+        slide, PRESENTATION_COVER_ART, artwork_x, artwork_y, 7.65, 2.75,
         'U.S. map, Flock camera, and City of Novi emblem',
         crop=(0.0, 0.23, 0.0, 0.20),
     )
@@ -1578,13 +1578,18 @@ def add_presentation_cover():
     )
     presentation_deck.notes(
         slide,
-        'Novi owns the data from its cameras. The logs show outside agencies used that data far more often than Novi users did.',
-        [PRESENTATION_SOURCE_URLS['report']],
+        notes_text or 'Novi owns the data from its cameras. The logs show outside agencies used that data far more often than Novi users did.',
+        [],
     )
     return slide
 
 # %% tags=["report_internal", "presentation_slide"]
-slide = add_presentation_cover()
+slide = add_presentation_cover(
+    title='Who Is Using Novi’s Flock Data?',
+    artwork_x=2.84,
+    artwork_y=2.38,
+        notes_text='Good evening, my name is Scott Gifford, I have been a Novi resident for 13 years, and have two children in college who drive by our Flock cameras in Novi every time they come home',
+)
 
 # %% [markdown] tags=["report_internal"]
 # ## How FOIA revealed the records behind this report
@@ -1617,8 +1622,8 @@ presentation_deck.text(
 )
 presentation_deck.notes(
     slide,
-    'I used Michigan’s Freedom of Information Act to request Novi records about Flock searches, audit activity, data sharing, and policies. The City initially denied one audit-log request as records not in its possession, then later produced audit logs and a sharing export after follow-up. I analyzed the August 1–27 search period and compared agencies with public reports of Flock misuse.',
-    [PRESENTATION_SOURCE_URLS['report']],
+    'I spoke to this council in September regarding my concerns about Flock, and shortly after, I obtained Novi’s Flock logs under the Freedom of Information Act.  I want to thank Chief Zinser and his department for their helpful approach to transparency.  There was a lot in there, and I have published them on my Web site above.  Since I only have 3 minutes, I will share the highlights.',
+    [],
 )
 
 # %% [markdown] tags=["report_internal"]
@@ -1635,7 +1640,7 @@ presentation_deck.image(
 )
 presentation_deck.notes(
     slide,
-    f'Outside agencies recorded {outside_agency_search_count:,} searches, compared with {novi_search_count:,} by Novi users.',
+    'Our Flock investment mainly funds outside surveillance of Novi residents and visitors',
     [PRESENTATION_SOURCE_URLS['report']],
 )
 
@@ -1658,7 +1663,7 @@ presentation_deck.image(
 )
 presentation_deck.notes(
     slide,
-    f'Among {identified_state_search_count:,} searches linked to a resolved agency state, {outside_oakland_county_identified_search_share_pct:.1%} were associated with agencies outside Oakland County and {outside_michigan_identified_search_share_pct:.1%} with agencies outside Michigan.',
+    'Within those searches, 98% are from outside of Oakland County, and 87% are from outside of Michigan.',
     [PRESENTATION_SOURCE_URLS['report']],
 )
 
@@ -1677,8 +1682,8 @@ presentation_deck.image(
 )
 presentation_deck.notes(
     slide,
-    f'{top_search_state} agencies recorded {top_search_count:,} searches, more than any other state. State labels that could not be resolved are excluded.',
-    [PRESENTATION_SOURCE_URLS['report']],
+    'In fact, Texas is the largest user of our Flock camera data.  Why did Texas search Novi’s Flock camera logs 84,000 times in the month of August alone?  Your guess is as good as mine.',
+    [],
 )
 
 # %% [markdown] tags=["report_internal"]
@@ -1696,7 +1701,7 @@ presentation_deck.image(
 )
 presentation_deck.notes(
     slide,
-    f'The {NOVI_AGENCY_GROUP} sharing snapshot lists {outward_sharing_agency_count:,} agencies with access. The event log covers {share_event_log_period_label}.',
+    'Nearly 1,500 outside agencies have access to search Novi’s Flock data',
     [PRESENTATION_SOURCE_URLS['report']],
 )
 
@@ -1715,7 +1720,7 @@ presentation_deck.image(
 )
 presentation_deck.notes(
     slide,
-    f'The recorded share-creation events include {auto_approved_share_creation_count:,} automatic approvals ({auto_approved_share_creation_pct:.1%}). The event log does not provide a complete request-by-request history.',
+    'The majority are approved by a rule added to the system this July automatically approving any agency within Michigan or within 500 miles, with no human oversight.',
     [PRESENTATION_SOURCE_URLS['report']],
 )
 
@@ -1736,7 +1741,7 @@ presentation_deck.image(
 )
 presentation_deck.notes(
     slide,
-    f'{outward_agency_with_accepted_ij_incident_count:,} agencies in Novi’s sharing snapshot have {ij_novi_access_incident_count:,} distinct reports in the Institute for Justice database.',
+    'With so little oversight of our sharing policies, what could go wrong?  In the list of agencies Novi has approved to access our Flock data, 46 had public reports of misusing similar data, including stalking, misidentification, and non law-enforcement use',
     [PRESENTATION_SOURCE_URLS['ij_database'], PRESENTATION_SOURCE_URLS['report']],
 )
 
@@ -1747,11 +1752,7 @@ LEGAL_CASE_SLIDES = {
         'clipping': 'elser.png',
         'article': 'https://www.kunc.org/news/2026-10-14/denver-woman-sues-police-flock-safety-after-being-falsely-accused-of-stealing-package-from-porch',
         'case_source': 'https://dockets.justia.com/docket/colorado/codce/1%3A2026cv04977/259953',
-        'article_summary': (
-            'KUNC reports that Denver resident Chrisanna Elser is suing police, Flock, and two Colorado towns '
-            'after being accused of stealing a $25 porch package. The lawsuit alleges an officer used Flock '
-            'records to place her vehicle near the theft, and Elser’s summons was later voided.'
-        ),
+        'presenter_note': 'A Denver resident is suing local police after being wrongly accused of theft based on faulty Flock records',
     },
     'murkerson': {
         'title': 'Lawsuit: Murkerson v. Flock Group',
@@ -1759,11 +1760,7 @@ LEGAL_CASE_SLIDES = {
         'article': 'https://arstechnica.com/tech-policy/2026/10/georgia-man-sues-flock-sheriffs-office-over-alleged-alpr-fueled-retaliation/',
         'case_source': PRESENTATION_SOURCE_URLS['murkerson'],
         'additional_source': 'https://www.wsbtv.com/news/local/man-says-sheriffs-office-used-flock-against-him-retaliation-lawsuit/JYZNSJNE2JBBJPNX3NMFWTFQHI/',
-        'article_summary': (
-            'Ars Technica reports that Tyler Murkerson sued Flock and Coweta County officials, alleging deputies '
-            'searched his plate and monitored him while his earlier excessive-force lawsuit was pending. Flock '
-            'disputes the claims and says it intends to defend the case.'
-        ),
+        'presenter_note': 'A Georgia man is suing his local Sheriff’s office for retaliating against him by monitoring his location with Flock',
     },
     'el_cajon': {
         'title': 'Lawsuit: California v. City of El Cajon',
@@ -1771,11 +1768,7 @@ LEGAL_CASE_SLIDES = {
         'article': 'https://www.kpbs.org/news/politics/2025/10/03/ca-attorney-general-sues-el-cajon-over-license-plate-reader-data-following-kpbs-story',
         'case_source': PRESENTATION_SOURCE_URLS['el_cajon'],
         'additional_source': 'https://www.oag.ca.gov/news/press-releases/attorney-general-bonta-continues-legal-challenge-stop-el-cajon-illegally-sharing',
-        'article_summary': (
-            'KPBS reports that California’s attorney general sued El Cajon, alleging it shared ALPR data with '
-            'out-of-state agencies in violation of state law. The city’s police chief defended the practice, '
-            'while the lawsuit asks a court to rule the sharing unlawful and order it to stop.'
-        ),
+        'presenter_note': 'Other localities have seen legal and financial consequences for lack of care with their license plate data.  California’s Attorney General is suing the city of El Cajon for illegally sharing its license plate reader data',
     },
 }
 
@@ -1788,42 +1781,15 @@ def add_legal_case_slide(case_key):
         0.66, 1.34, 12.0, 5.28,
         f"News article clipping about {item['title']}",
     )
-    sources = [item['article'], item['case_source'], PRESENTATION_SOURCE_URLS['report']]
-    if item.get('additional_source'):
-        sources.append(item['additional_source'])
-    note = (
-        f"Article summary: {item['article_summary']}\n\n"
-        'The slide reproduces the publisher’s article clipping; allegations described in the story remain claims unless decided by a court.'
-    )
-    presentation_deck.notes(slide, note, sources)
+    note = item['presenter_note']
+    presentation_deck.notes(slide, note, [])
     return slide
 
 # %% [markdown] tags=["report_internal"]
-# ## Cities Sued for Flock Misuse
+# ## Internal slide: Lawsuit: California v. City of El Cajon
 
 # %% tags=["report_internal", "presentation_slide"]
-slide = presentation_deck.add_slide('Cities Sued for Flock Misuse')
-presentation_deck.text(
-    slide,
-    '• Colorado: Elser alleges police used Flock records to place her vehicle near a theft; her summons was later voided.',
-    0.92, 1.55, 11.4, 1.12, 23, PRESENTATION_COLORS['ink'], valign='top',
-)
-presentation_deck.text(
-    slide,
-    '• Georgia: Murkerson alleges deputies searched his plate and monitored him while his earlier lawsuit was pending.',
-    0.92, 2.9, 11.4, 1.12, 23, PRESENTATION_COLORS['ink'], valign='top',
-)
-presentation_deck.text(
-    slide,
-    '• California: The Attorney General sued El Cajon, alleging it shared ALPR data with out-of-state agencies.',
-    0.92, 4.25, 11.4, 1.12, 23, PRESENTATION_COLORS['ink'], valign='top',
-)
-presentation_deck.notes(
-    slide,
-    'Lawsuits in three states raise concerns about how agencies use and share license plate data.',
-    [LEGAL_CASE_SLIDES['elser']['article'], LEGAL_CASE_SLIDES['murkerson']['case_source'],
-     LEGAL_CASE_SLIDES['el_cajon']['article']],
-)
+slide = add_legal_case_slide('el_cajon')
 
 # %% [markdown] tags=["report_internal"]
 # ## Internal slide: Lawsuit: Elser v. Flock Group
@@ -1838,80 +1804,69 @@ slide = add_legal_case_slide('elser')
 slide = add_legal_case_slide('murkerson')
 
 # %% [markdown] tags=["report_internal"]
-# ## Internal slide: Lawsuit: California v. City of El Cajon
+# ## Who Is Left Holding The Bag?
 
 # %% tags=["report_internal", "presentation_slide"]
-slide = add_legal_case_slide('el_cajon')
-
-# %% [markdown] tags=["report_internal"]
-# ## Oakland County vs. Novi: Flock agreement word counts
-
-# %% tags=["report_internal", "presentation_slide"]
-slide = presentation_deck.add_slide('Oakland County vs. Novi: Flock agreement word counts')
-agreement_bar_x = 3.2
-agreement_bar_width = 8.65
-agreement_bar_height = 0.58
-oakland_agreement_bar_y = 2.02
-novi_agreement_bar_y = 3.38
-novi_agreement_bar_width = (
-    agreement_bar_width
-    * PRESENTATION_NOVI_AGREEMENT_WORD_COUNT
-    / PRESENTATION_OAKLAND_AGREEMENT_WORD_COUNT
-)
+slide = presentation_deck.add_slide('Who Is Left Holding The Bag?')
 presentation_deck.text(
-    slide, 'Oakland County', 0.9, 2.02, 2.12, agreement_bar_height,
-    20, PRESENTATION_COLORS['ink'], True,
-)
-presentation_deck.shape(
-    slide, agreement_bar_x, oakland_agreement_bar_y,
-    agreement_bar_width, agreement_bar_height, PRESENTATION_COLORS['navy'],
-)
-presentation_deck.text(
-    slide, f'{PRESENTATION_OAKLAND_AGREEMENT_WORD_COUNT:,}',
-    agreement_bar_x + agreement_bar_width - 2.0, oakland_agreement_bar_y,
-    1.8, agreement_bar_height, 22, PRESENTATION_COLORS['white'], True,
-    align='right',
-)
-presentation_deck.text(
-    slide, 'Novi', 0.9, 3.38, 2.12, agreement_bar_height,
-    20, PRESENTATION_COLORS['ink'], True,
-)
-presentation_deck.shape(
-    slide, agreement_bar_x, novi_agreement_bar_y,
-    novi_agreement_bar_width, agreement_bar_height, PRESENTATION_COLORS['gold'],
-)
-presentation_deck.text(
-    slide, f'{PRESENTATION_NOVI_AGREEMENT_WORD_COUNT:,}',
-    agreement_bar_x + novi_agreement_bar_width + 0.18, novi_agreement_bar_y,
-    1.6, agreement_bar_height, 22, PRESENTATION_COLORS['ink'], True,
+    slide,
+    'Flock’s cumulative, aggregate liability ... will not exceed the total amount paid by Customer to Flock in the twelve (12) months before such claim arose.',
+    0.92, 1.55, 11.45, 1.65, 24, PRESENTATION_COLORS['ink'], valign='top',
 )
 presentation_deck.text(
     slide,
-    f'About {PRESENTATION_OAKLAND_AGREEMENT_WORD_COUNT / PRESENTATION_NOVI_AGREEMENT_WORD_COUNT:.0f}× as many words',
-    0.9, 4.55, 11.0, 0.72, 30, PRESENTATION_COLORS['navy'], True,
+    'Flock Terms and Conditions, Section 9 · Updated August 21, 2026',
+    0.95, 3.2, 11.4, 0.35, 14, PRESENTATION_COLORS['gray'], valign='top',
 )
 presentation_deck.text(
     slide,
-    'Approximate OCR counts from the signed PDFs: Oakland County (40 pages) and Novi (5 pages). '
-    'Novi’s separately incorporated online Flock Terms and InfoSec Addendum are not included.',
-    0.92, 5.46, 11.4, 0.72, 13, PRESENTATION_COLORS['gray'], valign='top',
+    '12 MONTHS OF FEES',
+    0.92, 3.55, 11.45, 0.95, 44, PRESENTATION_COLORS['gold'], True,
+)
+presentation_deck.text(
+    slide,
+    'Flock’s published Terms cap its total liability at the fees paid in the year before a claim.',
+    0.92, 4.58, 11.45, 0.65, 22, PRESENTATION_COLORS['navy'], True,
 )
 presentation_deck.notes(
     slide,
-    'The Oakland County contract PDF contains approximately 17,067 words, compared with approximately 536 in Novi’s signed agreement PDF. The Novi count excludes the separately incorporated online Terms and Information Security Addendum. Counts were estimated by OCR on both PDFs.',
-    [PRESENTATION_SOURCE_URLS['oakland_flock_agreement'],
-     PRESENTATION_SOURCE_URLS['novi_flock_agreement']],
+    'Our agreement with Flock says that Flock’s cumulative, aggregate liability ... will not exceed the total amount paid by Customer to Flock in the twelve (12) months before such claim arose.',
+    [PRESENTATION_SOURCE_URLS['flock_terms']],
 )
+
+# %% tags=["report_internal"]
+def add_presentation_rich_text(slide, segments, x, y, w, h, size, color,
+                               *, valign='top'):
+    """Add editable inline-bold text while keeping slide wording in the notebook."""
+    first_text, first_bold = segments[0]
+    shape = presentation_deck.text(
+        slide, first_text, x, y, w, h, size, color, first_bold, valign=valign,
+    )
+    paragraph = shape.text_frame.paragraphs[0]
+    template_run = paragraph.runs[0]
+    for text, bold in segments[1:]:
+        run = paragraph.add_run()
+        run.text = text
+        run.font.name = template_run.font.name
+        run.font.size = template_run.font.size
+        run.font.color.rgb = template_run.font.color.rgb
+        run.font.bold = bold
+    return shape
 
 # %% [markdown] tags=["report_internal"]
 # ## Novi Residents’ Privacy is Important.
 
 # %% tags=["report_internal", "presentation_slide"]
 slide = presentation_deck.add_slide('Novi Residents’ Privacy is Important.')
-presentation_deck.text(
+add_presentation_rich_text(
     slide,
-    'License plate records place vehicles at particular times and places. Collected over time, they can expose where people live, work, worship, and seek care.',
-    0.92, 1.8, 11.4, 3.0, 30, PRESENTATION_COLORS['ink'], valign='top',
+    [
+        ('Privacy is valuable ', True),
+        ('to Novi’s residents and visitors,\n', False),
+        ('not a low-value commodity ', True),
+        ('available to anyone who asks.', False),
+    ],
+    0.92, 1.8, 11.4, 3.0, 30, PRESENTATION_COLORS['ink'],
 )
 presentation_deck.notes(
     slide,
@@ -1920,26 +1875,46 @@ presentation_deck.notes(
 )
 
 # %% [markdown] tags=["report_internal"]
-# ## What Novi City Council Can Do
+# ## City Council Should Govern Privacy
 
 # %% tags=["report_internal", "presentation_slide"]
-slide = presentation_deck.add_slide('What Novi City Council Can Do')
+slide = presentation_deck.add_slide('City Council Should Govern Privacy')
 presentation_deck.text(
     slide,
-    'Set clear limits on access to Novi data, require strong safeguards, and make the rules public and enforceable.',
+    'Novi’s ordinances should protect our privacy',
     0.92, 1.8, 11.4, 3.0, 32, PRESENTATION_COLORS['ink'], valign='top',
 )
 presentation_deck.notes(
     slide,
-    'The Council can set the conditions for using and sharing Novi’s data.',
-    [PRESENTATION_SOURCE_URLS['report']],
+    'The privacy of Novi residents and visitors should be protected by ordinances passed by the City Council, an open process that includes public comment and makes the right tradeoffs between privacy and law enforcement.  We should not rely on internal policies, other agencies, and certainly not Flock to protect us.',
+    [],
+)
+
+# %% [markdown] tags=["report_internal"]
+# ## Suspend External Flock Access in the Meantime
+
+# %% tags=["report_internal", "presentation_slide"]
+slide = presentation_deck.add_slide('Suspend External Flock Access in the Meantime')
+add_presentation_rich_text(
+    slide,
+    [
+        ('Until we have an ordinance in place, we should\n', False),
+        ('suspend external sharing ', True),
+        ('of our Flock data.', False),
+    ],
+    0.92, 1.8, 11.4, 3.0, 32, PRESENTATION_COLORS['ink'],
+)
+presentation_deck.notes(
+    slide,
+    'Until we have done this, we should suspend external access to our Flock data.  It is too risky to allow 1400 agencies, and growing, to use our Flock data without effective oversight.',
+    [],
 )
 
 # %% [markdown] tags=["report_internal"]
 # ## Who Is Novi’s Flock System For?
 
 # %% tags=["report_internal", "presentation_slide"]
-slide = add_presentation_cover()
+slide = add_presentation_cover(notes_text='Thank you for your time and attention')
 
 # %% [markdown] tags=["report_internal"]
 # ## Internal slide: Kokomo Police Department
