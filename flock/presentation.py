@@ -46,12 +46,14 @@ class FlockDeck:
     height = 7.5
 
     def __init__(self, organization: str, period: str, palette=None,
-                 presentation_title: str | None = None):
+                 presentation_title: str | None = None,
+                 footer_label: str | None = None):
         if not organization.strip():
             raise ValueError("Organization must not be empty")
         self.organization = organization
         self.period = period
         self.presentation_title = presentation_title or f"{organization} Flock Data Briefing"
+        self.footer_label = footer_label or f"{organization}  |  {period}"
         if not self.presentation_title.strip():
             raise ValueError("Presentation title must not be empty")
         self.palette = {**DEFAULT_PALETTE, **(palette or {})}
@@ -104,7 +106,7 @@ class FlockDeck:
             self.shape(slide, 0.62, 1.1, 0.78, 0.045, self.palette["gold"])
             footer_width = 6.8 if self.blog_url else 12.0
             footer_text_x = 0.62 + self.blog_qr_size + 0.18 if self.blog_url else 0.62
-            self.text(slide, f"{self.organization}  |  {self.period}",
+            self.text(slide, self.footer_label,
                       footer_text_x, 7.18 if self.blog_url else 7.08, footer_width,
                       0.18 if self.blog_url else 0.2, 9, self.palette["gray"])
         if self.blog_url and self.blog_qr_path and not cover and show_blog_footer:
@@ -124,22 +126,28 @@ class FlockDeck:
 
     def blog_callout(self, slide, x: float, y: float, width: float, height: float,
                      qr_size: float, *, url_size: float = 20,
-                     url_color: str | None = None):
+                     url_color: str | None = None, clickable: bool = True,
+                     qr_side: str = "right"):
         """Place a large visible URL and matching QR together in slide content."""
         if not self.blog_url or not self.blog_qr_path:
             raise ValueError("Configure the blog footer before adding a blog callout")
         if qr_size <= 0 or qr_size > min(width, height):
             raise ValueError("QR code size must fit within the callout dimensions")
+        if qr_side not in {"left", "right"}:
+            raise ValueError("QR code side must be 'left' or 'right'")
         text_gap = 0.32
         text_width = width - qr_size - text_gap
         if text_width <= 0:
             raise ValueError("Callout must leave room for both the URL and QR code")
         text_height = min(0.72, height)
         text_y = y + (height - text_height) / 2
-        self.text(slide, self.blog_url, x, text_y, text_width, text_height,
-                  url_size, url_color, True, hyperlink=self.blog_url)
+        qr_x = x if qr_side == "left" else x + width - qr_size
+        text_x = x + qr_size + text_gap if qr_side == "left" else x
+        self.text(slide, self.blog_url, text_x, text_y, text_width, text_height,
+                  url_size, url_color, True,
+                  hyperlink=self.blog_url if clickable else None)
         return self.image(
-            slide, self.blog_qr_path, x + width - qr_size,
+            slide, self.blog_qr_path, qr_x,
             y + (height - qr_size) / 2, qr_size, qr_size,
             f"QR code linking to {self.blog_url}",
         )
@@ -197,28 +205,66 @@ class FlockDeck:
                   label_size, self.palette["ink"])
 
     def image(self, slide, source, x: float, y: float, w: float, h: float,
-              alt_text: str):
+              alt_text: str, *, crop: tuple[float, float, float, float] | None = None):
         """Insert a generated figure proportionally and retain its alt text."""
         path = Path(source)
         if not path.is_file():
             raise FileNotFoundError(f"Presentation figure is missing: {path}")
         if not alt_text.strip():
             raise ValueError("Presentation figures require descriptive alt text")
+        crop_left, crop_top, crop_right, crop_bottom = crop or (0.0, 0.0, 0.0, 0.0)
+        if any(value < 0 or value >= 1 for value in (crop_left, crop_top, crop_right, crop_bottom)):
+            raise ValueError("Image crop values must be between zero and one")
+        if crop_left + crop_right >= 1 or crop_top + crop_bottom >= 1:
+            raise ValueError("Image crop must leave visible image content")
         with Image.open(path) as image:
             image_width, image_height = image.size
-        scale = min(w / image_width, h / image_height)
-        image_width_inches = image_width * scale
-        image_height_inches = image_height * scale
+        visible_width = image_width * (1 - crop_left - crop_right)
+        visible_height = image_height * (1 - crop_top - crop_bottom)
+        scale = min(w / visible_width, h / visible_height)
+        image_width_inches = visible_width * scale
+        image_height_inches = visible_height * scale
         left = x + (w - image_width_inches) / 2
         top = y + (h - image_height_inches) / 2
         picture = slide.shapes.add_picture(str(path), Inches(left), Inches(top),
                                            Inches(image_width_inches), Inches(image_height_inches))
+        picture.crop_left = crop_left
+        picture.crop_top = crop_top
+        picture.crop_right = crop_right
+        picture.crop_bottom = crop_bottom
         picture._element.nvPicPr.cNvPr.set("descr", alt_text)
+        self._raise_blog_footer(slide)
         return picture
 
-    def notes(self, slide, narration: str, sources=()):
+    def _raise_blog_footer(self, slide):
+        """Keep the blog QR and visible URL above figures that extend into the footer."""
+        if not self.blog_url:
+            return
+        qr_shape = None
+        url_shape = None
+        for shape in slide.shapes:
+            if shape.shape_type == 13:
+                description = shape._element.nvPicPr.cNvPr.get("descr") or ""
+                if description.startswith("QR code linking to "):
+                    qr_shape = shape
+            if shape.has_text_frame and shape.text == self.blog_url:
+                if any(
+                    run.hyperlink.address == self.blog_url
+                    for paragraph in shape.text_frame.paragraphs
+                    for run in paragraph.runs
+                ):
+                    url_shape = shape
+        shape_tree = slide.shapes._spTree
+        for shape in (url_shape, qr_shape):
+            if shape is not None:
+                element = shape._element
+                shape_tree.remove(element)
+                shape_tree.insert_element_before(element, "p:extLst")
+
+    def notes(self, slide, narration: str, sources=(), *, include_in_timing: bool = True):
         """Add speaker notes with supporting source references."""
-        self.narration.append(narration.strip())
+        if include_in_timing:
+            self.narration.append(narration.strip())
         lines = [narration.strip()] if narration.strip() else []
         source_list = list(dict.fromkeys(str(source).strip() for source in sources if str(source).strip()))
         if source_list:
@@ -259,7 +305,7 @@ def create_qr_code(url: str, destination) -> Path:
         version=None,
         error_correction=qrcode.constants.ERROR_CORRECT_M,
         box_size=8,
-        border=4,
+        border=2,
     )
     code.add_data(url.strip())
     code.make(fit=True)
