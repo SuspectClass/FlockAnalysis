@@ -2177,7 +2177,12 @@ if interactive_report is not None:
 # That was very different from what I expected, and from this data it is clear that nearly all of our Flock investment is in support of other agencies surveiling Novi residents and visitors.
 #
 # #### Who Are These Other Agencies?
-# ![Outside agency searches by agency home state and jurisdiction. Agency home location does not show where a search was conducted.]({{{{ '/sgifford/images/flock-novi-data/outside-agency-geography.png' | relative_url }}}})
+# <table class="flock-geography-pair" style="width:100%; table-layout:fixed;">
+#   <tbody><tr>
+#     <td><img src="{{{{ '/sgifford/images/flock-novi-data/outside-oakland-county.png' | relative_url }}}}" alt="{outside_oakland_county_identified_search_share_pct:.0%} of identified-state searches were associated with agencies outside Oakland County." style="width:100%; height:auto;"></td>
+#     <td><img src="{{{{ '/sgifford/images/flock-novi-data/outside-michigan.png' | relative_url }}}}" alt="{outside_michigan_identified_search_share_pct:.0%} of identified-state searches were associated with agencies outside Michigan." style="width:100%; height:auto;"></td>
+#   </tr></tbody>
+# </table>
 #
 # I found that over {BLOG_OUTSIDE_NOVI_SEARCH_SHARE_FLOOR_PERCENT}% of searches of our Flock data were from outside of Novi, {outside_oakland_county_identified_search_share_pct:.0%} were from outside of Oakland County, and {outside_michigan_identified_search_share_pct:.0%} from outside of Michigan.
 #
@@ -2202,9 +2207,17 @@ if interactive_report is not None:
 #
 # Looking at the Novi's flock data, it is clear that our city is placing a very low value on the privacy of its residents and visitors, treating their license plate data as a low-value commodity, available to nearly any agency for the asking; the risks of these low standards are apparent from the {outward_agency_with_accepted_ij_incident_count:,} agencies who continue to have access to our data despite reports of Flock misuse.  The privacy of Novi residents deserves serious protection, not an automatic approval of any agency who wants access for any purpose based only on their location.
 #
-# In addition to privacy risks, there are financial and legal risks for Novi when our Flock data is collected or shared without effective safeguards. In the lawsuit [*Elser v. Flock Group*](https://dockets.justia.com/docket/colorado/codce/1%3A2026cv04977/259953), a woman alleges that a Columbine Valley police officer searched a month of her vehicle's location history while investigating a package theft, then issued her a theft summons because her vehicle had been in the area. The complaint also says that Columbine Valley officers could access cameras in nearby Bow Mar and that the towns had not set meaningful limits on these searches. In [*Murkerson v. Flock Group*](https://dockets.justia.com/docket/georgia/gandce/3%3A2026cv00223/366113), a man alleges that deputies used Flock to monitor his vehicle in retaliation for his earlier lawsuit.  California's Attorney General has also [sued the city of El Cajon over sharing ALPR data with out-of-state agencies](https://www.oag.ca.gov/news/press-releases/attorney-general-bonta-sues-el-cajon-illegally-sharing-license-plate-data-out). Flock's terms assign Novi responsibility for approving access and limit Flock's liability, adding to the City's exposure if shared data is misused.
+# In addition to privacy risks, there are financial and legal risks for Novi when our Flock data is collected or shared without effective safeguards. In the lawsuit [*Elser v. Flock Group*](https://dockets.justia.com/docket/colorado/codce/1%3A2026cv04977/259953), a woman alleges that a Columbine Valley police officer searched a month of her vehicle's location history while investigating a package theft, then issued her a theft summons because her vehicle had been in the area. The complaint also says that Columbine Valley officers could access cameras in nearby Bow Mar and that the towns had not set meaningful limits on these searches. In [*Murkerson v. Flock Group*](https://dockets.justia.com/docket/georgia/gandce/3%3A2026cv00223/366113), a man alleges that deputies used Flock to monitor his vehicle in retaliation for his earlier lawsuit.  California's Attorney General has also [sued the city of El Cajon over sharing ALPR data with out-of-state agencies](https://www.oag.ca.gov/news/press-releases/attorney-general-bonta-sues-el-cajon-illegally-sharing-license-plate-data-out).
 #
 # These are just a few examples of lawsuits in progress against municapalities who provided insufficent protection for the license plate data of their residents and visitors.  Because this is a new technology many are still in progress and the outcome is not yet known, but it is very likely these municipalities are spending a lot of tax dollars defending their use of Flock data, and that they are spending a lot more than the cost of providing adequate protections to begin with.
+#
+# #### Who Is Left Holding the Bag?
+#
+# Flock's Terms assign Novi responsibility for approving access and limit its aggregate liability to the amount paid by Customer in the twelve months before a claim arose:
+#
+# > FLOCK’S CUMULATIVE, AGGREGATE LIABILITY IN CONNECTION WITH, OR ARISING IN ANY WAY OR IN ANY DEGREE FROM, THE AGREEMENT, FROM THE FLOCK SERVICES, OR OTHERWISE FROM THE ACTS OR OMISSIONS OF FLOCK WILL NOT EXCEED THE TOTAL AMOUNT PAID BY CUSTOMER TO FLOCK IN THE TWELVE (12) MONTHS BEFORE SUCH CLAIM AROSE.
+# >
+# > — Section 9, [Flock Terms and Conditions](https://drive.google.com/file/d/1Rbyeojdp0Wvi4F_Hpn6j1LUJXLwCj292/view), updated August 21, 2026.
 #
 # #### What Should Novi Do?
 # Based on the data above, I'm refining the asks I presented at the City Council's [September 14 meeting](https://www.cityofnovi.org/agendas-minutes/city-council/2026/sep-14-2026/) to these asks for the Novi Police and City Council:
@@ -2258,8 +2271,9 @@ BLOG_BODY_STAGE_PATH.parent.mkdir(parents=True, exist_ok=True)
 BLOG_BODY_STAGE_PATH.write_text(BLOG_POST_BODY, encoding='utf-8')
 
 BLOG_FIGURE_EXPORTS = {
-    'novi_vs_outside_searches': 'novi-vs-outside-searches.png',
-    'outside_agency_geography_pies': 'outside-agency-geography.png',
+    'novi_vs_outside_searches_slide': 'novi-vs-outside-searches.png',
+    'agency_searches_outside_oakland_county': 'outside-oakland-county.png',
+    'agency_searches_outside_michigan': 'outside-michigan.png',
     'sharing_access_timeline': 'sharing-access-timeline.png',
     'ij_novi_access_report_types': 'ij-novi-access-report-types.png',
 }
