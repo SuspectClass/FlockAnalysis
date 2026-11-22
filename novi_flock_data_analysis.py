@@ -1587,6 +1587,41 @@ def add_presentation_cover():
 slide = add_presentation_cover()
 
 # %% [markdown] tags=["report_internal"]
+# ## How FOIA revealed the records behind this report
+
+# %% tags=["report_internal", "presentation_slide"]
+slide = presentation_deck.add_slide('How FOIA revealed the records behind this report')
+presentation_deck.text(
+    slide, 'REQUEST', 0.9, 1.65, 3.5, 0.55, 22, PRESENTATION_COLORS['blue'], True,
+)
+presentation_deck.text(
+    slide,
+    'Flock search and audit logs, sharing records, policies, and agreements',
+    0.9, 2.25, 3.5, 1.65, 25, PRESENTATION_COLORS['ink'], valign='top',
+)
+presentation_deck.text(
+    slide, 'CITY RESPONSE', 4.9, 1.65, 3.5, 0.55, 22, PRESENTATION_COLORS['blue'], True,
+)
+presentation_deck.text(
+    slide,
+    'The City produced audit logs and a sharing export after requests and follow-up',
+    4.9, 2.25, 3.5, 1.65, 25, PRESENTATION_COLORS['ink'], valign='top',
+)
+presentation_deck.text(
+    slide, 'ANALYSIS', 8.9, 1.65, 3.5, 0.55, 22, PRESENTATION_COLORS['blue'], True,
+)
+presentation_deck.text(
+    slide,
+    f'We analyzed {STUDY_PERIOD_LABEL} searches and compared agencies with public misuse reports',
+    8.9, 2.25, 3.5, 1.65, 25, PRESENTATION_COLORS['ink'], valign='top',
+)
+presentation_deck.notes(
+    slide,
+    'I used Michigan’s Freedom of Information Act to request Novi records about Flock searches, audit activity, data sharing, and policies. The City initially denied one audit-log request as records not in its possession, then later produced audit logs and a sharing export after follow-up. I analyzed the August 1–27 search period and compared agencies with public reports of Flock misuse.',
+    [PRESENTATION_SOURCE_URLS['report']],
+)
+
+# %% [markdown] tags=["report_internal"]
 # ## 99.871% of searches were from outside of Novi
 
 # %% tags=["report_internal", "presentation_slide"]
@@ -1703,30 +1738,6 @@ presentation_deck.notes(
     slide,
     f'{outward_agency_with_accepted_ij_incident_count:,} agencies in Novi’s sharing snapshot have {ij_novi_access_incident_count:,} distinct reports in the Institute for Justice database.',
     [PRESENTATION_SOURCE_URLS['ij_database'], PRESENTATION_SOURCE_URLS['report']],
-)
-
-# %% [markdown] tags=["report_internal"]
-# ## 156 agencies with 287(g) agreements had access
-
-# %% tags=["report_internal", "presentation_slide"]
-slide = presentation_deck.add_slide(
-    f'{outward_agency_with_ice_287g_match_count:,} agencies with 287(g) agreements had access',
-    subtitle='The agreement list identifies agencies that assist ICE with immigration enforcement.',
-)
-presentation_deck.metric(
-    slide, f'{ice_287g_matched_outside_search_count:,}',
-    'searches by matched agencies', 0.82, 2.1, 3.75, 1.55,
-    accent=PRESENTATION_COLORS['gold'], value_size=30,
-)
-presentation_deck.metric(
-    slide, f'{ice_287g_matched_outside_immigration_search_count:,}',
-    'tagged as immigration-related', 4.78, 2.1, 3.75, 1.55,
-    value_size=30,
-)
-presentation_deck.notes(
-    slide,
-    f'The ICE roster identified {outward_agency_with_ice_287g_match_count:,} agencies in Novi’s sharing snapshot with 287(g) agreements. They recorded {ice_287g_matched_outside_search_count:,} searches, including {ice_287g_matched_outside_immigration_search_count:,} tagged as immigration-related.',
-    [PRESENTATION_SOURCE_URLS['ice_287g'], PRESENTATION_SOURCE_URLS['report']],
 )
 
 # %% tags=["report_internal"]
@@ -1920,74 +1931,9 @@ presentation_deck.text(
 )
 presentation_deck.notes(
     slide,
-    'The Council can set the conditions for using and sharing Novi’s data. Here are five actions to protect it.',
+    'The Council can set the conditions for using and sharing Novi’s data.',
     [PRESENTATION_SOURCE_URLS['report']],
 )
-
-# %% [markdown] tags=["report_internal"]
-# ## Ask 1: Suspend external sharing until safeguards are in place
-
-# %% tags=["report_internal", "presentation_slide"]
-slide = presentation_deck.add_slide('Ask 1: Suspend external sharing until safeguards are in place')
-presentation_deck.text(
-    slide,
-    'Suspend external sharing of Flock data—especially with agencies linked to ALPR misuse or 287(g) immigration enforcement—until effective sharing policies are in place.',
-    0.92, 1.75, 11.4, 3.8, 30, PRESENTATION_COLORS['ink'], valign='top',
-)
-presentation_deck.notes(slide, 'Ask 1: Suspend external sharing until effective sharing policies can be established.',
-                        [PRESENTATION_SOURCE_URLS['report']])
-
-# %% [markdown] tags=["report_internal"]
-# ## Ask 2: Strengthen controls for Novi’s internal use
-
-# %% tags=["report_internal", "presentation_slide"]
-slide = presentation_deck.add_slide('Ask 2: Strengthen controls for Novi’s internal use')
-presentation_deck.text(
-    slide,
-    'Update internal Flock controls using best practices and community input.\n\nRequire internal and independent audits, standard IT controls, and input from residents most at risk from privacy breaches.',
-    0.92, 1.75, 11.4, 3.8, 28, PRESENTATION_COLORS['ink'], valign='top',
-)
-presentation_deck.notes(slide, 'Ask 2: Update internal controls and policies based on best practices and community input.',
-                        [PRESENTATION_SOURCE_URLS['report']])
-
-# %% [markdown] tags=["report_internal"]
-# ## Ask 3: Set enforceable rules for outside agency access
-
-# %% tags=["report_internal", "presentation_slide"]
-slide = presentation_deck.add_slide('Ask 3: Set enforceable rules for outside agency access')
-presentation_deck.text(
-    slide,
-    'Before sharing Novi data, require each agency to show that it has protections at least as strong as Novi’s, review its compliance audits, and accept liability for misuse of our data.',
-    0.92, 1.75, 11.4, 3.8, 28, PRESENTATION_COLORS['ink'], valign='top',
-)
-presentation_deck.notes(slide, 'Ask 3: Require equivalent safeguards, compliance review, and acceptance of liability before approving access.',
-                        [PRESENTATION_SOURCE_URLS['report']])
-
-# %% [markdown] tags=["report_internal"]
-# ## Ask 4: Put Flock rules in a city ordinance
-
-# %% tags=["report_internal", "presentation_slide"]
-slide = presentation_deck.add_slide('Ask 4: Put Flock rules in a city ordinance')
-presentation_deck.text(
-    slide,
-    'Adopt an enforceable city ordinance with public input and City Council oversight. Require independent audits and strong rules for data sharing.',
-    0.92, 1.75, 11.4, 3.8, 30, PRESENTATION_COLORS['ink'], valign='top',
-)
-presentation_deck.notes(slide, 'Ask 4: Elevate Flock safeguards into an enforceable city ordinance developed with public input and Council oversight.',
-                        [PRESENTATION_SOURCE_URLS['report']])
-
-# %% [markdown] tags=["report_internal"]
-# ## Ask 5: Investigate whether misuse involved Novi data
-
-# %% tags=["report_internal", "presentation_slide"]
-slide = presentation_deck.add_slide('Ask 5: Investigate whether misuse involved Novi data')
-presentation_deck.text(
-    slide,
-    'Preserve records and investigate reported misuse involving agencies with Novi access. Tell the public whether Novi data was accessed, exported, or shared—and what happened to residents and visitors.',
-    0.92, 1.75, 11.4, 3.8, 28, PRESENTATION_COLORS['ink'], valign='top',
-)
-presentation_deck.notes(slide, 'Ask 5: Preserve records, investigate reported misuse involving agencies with Novi access, and report findings publicly.',
-                        [PRESENTATION_SOURCE_URLS['report']])
 
 # %% [markdown] tags=["report_internal"]
 # ## Who Is Novi’s Flock System For?
