@@ -838,7 +838,7 @@ final_outward_agency_names = set(
 )
 # Snapshot agencies absent from events, and agencies first seen being deleted,
 # are assumed to predate the event window. Their approval pathway stays unknown.
-access_category_order = ['Unknown (prior to March 2026)', 'Manually Approved', 'Auto-Approved']
+access_category_order = ['Approved prior to March 2026', 'Manually Approved', 'Auto-Approved']
 access_timeline, access_agency_history = reconstruct_access(
     share_access_events, final_outward_agency_names,
     auto_actor='Auto-approved', auto_label=access_category_order[2],
@@ -894,7 +894,7 @@ ax.stackplot(
     access_timeline.index,
     *(access_timeline[name].to_numpy() for name in access_path_order),
     labels=access_path_order,
-    colors=['#8B929A', BLUE, GOLD],
+    colors=['#F6E7A6', BLUE, GOLD],
     alpha=.92,
 )
 ax.set_title(f'Agencies with {NOVI_AGENCY_GROUP} Flock Access')
@@ -905,7 +905,15 @@ ax.xaxis.set_major_formatter(mdates.DateFormatter('%b %d'))
 ax.yaxis.set_major_formatter(StrMethodFormatter('{x:,.0f}'))
 ax.grid(axis='y', alpha=.2)
 ax.set_axisbelow(True)
-ax.legend(loc='upper left', frameon=False)
+ax.legend(
+    loc='lower right',
+    frameon=True,
+    fancybox=True,
+    facecolor='white',
+    edgecolor='#C9CDD1',
+    framealpha=1,
+    borderpad=0.6,
+)
 figman.render(fig, 'sharing_access_timeline')
 
 approval_chart_data = (
@@ -1701,26 +1709,7 @@ presentation_deck.image(
 )
 presentation_deck.notes(
     slide,
-    'Nearly 1,500 outside agencies have access to search Novi’s Flock data',
-    [PRESENTATION_SOURCE_URLS['report']],
-)
-
-# %% [markdown] tags=["report_internal"]
-# ## 53% of agencies were automatically approved
-
-# %% tags=["report_internal", "presentation_slide"]
-slide = presentation_deck.add_slide(
-    f'{auto_approved_share_creation_pct:.0%} of agencies were automatically approved',
-    subtitle=f'{auto_approved_share_creation_count:,} of {share_creation_event_count:,} recorded approvals.',
-)
-presentation_deck.image(
-    slide, presentation_figure('sharing_approval_actors'),
-    2.7, 1.72, 10.0, PRESENTATION_CONTENT_HEIGHT_INCHES,
-    'Notebook chart breaking down recorded share-creation approvals by approval actor.',
-)
-presentation_deck.notes(
-    slide,
-    'The majority are approved by a rule added to the system this July automatically approving any agency within Michigan or within 500 miles, with no human oversight.',
+    'Nearly 1,500 outside agencies have access to search Novi’s Flock data. Novi has configured our Flock system to automatically approve any agency within Michigan or within 500 miles, and the majority of agencies are approved by this rule, with no apparent human oversight.',
     [PRESENTATION_SOURCE_URLS['report']],
 )
 
@@ -1807,34 +1796,6 @@ slide = add_legal_case_slide('murkerson')
 # ## Who Is Left Holding The Bag?
 
 # %% tags=["report_internal", "presentation_slide"]
-slide = presentation_deck.add_slide('Who Is Left Holding The Bag?')
-presentation_deck.text(
-    slide,
-    'Flock’s cumulative, aggregate liability ... will not exceed the total amount paid by Customer to Flock in the twelve (12) months before such claim arose.',
-    0.92, 1.55, 11.45, 1.65, 24, PRESENTATION_COLORS['ink'], valign='top',
-)
-presentation_deck.text(
-    slide,
-    'Flock Terms and Conditions, Section 9 · Updated August 21, 2026',
-    0.95, 3.2, 11.4, 0.35, 14, PRESENTATION_COLORS['gray'], valign='top',
-)
-presentation_deck.text(
-    slide,
-    '12 MONTHS OF FEES',
-    0.92, 3.55, 11.45, 0.95, 44, PRESENTATION_COLORS['gold'], True,
-)
-presentation_deck.text(
-    slide,
-    'Flock’s published Terms cap its total liability at the fees paid in the year before a claim.',
-    0.92, 4.58, 11.45, 0.65, 22, PRESENTATION_COLORS['navy'], True,
-)
-presentation_deck.notes(
-    slide,
-    'Our agreement with Flock says that Flock’s cumulative, aggregate liability ... will not exceed the total amount paid by Customer to Flock in the twelve (12) months before such claim arose.',
-    [PRESENTATION_SOURCE_URLS['flock_terms']],
-)
-
-# %% tags=["report_internal"]
 def add_presentation_rich_text(slide, segments, x, y, w, h, size, color,
                                *, valign='top'):
     """Add editable inline-bold text while keeping slide wording in the notebook."""
@@ -1852,6 +1813,27 @@ def add_presentation_rich_text(slide, segments, x, y, w, h, size, color,
         run.font.color.rgb = template_run.font.color.rgb
         run.font.bold = bold
     return shape
+
+slide = presentation_deck.add_slide('Who Is Left Holding The Bag?')
+add_presentation_rich_text(
+    slide,
+    [
+        ('Flock’s cumulative, aggregate ', False),
+        ('liability ... will not exceed ', True),
+        ('the total amount paid by Customer to Flock in the twelve (12) months before such claim arose.', False),
+    ],
+    0.92, 2.925, 11.45, 1.65, 24, PRESENTATION_COLORS['ink'],
+)
+presentation_deck.text(
+    slide,
+    'Flock Terms and Conditions, Section 9 · Updated August 21, 2026',
+    0.92, 3.985, 11.4, 0.35, 14, PRESENTATION_COLORS['gray'], valign='top',
+)
+presentation_deck.notes(
+    slide,
+    'Our agreement with Flock says that Flock’s only liable for whatever we’ve paid them in the last 12 months, in Novi’s case about $12,000.  The lawsuits I discussed earlier will far exceed that, and those localities will be on the hook for whatever a jury awards.',
+    [PRESENTATION_SOURCE_URLS['flock_terms']],
+)
 
 # %% [markdown] tags=["report_internal"]
 # ## Novi Residents’ Privacy is Important.
