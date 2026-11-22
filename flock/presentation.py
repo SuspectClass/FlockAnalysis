@@ -65,17 +65,22 @@ class FlockDeck:
         self.blog_url: str | None = None
         self.blog_qr_path: Path | None = None
         self.blog_qr_size = 1.25
+        self.blog_footer_url_size = 15.0
 
-    def set_blog_footer(self, url: str, qr_path, *, qr_size: float = 1.25):
+    def set_blog_footer(self, url: str, qr_path, *, qr_size: float = 1.25,
+                        url_size: float = 15):
         """Configure a linked blog callout and matching QR code for every slide."""
         parsed = urlparse(url.strip())
         if parsed.scheme not in {"http", "https"} or not parsed.netloc:
             raise ValueError("Blog URL must be an absolute HTTP or HTTPS URL")
-        if qr_size <= 0 or qr_size > 1.5:
-            raise ValueError("QR code size must be greater than zero and at most 1.5 inches")
+        if qr_size <= 0 or qr_size > 2.0:
+            raise ValueError("Footer QR code size must be greater than zero and at most 2 inches")
+        if url_size <= 0:
+            raise ValueError("Footer URL font size must be positive")
         self.blog_url = url.strip()
         self.blog_qr_path = create_qr_code(self.blog_url, qr_path)
         self.blog_qr_size = qr_size
+        self.blog_footer_url_size = url_size
 
     def add_slide(self, title: str, *, subtitle: str = "", cover: bool = False,
                   show_blog_footer: bool = True):
@@ -98,15 +103,20 @@ class FlockDeck:
         if not cover:
             self.shape(slide, 0.62, 1.1, 0.78, 0.045, self.palette["gold"])
             footer_width = 6.8 if self.blog_url else 12.0
+            footer_text_x = 0.62 + self.blog_qr_size + 0.18 if self.blog_url else 0.62
             self.text(slide, f"{self.organization}  |  {self.period}",
-                      0.62, 7.18 if self.blog_url else 7.08, footer_width,
+                      footer_text_x, 7.18 if self.blog_url else 7.08, footer_width,
                       0.18 if self.blog_url else 0.2, 9, self.palette["gray"])
         if self.blog_url and self.blog_qr_path and not cover and show_blog_footer:
-            self.text(slide, self.blog_url, 0.62, 6.72, 10.65, 0.36,
-                      15, self.palette["blue"], True, hyperlink=self.blog_url)
+            footer_qr_x = 0.62
+            footer_text_x = footer_qr_x + self.blog_qr_size + 0.18
+            footer_text_width = self.width - footer_text_x - 0.62
+            self.text(slide, self.blog_url, footer_text_x, 6.72, footer_text_width, 0.36,
+                      self.blog_footer_url_size, self.palette["blue"], True,
+                      hyperlink=self.blog_url)
             self.image(
                 slide, self.blog_qr_path,
-                self.width - 0.62 - self.blog_qr_size, 6.12,
+                footer_qr_x, self.height - self.blog_qr_size,
                 self.blog_qr_size, self.blog_qr_size,
                 f"QR code linking to {self.blog_url}",
             )

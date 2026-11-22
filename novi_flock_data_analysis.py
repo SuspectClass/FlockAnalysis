@@ -34,6 +34,11 @@ OUTPUT_DIR = '../exports/novi-analysis'
 TEMPLATE_NOTEBOOK_PATH = ''
 
 # %% tags=["report_internal"]
+# Reload locally edited modules automatically during interactive notebook work.
+# %load_ext autoreload
+# %autoreload 2
+
+# %% tags=["report_internal"]
 from flock.config import (
     BASE_DIR, CODE_DIR, DATASET_FILES as DEFAULT_DATASET_FILES,
     NOVI as DEFAULT_NOVI, NOVI_NETWORK_NAME as DEFAULT_NOVI_NETWORK_NAME,
@@ -1473,7 +1478,7 @@ settings_and_review_events = parsed_events.loc[
 
 
 # %% [markdown] tags=["report_internal"]
-# # Council presentation: three-minute highlights
+# # Internal: Powerpoint Summary
 #
 # This draft uses the current notebook's calculated values and figure exports. Edit slide order, copy, notes, and colors here. Reusable PowerPoint layout and file-writing logic lives in `flock/presentation.py`.
 
@@ -1510,8 +1515,10 @@ def presentation_figure(name):
 PRESENTATION_REPORT_URL = 'https://docs.google.com/document/d/1wtev0DjScY9n2_FffBnEh-0UMh2KgkP6/edit#bookmark=id.56n8s0tth0zh'
 PRESENTATION_BLOG_URL = 'https://www.suspectclass.com/sgifford/takes/flock-novi-data/'
 PRESENTATION_QR_OUTPUT = OUTPUT_ROOT / 'presentation_blog_qr.png'
-PRESENTATION_QR_SIZE_INCHES = 1.25
-PRESENTATION_BODY_QR_SIZE_INCHES = 1.65
+PRESENTATION_QR_SIZE_INCHES = 2.0
+PRESENTATION_FOOTER_URL_FONT_SIZE_PT = 24
+PRESENTATION_BODY_QR_SIZE_INCHES = 2.3
+PRESENTATION_CONTENT_HEIGHT_INCHES = 3.6
 PRESENTATION_SOURCE_URLS = {
     'report': PRESENTATION_REPORT_URL,
     'directive_581': 'https://public.powerdms.com/NOVI/documents/3182088',
@@ -1525,7 +1532,11 @@ presentation_deck.set_blog_footer(
     PRESENTATION_BLOG_URL,
     PRESENTATION_QR_OUTPUT,
     qr_size=PRESENTATION_QR_SIZE_INCHES,
+    url_size=PRESENTATION_FOOTER_URL_FONT_SIZE_PT,
 )
+
+# %% [markdown] tags=["report_internal"]
+# ## Who is searching Novi’s Flock data?
 
 # %% tags=["report_internal", "presentation_slide"]
 slide = presentation_deck.add_slide(
@@ -1542,7 +1553,7 @@ presentation_deck.text(
     0.78, 4.28, 8.8, 0.62, 22, PRESENTATION_COLORS['white'],
 )
 presentation_deck.blog_callout(
-    slide, 0.72, 5.25, 11.9, 1.65, PRESENTATION_BODY_QR_SIZE_INCHES,
+    slide, 0.72, 5.05, 11.9, 2.3, PRESENTATION_BODY_QR_SIZE_INCHES,
     url_size=20, url_color=PRESENTATION_COLORS['white'],
 )
 presentation_deck.notes(
@@ -1551,6 +1562,9 @@ presentation_deck.notes(
     [PRESENTATION_SOURCE_URLS['report']],
 )
 
+# %% [markdown] tags=["report_internal"]
+# ## Outside agencies recorded 642,360 searches
+
 # %% tags=["report_internal", "presentation_slide"]
 slide = presentation_deck.add_slide(
     f'Outside agencies recorded {outside_agency_search_count:,} searches',
@@ -1558,7 +1572,7 @@ slide = presentation_deck.add_slide(
 )
 presentation_deck.image(
     slide, presentation_figure('novi_vs_outside_searches'),
-    0.72, 1.72, 11.9, 4.35,
+    0.72, 1.72, 11.9, PRESENTATION_CONTENT_HEIGHT_INCHES,
     'Notebook chart comparing Novi-user and outside-agency recorded searches.',
 )
 presentation_deck.notes(
@@ -1566,6 +1580,9 @@ presentation_deck.notes(
     f'Outside agencies recorded {outside_agency_search_count:,} searches, compared with {novi_search_count:,} by Novi users.',
     [PRESENTATION_SOURCE_URLS['report']],
 )
+
+# %% [markdown] tags=["report_internal"]
+# ## 98% of searches came from outside Oakland County
 
 # %% tags=["report_internal", "presentation_slide"]
 slide = presentation_deck.add_slide(
@@ -1577,12 +1594,12 @@ slide = presentation_deck.add_slide(
 )
 presentation_deck.image(
     slide, presentation_figure('agency_searches_outside_oakland_county'),
-    0.62, 1.65, 5.9, 4.35,
+    0.62, 1.65, 5.9, PRESENTATION_CONTENT_HEIGHT_INCHES,
     'Pie chart comparing identified-state agency searches inside and outside Oakland County.',
 )
 presentation_deck.image(
     slide, presentation_figure('agency_searches_outside_michigan'),
-    6.82, 1.65, 5.9, 4.35,
+    6.82, 1.65, 5.9, PRESENTATION_CONTENT_HEIGHT_INCHES,
     'Pie chart comparing identified-state agency searches inside and outside Michigan.',
 )
 presentation_deck.notes(
@@ -1591,6 +1608,9 @@ presentation_deck.notes(
     [PRESENTATION_SOURCE_URLS['report']],
 )
 
+# %% [markdown] tags=["report_internal"]
+# ## Texas agencies recorded 84,021 searches, the most of any state
+
 # %% tags=["report_internal", "presentation_slide"]
 slide = presentation_deck.add_slide(
     f'{top_search_state} agencies recorded {top_search_count:,} searches, the most of any state',
@@ -1598,7 +1618,7 @@ slide = presentation_deck.add_slide(
 )
 presentation_deck.image(
     slide, presentation_figure('outside_agency_searches_by_state'),
-    0.72, 1.65, 11.9, 4.35,
+    0.72, 1.65, 11.9, PRESENTATION_CONTENT_HEIGHT_INCHES,
     'Bar chart ranking outside-agency searches by identified agency home state.',
 )
 presentation_deck.notes(
@@ -1607,6 +1627,9 @@ presentation_deck.notes(
     [PRESENTATION_SOURCE_URLS['report']],
 )
 
+# %% [markdown] tags=["report_internal"]
+# ## 1,445 outside agencies had approved access
+
 # %% tags=["report_internal", "presentation_slide"]
 slide = presentation_deck.add_slide(
     f'{outward_sharing_agency_count:,} outside agencies had approved access',
@@ -1614,7 +1637,7 @@ slide = presentation_deck.add_slide(
 )
 presentation_deck.image(
     slide, presentation_figure('sharing_access_timeline'),
-    0.72, 1.72, 11.9, 4.35,
+    0.72, 1.72, 11.9, PRESENTATION_CONTENT_HEIGHT_INCHES,
     'Notebook chart showing the reconstructed count of agencies with access over time.',
 )
 presentation_deck.notes(
@@ -1623,6 +1646,9 @@ presentation_deck.notes(
     [PRESENTATION_SOURCE_URLS['report']],
 )
 
+# %% [markdown] tags=["report_internal"]
+# ## 53% of recorded approvals were automatic
+
 # %% tags=["report_internal", "presentation_slide"]
 slide = presentation_deck.add_slide(
     f'{auto_approved_share_creation_pct:.0%} of recorded approvals were automatic',
@@ -1630,7 +1656,7 @@ slide = presentation_deck.add_slide(
 )
 presentation_deck.image(
     slide, presentation_figure('sharing_approval_actors'),
-    1.6, 1.72, 10.1, 4.35,
+    1.6, 1.72, 10.1, PRESENTATION_CONTENT_HEIGHT_INCHES,
     'Notebook chart breaking down recorded share-creation approvals by approval actor.',
 )
 presentation_deck.notes(
@@ -1639,6 +1665,9 @@ presentation_deck.notes(
     [PRESENTATION_SOURCE_URLS['report']],
 )
 
+# %% [markdown] tags=["report_internal"]
+# ## IJ has documented 297 ALPR abuse or failure reports
+
 # %% tags=["report_internal", "presentation_slide"]
 slide = presentation_deck.add_slide(
     f'IJ has documented {ij_all_incident_count:,} ALPR abuse or failure reports',
@@ -1646,7 +1675,7 @@ slide = presentation_deck.add_slide(
 )
 presentation_deck.image(
     slide, presentation_figure('ij_all_report_types'),
-    1.6, 1.72, 10.1, 4.35,
+    1.6, 1.72, 10.1, PRESENTATION_CONTENT_HEIGHT_INCHES,
     'Notebook chart grouping nationwide IJ database reports by reviewed incident type.',
 )
 presentation_deck.notes(
@@ -1655,6 +1684,9 @@ presentation_deck.notes(
     [PRESENTATION_SOURCE_URLS['ij_database'], PRESENTATION_SOURCE_URLS['report']],
 )
 
+# %% [markdown] tags=["report_internal"]
+# ## 46 agencies with Novi access have IJ reports
+
 # %% tags=["report_internal", "presentation_slide"]
 slide = presentation_deck.add_slide(
     f'{outward_agency_with_accepted_ij_incident_count:,} agencies with Novi access have IJ reports',
@@ -1662,7 +1694,7 @@ slide = presentation_deck.add_slide(
 )
 presentation_deck.image(
     slide, presentation_figure('ij_novi_access_report_types'),
-    1.6, 1.72, 10.1, 4.35,
+    1.6, 1.72, 10.1, PRESENTATION_CONTENT_HEIGHT_INCHES,
     'Notebook chart grouping distinct IJ incidents associated with Novi-access agencies by report type.',
 )
 presentation_deck.notes(
@@ -1670,6 +1702,9 @@ presentation_deck.notes(
     f'The agency matches link {outward_agency_with_accepted_ij_incident_count:,} agencies in the sharing snapshot to {ij_novi_access_incident_count:,} distinct reports. The database reports are not linked to searches of Novi’s shared system.',
     [PRESENTATION_SOURCE_URLS['ij_database'], PRESENTATION_SOURCE_URLS['report']],
 )
+
+# %% [markdown] tags=["report_internal"]
+# ## 156 agencies with 287(g) agreements had access
 
 # %% tags=["report_internal", "presentation_slide"]
 slide = presentation_deck.add_slide(
@@ -1696,6 +1731,9 @@ presentation_deck.notes(
     [PRESENTATION_SOURCE_URLS['ice_287g'], PRESENTATION_SOURCE_URLS['report']],
 )
 
+# %% [markdown] tags=["report_internal"]
+# ## The City provided no evidence that audits were being performed
+
 # %% tags=["report_internal", "presentation_slide"]
 slide = presentation_deck.add_slide(
     'The City provided no evidence that audits were being performed',
@@ -1703,7 +1741,7 @@ slide = presentation_deck.add_slide(
 )
 presentation_deck.image(
     slide, presentation_figure('novi_directive_documentation'),
-    0.72, 1.72, 11.9, 4.35,
+    0.72, 1.72, 11.9, PRESENTATION_CONTENT_HEIGHT_INCHES,
     'Notebook chart showing Novi searches by the presence of a case number or explanation.',
 )
 presentation_deck.notes(
@@ -1712,6 +1750,9 @@ presentation_deck.notes(
     [PRESENTATION_SOURCE_URLS['directive_581'], PRESENTATION_SOURCE_URLS['report']],
 )
 
+# %% [markdown] tags=["report_internal"]
+# ## Lawsuits allege harmful use and sharing of ALPR data
+
 # %% tags=["report_internal", "presentation_slide"]
 slide = presentation_deck.add_slide('Lawsuits allege harmful use and sharing of ALPR data')
 presentation_deck.text(
@@ -1719,7 +1760,7 @@ presentation_deck.text(
     'Colorado: A driver alleges an officer searched a month of vehicle history and issued a theft summons.\n\n'
     'Georgia: A driver alleges deputies tracked him in retaliation for earlier litigation.\n\n'
     'California: The Attorney General sued El Cajon over sharing ALPR data with out-of-state agencies.',
-    0.92, 1.65, 11.4, 4.4, 21, PRESENTATION_COLORS['ink'], valign='top',
+    0.92, 1.65, 11.4, PRESENTATION_CONTENT_HEIGHT_INCHES, 21, PRESENTATION_COLORS['ink'], valign='top',
 )
 presentation_deck.notes(
     slide,
@@ -1728,6 +1769,9 @@ presentation_deck.notes(
      PRESENTATION_SOURCE_URLS['el_cajon']],
 )
 
+# %% [markdown] tags=["report_internal"]
+# ## Immediate steps can reduce risk
+
 # %% tags=["report_internal", "presentation_slide"]
 slide = presentation_deck.add_slide('Immediate steps can reduce risk')
 presentation_deck.text(
@@ -1735,13 +1779,16 @@ presentation_deck.text(
     'Pause external sharing until enforceable safeguards are in place.\n\n'
     f'Preserve and review records for reported misuse involving agencies with {NOVI_AGENCY_GROUP} access.\n\n'
     'Require recurring internal and independent reviews of Flock searches.',
-    0.92, 1.65, 11.4, 4.4, 23, PRESENTATION_COLORS['ink'], valign='top',
+    0.92, 1.65, 11.4, PRESENTATION_CONTENT_HEIGHT_INCHES, 23, PRESENTATION_COLORS['ink'], valign='top',
 )
 presentation_deck.notes(
     slide,
     'The report asks the City to pause sharing, investigate whether Novi data was involved in reported misuse, and establish recurring audits.',
     [PRESENTATION_SOURCE_URLS['report']],
 )
+
+# %% [markdown] tags=["report_internal"]
+# ## Learn more and set clear rules before access resumes
 
 # %% tags=["report_internal", "presentation_slide"]
 slide = presentation_deck.add_slide(
@@ -1753,10 +1800,10 @@ presentation_deck.text(
     'Set minimum protections for Novi’s internal use and every outside agency.\n\n'
     'Adopt enforceable citywide policy with Council oversight and public input.\n\n'
     'Read the report and blog post before deciding whether sharing should resume.',
-    0.92, 1.65, 11.4, 3.55, 22, PRESENTATION_COLORS['ink'], valign='top',
+    0.92, 1.65, 11.4, 3.1, 22, PRESENTATION_COLORS['ink'], valign='top',
 )
 presentation_deck.blog_callout(
-    slide, 0.92, 5.32, 11.5, 1.65, PRESENTATION_BODY_QR_SIZE_INCHES,
+    slide, 0.92, 4.9, 11.5, 2.3, PRESENTATION_BODY_QR_SIZE_INCHES,
     url_size=20, url_color=PRESENTATION_COLORS['blue'],
 )
 presentation_deck.notes(
@@ -1764,6 +1811,188 @@ presentation_deck.notes(
     'The full analysis is available in the linked report and blog post.',
     [PRESENTATION_SOURCE_URLS['report']],
 )
+
+# %% [markdown] tags=["report_internal"]
+# ## Internal slide: Kokomo Police Department
+
+# %% tags=["report_internal", "presentation_slide"]
+FLOCK_INCIDENT_SLIDES = {
+    'Kokomo IN PD': {
+        'agency': 'Kokomo Police Department', 'clipping': 'kokomo.png',
+        'article': 'https://fox59.com/news/prosecutor-kokomo-police-officer-charged-with-misuse-of-flock-cameras-to-track-spouse/',
+        'clipping_source': 'https://www.aol.com/articles/kokomo-police-officer-charged-tracking-181508000.html',
+        'article_summary': (
+            'FOX59 reports that a Kokomo police officer was charged with a felony and two misdemeanors '
+            'after allegedly using Flock cameras to track his spouse. The article describes the alleged '
+            'searches as personal use of license plate reader data.'
+        ),
+    },
+    'Little Rock AR PD': {
+        'agency': 'Little Rock Police Department', 'clipping': 'little-rock.png',
+        'article': 'https://www.arkansasonline.com/news/2026/oct/09/documents-show-fired-little-rock-police-officer/',
+        'clipping_source': 'https://www.arkansasonline.com/news/2026/oct/09/documents-show-fired-little-rock-police-officer/',
+        'article_summary': (
+            'The Arkansas Democrat-Gazette reports that former Little Rock officer Kyle Dishman was fired '
+            'after an audit found 28 searches of his ex-girlfriend’s license plates over 10 days. The '
+            'article says the searches were made through the Flock system.'
+        ),
+    },
+    'Georgetown IN PD': {
+        'agency': 'Georgetown Police Department', 'clipping': 'georgetown.png',
+        'article': 'https://www.wlky.com/article/georgetown-police-officer-misuse-flock-cameras/74223096',
+        'clipping_source': 'https://www.wlky.com/article/georgetown-police-officer-misuse-flock-cameras/74223096',
+        'article_summary': (
+            'WLKY reports that Georgetown officer Justin Craig was arrested and charged after allegedly '
+            'looking up his wife and one of her acquaintances using Flock cameras. The article says the '
+            'case drew attention after a Washington Post reporter noticed unusual search patterns in '
+            'public data.'
+        ),
+    },
+    'Hancock County IN SO': {
+        'agency': "Hancock County Sheriff's Office", 'clipping': 'hancock-county.png',
+        'article': 'https://fox59.com/news/indynews/indiana-sheriffs-deputy-arrested-for-flock-camera-misuse-intimidation-and-official-misconduct/',
+        'clipping_source': 'https://wibc.com/897748/indiana-sheriffs-deputy-arrested-for-flock-camera-misuse/',
+        'article_summary': (
+            'FOX59 reports that Hancock County Sheriff’s deputy James Heneghan faces 441 criminal charges '
+            'after investigators said he misused Flock cameras. The reported allegations include tracking '
+            'his wife, former girlfriend, and other people he knew.'
+        ),
+    },
+    'Brentwood MO PD': {
+        'agency': 'Brentwood Police Department', 'clipping': 'brentwood.png',
+        'article': 'https://www.firstalert4.com/2026/08/03/brentwood-officer-accused-using-license-plate-reader-stalk-ex-wife/',
+        'clipping_source': 'https://www.firstalert4.com/2026/08/03/brentwood-officer-accused-using-license-plate-reader-stalk-ex-wife/',
+        'article_summary': (
+            'First Alert 4 reports that an outside investigation found a Brentwood officer committed '
+            'sustained policy violations by using a Flock system to track his ex-wife during their divorce. '
+            'The article describes the tracking as a misuse of the department’s license plate reader system.'
+        ),
+    },
+    'Lufkin TX PD': {
+        'agency': 'Lufkin Police Department', 'clipping': 'lufkin.png',
+        'article': 'https://lufkindailynews.com/news/local/grand-jury-indicts-lufkin-police-officer-on-100-felony-counts-for-alleged-misuse-of-flock/article_c661c9a3-f3fc-442a-8be5-88326cc65cb7.html',
+        'clipping_source': 'https://lufkindailynews.com/news/local/grand-jury-indicts-lufkin-police-officer-on-100-felony-counts-for-alleged-misuse-of-flock/article_c661c9a3-f3fc-442a-8be5-88326cc65cb7.html',
+        'article_summary': (
+            'The Lufkin Daily News reports that officer Zachary Klein was indicted on 100 felony counts '
+            'related to alleged misuse of Flock cameras. The allegations include searches involving his '
+            'ex-girlfriend and people she knew, after which the department disabled its Flock cameras.'
+        ),
+    },
+    'Mooresville NC PD': {
+        'agency': 'Mooresville Police Department', 'clipping': 'mooresville.png',
+        'article': 'https://www.wdbj7.com/2026/08/07/police-officer-accused-using-flock-cameras-track-boyfriends-ex-wife/',
+        'clipping_source': 'https://www.wdbj7.com/2026/08/07/police-officer-accused-using-flock-cameras-track-boyfriends-ex-wife/',
+        'article_summary': (
+            'WDBJ7 reports that Mooresville officer Elizabeth Snowman was charged with using Flock cameras '
+            'to track her boyfriend’s ex-wife. Police said she accessed the system 31 times for personal '
+            'reasons, with searches listed for motor vehicle infractions, burglary, or robbery.'
+        ),
+    },
+    'Pinellas County FL SO': {
+        'agency': "Pinellas County Sheriff's Office", 'clipping': 'pinellas.png',
+        'article': 'https://www.tampabay28.com/news/region-pinellas/pinellas-sheriff-acknowledges-gaps-in-flock-style-camera-oversight-after-deputys-arrest',
+        'clipping_source': 'https://www.tampabay28.com/news/region-pinellas/pinellas-sheriff-acknowledges-gaps-in-flock-style-camera-oversight-after-deputys-arrest',
+        'article_summary': (
+            'Tampa Bay 28 reports that a Pinellas County deputy was arrested after allegedly using an '
+            'automated license plate reader to search 300 times for a woman. The sheriff acknowledged '
+            'oversight gaps after reporters identified unusual search activity in the department’s audit data.'
+        ),
+    },
+}
+
+def add_flock_incident_slide(department):
+    """Pair a published article clipping with the agency's Novi audit count."""
+    item = FLOCK_INCIDENT_SLIDES[department]
+    matched = agency_article_records.loc[
+        agency_article_records.matched_department.eq(department), 'august_search_rows'
+    ].dropna().astype(int).unique()
+    if len(matched) != 1:
+        raise ValueError(f'Expected one August Novi count for {department}; got {matched!r}')
+    search_count = int(matched[0])
+    slide = presentation_deck.add_slide(item['agency'])
+    presentation_deck.text(
+        slide, 'NOVI DATA SEARCHES', 0.91, 1.84, 3.8, 0.26, 11,
+        PRESENTATION_COLORS['blue'], bold=True,
+    )
+    presentation_deck.shape(
+        slide, 0.66, 1.62, 4.05, 3.65, PRESENTATION_COLORS['pale'], rounded=True,
+    )
+    presentation_deck.text(
+        slide, f'{search_count:,}', 0.88, 2.32, 3.62, 1.28, 52,
+        PRESENTATION_COLORS['navy'], bold=True,
+    )
+    presentation_deck.text(
+        slide, 'searches attributed to this agency', 0.91, 3.64, 3.52, 0.66, 17,
+        PRESENTATION_COLORS['ink'], bold=True, valign='top',
+    )
+    presentation_deck.text(
+        slide, 'August 1–27, 2026', 0.91, 4.46, 3.52, 0.32, 14,
+        PRESENTATION_COLORS['gray'],
+    )
+    presentation_deck.text(
+        slide, 'Agency-level Novi audit activity', 0.91, 4.94, 3.52, 0.28, 11,
+        PRESENTATION_COLORS['gray'],
+    )
+    presentation_deck.image(
+        slide, BASE_DIR / 'data' / 'novi' / 'article-clippings' / item['clipping'],
+        5.0, 1.34, 7.67, 5.28,
+        f"News article clipping about reported Flock misuse by {item['agency']}",
+    )
+    note = (
+        f"Article summary: {item['article_summary']}\n\n"
+        f"The article reports a Flock-related incident involving {item['agency']}. "
+        f"Separately, Novi's network audit records {search_count:,} searches attributed to this "
+        "agency during August 1–27, 2026. The slide places those facts together for context; "
+        "the audit does not establish that the reported incident involved Novi data."
+    )
+    presentation_deck.notes(slide, note, [
+        item['article'], item['clipping_source'], PRESENTATION_SOURCE_URLS['report'],
+    ])
+    return slide
+
+slide = add_flock_incident_slide('Kokomo IN PD')
+
+# %% [markdown] tags=["report_internal"]
+# ## Internal slide: Little Rock Police Department
+
+# %% tags=["report_internal", "presentation_slide"]
+slide = add_flock_incident_slide('Little Rock AR PD')
+
+# %% [markdown] tags=["report_internal"]
+# ## Internal slide: Georgetown Police Department
+
+# %% tags=["report_internal", "presentation_slide"]
+slide = add_flock_incident_slide('Georgetown IN PD')
+
+# %% [markdown] tags=["report_internal"]
+# ## Internal slide: Hancock County Sheriff's Office
+
+# %% tags=["report_internal", "presentation_slide"]
+slide = add_flock_incident_slide('Hancock County IN SO')
+
+# %% [markdown] tags=["report_internal"]
+# ## Internal slide: Brentwood Police Department
+
+# %% tags=["report_internal", "presentation_slide"]
+slide = add_flock_incident_slide('Brentwood MO PD')
+
+# %% [markdown] tags=["report_internal"]
+# ## Internal slide: Lufkin Police Department
+
+# %% tags=["report_internal", "presentation_slide"]
+slide = add_flock_incident_slide('Lufkin TX PD')
+
+# %% [markdown] tags=["report_internal"]
+# ## Internal slide: Mooresville Police Department
+
+# %% tags=["report_internal", "presentation_slide"]
+slide = add_flock_incident_slide('Mooresville NC PD')
+
+# %% [markdown] tags=["report_internal"]
+# ## Internal slide: Pinellas County Sheriff's Office
+
+# %% tags=["report_internal", "presentation_slide"]
+slide = add_flock_incident_slide('Pinellas County FL SO')
 
 # %% tags=["report_internal"]
 presentation_path = presentation_deck.save(PRESENTATION_OUTPUT)
