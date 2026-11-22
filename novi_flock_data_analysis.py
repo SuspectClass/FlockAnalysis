@@ -2179,3 +2179,119 @@ preview_deferred_markdown('executive-summary', executive_summary_text)
 if interactive_report is not None:
     _report_paths = interactive_report.write(OUTPUT_ROOT)
     logger.info('Report written to %s', _report_paths)
+
+# %% [markdown]
+# # Internal: Blog Post
+
+# %% [markdown] tags=["markdown-template:flock-blog-post"]
+# ### Who Is Using Novi's Flock Data?
+#
+# Back in September, I presented to Novi City Council [my concerns about Flock cameras](/sgifford/takes/flock-novi/), and the lack of adequate protections for the privacy of our residents and visitors.  Thinking about the risks got me curious about what was actually happening with our Flock data, and so in October I requested Novi's Flock logs under the Freedom of Information Act.  The logs were from {BLOG_STUDY_PERIOD_SHORT}, and contained Flock searches by the Novi Police Department, as well as other agencies Novi has approved to search our Flock camera data.  I'd like to thank Chief Zinser and the Novi Police Department for being friendly, helpful, and responsive to my questions.
+#
+# #### How Much Are Outside Agencies Using Novi's Flock Data?
+# ![Comparison of recorded Novi-user and outside-agency searches from {BLOG_STUDY_PERIOD_DISPLAY}.]({{{{ '/sgifford/images/flock-novi-data/novi-vs-outside-searches.png' | relative_url }}}})
+# I found in our data that Novi has approved {outward_sharing_agency_count:,} other agencies to search our Flock camera data, and these agencies have performed {outside_agency_search_count:,} searches, {outside_searches_per_novi_search:,.0f} times more than the {novi_search_count:,} searches Novi itself performed.
+#
+# That was very different from what I expected, and from this data it is clear that nearly all of our Flock investment is in support of other agencies surveiling Novi residents and visitors.
+#
+# #### Who Are These Other Agencies?
+# ![Outside agency searches by agency home state and jurisdiction. Agency home location does not show where a search was conducted.]({{{{ '/sgifford/images/flock-novi-data/outside-agency-geography.png' | relative_url }}}})
+#
+# I found that over {BLOG_OUTSIDE_NOVI_SEARCH_SHARE_FLOOR_PERCENT}% of searches of our Flock data were from outside of Novi, {outside_oakland_county_identified_search_share_pct:.0%} were from outside of Oakland County, and {outside_michigan_identified_search_share_pct:.0%} from outside of Michigan.
+#
+# In fact, {HOME_STATE} wasn't even the top state searching our Flock cameras. Why did {top_search_state} need to search our Flock cameras {top_search_count:,} times in {BLOG_STUDY_MONTH}? Your guess is as good as mine.
+#
+# #### How Are We Vetting Agencies for Access?
+# ![Recorded sharing approvals from {share_event_log_period_label}, by automatic or manual approval.]({{{{ '/sgifford/images/flock-novi-data/sharing-approval-actors.png' | relative_url }}}})
+#
+# [Novi Police Directive 581, Flock Cameras](https://public.powerdms.com/NOVI/documents/3182088) lays out Novi's policy for using Flock cameras, providing basic safeguards to reduce the risk of our own officers misusing our Flock cameras.  However it does not have any rules for determining which outside agencies will get access, and in the data I obtained, our system was configured to automatically approve any agency within {BLOG_AUTO_APPROVAL_RADIUS_MILES:,} miles or within {HOME_STATE}, and {auto_approved_share_creation_pct:.0%} of the approvals were automatic.
+#
+# #### What Could Possibly Go Wrong?
+# ![Institute for Justice ALPR abuse incidents associated with agencies in Novi's sharing list, grouped by report type.]({{{{ '/sgifford/images/flock-novi-data/ij-novi-access-report-types.png' | relative_url }}}})
+#
+# The Institute for Justice maintains a database of public reports of Flock or other license-plate reader misuse that show up in the news, including stalking, misidentification, and non-law-enforcement use.  So far their database has collected {ij_all_incident_count:,} of these reports nationwide.  I cross-referenced these agencies against those who have access to Novi's Flock data, and found that we have allowed {outward_agency_with_accepted_ij_incident_count:,} of these agencies to search our Flock data, and these agencies performed {ij_matched_agency_search_count:,} searches just during the month of {BLOG_STUDY_MONTH}.
+#
+# #### Well, at Least ICE Can't Access the Data, Right?
+# Reports of ICE breaking the law are widespread: [Reuters reported at least 4,400 incidents in which courts ruled ICE jailed people illegally](https://kelo.com/2026/02/14/courts-have-ruled-4400-times-that-ice-jailed-people-illegally-it-hasnt-stopped/), and [Politico reported that courts ruled challenged ICE detentions illegal 90% of the time](https://www.politico.com/news/2026/05/13/10k-rulings-ice-mandatory-detention-trump-analysis-00914195). There are also reports of agencies' Flock data reaching immigration authorities indirectly, including [Minnesota agencies sharing Flock data with ICE and DHS](https://www.startribune.com/police-search-immigration-twin-cities-flock-license-plate-cameras-ice-dhs-metro-surge/601807825).
+#
+# While ICE does not appear to have direct access to Novi's Flock data, law enforcement agencies can enter 287(g) agreements to assist ICE with immigration enforcement, often in exchange for money. ICE publishes a list of agencies with 287(g) agreements, and cross-referencing it with agencies Novi has approved to access our Flock data shows {outward_agency_with_ice_287g_match_count:,} agencies who performed {ice_287g_matched_outside_search_count:,} searches.  Without seeing audits from these agencies, we can't know if they shared their data with ICE, and we can't know whether ICE used that data legally or not.
+#
+# #### Hmm, Sounds Risky
+#
+# Looking at the Novi's flock data, it is clear that our city is placing a very low value on the privacy of its residents and visitors, treating their license plate data as a low-value commodity, available to nearly any agency for the asking; the risks of these low standards are apparent from the {outward_agency_with_accepted_ij_incident_count:,} agencies who continue to have access to our data despite reports of Flock misuse.  The privacy of Novi residents deserves serious protection, not an automatic approval of any agency who wants access for any purpose based only on their location.
+#
+# In addition to privacy risks, there are financial and legal risks for Novi when our Flock data is collected or shared without effective safeguards. In the lawsuit [*Elser v. Flock Group*](https://dockets.justia.com/docket/colorado/codce/1%3A2026cv04977/259953), a woman alleges that a Columbine Valley police officer searched a month of her vehicle's location history while investigating a package theft, then issued her a theft summons because her vehicle had been in the area. The complaint also says that Columbine Valley officers could access cameras in nearby Bow Mar and that the towns had not set meaningful limits on these searches. In [*Murkerson v. Flock Group*](https://dockets.justia.com/docket/georgia/gandce/3%3A2026cv00223/366113), a man alleges that deputies used Flock to monitor his vehicle in retaliation for his earlier lawsuit.  California's Attorney General has also [sued the city of El Cajon over sharing ALPR data with out-of-state agencies](https://www.oag.ca.gov/news/press-releases/attorney-general-bonta-sues-el-cajon-illegally-sharing-license-plate-data-out). Flock's terms assign Novi responsibility for approving access and limit Flock's liability, adding to the City's exposure if shared data is misused.
+#
+# These are just a few examples of lawsuits in progress against municapalities who provided insufficent protection for the license plate data of their residents and visitors.  Because this is a new technology many are still in progress and the outcome is not yet known, but it is very likely these municipalities are spending a lot of tax dollars defending their use of Flock data, and that they are spending a lot more than the cost of providing adequate protections to begin with.
+#
+# #### What Should Novi Do?
+# Based on the data above, I'm refining the asks I presented at the City Council's [September 14 meeting](https://www.cityofnovi.org/agendas-minutes/city-council/2026/sep-14-2026/) to these asks for the Novi Police and City Council:
+#
+# 1. Suspend external sharing of Flock data, especially for agencies with evidence of possible ALPR misuse or 287(g) ICE agreements, until effective sharing policies can be established.
+# 1. Update our controls and policies for internal Flock use based on best practices and community input
+#    * Best practices include both internal and external audit and standard IT controls
+#    * Community input should include groups at particular risk from privacy breaches, such as domestic violence survivors and immigrants
+# 1. Update our controls and policies for allowing other agencies to access our Flock data
+#    * Before sharing with an agency, require evidence that agency has protections equivalent to or stronger than our own and accepts liability for any misuse of our data
+# 1. Elevate our Flock policies from an internal police policy to an enforceable city ordinance, using [Detroit’s Community Input Over Government Surveillance ordinance](https://detroitmi.gov/sites/detroitmi.localhost/files/2022-10/CIOGS%20Final.pdf) as a starting point, with public input, City Council oversight, and additional requirements for independent audits and data-sharing safeguards.
+# 1. Investigate whether reported Flock misuse from other agencies involved Novi’s data
+#
+#
+# #### Where Can I Learn More
+# You can see my full report in [Novi_Flock_Analysis_Final.docx](https://docs.google.com/document/d/1wtev0DjScY9n2_FffBnEh-0UMh2KgkP6/edit#bookmark=id.56n8s0tth0zh).
+#
+# If you are interested in the underlying data or methodology, please contact me at [sgifford@suspectclass.com](mailto:sgifford@suspectclass.com)
+
+# %% [markdown] tags=["report_internal"]
+# # Internal: Export Blog Body and Figures
+#
+# Generate a Jekyll include and its chart assets from this notebook run. The
+# staged tree mirrors Jekyll paths, so it can be reviewed before it is synced.
+
+# %% tags=["report_internal"]
+BLOG_AUTO_APPROVAL_RADIUS_MILES = 500
+BLOG_OUTSIDE_NOVI_SEARCH_SHARE_FLOOR_PERCENT = int(
+    outside_agency_search_share_pct * 100
+)
+BLOG_STUDY_PERIOD_SHORT = (
+    f'{_study_start_date:%B} {_study_start_date.day}-{_study_end_date.day}'
+)
+BLOG_STUDY_MONTH = _study_start_date.strftime('%B')
+BLOG_STUDY_PERIOD_DISPLAY = (
+    f'{_study_start_date:%B} {_study_start_date.day}–{_study_end_date.day}, '
+    f'{_study_start_date.year}'
+)
+BLOG_POST_BODY = notebook_markdown_template(
+    'flock-blog-post', globals(), notebook_path=NOTEBOOK_PATH,
+)
+
+BLOG_PUBLISH_STAGE_DIR = OUTPUT_ROOT / 'blog-publish'
+BLOG_BODY_STAGE_PATH = (
+    BLOG_PUBLISH_STAGE_DIR / '_includes' / 'generated' / 'flock-novi-data-body.md'
+)
+BLOG_IMAGE_STAGE_DIR = (
+    BLOG_PUBLISH_STAGE_DIR / 'sgifford' / 'images' / 'flock-novi-data'
+)
+BLOG_BODY_STAGE_PATH.parent.mkdir(parents=True, exist_ok=True)
+BLOG_BODY_STAGE_PATH.write_text(BLOG_POST_BODY, encoding='utf-8')
+
+BLOG_FIGURE_EXPORTS = {
+    'novi_vs_outside_searches': 'novi-vs-outside-searches.png',
+    'outside_agency_geography_pies': 'outside-agency-geography.png',
+    'sharing_approval_actors': 'sharing-approval-actors.png',
+    'ij_novi_access_report_types': 'ij-novi-access-report-types.png',
+}
+for _figure_name, _blog_filename in BLOG_FIGURE_EXPORTS.items():
+    figman.export_unnumbered(
+        _figure_name, BLOG_IMAGE_STAGE_DIR / _blog_filename,
+    )
+
+logger.info(
+    'Generated Jekyll blog staging files under %s (%d figures)',
+    BLOG_PUBLISH_STAGE_DIR,
+    len(BLOG_FIGURE_EXPORTS),
+)
+
+# %% tags=["report_internal"]
+from IPython.display import Markdown, display
+display(Markdown(BLOG_POST_BODY))

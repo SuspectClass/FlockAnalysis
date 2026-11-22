@@ -1,6 +1,7 @@
 """Shared Matplotlib defaults and palette for notebook figures."""
 from pathlib import Path
 import re
+import shutil
 
 from IPython.display import display
 import matplotlib.pyplot as plt
@@ -55,6 +56,17 @@ class FigureManager:
         self.names.add(name)
         plt.close(fig)
         return path
+
+    def export_unnumbered(self, name, destination):
+        """Copy an existing unnumbered figure to another publication tree."""
+        safe_name(name)
+        source = self.unnumbered_dir / f'{name}.png'
+        if not source.is_file():
+            raise FileNotFoundError(f'Figure has not been rendered: {source}')
+        destination = Path(destination)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, destination)
+        return destination
 
 
 def style():

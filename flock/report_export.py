@@ -301,7 +301,7 @@ def _write_report(notebook, output_dir, *, deferred_markdown=None):
     pandoc = shutil.which("pandoc")
     if pandoc is None:
         raise RuntimeError("Pandoc is required to create Novi_Flock_Analysis.docx.")
-    validate_templates(notebook)
+    validate_templates(notebook, include_blog=True)
     validate_parameters(notebook)
     validate_report_outputs(notebook)
 

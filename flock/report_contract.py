@@ -16,6 +16,8 @@ TEMPLATES = (
     'misuse-sharing-summary', '287g-network-context', 'external-agency-commentary',
     'conclusion-and-asks',
 )
+BLOG_TEMPLATES = ('flock-blog-post',)
+ALL_TEMPLATES = (*TEMPLATES, *BLOG_TEMPLATES)
 COMMENTARY_TEMPLATES = {'novi-safeguards-commentary', 'external-agency-commentary', 'conclusion-and-asks'}
 REPORT_TABLES = ('immigration-agencies', 'oakland-agencies')
 FIGURES = {
@@ -63,7 +65,7 @@ def validate_artifacts(directory: Path) -> None:
         raise ValueError(f'Missing or empty required report artifacts: {missing}')
 
 
-def validate_templates(notebook) -> None:
+def validate_templates(notebook, *, include_blog=False) -> None:
     seen: set[str] = set()
     for cell in notebook.cells:
         names = [tag.split(':', 1)[1] for tag in cell.metadata.get('tags', [])
@@ -75,8 +77,9 @@ def validate_templates(notebook) -> None:
         if 'report_internal' in cell.metadata.get('tags', []):
             raise ValueError(f'Required report template is internal: {names[0]}')
         seen.add(names[0])
-    if seen != set(TEMPLATES):
-        raise ValueError(f'Report template inventory differs: missing={set(TEMPLATES)-seen}, unexpected={seen-set(TEMPLATES)}')
+    expected = set(ALL_TEMPLATES if include_blog else TEMPLATES)
+    if seen != expected:
+        raise ValueError(f'Template inventory differs: missing={expected-seen}, unexpected={seen-expected}')
 
 
 def validate_parameters(notebook) -> None:
