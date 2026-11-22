@@ -1600,10 +1600,10 @@ slide = add_presentation_cover(
 )
 
 # %% [markdown] tags=["report_internal"]
-# ## How FOIA revealed the records behind this report
+# ## How FOIA Revealed the Records Behind This Report
 
 # %% tags=["report_internal", "presentation_slide"]
-slide = presentation_deck.add_slide('How FOIA revealed the records behind this report')
+slide = presentation_deck.add_slide('How FOIA Revealed the Records Behind This Report')
 presentation_deck.text(
     slide, 'REQUEST', 0.9, 1.65, 3.5, 0.55, 22, PRESENTATION_COLORS['blue'], True,
 )
@@ -1635,11 +1635,11 @@ presentation_deck.notes(
 )
 
 # %% [markdown] tags=["report_internal"]
-# ## 99.871% of searches were from outside of Novi
+# ## 99.871% of Searches Were from Outside of Novi
 
 # %% tags=["report_internal", "presentation_slide"]
 slide = presentation_deck.add_slide(
-    f'{outside_agency_search_share_pct:.3%} of searches were from outside of {NOVI_AGENCY_GROUP}',
+    f'{outside_agency_search_share_pct:.3%} of Searches Were from Outside of {NOVI_AGENCY_GROUP}',
 )
 presentation_deck.image(
     slide, presentation_figure('novi_vs_outside_searches_slide'),
@@ -1653,11 +1653,11 @@ presentation_deck.notes(
 )
 
 # %% [markdown] tags=["report_internal"]
-# ## The Vast Majority of Searches are from Other States
+# ## The Vast Majority of Searches Are from Other States
 
 # %% tags=["report_internal", "presentation_slide"]
 slide = presentation_deck.add_slide(
-    'The Vast Majority of Searches are from Other States',
+    'The Vast Majority of Searches Are from Other States',
 )
 presentation_deck.image(
     slide, presentation_figure('agency_searches_outside_oakland_county'),
@@ -1676,11 +1676,11 @@ presentation_deck.notes(
 )
 
 # %% [markdown] tags=["report_internal"]
-# ## Texas uses Novi’s camera data more than Michigan
+# ## Texas Uses Novi’s Camera Data More Than Michigan
 
 # %% tags=["report_internal", "presentation_slide"]
 slide = presentation_deck.add_slide(
-    f'{top_search_state} uses Novi’s camera data more than {HOME_STATE}',
+    f'{top_search_state} Uses Novi’s Camera Data More Than {HOME_STATE}',
     subtitle='Top 12 identified agency home states.',
 )
 presentation_deck.image(
@@ -1695,11 +1695,11 @@ presentation_deck.notes(
 )
 
 # %% [markdown] tags=["report_internal"]
-# ## 1,445 outside agencies are approved to access our camera data
+# ## 1,445 Outside Agencies Are Approved to Access Our Camera Data
 
 # %% tags=["report_internal", "presentation_slide"]
 slide = presentation_deck.add_slide(
-    f'{outward_sharing_agency_count:,} outside agencies are approved to access our camera data',
+    f'{outward_sharing_agency_count:,} Outside Agencies Are Approved to Access Our Camera Data',
     subtitle=f'Access recorded in the {share_event_log_period_label}.',
 )
 presentation_deck.image(
@@ -1716,11 +1716,11 @@ presentation_deck.notes(
 # %% [markdown] tags=["report_internal"]
 #
 # %% [markdown] tags=["report_internal"]
-# ## 46 agencies with Novi access have reports of Flock misuse
+# ## 46 Agencies with Novi Access Have Reports of Flock Misuse
 
 # %% tags=["report_internal", "presentation_slide"]
 slide = presentation_deck.add_slide(
-    f'{outward_agency_with_accepted_ij_incident_count:,} agencies with Novi access have reports of Flock misuse',
+    f'{outward_agency_with_accepted_ij_incident_count:,} Agencies with Novi Access Have Reports of Flock Misuse',
     subtitle=f'Those matched agencies recorded {ij_matched_agency_search_count:,} searches in August.',
 )
 presentation_deck.image(
@@ -1775,25 +1775,25 @@ def add_legal_case_slide(case_key):
     return slide
 
 # %% [markdown] tags=["report_internal"]
-# ## Internal slide: Lawsuit: California v. City of El Cajon
+# ## Lawsuit: California v. City of El Cajon
 
 # %% tags=["report_internal", "presentation_slide"]
 slide = add_legal_case_slide('el_cajon')
 
 # %% [markdown] tags=["report_internal"]
-# ## Internal slide: Lawsuit: Elser v. Flock Group
+# ## Lawsuit: Elser v. Flock Group
 
 # %% tags=["report_internal", "presentation_slide"]
 slide = add_legal_case_slide('elser')
 
 # %% [markdown] tags=["report_internal"]
-# ## Internal slide: Lawsuit: Murkerson v. Flock Group
+# ## Lawsuit: Murkerson v. Flock Group
 
 # %% tags=["report_internal", "presentation_slide"]
 slide = add_legal_case_slide('murkerson')
 
 # %% [markdown] tags=["report_internal"]
-# ## Who Is Left Holding The Bag?
+# ## Who Is Left Holding the Bag?
 
 # %% tags=["report_internal", "presentation_slide"]
 def add_presentation_rich_text(slide, segments, x, y, w, h, size, color,
@@ -1814,7 +1814,7 @@ def add_presentation_rich_text(slide, segments, x, y, w, h, size, color,
         run.font.bold = bold
     return shape
 
-slide = presentation_deck.add_slide('Who Is Left Holding The Bag?')
+slide = presentation_deck.add_slide('Who Is Left Holding the Bag?')
 add_presentation_rich_text(
     slide,
     [
@@ -1836,10 +1836,10 @@ presentation_deck.notes(
 )
 
 # %% [markdown] tags=["report_internal"]
-# ## Novi Residents’ Privacy is Important.
+# ## Novi Residents’ Privacy Is Important
 
 # %% tags=["report_internal", "presentation_slide"]
-slide = presentation_deck.add_slide('Novi Residents’ Privacy is Important.')
+slide = presentation_deck.add_slide('Novi Residents’ Privacy Is Important')
 add_presentation_rich_text(
     slide,
     [
@@ -1899,7 +1899,7 @@ presentation_deck.notes(
 slide = add_presentation_cover(notes_text='Thank you for your time and attention')
 
 # %% [markdown] tags=["report_internal"]
-# ## Internal slide: Kokomo Police Department
+# ## Kokomo Police Department
 
 # %% tags=["report_internal", "presentation_slide"]
 FLOCK_INCIDENT_SLIDES = {
@@ -2038,43 +2038,43 @@ def add_flock_incident_slide(department):
 slide = add_flock_incident_slide('Kokomo IN PD')
 
 # %% [markdown] tags=["report_internal"]
-# ## Internal slide: Little Rock Police Department
+# ## Little Rock Police Department
 
 # %% tags=["report_internal", "presentation_slide"]
 slide = add_flock_incident_slide('Little Rock AR PD')
 
 # %% [markdown] tags=["report_internal"]
-# ## Internal slide: Georgetown Police Department
+# ## Georgetown Police Department
 
 # %% tags=["report_internal", "presentation_slide"]
 slide = add_flock_incident_slide('Georgetown IN PD')
 
 # %% [markdown] tags=["report_internal"]
-# ## Internal slide: Hancock County Sheriff's Office
+# ## Hancock County Sheriff's Office
 
 # %% tags=["report_internal", "presentation_slide"]
 slide = add_flock_incident_slide('Hancock County IN SO')
 
 # %% [markdown] tags=["report_internal"]
-# ## Internal slide: Brentwood Police Department
+# ## Brentwood Police Department
 
 # %% tags=["report_internal", "presentation_slide"]
 slide = add_flock_incident_slide('Brentwood MO PD')
 
 # %% [markdown] tags=["report_internal"]
-# ## Internal slide: Lufkin Police Department
+# ## Lufkin Police Department
 
 # %% tags=["report_internal", "presentation_slide"]
 slide = add_flock_incident_slide('Lufkin TX PD')
 
 # %% [markdown] tags=["report_internal"]
-# ## Internal slide: Mooresville Police Department
+# ## Mooresville Police Department
 
 # %% tags=["report_internal", "presentation_slide"]
 slide = add_flock_incident_slide('Mooresville NC PD')
 
 # %% [markdown] tags=["report_internal"]
-# ## Internal slide: Pinellas County Sheriff's Office
+# ## Pinellas County Sheriff's Office
 
 # %% tags=["report_internal", "presentation_slide"]
 slide = add_flock_incident_slide('Pinellas County FL SO')
@@ -2184,7 +2184,7 @@ if interactive_report is not None:
 # In fact, {HOME_STATE} wasn't even the top state searching our Flock cameras. Why did {top_search_state} need to search our Flock cameras {top_search_count:,} times in {BLOG_STUDY_MONTH}? Your guess is as good as mine.
 #
 # #### How Are We Vetting Agencies for Access?
-# ![Recorded sharing approvals from {share_event_log_period_label}, by automatic or manual approval.]({{{{ '/sgifford/images/flock-novi-data/sharing-approval-actors.png' | relative_url }}}})
+# ![Access recorded in the {share_event_log_period_label}.]({{{{ '/sgifford/images/flock-novi-data/sharing-access-timeline.png' | relative_url }}}})
 #
 # [Novi Police Directive 581, Flock Cameras](https://public.powerdms.com/NOVI/documents/3182088) lays out Novi's policy for using Flock cameras, providing basic safeguards to reduce the risk of our own officers misusing our Flock cameras.  However it does not have any rules for determining which outside agencies will get access, and in the data I obtained, our system was configured to automatically approve any agency within {BLOG_AUTO_APPROVAL_RADIUS_MILES:,} miles or within {HOME_STATE}, and {auto_approved_share_creation_pct:.0%} of the approvals were automatic.
 #
@@ -2260,7 +2260,7 @@ BLOG_BODY_STAGE_PATH.write_text(BLOG_POST_BODY, encoding='utf-8')
 BLOG_FIGURE_EXPORTS = {
     'novi_vs_outside_searches': 'novi-vs-outside-searches.png',
     'outside_agency_geography_pies': 'outside-agency-geography.png',
-    'sharing_approval_actors': 'sharing-approval-actors.png',
+    'sharing_access_timeline': 'sharing-access-timeline.png',
     'ij_novi_access_report_types': 'ij-novi-access-report-types.png',
 }
 for _figure_name, _blog_filename in BLOG_FIGURE_EXPORTS.items():
