@@ -1559,23 +1559,25 @@ presentation_deck.set_blog_footer(
 )
 
 # %% [markdown] tags=["report_internal"]
-# ## Who Is Using Novi’s Flock Data?
+# ## Who Is Using Novi's Flock Data?
 
 # %% tags=["report_internal"]
-PRESENTATION_COVER_TITLE = 'Who Is Novi’s Flock System For?'
+PRESENTATION_COVER_TITLE = 'Who Is Using Novi’s Flock Data?'
 PRESENTATION_COVER_SUBTITLE = f'Report to {NOVI_AGENCY_GROUP} City Council, November 23, 2026'
+PRESENTATION_COVER_ARTWORK_X = 2.84
+PRESENTATION_COVER_ARTWORK_Y = 2.38
 
 
-def add_presentation_cover(*, title=PRESENTATION_COVER_TITLE,
-                           artwork_x=4.7, artwork_y=2.05, notes_text=None):
-    """Add the shared opening/closing cover slide."""
+def add_presentation_cover(*, notes_text=None):
+    """Re-emit the shared cover design, with optional presenter notes."""
     slide = presentation_deck.add_slide(
-        title,
+        PRESENTATION_COVER_TITLE,
         subtitle=PRESENTATION_COVER_SUBTITLE,
         cover=True,
     )
     presentation_deck.image(
-        slide, PRESENTATION_COVER_ART, artwork_x, artwork_y, 7.65, 2.75,
+        slide, PRESENTATION_COVER_ART,
+        PRESENTATION_COVER_ARTWORK_X, PRESENTATION_COVER_ARTWORK_Y, 7.65, 2.75,
         'U.S. map, Flock camera, and City of Novi emblem',
         crop=(0.0, 0.23, 0.0, 0.20),
     )
@@ -1593,10 +1595,7 @@ def add_presentation_cover(*, title=PRESENTATION_COVER_TITLE,
 
 # %% tags=["report_internal", "presentation_slide"]
 slide = add_presentation_cover(
-    title='Who Is Using Novi’s Flock Data?',
-    artwork_x=2.84,
-    artwork_y=2.38,
-        notes_text='Good evening, my name is Scott Gifford, I have been a Novi resident for 13 years, and have two children in college who drive by our Flock cameras in Novi every time they come home',
+    notes_text='Good evening, my name is Scott Gifford, I have been a Novi resident for 13 years, and have two children in college who drive by our Flock cameras in Novi every time they come home',
 )
 
 # %% [markdown] tags=["report_internal"]
@@ -1893,7 +1892,7 @@ presentation_deck.notes(
 )
 
 # %% [markdown] tags=["report_internal"]
-# ## Who Is Novi’s Flock System For?
+# ## Who Is Using Novi's Flock Data (reprise)
 
 # %% tags=["report_internal", "presentation_slide"]
 slide = add_presentation_cover(notes_text='Thank you for your time and attention')
@@ -2080,10 +2079,10 @@ slide = add_flock_incident_slide('Mooresville NC PD')
 slide = add_flock_incident_slide('Pinellas County FL SO')
 
 # %% [markdown] tags=["report_internal"]
-# ## Who Is Novi’s Flock System For?
+# ## Who Is Using Novi's Flock Data (rereprise)
 
 # %% tags=["report_internal", "presentation_slide"]
-slide = add_presentation_cover()
+slide = add_presentation_cover(notes_text='Thank you for your time and attention')
 
 # %% tags=["report_internal"]
 presentation_path = presentation_deck.save(PRESENTATION_OUTPUT)
