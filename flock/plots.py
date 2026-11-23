@@ -45,14 +45,14 @@ class FigureManager:
             'kind': 'figure', 'name': name, 'alt': FIGURES[name]}})
         plt.close(fig)
 
-    def save_unnumbered(self, fig, name):
+    def save_unnumbered(self, fig, name, *, bbox_inches='tight'):
         """Save a reusable figure asset without adding it to the reader's report flow."""
         safe_name(name)
         if name in self.names:
             raise ValueError(f'Duplicate figure name: {name}')
         self.unnumbered_dir.mkdir(parents=True, exist_ok=True)
         path = self.unnumbered_dir / f'{name}.png'
-        fig.savefig(path, bbox_inches='tight')
+        fig.savefig(path, bbox_inches=bbox_inches)
         self.names.add(name)
         plt.close(fig)
         return path

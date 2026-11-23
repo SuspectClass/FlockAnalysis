@@ -403,25 +403,30 @@ figman.render(fig, 'novi_vs_outside_searches')
 # %% [markdown] tags=["markdown-template:agency-geography-summary"]
 #
 # {outside_oakland_county_identified_search_share_pct:.0%} of searches were from agencies outside of Oakland County, and {outside_michigan_identified_search_share_pct:.0%} were from outside of Michigan.
+#
+# <!-- FLOCK_GEOGRAPHY_PIE_PAIR -->
 
 # %%
 report_markdown(notebook_markdown_template('agency-geography-summary', globals(), notebook_path=NOTEBOOK_PATH), 'agency-geography-summary')
 
 # %%
-def draw_agency_geography_pie(ax, outside_count, outside_label, local_count, local_label, outside_share, title):
+def draw_agency_geography_pie(
+    ax, outside_count, outside_label, local_count, local_label, outside_share, title,
+    *, title_size=14, legend_size=10,
+):
     """Draw one independently titled pie using the identified-state denominator."""
     wedges, _ = ax.pie(
         [outside_count, local_count], startangle=90, colors=[BLUE, GOLD],
         wedgeprops={'edgecolor': 'white', 'linewidth': 1},
     )
-    ax.set_title(f'{outside_share:.0%} {title}', fontweight='bold')
+    ax.set_title(f'{outside_share:.0%} {title}', fontweight='bold', fontsize=title_size)
     ax.legend(
         wedges,
         [
             f'{outside_label}: {outside_count:,} ({outside_share:.1%})',
             f'{local_label}: {local_count:,} ({local_count / identified_state_search_count:.1%})',
         ],
-        loc='upper center', bbox_to_anchor=(.5, -.04), frameon=False, fontsize=10,
+        loc='upper center', bbox_to_anchor=(.5, -.04), frameon=False, fontsize=legend_size,
     )
     ax.set_aspect('equal')
 
@@ -445,13 +450,21 @@ for name, outside_count, outside_label, local_count, local_label, share, title i
     draw_agency_geography_pie(
         standalone_ax, outside_count, outside_label, local_count, local_label, share, title,
     )
-    figman.save_unnumbered(standalone_fig, name)
+    figman.save_unnumbered(standalone_fig, name, bbox_inches=None)
+
+    report_fig, report_ax = plt.subplots(figsize=(3.2, 3.3), layout='constrained')
+    draw_agency_geography_pie(
+        report_ax, outside_count, outside_label, local_count, local_label, share, title,
+        title_size=11, legend_size=7.5,
+    )
+    figman.save_unnumbered(report_fig, f'{name}_print', bbox_inches=None)
 
 fig, axes = plt.subplots(1, 2, figsize=(13.2, 5), layout='constrained')
 for ax, chart in zip(axes, geography_pies):
     _, outside_count, outside_label, local_count, local_label, share, title = chart
     draw_agency_geography_pie(ax, outside_count, outside_label, local_count, local_label, share, title)
-figman.render(fig, 'outside_agency_geography_pies')
+display(fig)
+plt.close(fig)
 
 # %% [markdown] tags=["markdown-template:agency-state-summary"]
 # {HOME_STATE} is not even the top searcher of Novi's Flock data; {state_above_home} performed {state_above_home_count:,} searches, {state_above_home_pct_more:.0%} more than {HOME_STATE}'s {home_state_search_count:,}. Other top states include {other_top_states[0]}, {other_top_states[1]}, {other_top_states[2]}, and {other_top_states[3]}.

@@ -319,6 +319,15 @@ def _write_report(notebook, output_dir, *, deferred_markdown=None):
     media_dir_name = f"{REPORT_STEM}_files"
     media_dir = output_dir / media_dir_name
     media_dir.mkdir(parents=True, exist_ok=True)
+    geography_images = {
+        'agency_searches_outside_oakland_county_print': 'outside-oakland-county.png',
+        'agency_searches_outside_michigan_print': 'outside-michigan.png',
+    }
+    for source_name, image_name in geography_images.items():
+        source_path = output_dir / 'figures-unnumbered' / f'{source_name}.png'
+        if not source_path.is_file():
+            raise FileNotFoundError(f'Missing report chart asset: {source_path}')
+        shutil.copyfile(source_path, media_dir / image_name)
     for name, data in resources.get("outputs", {}).items():
         (media_dir / Path(name).name).write_bytes(data)
 
@@ -331,6 +340,18 @@ def _write_report(notebook, output_dir, *, deferred_markdown=None):
         return f'![{FIGURES[name]}]({media_dir_name}/{name}.png)'
 
     markdown = re.sub(r"!\[png\]\(([^)]+)\)", image_link, markdown)
+    geography_pair_marker = '<!-- FLOCK_GEOGRAPHY_PIE_PAIR -->'
+    if markdown.count(geography_pair_marker) != 1:
+        raise ValueError('Require exactly one agency geography chart-pair marker')
+    geography_pair = (
+        '| ![Searches outside Oakland County](Novi_Flock_Analysis_files/'
+        'outside-oakland-county.png){width=3in} | '
+        '![Searches outside Michigan](Novi_Flock_Analysis_files/'
+        'outside-michigan.png){width=3in} |\n'
+        '|:---:|:---:|\n\n'
+        'Agency home location'
+    )
+    markdown = markdown.replace(geography_pair_marker, geography_pair)
     # HTML table styling is notebook-specific and otherwise bloats the Markdown.
     markdown = re.sub(r"(?is)<style\b[^>]*>.*?</style\s*>", "", markdown)
     # Convert rendered Styler tables to pipe tables so Markdown readers show

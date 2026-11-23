@@ -24,7 +24,6 @@ FIGURES = {
     'novi_daily_activity': 'Line chart of daily recorded Novi-user searches in the primary local-date window.',
     'novi_search_reasons': 'Horizontal bars showing recorded Novi-user searches by reported reason category.',
     'novi_vs_outside_searches': 'Comparison of recorded Novi-user and outside-agency searches in the matched primary window.',
-    'outside_agency_geography_pies': 'Two side-by-side pie charts show state-identified outside-agency searches by Oakland County and Michigan affiliations, in that order.',
     'outside_agency_searches_by_state': 'Horizontal bars show outside-agency searches by identified agency home state, with Texas first; agency home location is not search location.',
     'ij_all_report_types': 'Pie chart of all supplied IJ ALPR abuse incidents by reviewed report type, with counts and percentages in the legend.',
     'ij_all_reports_by_month': 'Line chart of supplied IJ ALPR abuse incidents by corrected recorded month in the selected chart window.',
