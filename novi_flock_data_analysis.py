@@ -1930,6 +1930,18 @@ FLOCK_INCIDENT_SLIDES = {
             'after allegedly using Flock cameras to track his spouse. The article describes the alleged '
             'searches as personal use of license plate reader data.'
         ),
+        'presenter_note': (
+            "FOX59 reports that a Kokomo (IN) police officer was charged with a felony and two misdemeanors "
+            "after allegedly using Flock cameras for personal use. The department announced that officer Jeffery "
+            "Bornes searched for his now-ex-wife's license plate 18 times in February 2026. This was the same "
+            "month their divorce proceedings began. Howard County prosecutors charged Bornes with one count "
+            "of official misconduct and two counts of fraud, the department said in a news release on October 7, 2026.\n\n"
+            "In addition to Bornes, seven Indiana police officers have been publicly charged with making unauthorized "
+            "searches using Flock cameras and other ALPR cameras. The officers often searched for and tracked "
+            "partners, exes, and romantic interests.\n\n"
+            "There were {search_count:,} searches of Novi's Flock data by this agency in the data we looked at "
+            "(August 1-27 2026)."
+        ),
     },
     'Little Rock AR PD': {
         'agency': 'Little Rock Police Department', 'clipping': 'little-rock.png',
@@ -1939,6 +1951,15 @@ FLOCK_INCIDENT_SLIDES = {
             'The Arkansas Democrat-Gazette reports that former Little Rock officer Kyle Dishman was fired '
             'after an audit found 28 searches of his ex-girlfriend’s license plates over 10 days. The '
             'article says the searches were made through the Flock system.'
+        ),
+        'presenter_note': (
+            "The Arkansas Democrat-Gazette reports that former Little Rock officer Kyle Dishman was fired after "
+            "an audit found 28 searches of his ex-girlfriend’s license plates over 10 days. The article says the "
+            "searches were made through the Flock system.\n\n"
+            "Kyle Dishman is facing an administrative decertification process in Arkansas, but there is no evidence "
+            "from the provided sources that he is being charged with a crime at this time.\n\n"
+            "There were {search_count:,} searches of Novi's Flock data by this agency in the data we looked at "
+            "(August 1-27 2026)."
         ),
     },
     'Georgetown IN PD': {
@@ -1951,6 +1972,15 @@ FLOCK_INCIDENT_SLIDES = {
             'case drew attention after a Washington Post reporter noticed unusual search patterns in '
             'public data.'
         ),
+        'presenter_note': (
+            "WLKY reports that Georgetown (IN) officer Justin Craig was arrested and charged after allegedly "
+            "looking up his wife and one of her acquaintances using Flock cameras. Officer Craig is accused of "
+            "making more than two hundred searches. He was one of three full-time police officers in the "
+            "community and was put on administrative leave in August 2026. The article says the case drew "
+            "attention after a Washington Post reporter noticed unusual search patterns in public data.\n\n"
+            "There were {search_count:,} searches of Novi's Flock data by this agency in the data we looked at "
+            "(August 1-27 2026)."
+        ),
     },
     'Hancock County IN SO': {
         'agency': "Hancock County Sheriff's Office", 'clipping': 'hancock-county.png',
@@ -1960,6 +1990,13 @@ FLOCK_INCIDENT_SLIDES = {
             'FOX59 reports that Hancock County Sheriff’s deputy James Heneghan faces 441 criminal charges '
             'after investigators said he misused Flock cameras. The reported allegations include tracking '
             'his wife, former girlfriend, and other people he knew.'
+        ),
+        'presenter_note': (
+            "Fox59 reports that Hancock (IN) County Sheriff’s Deputy James Heneghan faces four hundred and "
+            "forty-one criminal charges after investigators discovered his misuse of Flock data. Allegations "
+            "include tracking his wife, a former girlfriend, and other people he knew.\n\n"
+            "There were {search_count:,} searches of Novi's Flock data by this agency in the data we looked at "
+            "(August 1-27 2026)."
         ),
     },
     'Brentwood MO PD': {
@@ -1971,6 +2008,13 @@ FLOCK_INCIDENT_SLIDES = {
             'sustained policy violations by using a Flock system to track his ex-wife during their divorce. '
             'The article describes the tracking as a misuse of the department’s license plate reader system.'
         ),
+        'presenter_note': (
+            "First Alert 4 reports that an outside investigation found a Brentwood (MO) officer committed "
+            "sustained policy violations by using a Flock system to track his ex-wife during their divorce. "
+            "The department’s internal investigation determined that nothing criminal had taken place.\n\n"
+            "There were {search_count:,} searches of Novi's Flock data by this agency in the data we looked at "
+            "(August 1-27 2026)."
+        ),
     },
     'Lufkin TX PD': {
         'agency': 'Lufkin Police Department', 'clipping': 'lufkin.png',
@@ -1980,6 +2024,16 @@ FLOCK_INCIDENT_SLIDES = {
             'The Lufkin Daily News reports that officer Zachary Klein was indicted on 100 felony counts '
             'related to alleged misuse of Flock cameras. The allegations include searches involving his '
             'ex-girlfriend and people she knew, after which the department disabled its Flock cameras.'
+        ),
+        'presenter_note': (
+            "The Lufkin (TX) Daily News reports that officer Zachary Klein was indicted on 100 felony counts "
+            "related to alleged misuse of Flock cameras. He has now been sentenced to five years in prison. "
+            "The allegations include searches involving his ex-girlfriend and people she knew, after which the "
+            "department disabled its Flock cameras.\n\n"
+            "The department’s internal review found at least 25,000 misuses of official information across "
+            "multiple databases.\n\n"
+            "There were {search_count:,} searches of Novi's Flock data by this agency in the data we looked at "
+            "(August 1-27 2026)."
         ),
     },
     'Mooresville NC PD': {
@@ -1991,6 +2045,15 @@ FLOCK_INCIDENT_SLIDES = {
             'to track her boyfriend’s ex-wife. Police said she accessed the system 31 times for personal '
             'reasons, with searches listed for motor vehicle infractions, burglary, or robbery.'
         ),
+        'presenter_note': (
+            "WDBJ7 reports that Mooresville (NC) officer Elizabeth Snowman was charged with using Flock cameras "
+            "to track her boyfriend’s ex-wife. Police said she accessed the system 31 times for personal reasons, "
+            "with searches listed for motor vehicle infractions, burglary, or robbery. She was arrested and paid "
+            "a $5,000 bond for a misdemeanor charge of accessing computers. The department is following 10 other "
+            "cases of misuse.\n\n"
+            "There were {search_count:,} searches of Novi's Flock data by this agency in the data we looked at "
+            "(August 1-27 2026)."
+        ),
     },
     'Pinellas County FL SO': {
         'agency': "Pinellas County Sheriff's Office", 'clipping': 'pinellas.png',
@@ -2000,6 +2063,20 @@ FLOCK_INCIDENT_SLIDES = {
             'Tampa Bay 28 reports that a Pinellas County deputy was arrested after allegedly using an '
             'automated license plate reader to search 300 times for a woman. The sheriff acknowledged '
             'oversight gaps after reporters identified unusual search activity in the department’s audit data.'
+        ),
+        'presenter_note': (
+            "A report from Tampa Bay 28 states that Pinellas County deputy Karl Gwynee was arrested after "
+            "allegedly using an automated license plate reader to search 300 times for a woman he wanted to date. "
+            "The charges against Gwynee have since been dropped. The sheriff acknowledged oversight gaps after "
+            "reporters identified unusual search activity in the department’s audit data. An updated report from "
+            "WUSF on November 10 states that former Deputy Ronald Scott was arrested and charged with four felonies "
+            "(he resigned) related to misuse of Flock. Deputy Scott started the illegal activity in February while "
+            "he and his ex-wife were in the process of a divorce. State Attorney Bruce Bartlett plans to charge a "
+            "third deputy, Travis Stanton, with harassment by use of personal information after Stanton accessed "
+            "the databases to find a 17-year-old’s address and photos. Stanton visited her at a restaurant where "
+            "she worked.\n\n"
+            "There were {search_count:,} searches of Novi's Flock data by this agency in the data we looked at "
+            "(August 1-27 2026)."
         ),
     },
 }
@@ -2042,12 +2119,7 @@ def add_flock_incident_slide(department):
         5.0, 1.34, 7.67, 5.28,
         f"News article clipping about reported Flock misuse by {item['agency']}",
     )
-    note = (
-        f"Article summary: {item['article_summary']}\n\n"
-        f"The article reports a Flock-related incident involving {item['agency']}. "
-        f"Novi's network audit records {search_count:,} searches attributed to this "
-        "agency during August 1–27, 2026."
-    )
+    note = item['presenter_note'].format(search_count=search_count)
     presentation_deck.notes(slide, note, [
         item['article'], item['clipping_source'], PRESENTATION_SOURCE_URLS['report'],
     ], include_in_timing=False)
