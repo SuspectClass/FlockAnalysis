@@ -14,7 +14,7 @@
 # ---
 
 # %% [markdown]
-# # How is Novi's Flock System Used, and By Whom?
+# # Who Is Using Novi's Flock Data?
 #
 # # Introduction
 # To better understand who is using Novi's Flock system and why, and what safeguards are in place, I made several FOIA requests for Novi's Flock usage, search, and audit records.  This report presents an analysis of that data, along with my own interpretation and commentary, for August 1-27, 2026.  It also incorporates an [ICE list of agencies with 287(g) agreements](https://www.ice.gov/file-download/download/public/209716), the Institute for Justice’s [Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/), and [Novi Police Directive 581](https://public.powerdms.com/NOVI/documents/3182088).
