@@ -1157,11 +1157,15 @@ if INCLUDE_COMMENTARY:
 # - In [*Elser v. Flock Group*](https://dockets.justia.com/docket/colorado/codce/1%3A2026cv04977/259953), filed in October 2026, a woman sued Flock, Bow Mar, Columbine Valley, and police officials. She alleges a Columbine Valley officer searched a month of her vehicle's Flock location history while investigating a package theft, then issued her a theft summons based on her vehicle being in the area. The complaint alleges that Bow Mar's cameras were accessible to Columbine Valley officers under their police-services arrangement and that the towns had not placed meaningful limits on those searches.
 # - In [*Murkerson v. Flock Group*](https://dockets.justia.com/docket/georgia/gandce/3%3A2026cv00223/366113), filed in October 2026, a man sued Flock, Coweta County, the sheriff, and deputies. He alleges deputies used Flock to search for and monitor his vehicle in retaliation while his earlier lawsuit against the sheriff's office was pending.
 #
-# California's Attorney General also [sued the City of El Cajon](https://www.oag.ca.gov/news/press-releases/attorney-general-bonta-sues-el-cajon-illegally-sharing-license-plate-data-out) over sharing ALPR data with out-of-state agencies. In another case, [Lagleva v. Doyle](https://oag.ca.gov/system/files/attachments/press-docs/El%20Cajon%20Complaint%20-%20Filed%2010.3.25.pdf), plaintiffs challenged Marin County's sharing with federal and out-of-state agencies; [the case settled](https://www.courthousenews.com/wp-content/uploads/2022/06/Lagleva_v_Doyle_Settlement_Agreement_fully_executed-1.pdf) after the County agreed to change its policy.
+# California's Attorney General also [sued the City of El Cajon](https://www.oag.ca.gov/news/press-releases/attorney-general-bonta-sues-el-cajon-illegally-sharing-license-plate-data-out) over sharing ALPR data with out-of-state agencies. In another case, [Lagleva v. Doyle](https://www.aclunorcal.org/app/uploads/2025/12/Lagleva_v_Doyle_2021.10.14_Verified_Petition_and_Complaint.pdf), plaintiffs challenged Marin County's sharing with federal and out-of-state agencies; [the case settled](https://www.courthousenews.com/wp-content/uploads/2022/06/Lagleva_v_Doyle_Settlement_Agreement_fully_executed-1.pdf) after the County agreed to change its policy.
 #
 # Separately, [Tan v. San Jose](https://clearinghouse-umich-production.s3.amazonaws.com/media/doc/170060.pdf) challenges San Jose's ALPR collection and retention as warrantless tracking.
 #
-# [Flock's Terms and Conditions](https://drive.google.com/file/d/1Rbyeojdp0Wvi4F_Hpn6j1LUJXLwCj292/view) assign ownership of data and responsibility for approving access to Novi, and limit Flock's liability to a refund for our cameras.
+# [Flock's Terms and Conditions](https://drive.google.com/file/d/1Rbyeojdp0Wvi4F_Hpn6j1LUJXLwCj292/view) assign ownership of data and responsibility for approving access to Novi, and cap Flock’s aggregate liability at the total amount Novi paid Flock in the 12 months before the claim arose.
+#
+# > FLOCK’S CUMULATIVE, AGGREGATE LIABILITY IN CONNECTION WITH, OR ARISING IN ANY WAY OR IN ANY DEGREE FROM, THE AGREEMENT, FROM THE FLOCK SERVICES, OR OTHERWISE FROM THE ACTS OR OMISSIONS OF FLOCK WILL NOT EXCEED THE TOTAL AMOUNT PAID BY CUSTOMER TO FLOCK IN THE TWELVE (12) MONTHS BEFORE SUCH CLAIM AROSE.
+# >
+# > — Section 9, [Flock Terms and Conditions](https://drive.google.com/file/d/1Rbyeojdp0Wvi4F_Hpn6j1LUJXLwCj292/view), updated August 21, 2026.
 #
 # In short, this is an area of the law which is still unsettled, and there is a risk of expensive lawsuits for misuse of data collected by our Flock systems, regardless of whether it's misused by Novi or one of the hundreds of agents we share our data with.
 
@@ -1169,18 +1173,18 @@ if INCLUDE_COMMENTARY:
 # # Conclusion and Asks (Commentary)
 # While Flock may offer some public safety advantages, its privacy risks are well documented (for more information see [Privacy Protections for Flock Cameras in Novi](https://www.suspectclass.com/sgifford/takes/flock-novi/)), and having these cameras in our community requires controls to protect the privacy of our residents and visitors. These privacy protections should be created by the City Council, who play an oversight role in our city government, trading the risks and benefits of policy choices among all of the city's stakeholders.
 #
-# Novi's Flock directive and broader department policies are a starting point, but important oversight requirements remain unspecified. The City should require recurring internal and independent audits of Flock searches, define controls for custom hotlists and partner-agency sharing, and explicitly identify how its account-management and security policies apply to Flock. Its agreement with Flock should provide clear security reporting and inspection rights. These protections should be developed with public input and adopted through City Council action.
+# Novi's Flock directive and broader department policies are a starting point, but important oversight requirements remain unspecified. The City should require recurring internal and independent audits of Flock searches, define controls for custom hotlists and partner-agency sharing, and explicitly identify how its account-management and security policies apply to Flock. Its agreement with Flock should provide clear security reporting and inspection rights. These protections should be developed with public input and adopted by City Council in an ordinance.
 #
 # We should hold the same high bar for other agencies we share our data with.  Before approving a share request, we should ensure that agencies have policies offering protections for our data equivalent to or better than our own, review their external audits of compliance with their policies, and have a formal agreement that they accept liability for any unintended disclosure of Novi data via their systems.
 #
 # Based on the data above, I'm refining the asks I presented at the City Council's [September 14 meeting](https://www.cityofnovi.org/agendas-minutes/city-council/2026/sep-14-2026/) to these asks for the Novi Police and City Council:
 #
-# 1. The City Council should create a city-wide policy governing Flock and similar technologies, based on best practices and community input.
+# 1. The City Council should adopt an ordinance governing Flock and similar technologies, based on best practices and community input.
 #     * Require recurring internal and independent audits, standard IT controls, and clear safeguards for internal use and partner-agency access.
 #     * Before sharing with an agency, require evidence that it has protections equivalent to or stronger than Novi’s and accepts liability for misuse of Novi data.
-#     * Include input from groups at particular risk from privacy breaches, such as domestic violence survivors and immigrants, and adopt enforceable requirements through City Council action. [Detroit’s Community Input Over Government Surveillance ordinance](https://detroitmi.gov/sites/detroitmi.localhost/files/2022-10/CIOGS%20Final.pdf) is a starting point.
-#     * Ensure Novi’s Flock agreement reflects this policy.
-# 1. The Novi Police Department should suspend external sharing of Flock data until the city-wide policy is in place, especially for agencies with evidence of possible ALPR misuse or 287(g) ICE agreements.
+#     * Include input from groups at particular risk from privacy breaches, such as domestic violence survivors and immigrants, when developing the ordinance. [Detroit’s Community Input Over Government Surveillance ordinance](https://detroitmi.gov/sites/detroitmi.localhost/files/2022-10/CIOGS%20Final.pdf) is a starting point.
+#     * Ensure Novi’s Flock agreement reflects the ordinance.
+# 1. The Novi Police Department should suspend external sharing of Flock data until the ordinance is in place, especially for agencies with evidence of possible ALPR misuse or 287(g) ICE agreements.
 # 1. Investigate whether reported Flock misuse from other agencies involved Novi’s data. Starting with the unauthorized searches reported by the Oakland County Sheriff’s Office, direct Novi Police to ask Flock and the agencies involved to preserve relevant records and review each reported incident involving an agency that had access to Novi’s license-plate reader data at the time. Report back publicly on whether Novi’s records were accessed, exported, or shared, what the review found about any impact on residents and visitors, and what corrective action was taken.
 #
 
@@ -2312,12 +2316,12 @@ if interactive_report is not None:
 # #### What Should Novi Do?
 # Based on the data above, I'm refining the asks I presented at the City Council's [September 14 meeting](https://www.cityofnovi.org/agendas-minutes/city-council/2026/sep-14-2026/) to these asks for the Novi Police and City Council:
 #
-# 1. The City Council should create a city-wide policy governing Flock and similar technologies, based on best practices and community input.
+# 1. The City Council should adopt an ordinance governing Flock and similar technologies, based on best practices and community input.
 #    * Require recurring internal and independent audits, standard IT controls, and clear safeguards for internal use and partner-agency access.
 #    * Before sharing with an agency, require evidence that it has protections equivalent to or stronger than Novi’s and accepts liability for misuse of Novi data.
-#    * Include input from groups at particular risk from privacy breaches, such as domestic violence survivors and immigrants, and adopt enforceable requirements through City Council action. [Detroit’s Community Input Over Government Surveillance ordinance](https://detroitmi.gov/sites/detroitmi.localhost/files/2022-10/CIOGS%20Final.pdf) is a starting point.
-#    * Ensure Novi’s Flock agreement reflects this policy.
-# 1. The Novi Police Department should suspend external sharing of Flock data until the city-wide policy is in place, especially for agencies with evidence of possible ALPR misuse or 287(g) ICE agreements.
+#    * Include input from groups at particular risk from privacy breaches, such as domestic violence survivors and immigrants, when developing the ordinance. [Detroit’s Community Input Over Government Surveillance ordinance](https://detroitmi.gov/sites/detroitmi.localhost/files/2022-10/CIOGS%20Final.pdf) is a starting point.
+#    * Ensure Novi’s Flock agreement reflects the ordinance.
+# 1. The Novi Police Department should suspend external sharing of Flock data until the ordinance is in place, especially for agencies with evidence of possible ALPR misuse or 287(g) ICE agreements.
 # 1. Investigate whether reported Flock misuse from other agencies involved Novi’s data. Starting with the unauthorized searches reported by the Oakland County Sheriff’s Office, ask Flock and the agencies involved to preserve relevant records and review every reported incident involving an agency that had access to Novi’s data at the time. Report publicly whether Novi’s records were accessed, exported, or shared, any impact on residents and visitors, and what corrective action was taken.
 #
 #
