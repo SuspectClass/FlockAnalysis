@@ -82,7 +82,8 @@ kernel = "python -m ipykernel install --sys-prefix --name flockdata --display-na
 materialize = "python scripts/project_tasks.py materialize"
 sync = "jupytext --sync novi_flock_data_analysis.py"
 notebook = { cmd = "jupyter lab novi_flock_data_analysis.ipynb", deps = ["materialize"] }
-execute = "python scripts/execute_report.py"
+execute = { cmd = "jupyter nbconvert --to notebook --execute --inplace novi_flock_data_analysis.ipynb --ExecutePreprocessor.timeout=300", deps = ["sync"] }
+execute-isolated = "python scripts/execute_report.py"
 export = "python scripts/export_report.py"
 verify = "python scripts/verify_project_setup.py"
 versions = "python scripts/project_tasks.py versions"

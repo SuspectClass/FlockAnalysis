@@ -11,26 +11,36 @@ poetry run poe misuse-workflow
 poetry run poe notebook
 ```
 
-For automated execution, run the tracked Python notebook source in a fresh kernel:
+To run the report in place and refresh the standard outputs, run:
 
 ```bash
 poetry run poe execute
-poetry run poe execute --commentary off
 ```
 
-Each command creates a unique directory under `../exports/novi-runs/` containing
+This synchronizes the paired Python source and notebook, executes the notebook
+in place in a fresh kernel, and writes the regular outputs to
+`../exports/novi-analysis/`. It does not create a separate run directory.
+
+For a one-off isolated run, use:
+
+```bash
+poetry run poe execute-isolated
+poetry run poe execute-isolated --commentary off
+```
+
+Each isolated run creates a unique directory under `../exports/novi-runs/` containing
 `source.ipynb`, the completed `executed.ipynb`, `execution.json`, and `exports/`
 with Markdown, DOCX, a Council presentation (`flock_council_highlights.pptx`),
 tables, figures, and the report run manifest. Export runs
 after Papermill saves the completed notebook. Failed runs retain their notebook
-and status for diagnosis. The command never synchronizes or overwrites the
-interactive notebook and never reuses an earlier output directory.
+and status for diagnosis. The isolated command never overwrites the interactive
+notebook and never reuses an earlier output directory.
 
 Use a parallel input tree (containing `novi/`, `derived/`, and support files) or
 choose a different parent directory for isolated outputs:
 
 ```bash
-poetry run poe execute --input-dir ../redacted-data \
+poetry run poe execute-isolated --input-dir ../redacted-data \
   --output-root ../exports/novi-redacted-runs --commentary off
 ```
 
@@ -99,7 +109,7 @@ In VS Code, select `.venv/bin/python` as the notebook kernel. The `flockdata` ke
 
 When changing a Python helper under `flock/`, restart the notebook kernel before rerunning the notebook. Re-executing the import cell alone does not reload modules already imported by that kernel.
 
-Other Poe tasks are `poetry run poe test` for pytest, `poetry run poe integration` for the opt-in full-notebook Papermill test, `poetry run poe misuse-workflow` to refresh candidate and notebook-input data, `poetry run poe prepare-article-review` to prepare the default IJ queue, `poetry run poe import-article-review path/to/review.csv` to validate and apply an IJ export, `poetry run poe notebook` to open JupyterLab, `poetry run poe execute` to execute and export into a fresh run directory, `poetry run poe export` to export the saved notebook, and `poetry run poe verify` to check the editable package and kernel. `poetry run poe baseline` runs the two-mode Papermill comparison against the current accepted capture; use `poetry run poe baseline --help` for its options. To compare a parallel input tree such as `../redacted-data` with the accepted outputs, run `poetry run poe baseline --input-dir ../redacted-data --html`. The capture retains hashes for provenance; equality compares report outputs and source row counts, while ignoring input hashes and byte sizes.
+Other Poe tasks are `poetry run poe test` for pytest, `poetry run poe integration` for the opt-in full-notebook Papermill test, `poetry run poe misuse-workflow` to refresh candidate and notebook-input data, `poetry run poe prepare-article-review` to prepare the default IJ queue, `poetry run poe import-article-review path/to/review.csv` to validate and apply an IJ export, `poetry run poe notebook` to open JupyterLab, `poetry run poe execute` to synchronize and execute the notebook in place, `poetry run poe execute-isolated` for a one-off fresh run directory, `poetry run poe export` to export the saved notebook, and `poetry run poe verify` to check the editable package and kernel. `poetry run poe baseline` runs the two-mode Papermill comparison against the current accepted capture; use `poetry run poe baseline --help` for its options. To compare a parallel input tree such as `../redacted-data` with the accepted outputs, run `poetry run poe baseline --input-dir ../redacted-data --html`. The capture retains hashes for provenance; equality compares report outputs and source row counts, while ignoring input hashes and byte sizes.
 
 Notebook execution uses a local loopback socket and loads the large CSVs into memory. Each output run records package versions and hashes of the source files/code used.
 
