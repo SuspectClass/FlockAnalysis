@@ -402,7 +402,7 @@ figman.render(fig, 'novi_vs_outside_searches')
 
 # %% [markdown] tags=["markdown-template:agency-geography-summary"]
 #
-# {outside_oakland_county_identified_search_share_pct:.0%} of searches were from agencies outside of Oakland County and, {outside_michigan_identified_search_share_pct:.0%} from agencies outside Michigan.
+# {outside_oakland_county_identified_search_share_pct:.0%} of searches were from agencies outside of Oakland County, and {outside_michigan_identified_search_share_pct:.0%} were from outside of Michigan.
 
 # %%
 report_markdown(notebook_markdown_template('agency-geography-summary', globals(), notebook_path=NOTEBOOK_PATH), 'agency-geography-summary')
@@ -421,7 +421,7 @@ def draw_agency_geography_pie(ax, outside_count, outside_label, local_count, loc
             f'{outside_label}: {outside_count:,} ({outside_share:.1%})',
             f'{local_label}: {local_count:,} ({local_count / identified_state_search_count:.1%})',
         ],
-        loc='center left', bbox_to_anchor=(1.02, .5), frameon=False, fontsize=11,
+        loc='upper center', bbox_to_anchor=(.5, -.04), frameon=False, fontsize=10,
     )
     ax.set_aspect('equal')
 
@@ -441,17 +441,16 @@ geography_pies = [
     ),
 ]
 for name, outside_count, outside_label, local_count, local_label, share, title in geography_pies:
-    standalone_fig, standalone_ax = plt.subplots(figsize=(7, 4.6), layout='constrained')
+    standalone_fig, standalone_ax = plt.subplots(figsize=(6.6, 5), layout='constrained')
     draw_agency_geography_pie(
         standalone_ax, outside_count, outside_label, local_count, local_label, share, title,
     )
     figman.save_unnumbered(standalone_fig, name)
 
-fig, axes = plt.subplots(1, 2, figsize=(14, 4.8), layout='constrained')
+fig, axes = plt.subplots(1, 2, figsize=(13.2, 5), layout='constrained')
 for ax, chart in zip(axes, geography_pies):
     _, outside_count, outside_label, local_count, local_label, share, title = chart
     draw_agency_geography_pie(ax, outside_count, outside_label, local_count, local_label, share, title)
-fig.suptitle('Agency home location', fontweight='bold')
 figman.render(fig, 'outside_agency_geography_pies')
 
 # %% [markdown] tags=["markdown-template:agency-state-summary"]
@@ -2268,7 +2267,7 @@ if interactive_report is not None:
 # ![Comparison of recorded Novi-user and outside-agency searches from {BLOG_STUDY_PERIOD_DISPLAY}.]({{{{ '/sgifford/images/flock-novi-data/novi-vs-outside-searches.png' | relative_url }}}})
 # I found in our data that Novi has approved {outward_sharing_agency_count:,} other agencies to search our Flock camera data, and these agencies have performed {outside_agency_search_count:,} searches, {outside_searches_per_novi_search:,.0f} times more than the {novi_search_count:,} searches Novi itself performed.
 #
-# That was very different from what I expected, and from this data it is clear that nearly all of our Flock investment is in support of other agencies surveiling Novi residents and visitors.
+# That was very different from what I expected, and from this data it is clear that nearly all of our Flock investment is in support of other agencies surveilling Novi residents and visitors.
 #
 # #### Who Are These Other Agencies?
 # <table class="flock-geography-pair" style="width:100%; table-layout:fixed;">
@@ -2278,7 +2277,7 @@ if interactive_report is not None:
 #   </tr></tbody>
 # </table>
 #
-# I found that over {BLOG_OUTSIDE_NOVI_SEARCH_SHARE_FLOOR_PERCENT}% of searches of our Flock data were from outside of Novi, {outside_oakland_county_identified_search_share_pct:.0%} were from outside of Oakland County, and {outside_michigan_identified_search_share_pct:.0%} from outside of Michigan.
+# I found that over {BLOG_OUTSIDE_NOVI_SEARCH_SHARE_FLOOR_PERCENT}% of searches of our Flock data were from outside of Novi, {outside_oakland_county_identified_search_share_pct:.0%} were from outside of Oakland County, and {outside_michigan_identified_search_share_pct:.0%} were from outside of Michigan.
 #
 # In fact, {HOME_STATE} wasn't even the top state searching our Flock cameras. Why did {top_search_state} need to search our Flock cameras {top_search_count:,} times in {BLOG_STUDY_MONTH}? Your guess is as good as mine.
 #
@@ -2299,11 +2298,11 @@ if interactive_report is not None:
 #
 # #### Hmm, Sounds Risky
 #
-# Looking at the Novi's flock data, it is clear that our city is placing a very low value on the privacy of its residents and visitors, treating their license plate data as a low-value commodity, available to nearly any agency for the asking; the risks of these low standards are apparent from the {outward_agency_with_accepted_ij_incident_count:,} agencies who continue to have access to our data despite reports of Flock misuse.  The privacy of Novi residents deserves serious protection, not an automatic approval of any agency who wants access for any purpose based only on their location.
+# Looking at Novi's Flock data, it is clear that our city is placing a very low value on the privacy of its residents and visitors, treating their license plate data as a low-value commodity, available to nearly any agency for the asking; the risks of these low standards are apparent from the {outward_agency_with_accepted_ij_incident_count:,} agencies who continue to have access to our data despite reports of Flock misuse.  The privacy of Novi residents deserves serious protection, not an automatic approval of any agency who wants access for any purpose based only on their location.
 #
 # In addition to privacy risks, there are financial and legal risks for Novi when our Flock data is collected or shared without effective safeguards. In the lawsuit [*Elser v. Flock Group*](https://dockets.justia.com/docket/colorado/codce/1%3A2026cv04977/259953), a woman alleges that a Columbine Valley police officer searched a month of her vehicle's location history while investigating a package theft, then issued her a theft summons because her vehicle had been in the area. The complaint also says that Columbine Valley officers could access cameras in nearby Bow Mar and that the towns had not set meaningful limits on these searches. In [*Murkerson v. Flock Group*](https://dockets.justia.com/docket/georgia/gandce/3%3A2026cv00223/366113), a man alleges that deputies used Flock to monitor his vehicle in retaliation for his earlier lawsuit.  California's Attorney General has also [sued the city of El Cajon over sharing ALPR data with out-of-state agencies](https://www.oag.ca.gov/news/press-releases/attorney-general-bonta-sues-el-cajon-illegally-sharing-license-plate-data-out).
 #
-# These are just a few examples of lawsuits in progress against municapalities who provided insufficent protection for the license plate data of their residents and visitors.  Because this is a new technology many are still in progress and the outcome is not yet known, but it is very likely these municipalities are spending a lot of tax dollars defending their use of Flock data, and that they are spending a lot more than the cost of providing adequate protections to begin with.
+# These are just a few examples of lawsuits in progress against localities that provided insufficient protection for the license plate data of their residents and visitors.  Because this is a new technology many are still in progress and the outcome is not yet known, but it is very likely these localities are spending a lot of tax dollars defending their use of Flock data, and that they are spending a lot more than the cost of providing adequate protections to begin with.
 #
 # #### Who Is Left Holding the Bag?
 #
@@ -2314,7 +2313,7 @@ if interactive_report is not None:
 # > — Section 9, [Flock Terms and Conditions](https://drive.google.com/file/d/1Rbyeojdp0Wvi4F_Hpn6j1LUJXLwCj292/view), updated August 21, 2026.
 #
 # #### What Should Novi Do?
-# Based on the data above, I'm refining the asks I presented at the City Council's [September 14 meeting](https://www.cityofnovi.org/agendas-minutes/city-council/2026/sep-14-2026/) to these asks for the Novi Police and City Council:
+# Based on the data above, I'm refining the asks I presented at the City Council's [September 14 meeting](https://www.cityofnovi.org/agendas-minutes/city-council/2026/sep-14-2026/) for the Novi Police and City Council:
 #
 # 1. The City Council should adopt an ordinance governing Flock and similar technologies, based on best practices and community input.
 #    * Require recurring internal and independent audits, standard IT controls, and clear safeguards for internal use and partner-agency access.
@@ -2326,7 +2325,7 @@ if interactive_report is not None:
 #
 #
 # #### Where Can I Learn More
-# You can see my full report in [Novi_Flock_Analysis_Final.docx](https://docs.google.com/document/d/1wtev0DjScY9n2_FffBnEh-0UMh2KgkP6/edit#bookmark=id.56n8s0tth0zh).
+# You can see a full report on this data in [Novi_Flock_Analysis_Final.docx](https://docs.google.com/document/d/1wtev0DjScY9n2_FffBnEh-0UMh2KgkP6/edit#bookmark=id.56n8s0tth0zh).
 #
 # If you are interested in the underlying data or methodology, please contact me at [sgifford@suspectclass.com](mailto:sgifford@suspectclass.com)
 
