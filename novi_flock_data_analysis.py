@@ -63,6 +63,7 @@ from pathlib import Path
 NOTEBOOK_PATH = Path(TEMPLATE_NOTEBOOK_PATH) if TEMPLATE_NOTEBOOK_PATH else CODE_DIR / 'novi_flock_data_analysis.ipynb'
 
 from flock.report_export import InteractiveReport, write_markdown_docx
+from flock.html_flyer import write_html_flyer
 
 interactive_report = InteractiveReport(NOTEBOOK_PATH) if not TEMPLATE_NOTEBOOK_PATH else None
 IJ_REPORTS_START_MONTH = '2024-01'
@@ -2343,6 +2344,9 @@ if interactive_report is not None:
 # If you are interested in the underlying data or methodology, please contact me at [sgifford@suspectclass.com](mailto:sgifford@suspectclass.com)
 
 # %% [markdown] tags=["report_internal"]
+# # Two-Page Flyer (HTML + CSS)
+
+# %% [markdown] tags=["report_internal"]
 # # Internal: Export Blog Body and Figures
 #
 # Generate a Jekyll include and its chart assets from this notebook run. The
@@ -2396,6 +2400,209 @@ logger.info(
 # %% tags=["report_internal"]
 from IPython.display import Markdown, display
 display(Markdown(BLOG_POST_BODY))
+
+# %% [markdown] tags=["report_internal"]
+# ## Flyer Content and Layout
+#
+# The content and page composition below are notebook settings. The helper only
+# packages these pages, styles, and image assets into reviewable HTML files.
+
+# %% tags=["report_internal"]
+FLYER_TITLE = 'Who Is Using Novi’s Flock Data?'
+FLYER_PUBLICATION_DATE = 'Nov 20, 2026'
+FLYER_ARTICLE_URL = PRESENTATION_BLOG_URL
+FLYER_TERMS_URL = 'https://drive.google.com/file/d/1Rbyeojdp0Wvi4F_Hpn6j1LUJXLwCj292/view'
+FLYER_COUNCIL_MINUTES_URL = 'https://www.cityofnovi.org/agendas-minutes/city-council/2026/sep-14-2026/'
+FLYER_LOG_PERIOD = f'{_study_start_date:%B} {_study_start_date.day}-{_study_end_date.day}'
+FLYER_QR_INSTRUCTION = 'Reading a printed copy? Scan to read this article online and follow its links.'
+FLYER_OUTPUT_DIR = OUTPUT_ROOT / 'Novi_Flock_Flyer_HTML'
+FLYER_HTML_PATH = FLYER_OUTPUT_DIR / 'index.html'
+FLYER_CSS_PATH = FLYER_OUTPUT_DIR / 'flyer.css'
+
+# The flyer has a deliberately specific two-page composition. Edit its prose,
+# image placements, and page ordering here without changing helper functions.
+FLYER_PAGE_ONE_HTML = f'''<header class="opening">
+  <aside class="qr-block qr-opening">
+    <img class="qr" src="assets/article-qr.png" alt="QR code linking to the article">
+    <p class="qr-caption">{FLYER_QR_INSTRUCTION}</p>
+  </aside>
+  <h1>{FLYER_TITLE}</h1>
+  <p class="date">{FLYER_PUBLICATION_DATE}</p>
+  <p class="intro">In October, I requested Novi’s Flock logs under the Freedom of Information Act. The logs were from {FLYER_LOG_PERIOD}, and contained Flock searches by the Novi Police Department, as well as other agencies Novi has approved to search our Flock camera data. I’d like to thank Chief Zinser and the Novi Police Department for being friendly, helpful, and responsive to my questions.</p>
+</header>
+
+<section>
+  <h2>How Much Are Outside Agencies Using Novi’s Flock Data?</h2>
+  <div class="feature feature-searches">
+    <figure><img src="assets/search-volume.png" alt="Comparison of Novi and outside-agency searches"></figure>
+    <div>
+      <p>Novi has approved {outward_sharing_agency_count:,} other agencies to search our Flock camera data, and these agencies have performed {outside_agency_search_count:,} searches, {outside_searches_per_novi_search:,.0f} times more than the {novi_search_count:,} searches Novi itself performed.</p>
+      <p>From this data it is clear that nearly all of our Flock investment is in support of other agencies surveilling Novi residents and visitors.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>How Are We Vetting Agencies for Access?</h2>
+  <div class="feature feature-access">
+    <figure><img src="assets/agency-access.png" alt="Agencies with Novi Flock access over time"></figure>
+    <p><a href="https://public.powerdms.com/NOVI/documents/3182088">Novi Police Directive 581</a> is Novi’s policy for Flock cameras, providing safeguards against Novi officers misusing Flock cameras. But, it does not have rules for which outside agencies get access, and Novi’s Flock automatically approves any agency within 500 miles or within Michigan, with {auto_approved_share_creation_pct:.0%} of agencies auto-approved.</p>
+  </div>
+</section>
+
+<section>
+  <h2>What Could Possibly Go Wrong?</h2>
+  <div class="feature feature-misuse">
+    <p>I cross-referenced a database of public reports of Flock or other license-plate reader misuse against agencies that have access to Novi’s Flock, and found that we have allowed {outward_agency_with_accepted_ij_incident_count:,} of these agencies to search our Flock data, and these agencies performed {ij_matched_agency_search_count:,} searches just during the month of August.</p>
+    <figure><img src="assets/misuse-reports.png" alt="Types of Flock misuse by agencies with access to Novi Flock data"></figure>
+  </div>
+</section>'''
+
+FLYER_PAGE_TWO_HTML = f'''<section class="risk">
+  <h2>Hmm, Sounds Risky</h2>
+  <p>Looking at Novi’s Flock data, it is clear that our city is placing a very low value on the privacy of its residents and visitors, treating their license plate data as a low-value commodity, available to nearly any agency for the asking.</p>
+  <p>In addition to privacy risks, there are financial and legal risks for Novi when our Flock data is collected or shared without effective safeguards. Several lawsuits are in progress around the country against localities who have not adequately protected their Flock data.</p>
+  <p>Flock’s Terms assign Novi responsibility for approving access and limit its liability what we paid them in the last year, leaving Novi holding the bag if any lawsuit were to occur.</p>
+  <blockquote>FLOCK’S CUMULATIVE, AGGREGATE LIABILITY IN CONNECTION WITH, OR ARISING IN ANY WAY OR IN ANY DEGREE FROM, THE AGREEMENT, FROM THE FLOCK SERVICES, OR OTHERWISE FROM THE ACTS OR OMISSIONS OF FLOCK WILL NOT EXCEED THE TOTAL AMOUNT PAID BY CUSTOMER TO FLOCK IN THE TWELVE (12) MONTHS BEFORE SUCH CLAIM AROSE.</blockquote>
+  <p class="source">— Section 9, <a href="{FLYER_TERMS_URL}">Flock Terms and Conditions</a>, updated August 21, 2026.</p>
+</section>
+
+<section class="asks">
+  <h2>What Should Novi Do?</h2>
+  <p>Based on the data above, I’m refining the asks I presented at the City Council’s <a href="{FLYER_COUNCIL_MINUTES_URL}">September 14 meeting</a> for the Novi Police and City Council:</p>
+  <ol>
+    <li>The City Council should adopt an ordinance governing Flock and similar technologies, based on best practices and community input.</li>
+    <li>The Novi Police Department should suspend external sharing of Flock data until the ordinance is in place, especially for agencies with evidence of possible ALPR misuse or 287(g) ICE agreements.</li>
+    <li>Investigate whether reported Flock misuse from other agencies involved Novi’s data.</li>
+  </ol>
+</section>
+
+<section class="learn-more">
+  <aside class="qr-block qr-learn">
+    <img class="qr" src="assets/article-qr.png" alt="QR code linking to the article">
+  </aside>
+  <h2>Where Can I Learn More</h2>
+  <p>You can see a longer version of this post and a link to the full report on my Web site by scanning this QR code to or navigating to:<br><a href="{FLYER_ARTICLE_URL}">{FLYER_ARTICLE_URL}</a></p>
+  <p>If you are interested in the underlying data or methodology, please contact me at <a href="mailto:sgifford@suspectclass.com">sgifford@suspectclass.com</a>.</p>
+</section>'''
+
+# Styling is also kept here because these measurements and placements are part
+# of the flyer a user may want to customize.
+FLYER_CSS = r'''@page {
+  size: letter;
+  margin: 0;
+}
+
+:root {
+  --ink: #171717;
+  --blue: #15536d;
+  --link: #176c91;
+  --page-width: 8.5in;
+  --page-height: 11in;
+  --page-pad-x: 0.48in;
+  --page-pad-y: 0.46in;
+}
+
+* { box-sizing: border-box; }
+html { background: #e8ebed; }
+body { margin: 0; color: var(--ink); font-family: Arial, Helvetica, sans-serif; font-size: 10.25pt; line-height: 1.34; }
+.flyer { padding: 22px 0; }
+.page { position: relative; width: var(--page-width); height: var(--page-height); margin: 0 auto 22px; padding: var(--page-pad-y) var(--page-pad-x); overflow: hidden; background: #fff; box-shadow: 0 3px 16px #0002; }
+h1, h2 { color: var(--blue); font-weight: 400; line-height: 1.12; margin: 0; }
+h1 { font-size: 20pt; margin-bottom: 0.13in; }
+h2 { font-size: 15.4pt; margin: 0 0 0.13in; }
+p { margin: 0 0 0.11in; }
+a { color: var(--link); text-decoration: underline; }
+.opening { display: flow-root; }
+.date { font-size: 10.5pt; margin-bottom: 0.14in; }
+.qr-block { text-align: left; }
+.qr-opening { float: right; width: 1.42in; margin: 0.08in 0 0.12in 0.2in; }
+.qr { display: block; width: 1.05in; height: 1.05in; }
+.qr-caption { width: 100%; margin: 0.04in 0 0; font-size: 8.4pt; font-weight: 700; line-height: 1.15; }
+section { margin-top: 0.16in; }
+.feature { display: grid; align-items: center; gap: 0.18in; }
+.feature figure { margin: 0; min-width: 0; }
+.feature img { display: block; width: 100%; height: auto; }
+.feature-searches { grid-template-columns: 2.25in 1fr; min-height: 1.85in; }
+.feature-searches figure { width: 2.25in; }
+.feature-access { grid-template-columns: 4.15in 1fr; min-height: 1.8in; }
+.feature-access p { margin: 0; }
+.feature-misuse { grid-template-columns: 1fr 3in; min-height: 1.6in; }
+.feature-misuse figure { width: 3in; }
+.page-2 { padding-top: 0.55in; }
+.page-2 section { margin-top: 0; margin-bottom: 0.23in; }
+.page-2 h2 { margin-bottom: 0.16in; }
+.page-2 p { margin-bottom: 0.13in; }
+blockquote { margin: 0.12in 0 0.08in 0.24in; font-size: 9.5pt; line-height: 1.3; }
+.source { margin-left: 0.24in; }
+.asks { margin-top: 0.23in !important; }
+ol { margin: 0.1in 0 0 0.26in; padding-left: 0.22in; }
+li { padding-left: 0.05in; margin-bottom: 0.08in; }
+.learn-more { position: relative; margin-top: 0.24in !important; min-height: 1.25in; }
+.learn-more p { max-width: 6.25in; }
+.qr-learn { float: right; width: 1.08in; margin: 0.08in 0 0.1in 0.2in; }
+@media screen and (max-width: 8.5in) {
+  .flyer { padding: 0; }
+  .page { width: 100%; height: auto; min-height: 11in; margin-bottom: 14px; }
+}
+@media print {
+  html, body { background: #fff; }
+  body { font-size: 10.25pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .flyer { padding: 0; }
+  .page { width: var(--page-width); height: var(--page-height); margin: 0; box-shadow: none; break-after: page; page-break-after: always; }
+  .page:last-child { break-after: auto; page-break-after: auto; }
+}'''
+
+# The full-report chart includes a title and a legend sized for a report page.
+# This compact flyer version uses the same notebook calculations and claims.
+FLYER_SEARCH_FIGURE_SOURCE = FLYER_OUTPUT_DIR / 'assets' / 'search-volume.png'
+FLYER_SEARCH_FIGURE_SOURCE.parent.mkdir(parents=True, exist_ok=True)
+fig, ax = plt.subplots(figsize=(4.2, 4.45), layout='constrained')
+flyer_search_wedges, _ = ax.pie(
+    [novi_search_count, outside_agency_search_count],
+    startangle=90,
+    colors=[GOLD, BLUE],
+    wedgeprops={'edgecolor': 'white', 'linewidth': 1},
+    radius=1.08,
+)
+ax.text(
+    0, 0, f'{combined_recorded_search_count:,}\nrecorded searches',
+    ha='center', va='center', fontsize=13, fontweight='bold',
+)
+ax.annotate(
+    f'{NOVI_AGENCY_GROUP} slice is too small to see at this scale',
+    xy=(.02, .05), xytext=(-1.2, .68),
+    arrowprops={'arrowstyle': '->', 'color': GOLD},
+    color=GOLD, fontweight='bold', fontsize=10,
+)
+ax.legend(
+    flyer_search_wedges,
+    [
+        f'{NOVI_AGENCY_GROUP} users: {novi_search_count:,} ({novi_search_share_pct:.3%})',
+        f'Other agencies: {outside_agency_search_count:,} ({outside_agency_search_share_pct:.3%})',
+    ],
+    loc='lower center', bbox_to_anchor=(.5, -.13), frameon=False, fontsize=10,
+)
+ax.set(aspect='equal')
+fig.savefig(FLYER_SEARCH_FIGURE_SOURCE, bbox_inches='tight')
+plt.close(fig)
+
+FLYER_HTML_ASSETS = {
+    'article-qr.png': PRESENTATION_QR_OUTPUT,
+    'search-volume.png': FLYER_SEARCH_FIGURE_SOURCE,
+    'agency-access.png': presentation_figure('sharing_access_timeline'),
+    'misuse-reports.png': presentation_figure('ij_novi_access_report_types'),
+}
+FLYER_HTML_PATH, FLYER_CSS_PATH = write_html_flyer(
+    FLYER_OUTPUT_DIR,
+    title=FLYER_TITLE,
+    pages=(FLYER_PAGE_ONE_HTML, FLYER_PAGE_TWO_HTML),
+    stylesheet=FLYER_CSS,
+    assets=FLYER_HTML_ASSETS,
+)
+logger.info('Two-page HTML flyer written to %s and %s', FLYER_HTML_PATH, FLYER_CSS_PATH)
+
+# %% [markdown] tags=["report_internal"]
 # ## Presentation Cheat Sheet
 #
 # Export the presentation headings and speaker remarks as a quick reference.

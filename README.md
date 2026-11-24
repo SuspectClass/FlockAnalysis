@@ -57,6 +57,10 @@ For interactive work, save and synchronize edits deliberately with
 The final cell previews the resolved executive summary and automatically writes
 the Markdown and DOCX to `../exports/novi-analysis/` using displays collected from
 the current run. A full interactive run does not require an extra export command.
+The notebook writes a two-page HTML/CSS flyer to
+`../exports/novi-analysis/Novi_Flock_Flyer_HTML/`. Its wording, page composition,
+image placement, and styling are configured in the `Two-Page Flyer (HTML + CSS)`
+section of the notebook.
 To export a completed, saved notebook separately, run:
 
 ```bash
