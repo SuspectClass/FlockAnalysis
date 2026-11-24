@@ -296,11 +296,45 @@ def write_report(notebook_path, output_dir, *, deferred_markdown=None):
     return _write_report(notebook, output_dir, deferred_markdown=deferred_markdown)
 
 
+def write_markdown_docx(markdown_text, markdown_path, docx_path, *, resource_path,
+                        margin=None, font_size=None,
+                        markdown_format='markdown+pipe_tables-implicit_figures'):
+    """Write a standalone Markdown file and its Word copy with Pandoc."""
+    pandoc = shutil.which('pandoc')
+    if pandoc is None:
+        raise RuntimeError(f'Pandoc is required to create {Path(docx_path).name}.')
+    markdown_path = Path(markdown_path)
+    docx_path = Path(docx_path)
+    resource_path = Path(resource_path)
+    markdown_path.parent.mkdir(parents=True, exist_ok=True)
+    docx_path.parent.mkdir(parents=True, exist_ok=True)
+    markdown_path.write_text(markdown_text, encoding='utf-8')
+    style_options = []
+    if margin is not None:
+        style_options.extend(['-V', f'geometry:margin={margin}'])
+    if font_size is not None:
+        style_options.extend(['-V', f'fontsize={font_size}'])
+    subprocess.run(
+        [
+            pandoc,
+            str(markdown_path),
+            f'--from={markdown_format}',
+            '--to=docx',
+            '--resource-path', str(resource_path),
+            *style_options,
+            '--output', str(docx_path),
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return markdown_path, docx_path
+
+
 def _write_report(notebook, output_dir, *, deferred_markdown=None):
     output_dir = Path(output_dir)
-    pandoc = shutil.which("pandoc")
-    if pandoc is None:
-        raise RuntimeError("Pandoc is required to create Novi_Flock_Analysis.docx.")
+    if shutil.which('pandoc') is None:
+        raise RuntimeError(f'Pandoc is required to create {REPORT_STEM}.docx.')
     validate_templates(notebook, include_blog=True)
     validate_parameters(notebook)
     validate_report_outputs(notebook)
@@ -363,22 +397,13 @@ def _write_report(notebook, output_dir, *, deferred_markdown=None):
     )
 
     markdown_path = output_dir / f"{REPORT_STEM}.md"
-    markdown_path.write_text(markdown, encoding="utf-8")
     docx_path = output_dir / f"{REPORT_STEM}.docx"
-    subprocess.run(
-        [
-            pandoc,
-            str(markdown_path),
-            "--from=markdown+raw_html+pipe_tables+table_captions-implicit_figures",
-            "--to=docx",
-            "--resource-path",
-            str(output_dir),
-            "--output",
-            str(docx_path),
-        ],
-        check=True,
-        capture_output=True,
-        text=True,
+    write_markdown_docx(
+        markdown,
+        markdown_path,
+        docx_path,
+        resource_path=output_dir,
+        markdown_format="markdown+raw_html+pipe_tables+table_captions-implicit_figures",
     )
     validate_artifacts(output_dir)
     return markdown_path, docx_path

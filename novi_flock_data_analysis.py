@@ -62,7 +62,7 @@ HOME_STATE = 'Michigan'
 from pathlib import Path
 NOTEBOOK_PATH = Path(TEMPLATE_NOTEBOOK_PATH) if TEMPLATE_NOTEBOOK_PATH else CODE_DIR / 'novi_flock_data_analysis.ipynb'
 
-from flock.report_export import InteractiveReport
+from flock.report_export import InteractiveReport, write_markdown_docx
 
 interactive_report = InteractiveReport(NOTEBOOK_PATH) if not TEMPLATE_NOTEBOOK_PATH else None
 IJ_REPORTS_START_MONTH = '2024-01'
@@ -2396,3 +2396,44 @@ logger.info(
 # %% tags=["report_internal"]
 from IPython.display import Markdown, display
 display(Markdown(BLOG_POST_BODY))
+# ## Presentation Cheat Sheet
+#
+# Export the presentation headings and speaker remarks as a quick reference.
+
+# %% tags=["report_internal"]
+PRESENTATION_CHEAT_SHEET_MARGIN = '0.45in'
+PRESENTATION_CHEAT_SHEET_FONT_SIZE = '10pt'
+PRESENTATION_CHEAT_SHEET_MARKDOWN_PATH = OUTPUT_ROOT / 'Novi_Flock_Presentation_Cheat_Sheet.md'
+PRESENTATION_CHEAT_SHEET_DOCX_PATH = OUTPUT_ROOT / 'Novi_Flock_Presentation_Cheat_Sheet.docx'
+
+_cheat_sheet_sections = ['# Presentation Cheat Sheet']
+for _slide_number, _slide in enumerate(presentation_deck.presentation.slides, start=1):
+    _slide_titles = [
+        shape.text.strip()
+        for shape in _slide.shapes
+        if shape.has_text_frame
+        and shape.text.strip()
+        and 0.35 <= shape.top / 914400 <= 0.5
+    ]
+    if not _slide_titles:
+        raise ValueError(f'Could not find a title for presentation slide {_slide_number}')
+    _speaker_remarks = _slide.notes_slide.notes_text_frame.text.strip()
+    _speaker_remarks = _speaker_remarks.split('\n\nSources:', maxsplit=1)[0].strip()
+    _cheat_sheet_sections.append(
+        f'## Slide {_slide_number}: {_slide_titles[0]}\n\n{_speaker_remarks}'
+    )
+
+PRESENTATION_CHEAT_SHEET_MARKDOWN = '\n\n'.join(_cheat_sheet_sections) + '\n'
+write_markdown_docx(
+    PRESENTATION_CHEAT_SHEET_MARKDOWN,
+    PRESENTATION_CHEAT_SHEET_MARKDOWN_PATH,
+    PRESENTATION_CHEAT_SHEET_DOCX_PATH,
+    resource_path=OUTPUT_ROOT,
+    margin=PRESENTATION_CHEAT_SHEET_MARGIN,
+    font_size=PRESENTATION_CHEAT_SHEET_FONT_SIZE,
+)
+logger.info(
+    'Presentation cheat sheet written to %s and %s',
+    PRESENTATION_CHEAT_SHEET_MARKDOWN_PATH,
+    PRESENTATION_CHEAT_SHEET_DOCX_PATH,
+)
