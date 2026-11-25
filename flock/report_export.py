@@ -333,15 +333,19 @@ def write_markdown_docx(markdown_text, markdown_path, docx_path, *, resource_pat
 
 def write_data_methods_guide(notebook, output_dir):
     """Export the notebook's companion methods cells in their reading order."""
-    sections = [
-        cell.source.strip()
+    guide_cells = [
+        cell
         for cell in notebook.cells
         if cell.cell_type == 'markdown'
         and 'data-methods-guide' in cell.metadata.get('tags', [])
         and cell.source.strip()
     ]
-    if not sections:
+    if not guide_cells:
         raise ValueError('No Data and Methods Guide cells found in the notebook')
+    title, *body = guide_cells
+    sources = [cell for cell in body if 'data-methods-source' in cell.metadata.get('tags', [])]
+    methods = [cell for cell in body if 'data-methods-source' not in cell.metadata.get('tags', [])]
+    sections = [cell.source.strip() for cell in [title, *sources, *methods]]
     output_dir = Path(output_dir)
     stem = 'Novi_Flock_Data_and_Methods_Guide'
     return write_markdown_docx(
