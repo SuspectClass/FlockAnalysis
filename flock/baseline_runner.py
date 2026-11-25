@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+import base64
+from collections import Counter
 from abc import ABC, abstractmethod
 import csv
 import hashlib
@@ -18,9 +20,83 @@ import difflib
 from datetime import datetime, timezone
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
+from typing import NotRequired, TypedDict
+import xml.etree.ElementTree as ET
+from zipfile import ZipFile
 
 import papermill as pm
 import jupytext
+
+
+OFFICE_SUFFIXES = {".docx", ".pptx"}
+CORE_PROPERTIES = "docProps/core.xml"
+IGNORED_CORE_FIELDS = {"{http://purl.org/dc/terms/}created", "{http://purl.org/dc/terms/}modified"}
+
+
+class ReviewEntry(TypedDict):
+    mode: str
+    status: str
+    reason: str
+    members: NotRequired[dict[str, list[str]]]
+    ignored_members: NotRequired[list[str]]
+
+
+def _normalized_member(name: str, data: bytes) -> bytes:
+    if name != CORE_PROPERTIES:
+        return data
+    root = ET.fromstring(data)
+    for element in root:
+        if element.tag in IGNORED_CORE_FIELDS:
+            element.text = None
+    return ET.canonicalize(ET.tostring(root, encoding="unicode")).encode()
+
+
+def _office_members(path: Path) -> dict[str, Counter[bytes]]:
+    members: dict[str, Counter[bytes]] = {}
+    with ZipFile(path) as archive:
+        for entry in archive.infolist():
+            members.setdefault(entry.filename, Counter())[archive.read(entry)] += 1
+    return members
+
+
+def _office_changes(left: Path, right: Path) -> dict[str, list[str]]:
+    a, b = _office_members(left), _office_members(right)
+    changes = {
+        "added": sorted(b.keys() - a.keys()),
+        "removed": sorted(a.keys() - b.keys()),
+        "changed": [],
+        "ignored": [],
+    }
+    for name in sorted(a.keys() & b.keys()):
+        if a[name] == b[name]:
+            continue
+        normalized = []
+        for members in (a[name], b[name]):
+            counts: Counter[bytes] = Counter()
+            for data, count in members.items():
+                counts[_normalized_member(name, data)] += count
+            normalized.append(counts)
+        changes["ignored" if normalized[0] == normalized[1] else "changed"].append(name)
+    return changes
+
+
+def _office_member_diff(name: str, before: list[bytes], after: list[bytes]) -> str:
+    if len(before) != 1 or len(after) != 1:
+        return "Package member has duplicate entries."
+    try:
+        lines = []
+        for content in (before[0], after[0]):
+            if Path(name).suffix.lower() in {".xml", ".rels"}:
+                root = ET.fromstring(content)
+                ET.indent(root)
+                lines.append(ET.tostring(root, encoding="unicode").splitlines())
+            else:
+                lines.append(content.decode().splitlines())
+    except (UnicodeDecodeError, ET.ParseError):
+        return "Binary package member differs or XML could not be parsed."
+    return "\n".join(difflib.unified_diff(
+        lines[0], lines[1], fromfile=f"baseline/{name}", tofile=f"candidate/{name}", lineterm="",
+    )) or "Package member bytes differ."
 
 
 class BaselineRunner(ABC):
@@ -142,11 +218,6 @@ class BaselineRunner(ABC):
             # without errors, but compare its rendered deliverables instead of the
             # large, hard-to-review notebook serialization.
             return "EXECUTED_NOTEBOOK_CAPTURED_AND_ERROR_CHECKED"
-        if path.suffix.lower() == ".docx":
-            # DOCX is generated from Markdown. Keep file presence in the inventory,
-            # but review the source Markdown and require DOCX generation to succeed
-            # instead of diffing derived package XML.
-            return "DOCX_CONTENT_DERIVED_FROM_MARKDOWN"
         if path.suffix.lower() == ".png":
             try:
                 from PIL import Image
@@ -186,58 +257,53 @@ class BaselineRunner(ABC):
         candidate = candidate.expanduser().resolve()
         expected = json.loads((baseline / "manifest.json").read_text(encoding="utf-8"))
         actual = json.loads((candidate / "manifest.json").read_text(encoding="utf-8"))
-        differences = []
-        # Git identity is retained in each manifest for provenance, while this
-        # output comparison enforces the executable notebook, data, and runtime.
-        # Source revision, notebook hash, and input fingerprints are provenance,
-        # not output-compatibility requirements. Inputs and their row counts are
-        # retained in the captures for inspection.
-        for key in ("python", "papermill", "kernel_name"):
-            if expected.get(key) != actual.get(key):
-                differences.append(f"manifest.json: {key} differs")
-        if set(expected["runs"]) != set(actual["runs"]):
-            differences.append("manifest.json: run modes differ")
-        for mode in sorted(set(expected["runs"]) & set(actual["runs"])):
+        entries = []
+        ignored = []
+        equivalent = []
+        left_modes, right_modes = set(expected["runs"]), set(actual["runs"])
+        mode_changes = {"added": sorted(right_modes - left_modes), "removed": sorted(left_modes - right_modes)}
+        for mode in sorted(left_modes | right_modes):
             left, right = baseline / mode, candidate / mode
-            left_linked_images = self.linked_report_images(left)
-            right_linked_images = self.linked_report_images(right)
-
-            def included_files(run: Path, linked_images: set[str]) -> set[str]:
-                files = set()
-                for path in run.rglob("*"):
-                    if not path.is_file():
-                        continue
-                    relative = str(path.relative_to(run))
-                    if relative == self.notebook_name:
-                        # The executed notebook below is authoritative. This input
-                        # copy can be serialized differently (e.g. Jupytext) and
-                        # can contain a stale Papermill injected-parameters cell.
-                        continue
-                    if self.ignore_png_copy(relative, linked_images):
-                        # Compare report-linked images; omit the standalone root
-                        # copies and older unlinked media images.
-                        continue
-                    files.add(relative)
-                return files
-
-            left_files = included_files(left, left_linked_images)
-            right_files = included_files(right, right_linked_images)
-            for name in sorted(left_files - right_files):
-                differences.append(f"{mode}/{name}: missing from candidate")
-            for name in sorted(right_files - left_files):
-                differences.append(f"{mode}/{name}: unexpected candidate file")
-            for name in sorted(left_files & right_files):
-                try:
-                    a, b = self._artifact_value(left / name), self._artifact_value(right / name)
-                except Exception as exc:
-                    differences.append(f"{mode}/{name}: could not compare ({exc})")
-                    continue
-                if a != b:
-                    detail = ""
-                    if name.endswith(".tsv"):
-                        detail = "; row order ignored"
-                    differences.append(f"{mode}/{name}: differs{detail}")
-        return {"equal": not differences, "difference_count": len(differences), "differences": differences}
+            left_files = self._review_files(left) if mode in left_modes else set()
+            right_files = self._review_files(right) if mode in right_modes else set()
+            for name in sorted(left_files | right_files):
+                entry = {"mode": mode, "path": name}
+                a, b = left / name, right / name
+                if name not in left_files:
+                    entries.append({**entry, "status": "added", "reason": "missing from baseline"})
+                elif name not in right_files:
+                    entries.append({**entry, "status": "removed", "reason": "missing from candidate"})
+                else:
+                    try:
+                        if a.suffix.lower() in OFFICE_SUFFIXES:
+                            if a.read_bytes() == b.read_bytes():
+                                continue
+                            changes = _office_changes(a, b)
+                            if changes["ignored"]:
+                                ignored.append({**entry, "members": changes["ignored"]})
+                            if any(changes[key] for key in ("added", "removed", "changed")):
+                                entries.append({**entry, "status": "changed", "reason": "package contents differ",
+                                                "members": changes})
+                            elif not changes["ignored"]:
+                                equivalent.append(entry)
+                        elif self._artifact_value(a) != self._artifact_value(b):
+                            reason = "differs; row order ignored" if a.suffix.lower() == ".tsv" else "differs"
+                            entries.append({**entry, "status": "changed", "reason": reason})
+                    except Exception as exc:
+                        entries.append({**entry, "status": "changed", "reason": f"could not compare ({exc})"})
+        differences = [f"{item['mode']}/{item['path']}: {item['reason']}" for item in entries]
+        if any(mode_changes.values()):
+            differences.insert(0, "manifest.json: run modes differ")
+        provenance = {
+            key: {"baseline": expected.get(key), "candidate": actual.get(key)}
+            for key in ("source", "source_sha256", "git", "python", "papermill", "kernel_name", "software", "inputs")
+            if expected.get(key) != actual.get(key)
+        }
+        return {
+            "equal": not differences, "difference_count": len(differences), "differences": differences,
+            "entries": entries, "mode_changes": mode_changes, "ignored_package_metadata": ignored,
+            "equivalent_packages": equivalent, "provenance_equal": not provenance, "provenance": provenance,
+        }
 
 
     def git_identity(self) -> dict[str, str | dict[str, str]]:
@@ -429,7 +495,7 @@ class BaselineRunner(ABC):
             str(path.relative_to(run))
             for path in run.rglob("*")
             if path.is_file()
-            and path.name != self.notebook_name
+            and path.relative_to(run) != Path(self.notebook_name)
             and not self.ignore_png_copy(str(path.relative_to(run)), linked_images)
         }
 
@@ -474,77 +540,97 @@ class BaselineRunner(ABC):
         return "Binary content differs."
 
 
-    def _image_compare_html(self, left: Path, right: Path) -> str:
-        """Render changed PNGs side by side using their baseline and candidate files."""
+    def _image_compare_html(self, left: Path | None, right: Path | None) -> str:
+        """Embed available PNGs so the review can be opened independently."""
         figures = []
         for label, path in (("Baseline", left), ("Candidate", right)):
-            source = html.escape(path.resolve().as_uri(), quote=True)
-            figures.append(
-                f'<figure><figcaption>{label}</figcaption>'
-                f'<img src="{source}" alt="{label} PNG image"></figure>'
-            )
+            if path is None:
+                preview = "<p>Missing</p>"
+            else:
+                encoded = base64.b64encode(path.read_bytes()).decode("ascii")
+                preview = f'<img src="data:image/png;base64,{encoded}" alt="{label} PNG image">'
+            figures.append(f"<figure><figcaption>{label}</figcaption>{preview}</figure>")
         return '<div class="image-compare">' + "".join(figures) + "</div>"
 
-
-    def html_report(self, baseline: Path, candidate: Path, output: Path) -> dict:
-        """Write a self-contained local HTML overview of capture differences."""
+    def html_report(self, baseline: Path, candidate: Path, output: Path, *, result: dict | None = None) -> dict:
+        """Render the same comparison used by the command line."""
         baseline, candidate, output = (p.expanduser().resolve() for p in (baseline, candidate, output))
-        grouped: dict[str, list[tuple[str, str, str]]] = {}
-        counts = {"added": 0, "removed": 0, "changed": 0}
-        for mode in sorted({p.name for p in baseline.iterdir() if p.is_dir()} | {p.name for p in candidate.iterdir() if p.is_dir()}):
-            left_run, right_run = baseline / mode, candidate / mode
-            left_files = self._review_files(left_run) if left_run.is_dir() else set()
-            right_files = self._review_files(right_run) if right_run.is_dir() else set()
-            for relative in sorted(left_files | right_files):
-                left, right = left_run / relative, right_run / relative
-                if relative not in left_files:
-                    status, preview = "added", "File is present only in the candidate."
-                elif relative not in right_files:
-                    status, preview = "removed", "File is present only in the baseline."
-                else:
-                    try:
-                        if self._artifact_value(left) == self._artifact_value(right):
-                            continue
-                        status, preview = "changed", self._review_diff(left, right, relative)
-                    except Exception as exc:
-                        status, preview = "changed", f"Could not create preview: {exc}"
-                counts[status] += 1
-                grouped.setdefault(relative, []).append((mode, status, preview))
+        if result is None:
+            result = self.compare(baseline, candidate)
+        grouped: dict[str, dict[str, ReviewEntry]] = {}
+        counts = dict.fromkeys(("added", "removed", "changed"), 0)
+        for entry in result["entries"]:
+            counts[entry["status"]] += 1
+            grouped.setdefault(entry["path"], {})[entry["mode"]] = entry.copy()
+        for entry in result["ignored_package_metadata"]:
+            mode_entries = grouped.setdefault(entry["path"], {})
+            mode_entry = mode_entries.setdefault(
+                entry["mode"], {"mode": entry["mode"], "status": "ignored", "reason": "timestamp fields differ"},
+            )
+            mode_entry["ignored_members"] = entry["members"]
         total = sum(counts.values())
         output.parent.mkdir(parents=True, exist_ok=True)
         cards = []
-        diff_payload = {}
-        diff_index = 0
-        for relative, mode_changes in sorted(grouped.items()):
-            statuses = {status for _, status, _ in mode_changes}
+        diff_payload: dict[str, str] = {}
+
+        def render_diff(preview: str) -> str:
+            if not preview.startswith("--- "):
+                return f"<pre>{html.escape(preview)}</pre>"
+            diff_id = f"diff-{len(diff_payload) + 1}"
+            diff_payload[diff_id] = preview
+            return f'<div class="diff2html" id="{diff_id}"></div>'
+
+        for relative, mode_entries in sorted(grouped.items()):
+            entries = list(mode_entries.values())
+            suffix = Path(relative).suffix.lower()
+            statuses = {entry["status"] for entry in entries}
             overall = next(iter(statuses)) if len(statuses) == 1 else "changed"
             mode_fragments = []
-            for mode, status, preview in mode_changes:
-                if status == "changed" and Path(relative).suffix.lower() in {".md", ".txt", ".sql", ".csv", ".tsv", ".json"}:
-                    diff_index += 1
-                    diff_id = f"diff-{diff_index}"
-                    diff_payload[diff_id] = preview
-                    body = f'<div class="diff2html" id="{diff_id}"></div>'
-                elif (
-                    status == "changed"
-                    and Path(relative).suffix.lower() == ".png"
-                    and (baseline / mode / relative).is_file()
-                    and (candidate / mode / relative).is_file()
-                ):
+            for entry in entries:
+                mode, status = entry["mode"], entry["status"]
+                left, right = baseline / mode / relative, candidate / mode / relative
+                if suffix == ".png" and not entry["reason"].startswith("could not compare"):
                     body = self._image_compare_html(
-                        baseline / mode / relative,
-                        candidate / mode / relative,
+                        left if status != "added" else None, right if status != "removed" else None,
                     )
+                elif "members" in entry or "ignored_members" in entry:
+                    changes = {key: names for key, names in entry.get("members", {}).items() if key != "ignored"}
+                    if "ignored_members" in entry:
+                        changes["ignored timestamp fields"] = entry["ignored_members"]
+                    parts = []
+                    with ZipFile(left) as a, ZipFile(right) as b:
+                        for kind, names in changes.items():
+                            for name in names:
+                                label = html.escape(f"{kind}: {name}")
+                                if kind in {"added", "removed"}:
+                                    parts.append(f"<p><code>{label}</code></p>")
+                                    continue
+                                before = [a.read(item) for item in a.infolist() if item.filename == name]
+                                after = [b.read(item) for item in b.infolist() if item.filename == name]
+                                preview = render_diff(_office_member_diff(name, before, after))
+                                parts.append(f"<details><summary><code>{label}</code></summary>{preview}</details>")
+                    body = "".join(parts)
+                elif status == "changed" and not entry["reason"].startswith("could not compare"):
+                    body = render_diff(self._review_diff(left, right, relative))
                 else:
-                    body = f'<pre>{html.escape(preview)}</pre>'
+                    body = f"<pre>{html.escape(entry['reason'])}</pre>"
                 mode_fragments.append(
-                    f'<details class="mode"><summary>{html.escape(mode)} <span class="badge">{html.escape(status)}</span></summary>{body}</details>'
+                    f'<details class="mode"><summary>{html.escape(mode)} <span class="badge">{status}</span></summary>{body}</details>'
                 )
             mode_details = "".join(mode_fragments)
             cards.append(
                 f'<details class="change {overall}" open><summary><span class="badge">{overall}</span> '
-                f'<code>{html.escape(relative)}</code> <small>({len(mode_changes)} mode(s))</small></summary>{mode_details}</details>'
+                f'<code>{html.escape(relative)}</code> <small>({len(entries)} mode(s))</small></summary>{mode_details}</details>'
             )
+        diagnostics = ""
+        for label, value in (
+            ("Run modes", result["mode_changes"] if any(result["mode_changes"].values()) else {}),
+            ("Provenance changes", result["provenance"]),
+            ("Equivalent Office packages with different ZIP metadata", result["equivalent_packages"]),
+        ):
+            if value:
+                details = html.escape(json.dumps(value, indent=2, ensure_ascii=False))
+                diagnostics += f"<details><summary>{label}</summary><pre>{details}</pre></details>"
         diff_js = (self.diff_assets_dir / "diff2html.min.js").read_text(encoding="utf-8")
         diff_css = (self.diff_assets_dir / "diff2html.min.css").read_text(encoding="utf-8")
         diff_json = json.dumps(diff_payload, ensure_ascii=False).replace("<", "\\u003c")
@@ -572,6 +658,7 @@ class BaselineRunner(ABC):
     <h1>Notebook baseline review</h1>
     <p class="meta"><strong>Baseline:</strong> {html.escape(str(baseline))}<br><strong>Candidate:</strong> {html.escape(str(candidate))}</p>
     <div class="counts"><span class="pill">{total} mode/file changes</span><span class="pill">{counts['removed']} removed</span><span class="pill">{counts['added']} added</span><span class="pill">{counts['changed']} changed</span></div>
+    {diagnostics}
     <label for="filter">Filter changes by mode, path, or status</label><br><input id="filter" type="search" placeholder="e.g. SCHEMAS.md or removed">
     <main id="changes">{''.join(cards) if cards else '<p class="empty">No normalized differences.</p>'}</main>
     <script>{diff_js}</script>
@@ -637,7 +724,7 @@ class BaselineRunner(ABC):
         (destination / "comparison.json").write_text(json.dumps(result, indent=2) + "\n")
         self._set_link(".latest", destination)
         if include_html:
-            result["html"] = self.html_report(baseline, destination, destination / "review.html")
+            result["html"] = self.html_report(baseline, destination, destination / "review.html", result=result)
         return result
 
 
