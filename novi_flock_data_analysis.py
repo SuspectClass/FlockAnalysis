@@ -22,6 +22,11 @@
 #
 # According to the Flock user agreement, Novi owns the data collected by our Flock cameras, so requests to access this data must be allowed by Novi, and these requests and any searches are logged by Flock.  In this document we look at which agencies are allowed to search the Novi-owned Flock data, the searches they do, and the self-reported reasons for those searches.  The data we have does not tell us how many results were returned for these searches, but in analyzing the privacy implications and safeguards, the ability to search is what matters, not whether that search returns results.  Nonetheless, if Novi PD or Flock provides more detailed data, we will happily incorporate it.
 
+# %% [markdown] tags=["data-methods-guide", "report_internal"]
+# # Novi Flock Data and Methods Guide
+#
+# This guide accompanies *Who Is Using Novi's Flock Data?* It explains how we turned the records Novi supplied and the public sources we reviewed into the counts, comparisons, and charts in the report. Appendix A describes what each input contains and defines the fields used across the analyses.
+
 # %% [markdown] tags=["report_internal"]
 # # Internal: Notebook Setup
 # ## Configuration Settings
@@ -285,6 +290,17 @@ ax.grid(axis='x', alpha=.18)
 ax.set_axisbelow(True)
 figman.render(fig, 'novi_search_reasons')
 
+# %% [markdown] tags=["data-methods-guide", "report_internal"]
+# ## 1. How is Novi using Flock data?
+#
+# We used the Flock Organization Audit Log that Novi provided in response to a public records request. This log records searches by Novi Police Department users. We used it for the local search totals and used the separate Network Audit Log for the report’s analysis of searches by outside agencies.
+#
+# We converted the recorded search timestamps from UTC to Detroit time, then selected entries labeled `Novi MI PD` from August 1 through August 27, 2026, inclusive. We used the same dates for the outside-agency comparison so both counts cover the same period. We counted each qualifying audit row as one recorded search, regardless of how many networks it queried. Grouping those rows by local calendar date produced the daily activity chart.
+#
+# For the search-reason chart, we grouped the same rows by the category recorded at the start of the `Reason` field. Where the entry contained a spaced dash (` - `), we treated the text before the first spaced dash as the category and the rest as additional detail. This reflects the pattern in the export. We omitted blank categories from the reason chart and kept those searches in the overall count. The chart shows the ten most frequent categories and includes any recorded immigration-related categories that fall outside the top ten.
+#
+# These calculations describe how often Novi users searched and what reasons they recorded. The audit records the search activity and provides no search results.
+
 # %% [markdown]
 # # How do other agencies use Novi's Flock data?
 
@@ -488,6 +504,13 @@ ax.set_axisbelow(True)
 figman.render(fig, 'outside_agency_searches_by_state')
 
 
+# %% [markdown] tags=["data-methods-guide", "report_internal"]
+# ## 2. How do other agencies use Novi’s Flock data?
+#
+# We used the August Network Audit Log and applied the same local-date window as in Section 1. We counted rows with a nonblank organization label other than `Novi MI PD` as outside searches. We checked for shared search IDs across the two audit logs and kept Novi’s own searches sourced from the Organization Audit Log. We also kept the August and September network exports separate because their coverage overlaps on August 31. The outside share is the outside count divided by the sum of the Novi and outside counts. The search ratio is the outside count divided by the Novi count.
+#
+# For the geographic comparisons, we grouped searches by the organization label Flock supplied. We applied reviewed geography assignments where available and otherwise inferred the state from the agency label when possible. The classification describes the agency’s home jurisdiction. For the Oakland County comparison we assumed the reviewed list included every Oakland County agency in the data. We counted the searches of the reviewed Oakland County agencies in the county total. Both geography percentages use outside searches with an identified state as the denominator. The outside-Oakland numerator is that denominator minus the reviewed Oakland County total, so statewide Michigan agencies contribute to the outside-Oakland share.
+
 # %% [markdown]
 #
 # %% [markdown]
@@ -543,6 +566,11 @@ report_display.preview_table(
     export_name='immigration_agencies.tsv',
     name='immigration-agencies',
 )
+
+# %% [markdown] tags=["data-methods-guide", "report_internal"]
+# ## 3. How is Novi’s Flock system being used for immigration enforcement?
+#
+# We flagged records whose `Reason` contained “immigration,” ignoring case. We used the August comparison rows for outside agencies. The Novi immigration check scanned the supplied Organization Audit Log; its matching Novi records fell within the comparison dates. For the civil and criminal breakdown, we looked for the specific recorded labels “Immigration (civil/administrative)” and “Immigration (criminal).” A row can match both labels, and a row containing “immigration” can match neither. These counts measure what users recorded as their reason.
 
 # %% [markdown] tags=["markdown-template:ij-risks-summary"]
 # # How has Flock Data Been Misused?
@@ -704,6 +732,11 @@ ax.xaxis.set_major_formatter(mdates.DateFormatter('%Y'))
 ax.set_xlim(ij_monthly_first_month, ij_monthly_last_month)
 figman.render(fig, 'ij_all_reports_by_month')
 
+# %% [markdown] tags=["data-methods-guide", "report_internal"]
+# ## 4. How has Flock data been misused?
+#
+# We used the saved October 27, 2026 extract of the Institute for Justice’s Database of ALPR Abuse. The analysis counts database incident IDs. We applied reviewed date and type corrections where available, combined equivalent or unspecified type labels for the charts, and used the original database values elsewhere. The type chart covers the full supplied extract. For the trend chart, we grouped parseable dates by recorded month from January 2024 through September 2026, filled months with no dated entries with zero, and left out the partial October capture. These charts describe the reports in the database. The cases highlighted in the report illustrate what the cited records describe.
+
 # %% [markdown]
 # # Policies and Agreements
 #
@@ -808,6 +841,13 @@ figman.render(fig, 'novi_directive_documentation')
 # %%
 if INCLUDE_COMMENTARY:
     report_markdown(notebook_markdown_template('novi-safeguards-commentary', globals(), notebook_path=NOTEBOOK_PATH), 'novi-safeguards-commentary')
+
+# %% [markdown] tags=["data-methods-guide", "report_internal"]
+# ## 5. Policies, agreements, and recorded documentation
+#
+# We read Novi’s Directive 581 for its search documentation requirements and used the related department policies and agreement documents cited in the report to assess what safeguards those texts establish. For the contract comparison, we examined the terms incorporated into Novi’s agreement and the provisions of the cited Oakland County contract.
+#
+# To assess the documentation visible in the audit, we used the Novi search rows from Section 1. We classified each row according to whether the case field was nonblank and whether the reason contained nonblank text after the first spaced dash. Masked case values counted as present. The documentation-gap percentage is the number of searches with neither a case entry nor additional reason text divided by all searches in that Novi cohort. This measures what is visible in the export.
 
 # %% [markdown]
 # # What safeguards are in place to prevent misuse by agencies we share with?
@@ -960,6 +1000,15 @@ ax.set_title(
 ax.set_aspect('equal')
 figman.render(fig, 'sharing_approval_actors')
 
+# %% [markdown] tags=["data-methods-guide", "report_internal"]
+# ## 6. Which agencies have access, and how was it approved?
+#
+# We used the October 5 `SharedNetworks` snapshot to identify sharing relationships. An organization counted as having outward access when the snapshot listed a network Novi shared with it. We read inward sharing from its own field. An organization with both fields populated was included in both directions.
+#
+# For the approval breakdown, we counted logged network-share creation events and classified them by the recorded actor. Events labeled `Auto-approved` form the automatic count, and the remaining creation events form the other count. The automatic percentage uses all recorded network-share creations as its denominator. We read the configured automatic approval, discovery, and permission settings from the July 22 event.
+#
+# For the access timeline, we used the events that identify Novi’s network and a recipient. In chronological order, creations add recipients and deletions remove them. We treated recipients first seen in a deletion and snapshot recipients absent from those events as having access before the observable log history. That opening group is inferred from the available records. The snapshot measures access on October 5, while the August audit measures recorded search activity during the study window.
+
 # %% [markdown]
 # ## Novi-Approved Agencies with reports in public ALPR abuse databases
 
@@ -1048,6 +1097,15 @@ ax.set_title(
 ax.set_aspect('equal')
 figman.render(fig, 'ij_novi_access_report_types')
 
+
+# %% [markdown] tags=["data-methods-guide", "report_internal"]
+# ## 7. Which agencies with Novi access appear in other public records?
+#
+# ### Reported ALPR misuse or failures
+#
+# We compared the October 5 outward-sharing list with reviewed links between IJ incidents and agencies. The review started with candidate agencies identified from incident details and source articles. Reviewers checked whether the source tied the relevant agency to the conduct or failure in question. Location and name similarity helped find candidates, while accepted links depended on source evidence. The reviewed input also records corrections to incident dates, categories, and citations where appropriate.
+#
+# We counted outward-sharing agencies with at least one accepted incident and counted distinct incident IDs among those agencies. An incident associated with several agencies contributes once to the incident count. To calculate search activity, we grouped August outside-search rows by state and normalized agency name and counted activity for the matched agencies. The search total is agency activity during the study window. The incidents are independently reported events and can fall outside that period.
 
 # %% [markdown]
 # ## Novi-Approved Agencies listed by ICE as 287(g) partners
@@ -1151,6 +1209,13 @@ ice_287g_matched_outside_search_count = int(ice_287g_searches.roster_matched_row
 ice_287g_matched_outside_search_share_pct = ice_287g_matched_outside_search_count / outside_agency_search_count
 ice_287g_matched_outside_immigration_search_count = int(ice_287g_searches.roster_matched_immigration_rows)
 report_markdown(notebook_markdown_template('287g-network-context', globals(), notebook_path=NOTEBOOK_PATH), '287g-network-context')
+
+# %% [markdown] tags=["data-methods-guide", "report_internal"]
+# ### ICE 287(g) roster
+#
+# We separately compared Flock agency labels with the October 20, 2026 ICE roster. We normalized names and common department abbreviations, matched within the same state, and used a small set of reviewed aliases. Similar names that failed those rules remained unmatched. We combined multiple agreement entries for the same agency before linking to searches so each search row could contribute only once.
+#
+# We applied that match to the outward-sharing snapshot for the agency count and to the outside August audit for the search count. The immigration-related subset uses the reason rule in Section 3. The reported match uses the full downloaded roster, including agreements signed after the search window. It measures activity by agencies appearing on that roster. The signing dates support separate comparisons when timing matters.
 
 # %% [markdown] tags=["markdown-template:external-agency-commentary"]
 # ## External Agency Safeguards Commentary
@@ -1403,6 +1468,63 @@ agency_article_appendix = pd.DataFrame(agency_article_appendix_rows)
 # - For the Michigan breakdown, agencies on a reviewed list are identified as Oakland County. We assume the list includes every Oakland County agency; unlisted Michigan agencies are counted outside the county.
 # - The October 5 sharing snapshot and August search audit are separate populations. The ICE file was downloaded October 20; August search counts use all agency-name matches to that file, without a signing-date filter.
 #
+
+# %% [markdown] tags=["data-methods-guide", "report_internal"]
+# ## Appendix A. Data sources and schemas
+#
+# The tables describe the input fields used in the report. Field names in backticks follow the source headers.
+#
+# ### Flock Organization and Network Audit Logs
+#
+# One row represents one recorded search. The supplied files are the Novi Organization Audit Log labeled August 1–29, the August Network Audit Log labeled August 1–31, and the supplemental Network Audit Log labeled August 31–September 29. The latter has “Flock Organization” in its local filename, but the corrected FOIA record identifies it as a network audit. The August network input combines the August 1–15 and August 16–31 exports. The dates in the file labels describe the supplied exports. The calculations use the actual parsed timestamps.
+#
+# | Field | Meaning |
+# | --- | --- |
+# | `ID` | Search identifier used to check for overlap within and across exports. |
+# | `Org Name` | Organization label recorded by Flock. The analysis uses it to distinguish Novi from outside agencies and to group agency activity. |
+# | `Search Time` | Timestamp interpreted as UTC and converted to Detroit time for calendar-day analysis. |
+# | `Reason` | Recorded reason text. The export appears to combine a category and, when present, additional text separated by a spaced dash. |
+# | `Case #` | Recorded case field. The analysis distinguishes blank entries, masked values containing only asterisks, and other populated values. |
+# | `Total Networks Searched` | Recorded network scope of the search. The search itself contributes one audit row. |
+#
+# ### Sharing snapshot and event log
+#
+# The October 5, 2026 snapshot (`SharedNetworks_2026_October_5.csv`) has one row per organization in the sharing export. The event log (`event-logs.csv`) has one row per logged event.
+#
+# | Source | Field | Meaning |
+# | --- | --- | --- |
+# | Snapshot | `Organization Name` | Organization at the other end of the sharing relationship. |
+# | Snapshot | `Networks I'm Sharing` | Networks shared outward by Novi with that organization. |
+# | Snapshot | `Networks Shared With Me` | Networks that the organization shares with Novi. |
+# | Event log | `Timestamp`, `Event Id` | Event time and identifier used to order records. |
+# | Event log | `Event Type`, `Entity Type` | Action and the kind of object affected, such as creation of a network share. |
+# | Event log | `User` | Recorded actor label, including the system label `Auto-approved`. |
+# | Event log | `Entity Details` | Event-specific text that can contain the network name, recipient, permissions, or settings. |
+#
+# ### Reviewed agency geography
+#
+# `supplemental_agency_data.csv` contains one row per reviewed department label. `department_name` identifies the Flock label. `state` supplies the state code, `county` supplies a county where one was recorded, and `jurisdiction` identifies statewide agencies where applicable.
+#
+# ### Institute for Justice incident data and reviewed links
+#
+# The saved IJ extract (`ij_alpr_abuse_all_2026_10_27.csv`) has one row per database incident. The reviewed notebook input (`derived/misuse_notebook_input.csv`) carries the accepted associations between incidents and outward-sharing agencies, with review decisions and corrections.
+#
+# | Source | Field | Meaning |
+# | --- | --- | --- |
+# | IJ extract | `incident_id` | Identifier for the database incident, used to count distinct incidents. |
+# | IJ extract | `date_raw`, `incident_type` | Recorded date and source classification used for grouping. |
+# | IJ extract | `location`, `state`, `summary`, `original_source_url` | Incident context and source evidence used during review. |
+# | Reviewed links | `matched_department`, `matched_state_code`, `matched_agency_key` | Display label and state-aware identity of the linked Flock organization. |
+# | Reviewed links | `review_status`, `human_reviewer`, `correction_notes` | Review decision, reviewer, and context for corrections when recorded. |
+# | Reviewed links | `report_date_display`, `report_incident_type`, `report_source_url` | Reviewed date, type, and citation used where applicable. |
+#
+# ### ICE 287(g) agreement roster
+#
+# The October 20, 2026 workbook (`ParticipatingAgencies10202026pm.xlsx`) lists agreement entries. One agency can have several entries. `STATE` and `LAW ENFORCEMENT AGENCY` identify the participating agency, `SUPPORT TYPE` describes the agreement model, and `SIGNED` supplies the recorded signing date.
+#
+# ### FOIA, policy, and contract documents
+#
+# The report links the FOIA responses and the policies, agreements, and articles used to support its analysis. FOIA responses identify which records Novi supplied. The policy and contract documents provide the written provisions compared in Section 5. We use the event records and audit data for claims about activity visible in the supplied exports.
 
 # %% [markdown] tags=["report_internal"]
 # # Internal: Supporting audit tables

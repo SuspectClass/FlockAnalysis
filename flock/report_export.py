@@ -331,6 +331,27 @@ def write_markdown_docx(markdown_text, markdown_path, docx_path, *, resource_pat
     return markdown_path, docx_path
 
 
+def write_data_methods_guide(notebook, output_dir):
+    """Export the notebook's companion methods cells in their reading order."""
+    sections = [
+        cell.source.strip()
+        for cell in notebook.cells
+        if cell.cell_type == 'markdown'
+        and 'data-methods-guide' in cell.metadata.get('tags', [])
+        and cell.source.strip()
+    ]
+    if not sections:
+        raise ValueError('No Data and Methods Guide cells found in the notebook')
+    output_dir = Path(output_dir)
+    stem = 'Novi_Flock_Data_and_Methods_Guide'
+    return write_markdown_docx(
+        '\n\n'.join(sections) + '\n',
+        output_dir / f'{stem}.md',
+        output_dir / f'{stem}.docx',
+        resource_path=output_dir,
+    )
+
+
 def _write_report(notebook, output_dir, *, deferred_markdown=None):
     output_dir = Path(output_dir)
     if shutil.which('pandoc') is None:
@@ -338,6 +359,10 @@ def _write_report(notebook, output_dir, *, deferred_markdown=None):
     validate_templates(notebook, include_blog=True)
     validate_parameters(notebook)
     validate_report_outputs(notebook)
+
+    # Archived runs created before the guide was added remain re-exportable.
+    if any('data-methods-guide' in cell.metadata.get('tags', []) for cell in notebook.cells):
+        write_data_methods_guide(notebook, output_dir)
 
     exporter = MarkdownExporter()
     exporter.exclude_input = True
