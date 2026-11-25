@@ -15,8 +15,7 @@ SHARING_SNAPSHOT_DATE = '2026-10-05'
 DATASET_FILES = {
     'organization_audit': DATA_DIR / 'Flock Organization Audit Log8_1_2026-8_29_2026-Novi MI PD-Audit.csv',
     'network_august': DATA_DIR / 'Network Audit Log8_1_2026-8_31_2026-Novi MI PD-Network-Audit.csv',
-    # The local basename starts with "Flock Organization"; the corrected FOIA record identifies it as a Network Audit Log.
-    'network_september': DATA_DIR / 'Flock Organization Audit Log8_31_2026-9_29_2026-Novi MI PD-Network-Audit.csv',
+    'network_september': DATA_DIR / 'Network Audit Log8_31_2026-9_29_2026-Novi MI PD-Network-Audit.csv',
     'shared_networks': DATA_DIR / 'SharedNetworks_2026_October_5.csv',
     'event_logs': DATA_DIR / 'event-logs.csv',
 }

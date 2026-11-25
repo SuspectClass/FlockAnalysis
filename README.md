@@ -141,7 +141,7 @@ CSV paths when working with a different dataset:
 poetry run python scripts/validate_audit_samples.py \
   --input "../data/novi/Flock Organization Audit Log8_1_2026-8_29_2026-Novi MI PD-Audit.csv" \
   --input "../data/novi/Network Audit Log8_1_2026-8_31_2026-Novi MI PD-Network-Audit.csv" \
-  --input "../data/novi/Flock Organization Audit Log8_31_2026-9_29_2026-Novi MI PD-Network-Audit.csv"
+  --input "../data/novi/Network Audit Log8_31_2026-9_29_2026-Novi MI PD-Network-Audit.csv"
 poetry run python scripts/validate_redaction.py \
   --input ../data/novi/event-logs.csv
 ```
@@ -161,7 +161,7 @@ poetry run python scripts/build_redaction_review.py \
   --event-file ../data/novi/event-logs.csv \
   --audit-file "../data/novi/Flock Organization Audit Log8_1_2026-8_29_2026-Novi MI PD-Audit.csv" \
   --audit-file "../data/novi/Network Audit Log8_1_2026-8_31_2026-Novi MI PD-Network-Audit.csv" \
-  --audit-file "../data/novi/Flock Organization Audit Log8_31_2026-9_29_2026-Novi MI PD-Network-Audit.csv"
+  --audit-file "../data/novi/Network Audit Log8_31_2026-9_29_2026-Novi MI PD-Network-Audit.csv"
 ```
 
 Open `../tmp/redaction-review.html`. The page contains excerpts from source

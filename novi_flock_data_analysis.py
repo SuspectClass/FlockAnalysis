@@ -183,7 +183,7 @@ report_display = ReportDisplay()
 #
 # ### Flock Network Audit Log
 #
-# Novi provided these exports in response to the same FOIA request. The August input combines the August 1–15 and August 16–31 exports. We use it for the main comparison. We keep the supplemental August 31–September 29 export separate because the two inputs overlap on August 31. Its local filename begins with “Flock Organization,” but the corrected FOIA record identifies it as a Network Audit Log.
+# Novi provided these exports in response to the same FOIA request. The August input combines the August 1–15 and August 16–31 exports. We use it for the main comparison. We keep the supplemental August 31–September 29 export separate because the two inputs overlap on August 31.
 #
 # Each row records a search involving Novi’s shared network. `Org Name` identifies the agency that ran the search. `ID`, `Search Time`, and `Reason` have the same meanings as in the [Flock Organization Audit Log](#flock-organization-audit-log). `Total Networks Searched` gives the scope of the search. Each row contributes one search, regardless of that value. The log provides no search results.
 #
@@ -1526,7 +1526,7 @@ agency_article_appendix = pd.DataFrame(agency_article_appendix_rows)
 #
 # ### Flock Organization and Network Audit Logs
 #
-# One row represents one recorded search. The supplied files are the Novi Organization Audit Log labeled August 1–29, the August Network Audit Log labeled August 1–31, and the supplemental Network Audit Log labeled August 31–September 29. The latter has “Flock Organization” in its local filename, but the corrected FOIA record identifies it as a network audit. The August network input combines the August 1–15 and August 16–31 exports. The dates in the file labels describe the supplied exports. The calculations use the actual parsed timestamps.
+# One row represents one recorded search. The supplied files are the Novi Organization Audit Log labeled August 1–29, the August Network Audit Log labeled August 1–31, and the supplemental Network Audit Log labeled August 31–September 29. The August network input combines the August 1–15 and August 16–31 exports. The dates in the file labels describe the supplied exports. The calculations use the actual parsed timestamps.
 #
 # | Field | Meaning |
 # | --- | --- |
