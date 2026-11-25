@@ -108,6 +108,7 @@ def resolve_deferred_markdown(notebook, values=None):
                     resolved[key] = text
     else:
         resolved.update(values)
+    resolved.pop('data-methods-guide', None)
     seen = set()
     excluded = set()
     for cell in notebook.cells:
@@ -331,8 +332,8 @@ def write_markdown_docx(markdown_text, markdown_path, docx_path, *, resource_pat
     return markdown_path, docx_path
 
 
-def write_data_methods_guide(notebook, output_dir):
-    """Export the notebook's companion methods cells in their reading order."""
+def data_methods_markdown(notebook):
+    """Assemble the companion methods template in reading order."""
     guide_cells = [
         cell
         for cell in notebook.cells
@@ -345,11 +346,26 @@ def write_data_methods_guide(notebook, output_dir):
     title, *body = guide_cells
     sources = [cell for cell in body if 'data-methods-source' in cell.metadata.get('tags', [])]
     methods = [cell for cell in body if 'data-methods-source' not in cell.metadata.get('tags', [])]
-    sections = [cell.source.strip() for cell in [title, *sources, *methods]]
+    return '\n\n'.join(cell.source.strip() for cell in [title, *sources, *methods]) + '\n'
+
+
+def write_data_methods_guide(notebook, output_dir):
+    """Export the rendered guide saved during notebook finalization."""
+    markdown = data_methods_markdown(notebook)
+    if markdown.startswith('# {'):
+        saved = [
+            output.get('data', {}).get(DEFERRED_MARKDOWN_MIME, {})['data-methods-guide']
+            for cell in notebook.cells
+            for output in cell.get('outputs', [])
+            if 'data-methods-guide' in output.get('data', {}).get(DEFERRED_MARKDOWN_MIME, {})
+        ]
+        if len(saved) != 1 or not isinstance(saved[0], str) or not saved[0].startswith('# '):
+            raise ValueError('Missing or duplicate rendered Data and Methods Guide; run notebook finalization')
+        markdown = saved[0]
     output_dir = Path(output_dir)
-    stem = 'Novi_Flock_Data_and_Methods_Guide'
+    stem = re.sub(r'[^\w-]+', '_', markdown.splitlines()[0].removeprefix('# ')).strip('_')
     return write_markdown_docx(
-        '\n\n'.join(sections) + '\n',
+        markdown,
         output_dir / f'{stem}.md',
         output_dir / f'{stem}.docx',
         resource_path=output_dir,
