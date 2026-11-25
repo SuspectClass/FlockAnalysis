@@ -29,6 +29,7 @@ def test_detroit_boundaries_and_masked_cases(tmp_path):
     with get_db(make_inputs(tmp_path)) as con:
         prepare(con, **STUDY)
         assert query('SELECT id FROM novi_searches ORDER BY search_at_utc',con).id.tolist()==['start','last']
+        assert set(query('SELECT agency_group FROM novi_searches', con).agency_group) == {'Local'}
         assert query("SELECT case_status FROM novi_searches WHERE id='last'",con).iloc[0,0]=='Masked'
         assert query('SELECT source_record FROM novi_searches ORDER BY search_at_utc',con).source_record.tolist()==[3,4]
         assert set(reconciliation(con).match_status)=={'Shared ID, identical fields'}

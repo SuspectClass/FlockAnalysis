@@ -39,7 +39,7 @@ def prepare(con, *, start, end, timezone, novi_agency):
             SELECT *, timezone(?, search_at_utc) AS search_at_local,
               CAST(timezone(?, search_at_utc) AS DATE) AS local_date,
               CASE WHEN org_name IS NULL OR trim(org_name)='' THEN 'Unknown'
-                   WHEN org_name=? THEN 'Novi' ELSE 'Outside' END AS agency_group,
+                   WHEN org_name=? THEN 'Local' ELSE 'Outside' END AS agency_group,
               CASE WHEN "case" IS NULL OR trim("case")='' THEN 'Blank'
                    WHEN regexp_full_match(trim("case"), '\\*+') THEN 'Masked'
                    ELSE 'Populated' END AS case_status
@@ -49,7 +49,7 @@ def prepare(con, *, start, end, timezone, novi_agency):
         con.execute(f'''CREATE OR REPLACE TABLE {alias} AS SELECT * FROM {table}_typed
             WHERE local_date >= CAST(? AS DATE) AND local_date < CAST(? AS DATE)''', [start,end])
     con.execute("CREATE OR REPLACE VIEW outside_primary AS SELECT * FROM network_primary WHERE agency_group='Outside'")
-    con.execute("CREATE OR REPLACE VIEW novi_searches AS SELECT * FROM novi_primary WHERE agency_group='Novi'")
+    con.execute("CREATE OR REPLACE VIEW novi_searches AS SELECT * FROM novi_primary WHERE agency_group='Local'")
     con.execute('''CREATE OR REPLACE TABLE events AS SELECT *,
         row_number() OVER () + 1 AS source_record,
         try_cast(timestamp AS TIMESTAMPTZ) AS event_at_utc,
@@ -103,7 +103,7 @@ def manifest(con, files=None, provenance_files=()):
 def reconciliation(con):
     """One row per ID via FULL OUTER JOIN; reject many-to-many inputs first."""
     for table in ['novi_searches','network_primary']:
-        invalid=query(f"SELECT count(*)-count(DISTINCT id) AS n FROM {table} WHERE agency_group='Novi'",con).iloc[0,0]
+        invalid=query(f"SELECT count(*)-count(DISTINCT id) AS n FROM {table} WHERE agency_group='Local'",con).iloc[0,0]
         if invalid:
             raise ValueError(f'{table}: null or duplicated IDs make reconciliation ambiguous')
     fields=['org_name','search_time','search_type','total_networks_searched','reason','case','filters','license_plate','name','time_frame','text_prompt','moderation']
@@ -115,7 +115,7 @@ def reconciliation(con):
         n.source_file AS network_source_file, n.source_record AS network_source_record,
         o.search_at_local, o.search_type, o.networks_searched
         FROM novi_searches o FULL OUTER JOIN
-        (SELECT * FROM network_primary WHERE agency_group='Novi') n USING(id)
+        (SELECT * FROM network_primary WHERE agency_group='Local') n USING(id)
         ORDER BY match_status, id''',con)
 
 

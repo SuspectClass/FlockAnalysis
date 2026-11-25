@@ -317,8 +317,7 @@ daily_activity = query('''SELECT 'Organization audit' AS source, agency_group, l
 
 novi_daily_activity = daily_activity.loc[
     daily_activity.source.eq('Organization audit')
-    # The audit layer retains 'Novi' as its local group key.
-    & daily_activity.agency_group.eq('Novi')
+    & daily_activity.agency_group.eq('Local')
 ].copy()
 novi_daily_activity['local_date'] = pd.to_datetime(novi_daily_activity.local_date)
 novi_daily_activity = novi_daily_activity.loc[
@@ -604,7 +603,7 @@ figman.render(fig, 'outside_agency_searches_by_state')
 immigration_detail = query(f'''SELECT {DETAIL_COLUMNS},
       contains(reason,'Immigration (civil/administrative)') AS civil_category,
       contains(reason,'Immigration (criminal)') AS criminal_category
-      FROM organization_audit_typed WHERE agency_group='Novi' AND contains(lower(reason),'immigration')
+      FROM organization_audit_typed WHERE agency_group='Local' AND contains(lower(reason),'immigration')
       UNION ALL SELECT {DETAIL_COLUMNS},
       contains(reason,'Immigration (civil/administrative)'),contains(reason,'Immigration (criminal)')
       FROM outside_primary WHERE contains(lower(reason),'immigration')
@@ -1630,7 +1629,7 @@ agency_name_variants = query('''SELECT lower(trim(org_name)) AS normalized_name,
 reconciliation_field_differences = query(' UNION ALL '.join(
       f'''SELECT '{col}' AS field, count(*) AS shared_ids,
       count(*) FILTER(WHERE o."{col}" IS DISTINCT FROM n."{col}") AS differing_rows
-      FROM novi_searches o JOIN network_primary n USING(id) WHERE n.agency_group='Novi' '''
+      FROM novi_searches o JOIN network_primary n USING(id) WHERE n.agency_group='Local' '''
       for col in ['org_name','name','license_plate','reason','case','filters','search_time','search_type','total_networks_searched','time_frame','text_prompt','moderation']), audit_db_con)
 
 network_file_overlap = query('''SELECT count(*) AS shared_ids,
@@ -1678,7 +1677,7 @@ novi_documentation = query('''SELECT case_status,
 novi_user_summary = query('''SELECT name,count(*) AS rows,
       count(*) FILTER(WHERE case_status='Blank') AS blank_case_rows,
       count(*) FILTER(WHERE contains(lower(reason),'immigration')) AS immigration_reason_rows
-      FROM organization_audit_typed WHERE agency_group='Novi' GROUP BY name ORDER BY rows DESC,name''', audit_db_con)
+      FROM organization_audit_typed WHERE agency_group='Local' GROUP BY name ORDER BY rows DESC,name''', audit_db_con)
 
 event_types = query('''SELECT entity_type,event_type,count(*) AS rows FROM events
       GROUP BY 1,2 ORDER BY rows DESC,entity_type,event_type''', audit_db_con)
