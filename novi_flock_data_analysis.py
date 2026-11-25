@@ -407,7 +407,13 @@ michigan_agency_ranking = (
 outside_searches_per_novi_search = outside_agency_search_count / novi_search_count
 
 # State and county shares use outside-agency searches with an identified state.
+# TODO: Manual review found no Michigan agencies among these unresolved labels.
+# Include their searches in both outside-area numerators and the denominator
+# without requiring a specific state assignment.
 state_searches = agency_state_breakdown
+guide_unknown_state_labels = int(state_searches.loc[
+    state_searches.state_group.eq('Unknown / multistate / federal'), 'agency_labels'
+].sum())
 outside_searches_unknown_state_count = int(state_searches.loc[
     state_searches.state_group.eq('Unknown / multistate / federal'), 'search_rows'
 ].sum())
@@ -582,7 +588,7 @@ figman.render(fig, 'outside_agency_searches_by_state')
 #
 # We used the main export of the [Flock Network Audit Log](#flock-network-audit-log) and applied the same local-date window as in Section 1. We counted rows with a nonblank organization label other than `{LOCAL_AGENCY_LABEL}` as outside searches. We checked for shared search IDs across the two audit logs and kept {LOCALITY_NAME}’s own searches sourced from the Organization Audit Log. The outside share is the outside count divided by the sum of the {LOCALITY_NAME} and outside counts. The search ratio is the outside count divided by the {LOCALITY_NAME} count.
 #
-# For the geographic comparisons, we grouped searches by the organization label Flock supplied. We used the [Agency geography lookup](#agency-geography-lookup) where available and otherwise inferred the state from the agency label when possible. The classification describes the agency’s home jurisdiction. For the Oakland County comparison we assumed the reviewed list included every Oakland County agency in the data. We counted the searches of the reviewed Oakland County agencies in the county total. Both geography percentages use outside searches with an identified state as the denominator. In the August comparison, 29,510 searches across 19 agency labels fell in the unknown, multistate, or federal group and were excluded from those percentages. The outside-Oakland numerator is that denominator minus the reviewed Oakland County total, so statewide Michigan agencies contribute to the outside-Oakland share.
+# For the geographic comparisons, we grouped searches by the organization label Flock supplied. We used the [Agency geography lookup](#agency-geography-lookup) where available and otherwise inferred the state from the agency label when possible. The classification describes the agency’s home jurisdiction. For the {HOME_COUNTY} comparison we assumed the reviewed list included every {HOME_COUNTY} agency in the data. We counted the searches of the reviewed {HOME_COUNTY} agencies in the county total. Both geography percentages use outside searches with an identified state as the denominator. {guide_unknown_state_labels:,} agencies were omitted from these percentages because our parser could not identify their state. The outside-county numerator is that denominator minus the reviewed {HOME_COUNTY} total, so statewide {HOME_STATE} agencies contribute to the outside-county share.
 
 # %% [markdown]
 #
