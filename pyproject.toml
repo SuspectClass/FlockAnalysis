@@ -16,7 +16,7 @@ dependencies = [
 ]
 
 [project.scripts]
-notebook-baseline = "flock.baseline_adapter:FlockBaselineAdapter.main"
+notebook-baseline = "flock.template_snapshot.snapshot_cli:main"
 
 [tool.poetry]
 packages = [{ include = "flock" }]
@@ -54,7 +54,7 @@ markers = [
 ]
 
 [tool.ruff]
-extend-exclude = [".notebook-baselines", "tmp", "*.ipynb"]
+extend-exclude = [".notebook-baselines", ".snapshots", "tmp", "*.ipynb"]
 
 [tool.ruff.lint]
 select = ["F"]
@@ -90,12 +90,13 @@ versions = "python scripts/project_tasks.py versions"
 misuse-workflow = "python scripts/misuse_workflow.py all"
 prepare-article-review = "python scripts/misuse_workflow.py prepare-article-review"
 import-article-review = "python scripts/misuse_workflow.py import-article-review"
+snapshot = "notebook-baseline"
 baseline = "notebook-baseline repeat"
 baseline-capture = "notebook-baseline capture"
 baseline-compare = "notebook-baseline compare"
 baseline-verify = "notebook-baseline verify"
-baseline-self-test = "notebook-baseline self-test"
-baseline-html = "notebook-baseline html"
+baseline-self-test = "python -m flock.template_snapshot.self_test_cli"
+baseline-html = "notebook-baseline compare --open"
 baseline-cleanup = "notebook-baseline cleanup"
 research-batch = "python scripts/flock_research_pipeline.py run"
 research-status = "python scripts/flock_research_batch.py status"

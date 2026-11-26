@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from flock.baseline_adapter import FlockBaselineAdapter
+from flock.template_snapshot.snapshot_adapter import SnapshotAdapter
 
 
 pytestmark = pytest.mark.integration
@@ -18,13 +18,16 @@ pytestmark = pytest.mark.integration
 )
 def test_notebook_executes_and_exports_both_commentary_modes(tmp_path: Path) -> None:
     baseline = tmp_path / "papermill-baseline"
-    FlockBaselineAdapter().capture(baseline, os.environ.get("FLOCK_PAPERMILL_KERNEL", "flockdata"))
+    root = Path(__file__).resolve().parents[1]
+    SnapshotAdapter(root).capture(baseline, os.environ.get("FLOCK_PAPERMILL_KERNEL", "flockdata"))
 
     manifest = json.loads((baseline / "manifest.json").read_text(encoding="utf-8"))
-    assert set(manifest["runs"]) == {"commentary-on", "commentary-off"}
+    assert set(manifest["runs"]) == {
+        "novi-analysis/commentary-on", "novi-analysis/commentary-off",
+    }
     for mode in manifest["runs"]:
         run = baseline / mode
-        assert (run / "executed.ipynb").is_file()
+        assert (run / "notebooks" / "novi_flock_data_analysis.ipynb").is_file()
         exports = run / "exports"
         assert (exports / "Novi_Flock_Analysis.md").is_file()
         assert (exports / "Novi_Flock_Analysis.docx").is_file()
