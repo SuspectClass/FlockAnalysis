@@ -109,11 +109,10 @@ class SnapshotAdapter(BaselineRunner):
     def source_inputs(self):
         data = self.data_dir
         return [
-            *(path for path in (data / "novi").glob("*") if path.is_file()),
+            *(path for path in sorted((data / "novi").rglob("*")) if path.is_file()),
             data / "supplemental_agency_data.csv",
             data / "ij_alpr_abuse_all_2026_10_27.csv",
             data / "derived" / "misuse_notebook_input.csv",
-            *sorted((data / "novi" / "foia").glob("N*.md")),
         ]
 
     @property
