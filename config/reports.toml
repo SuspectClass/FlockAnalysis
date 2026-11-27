@@ -21,3 +21,7 @@ environment = { FLOCK_INCLUDE_COMMENTARY = "false" }
 [snapshot]
 png = "pixels"
 tsv = "unordered"
+
+[snapshot.cleanup]
+enabled = true
+keep_newest = 5

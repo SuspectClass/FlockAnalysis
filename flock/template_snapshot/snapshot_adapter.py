@@ -42,7 +42,17 @@ class SnapshotAdapter(BaselineRunner):
             raise ValueError("Report config must be inside the project root")
         with self.config_path.open("rb") as stream:
             data = tomllib.load(stream)
-        self.comparison_policy = {"png": "pixels", "tsv": "ordered", **data.get("snapshot", {})}
+        snapshot_config = dict(data.get("snapshot", {}))
+        retention = snapshot_config.pop("cleanup", {})
+        if (set(retention) - {"enabled", "keep_newest"}
+                or not isinstance(retention.get("enabled", False), bool)
+                or not isinstance(retention.get("keep_newest", 5), int)
+                or isinstance(retention.get("keep_newest", 5), bool)
+                or retention.get("keep_newest", 5) < 0):
+            raise ValueError("[snapshot.cleanup] accepts enabled = true|false and keep_newest = <non-negative integer>")
+        self.cleanup_enabled = retention.get("enabled", False)
+        self.cleanup_keep = retention.get("keep_newest", 5)
+        self.comparison_policy = {"png": "pixels", "tsv": "ordered", **snapshot_config}
         if (set(self.comparison_policy) != {"png", "tsv"}
                 or self.comparison_policy["png"] not in {"pixels", "bytes"}
                 or self.comparison_policy["tsv"] not in {"ordered", "unordered", "bytes"}):

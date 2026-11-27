@@ -320,11 +320,17 @@ poetry run poe snapshot verify
 poetry run poe snapshot compare --open
 poetry run poe snapshot accept
 poetry run poe snapshot cleanup                 # Preview only
-poetry run poe snapshot cleanup --apply --keep 5
+poetry run poe snapshot cleanup --apply --keep-newest 5
 ```
 
-Snapshots are immutable captures under `.snapshots/`; `latest` moves after a
-successful capture and `accepted` moves only when explicitly accepted. The snapshot
+Automatic cleanup runs after successful captures and repeats. It keeps the newest
+five captures plus `latest`, `accepted`, and any paths named for that operation.
+Use `--no-cleanup` to preserve every capture for one run, or `--cleanup
+--keep-newest N` to override the retention count. The cleanup command itself previews
+by default and deletes only with `--apply`.
+
+Snapshots are captures under `.snapshots/`; `latest` moves after a successful
+capture and `accepted` moves only when explicitly accepted. The snapshot
 preserves the source tree and exact input bytes, records their hashes and runtime
 identity, retains executed notebooks, and validates required exports. Keep captures
 local; they contain private data and executed reports. Old `.notebook-baselines/`
