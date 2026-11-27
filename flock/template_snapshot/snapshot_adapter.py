@@ -168,7 +168,7 @@ class SnapshotAdapter(BaselineRunner):
             "JUPYTER_RUNTIME_DIR": str(mirror / "jupyter-runtime"),
             "IPYTHONDIR": str(mirror / "ipython"),
             "MPLCONFIGDIR": str(mirror / "matplotlib"),
-            "MPLBACKEND": "Agg",
+            "MPLBACKEND": "module://matplotlib_inline.backend_inline",
             "PYTHONPATH": code + (os.pathsep + os.environ["PYTHONPATH"] if os.environ.get("PYTHONPATH") else ""),
         }
 
@@ -274,6 +274,7 @@ class SnapshotAdapter(BaselineRunner):
             "snapshot_format": "copied-runner-1",
             "config": self.config,
             "comparison_policy": self.comparison_policy,
+            "input_root_relative": self.data_dir.relative_to(self.base_dir).as_posix(),
             "selection": {"report": self.selected_report, "mode": self.selected_mode},
             "preserved": {
                 "source": {path.relative_to(self.root).as_posix(): self.sha256(path) for path in sources},
@@ -299,7 +300,7 @@ class SnapshotAdapter(BaselineRunner):
         if data.get("software", {}).get("poetry_lock_sha256") != data["preserved"]["source"].get("poetry.lock"):
             raise ValueError("Lockfile metadata differs from preserved source")
         if data["inputs"] != {
-            str(Path("data") / name): digest
+            str(Path(data["input_root_relative"]) / name): digest
             for name, digest in data["preserved"]["data"].items()
         }:
             raise ValueError("Recorded inputs differ from preserved input inventory")
