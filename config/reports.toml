@@ -4,6 +4,12 @@ source = "novi_flock_data_analysis.py"
 slug = "Novi_Flock_Analysis"
 title = "Flock Data Analysis"
 input_root = "../data"
+inputs = [
+    "novi/**/*",
+    "supplemental_agency_data.csv",
+    "ij_alpr_abuse_all_2026_10_27.csv",
+    "derived/misuse_notebook_input.csv",
+]
 
 [reports.parameters]
 INCLUDE_COMMENTARY = true

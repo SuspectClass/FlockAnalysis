@@ -12,21 +12,9 @@ import subprocess
 import sys
 import tempfile
 import tomllib
-import xml.etree.ElementTree as ET
-import zipfile
 
-from .baseline_runner import BaselineRunner
+from .snapshot_base import SnapshotBase, parse_snapshot_settings
 from ..report_contract import REQUIRED_ARTIFACTS
-
-
-SAVED_DIR = "saved"
-
-
-def describe_input_changes(before, after):
-    """One line per input whose recorded hash differs between two captures."""
-    before, after = before or {}, after or {}
-    return [f"{name} ({'added' if name not in before else 'removed' if name not in after else 'changed'})"
-            for name in sorted(set(before) | set(after)) if before.get(name) != after.get(name)]
 
 
 @dataclass(frozen=True)
@@ -36,12 +24,13 @@ class Report:
     slug: str
     title: str
     input_root: str
+    inputs: tuple[str, ...]
     parameters: dict
     modes: dict
     required_artifacts: tuple[str, ...] = REQUIRED_ARTIFACTS
 
 
-class SnapshotAdapter(BaselineRunner):
+class SnapshotAdapter(SnapshotBase):
     """Bind the shared runner to FlockData's report, inputs, and export contract."""
 
     def __init__(self, root: Path, config="config/reports.toml", report=None, mode=None):
@@ -52,25 +41,13 @@ class SnapshotAdapter(BaselineRunner):
             raise ValueError("Report config must be inside the project root")
         with self.config_path.open("rb") as stream:
             data = tomllib.load(stream)
-        snapshot_config = dict(data.get("snapshot", {}))
-        retention = snapshot_config.pop("cleanup", {})
-        if (set(retention) - {"enabled", "keep_newest"}
-                or not isinstance(retention.get("enabled", False), bool)
-                or not isinstance(retention.get("keep_newest", 5), int)
-                or isinstance(retention.get("keep_newest", 5), bool)
-                or retention.get("keep_newest", 5) < 0):
-            raise ValueError("[snapshot.cleanup] accepts enabled = true|false and keep_newest = <non-negative integer>")
-        self.cleanup_enabled = retention.get("enabled", False)
-        self.cleanup_keep = retention.get("keep_newest", 5)
-        self.comparison_policy = {"png": "pixels", "tsv": "ordered", **snapshot_config}
-        if (set(self.comparison_policy) != {"png", "tsv"}
-                or self.comparison_policy["png"] not in {"pixels", "bytes"}
-                or self.comparison_policy["tsv"] not in {"ordered", "unordered", "bytes"}):
-            raise ValueError("Snapshot policy requires png=pixels|bytes and tsv=ordered|unordered|bytes")
+        (self.comparison_policy, self.cleanup_enabled,
+         self.cleanup_keep) = parse_snapshot_settings(data.get("snapshot", {}))
 
         reports = [Report(
             id=entry["id"], source=entry["source"], slug=entry["slug"], title=entry["title"],
-            input_root=entry["input_root"], parameters=entry.get("parameters", {}),
+            input_root=entry["input_root"], inputs=tuple(entry.get("inputs", ())),
+            parameters=entry.get("parameters", {}),
             modes=entry.get("modes", {}),
         ) for entry in data.get("reports", [])]
         if not reports:
@@ -128,19 +105,14 @@ class SnapshotAdapter(BaselineRunner):
     @property
     def source_inputs(self):
         data = self.data_dir
-        return [
-            *(path for path in sorted((data / "novi").rglob("*")) if path.is_file()),
-            data / "supplemental_agency_data.csv",
-            data / "ij_alpr_abuse_all_2026_10_27.csv",
-            data / "derived" / "misuse_notebook_input.csv",
-        ]
-
-    @property
-    def copy_ignore(self):
-        return shutil.ignore_patterns(
-            ".git", ".venv", "__pycache__", ".pytest_cache", "tmp", ".snapshots",
-            ".notebook-baselines", "*.pyc", "novi_flock_data_analysis.ipynb",
-        )
+        files = set()
+        for report in self.reports:
+            for pattern in report.inputs:
+                matches = [path for path in data.glob(pattern) if path.is_file()]
+                if not matches:
+                    raise FileNotFoundError(f"Configured input pattern has no files: {pattern}")
+                files.update(matches)
+        return sorted(files)
 
     @property
     def run_modes(self):
@@ -159,6 +131,24 @@ class SnapshotAdapter(BaselineRunner):
     def required_exports_for_mode(self, label):
         return self.members[label][0].required_artifacts
 
+    def code_files(self):
+        fixed = (
+            "AGENTS.md", "EXPORTS.md", "README.md", "jupytext.toml", "poetry.lock", "pyproject.toml",
+            "config/reports.toml", "novi_flock_data_analysis.py", "scripts/export_report.py",
+        )
+        candidates = [self.root / name for name in fixed]
+        candidates.extend((self.root / "flock").rglob("*.py"))
+        candidates.extend((self.root / "flock" / "template_snapshot" / "assets").glob("*"))
+        try:
+            tracked = set(subprocess.check_output(
+                ["git", "ls-files", "-z"], cwd=self.root, stderr=subprocess.DEVNULL,
+            ).decode().split("\0"))
+        except (OSError, subprocess.CalledProcessError):
+            tracked = None
+        files = {path.resolve() for path in candidates if path.is_file()
+                 and (tracked is None or path.relative_to(self.root).as_posix() in tracked)}
+        return sorted(files)
+
     @property
     def diff_assets_dir(self):
         return Path(__file__).parent / "assets"
@@ -166,7 +156,8 @@ class SnapshotAdapter(BaselineRunner):
     @property
     def self_test_report(self):
         label = next(iter(self.members))
-        return Path(label) / "exports" / "Novi_Flock_Analysis.md"
+        report = self.members[label][0]
+        return Path(label) / "exports" / f"{report.slug}.md"
 
     @property
     def kernel_env_var(self):
@@ -192,6 +183,7 @@ class SnapshotAdapter(BaselineRunner):
     def execution_environment(self, mirror):
         code = str(mirror / "code")
         return {
+            "JUPYTER_PATH": str(mirror / "jupyter"),
             "JUPYTER_RUNTIME_DIR": str(mirror / "jupyter-runtime"),
             "IPYTHONDIR": str(mirror / "ipython"),
             "MPLCONFIGDIR": str(mirror / "matplotlib"),
@@ -202,12 +194,28 @@ class SnapshotAdapter(BaselineRunner):
     def make_mirror(self, root):
         mirror = root / "project"
         code_copy = mirror / "code"
-        shutil.copytree(self.code_dir, code_copy, ignore=self.copy_ignore)
-        current = self._source_and_input_hashes()
-        if not hasattr(self, "_capture_hashes"):
-            self._capture_hashes = current
-        elif current != self._capture_hashes:
-            raise RuntimeError("Source or input files changed between snapshot modes")
+        code_copy.mkdir(parents=True)
+        for source in self.code_files():
+            target = code_copy / source.relative_to(self.root)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, target)
+        self.record_stable_state()
+        kernel_dir = mirror / "jupyter" / "kernels" / self.default_kernel_name
+        kernel_dir.mkdir(parents=True)
+        kernel_environment = {
+            "IPYTHONDIR": str(mirror / "ipython"),
+            "MPLBACKEND": "module://matplotlib_inline.backend_inline",
+            "MPLCONFIGDIR": str(mirror / "matplotlib"),
+            "PYTHONDONTWRITEBYTECODE": "1",
+        }
+        (kernel_dir / "kernel.json").write_text(json.dumps({
+            "argv": [sys.executable, "-m", "flock.kernel", "-f", "{connection_file}"],
+            "display_name": "FlockData snapshot environment",
+            "language": "python",
+            "env": kernel_environment,
+        }, indent=2) + "\n", encoding="utf-8")
+        for name in ("jupyter-runtime", "ipython", "matplotlib"):
+            (mirror / name).mkdir(parents=True, exist_ok=True)
         self.exports_directory(mirror).mkdir(parents=True)
         return mirror
 
@@ -228,8 +236,9 @@ class SnapshotAdapter(BaselineRunner):
         )
 
     def linked_report_images(self, run):
-        report = run / "exports" / "Novi_Flock_Analysis.md"
-        if not report.is_file():
+        report = next((run / "exports" / f"{entry.slug}.md"
+                       for entry in self.reports if (run / "exports" / f"{entry.slug}.md").is_file()), None)
+        if report is None:
             return set()
         import re
         return {
@@ -254,119 +263,11 @@ class SnapshotAdapter(BaselineRunner):
             return {"bytes", "sha256"}
         return set()
 
-    def _artifact_value(self, path):
-        if path.suffix.lower() in {".png", ".tsv"} and self.comparison_policy[path.suffix.lower()[1:]] == "bytes":
-            return path.read_bytes()
-        if path.suffix.lower() == ".docx":
-            with zipfile.ZipFile(path) as archive:
-                return {name: self._normalized_member(name, archive.read(name))
-                        for name in sorted(set(archive.namelist()))}
-        return super()._artifact_value(path)
-
-    def _normalized_member(self, name, data):
-        from .baseline_runner import _normalized_member
-        return _normalized_member(name, data, self.ignored_zip_xml_fields)
-
-    def _source_files(self):
-        ignored = {".git", ".venv", "__pycache__", ".pytest_cache", "tmp",
-                   ".snapshots", ".notebook-baselines", ".mypy_cache", ".ruff_cache"}
-        return [path for path in self.root.rglob("*") if path.is_file()
-                and not any(part in ignored for part in path.relative_to(self.root).parts)
-                and path.suffix not in {".ipynb", ".pyc"}]
-
-    def _source_and_input_hashes(self):
-        return {
-            "code_hashes": {path.relative_to(self.root).as_posix(): self.sha256(path)
-                            for path in self._source_files()},
-            "inputs": {str(path.relative_to(self.base_dir)): self.sha256(path)
-                       for path in self.source_inputs},
-        }
-
-    def saved_file_names(self, root):
-        lockfile = ["poetry.lock"] if (root / "poetry.lock").is_file() else []
-        return [self.config, *lockfile]
-
-    def check_stable_and_save_config(self, mirror, snapshot):
-        """Keep config/lockfile and fail if source or inputs changed during execution."""
-        for name in self.saved_file_names(mirror / "code"):
-            saved, used = snapshot / SAVED_DIR / name, mirror / "code" / name
-            if saved.exists():
-                if self.sha256(saved) != self.sha256(used):
-                    raise RuntimeError(f"{name} changed between snapshot modes")
-            else:
-                saved.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(used, saved)
-        if self._source_and_input_hashes() != self._capture_hashes:
-            raise RuntimeError("Source or input files changed during snapshot execution")
-
-    def capture_metadata(self):
-        source_and_inputs = self._source_and_input_hashes()
-        return {
-            "snapshot_format": "copied-runner-2",
-            "config": self.config,
-            "comparison_policy": self.comparison_policy,
-            "input_root_relative": self.data_dir.relative_to(self.base_dir).as_posix(),
-            "selection": {"report": self.selected_report, "mode": self.selected_mode},
-            "saved_files": {name: self.sha256(self.root / name) for name in self.saved_file_names(self.root)},
-            **source_and_inputs,
-        }
-
     def verify(self, destination):
         data = json.loads((destination / "manifest.json").read_text(encoding="utf-8"))
         if data.get("snapshot_format") != "copied-runner-2":
             raise ValueError("Not a snapshot produced by the template runner")
-        saved_root = destination / SAVED_DIR
-        actual = {path.relative_to(saved_root).as_posix(): self.sha256(path)
-                  for path in saved_root.rglob("*") if path.is_file()}
-        if actual != data["saved_files"]:
-            raise ValueError("Saved config/lockfile changed")
-        saved_source = data["code_hashes"]
-        saved = SnapshotAdapter(saved_root, data["config"], **data["selection"])
-        if data.get("comparison_policy") != saved.comparison_policy:
-            raise ValueError("Recorded comparison policy differs from saved configuration")
-        if data.get("software", {}).get("poetry_lock_sha256") != saved_source.get("poetry.lock"):
-            raise ValueError("Lockfile metadata differs from recorded source")
-        for path in destination.rglob("*"):
-            if path.is_symlink():
-                raise ValueError("Symlinks are not allowed inside snapshot evidence")
-        for label, record in data["runs"].items():
-            run = destination / label
-            actual = {path.relative_to(run).as_posix(): self.sha256(path)
-                      for path in run.rglob("*") if path.is_file()}
-            if actual != record["artifact_sha256"]:
-                raise ValueError(f"Snapshot artifacts or notebooks changed: {label}")
-            for name in saved.required_exports_for_mode(label):
-                artifact = run / "exports" / name
-                if not artifact.is_file() or not artifact.stat().st_size:
-                    raise ValueError(f"Required export is missing or empty: {name}")
-                try:
-                    saved._artifact_value(artifact)
-                except (OSError, ValueError, zipfile.BadZipFile, ET.ParseError, SyntaxError) as error:
-                    raise ValueError(f"Unreadable declared artifact: {name}") from error
-        result = BaselineRunner.verify(saved, destination)
-        current = {name: ("missing" if not (self.base_dir / name).is_file() else
-                          "changed" if self.sha256(self.base_dir / name) != value else "same")
-                   for name, value in data.get("inputs", {}).items()}
-        result["inputs_current"] = {
-            "matches": all(value == "same" for value in current.values()),
-            "changed": sorted(name for name, value in current.items() if value == "changed"),
-            "missing": sorted(name for name, value in current.items() if value == "missing"),
-        }
-        return result
-
-    def compare(self, baseline, candidate):
-        self.verify(baseline)
-        self.verify(candidate)
-        return BaselineRunner.compare(self, baseline, candidate)
-
-    def review_warning(self, baseline, candidate):
-        left = json.loads((baseline / "manifest.json").read_text(encoding="utf-8")).get("inputs")
-        right = json.loads((candidate / "manifest.json").read_text(encoding="utf-8")).get("inputs")
-        changes = describe_input_changes(left, right)
-        if not changes:
-            return None
-        return ("INPUT FILES DIFFER: the baseline and the candidate were captured from different input "
-                "files. Output differences below may come from this data change, not from code.", changes)
+        return super().verify(destination)
 
     def validate_cleanup(self, capture):
         self.verify(capture)

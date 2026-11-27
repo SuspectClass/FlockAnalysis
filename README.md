@@ -293,14 +293,15 @@ Run `poetry run poe test` and execute the notebook after updating its source or 
 
 FlockData uses the snapshot runner copied from DataNotebookTemplate, with project
 settings in `config/reports.toml` and its adapter in
-`flock/template_snapshot/snapshot_adapter.py`. The shared runner core is copied
-verbatim from template commit `4991ba3463fd5f5bd431b852bd259e159b2e1368`; the
-`no-input-copy` and `snapshot-auto-cleanup` changes come from template commits
-`ce25077` and `1b7539c`. Flock-specific paths and notebook parameters live in the
-adapter. Keep the template repository as the source of future shared changes. Do
-not patch the vendored core unless the change is also planned for contribution
-upstream. The source template is not a runtime dependency and is not modified by
-this integration.
+`flock/template_snapshot/snapshot_adapter.py`. The shared runner core matches
+DataNotebookTemplate commit `20ca332`; the snapshot base and kernel are copied from
+`30c7d11`. The no-input and auto-cleanup features came from template commits
+`ce25077` and `1b7539c`. Flock-specific source selection, input paths and notebook
+parameters live in the adapter. Vendored feature provenance is tracked in
+`docs/VENDORED_FEATURES.md`. Keep the template repository as the source of future
+shared changes. Do not patch the vendored core unless the change is also planned
+for contribution upstream. The source template is not a runtime dependency and is
+not modified by this integration.
 
 All reports and configured modes run from the shared CLI. The FlockData report
 keeps its commentary-on and commentary-off modes. To capture a first baseline:
@@ -343,10 +344,12 @@ snapshot format are not supported by the new verifier; capture a new baseline.
 Keep captures local; they contain private report outputs and executed notebooks.
 Old `.notebook-baselines/` captures are not migrated into the snapshot format.
 
-The HTML review is self-contained and compares report text, analytical exports,
-report-linked figures, and Office package contents. PNGs compare by pixels; TSV row
-order is ignored. For `source_manifest.tsv`, byte counts and input hashes are
-excluded from table equality while the original input hashes remain in provenance.
+Each snapshot execution uses a run-local offline kernel spec that invokes the
+current project interpreter. The HTML review is self-contained and compares report
+text, analytical exports, report-linked figures, and Office package contents. PNGs
+compare by pixels; TSV row order is ignored. For `source_manifest.tsv`, byte counts
+and input hashes are excluded from table equality while the original input hashes
+remain in provenance.
 The standalone duplicate PNG copies are omitted when the report already links to
 the figure. Provenance changes appear separately from output changes. A differing
 output exits with status 1; execution or evidence errors exit with status 2.
