@@ -6,6 +6,7 @@ title = "Flock Data Analysis"
 input_root = "../data"
 
 [reports.parameters]
+INCLUDE_COMMENTARY = true
 INPUT_DIR = "../data"
 OUTPUT_DIR = "../exports/novi-analysis"
 
