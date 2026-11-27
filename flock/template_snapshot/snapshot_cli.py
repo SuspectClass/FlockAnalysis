@@ -9,7 +9,7 @@ import sys
 import uuid
 import webbrowser
 
-from .snapshot_adapter import SnapshotAdapter
+from .snapshot_adapter import SnapshotAdapter, describe_input_changes
 
 
 # Long help text lives here: `snapshot help [command]` is the command reference.
@@ -30,9 +30,10 @@ only after a complete, verified capture; a failed capture keeps its workspace fo
 diagnosis and moves nothing. --report runs one report (all its modes), --mode one
 of its modes. With neither, every report and mode in config/reports.toml runs.""",
     "verify": """\
-Checks source/input inventories, notebook and artifact hashes, expected report/mode
-coverage, parameters, notebook errors and required artifacts against the preserved
-registry. PATH defaults to `latest`.""",
+Checks saved config/lockfile, notebook and artifact hashes, expected report/mode
+coverage, parameters, notebook errors and required artifacts. PATH defaults to
+`latest`. If current inputs no longer match the recorded hashes, a warning is printed
+to stderr; verification itself still succeeds.""",
     "compare": """\
 With no paths, compares `accepted` → `latest`; with two, compares those captures
 (one path is an error). Always writes JSON and an offline HTML review, and prints
@@ -40,7 +41,9 @@ the HTML path; --output chooses where. If the candidate is also the accepted
 capture, the review goes under .snapshots/reviews/ so accepted evidence is not
 changed. Packages (DOCX, PPTX, XLSX, any ZIP) compare member by member, ignoring
 only the timestamps in docProps/core.xml; those show as CLOSE ENOUGH, not changes.
-Runtime/input/source provenance differences are reported separately from outputs.""",
+Runtime/input/source provenance differences are reported separately from outputs.
+When captures used different inputs, the HTML review shows a warning above the
+change list.""",
     "accept": """\
 Moves `accepted` to PATH (default `latest`) after verifying it; never executes
 anything. PATH must be inside .snapshots/. Each acceptance is appended to
@@ -176,6 +179,9 @@ def main(argv=None):
                         except (OSError, ValueError, RuntimeError, KeyError) as error:
                             result["cleanup"] = {"error": f"{type(error).__name__}: {error}", "removed": []}
         print(json.dumps(result, indent=2))
+        warning = input_warning(args.command, result)
+        if warning:
+            print(warning, file=sys.stderr)
         if result.get("cleanup", {}).get("error"):
             print("Cleanup failed; nothing was deleted. The capture itself completed.", file=sys.stderr)
             return 2
@@ -185,6 +191,29 @@ def main(argv=None):
     except (OSError, ValueError, RuntimeError, KeyError, TypeError, subprocess.CalledProcessError) as error:
         print(f"{type(error).__name__}: {error}", file=sys.stderr)
         return 2
+
+
+def input_warning(command, result):
+    """A loud message when input files differ, since that explains many other failures."""
+    if command == "verify":
+        current = result.get("inputs_current", {})
+        names = [*current.get("changed", []), *current.get("missing", [])]
+        if current.get("matches", True):
+            return None
+        lines = [f"{name} ({'missing' if name in current['missing'] else 'changed'})" for name in names]
+        what = ("The input files on disk are NOT the ones this snapshot was captured from:", lines,
+                "The snapshot itself verified fine. Re-running it, or comparing a new capture with it,\n"
+                "will differ because of this data, not because of code.")
+    else:
+        pair = result.get("provenance", {}).get("inputs")
+        if not pair:
+            return None
+        lines = describe_input_changes(pair["baseline"], pair["candidate"])
+        what = ("The baseline and the candidate were captured from DIFFERENT input files:", lines,
+                "Differences in outputs below may come from this data change, not from code.")
+    bar = "!" * 78
+    return "\n".join([bar, "!! INPUT FILES DIFFER", bar, what[0],
+                     *("  - " + line for line in what[1]), "", what[2], bar])
 
 
 def compare_and_review(adapter, baseline, candidate, output=None):

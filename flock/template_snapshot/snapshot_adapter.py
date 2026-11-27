@@ -19,6 +19,16 @@ from .baseline_runner import BaselineRunner
 from ..report_contract import REQUIRED_ARTIFACTS
 
 
+SAVED_DIR = "saved"
+
+
+def describe_input_changes(before, after):
+    """One line per input whose recorded hash differs between two captures."""
+    before, after = before or {}, after or {}
+    return [f"{name} ({'added' if name not in before else 'removed' if name not in after else 'changed'})"
+            for name in sorted(set(before) | set(after)) if before.get(name) != after.get(name)]
+
+
 @dataclass(frozen=True)
 class Report:
     id: str
@@ -134,8 +144,13 @@ class SnapshotAdapter(BaselineRunner):
 
     @property
     def run_modes(self):
-        return {label: {"parameters": params, "environment": environment}
-                for label, (_, params, environment) in self.members.items()}
+        return {
+            label: {
+                "parameters": {name: value for name, value in params.items() if name != "INPUT_DIR"},
+                "environment": environment,
+            }
+            for label, (_, params, environment) in self.members.items()
+        }
 
     @property
     def required_exports(self):
@@ -166,8 +181,10 @@ class SnapshotAdapter(BaselineRunner):
         return ((self.root / report.source, Path(report.source).with_suffix(".ipynb").name),)
 
     def notebook_parameters(self, label, notebook_path, mirror):
+        report = self.members[label][0]
         params = self.run_modes[label]["parameters"]
-        return {**params, "TEMPLATE_NOTEBOOK_PATH": str(notebook_path)}
+        return {**params, "INPUT_DIR": str((self.root / report.input_root).resolve()),
+                "TEMPLATE_NOTEBOOK_PATH": str(notebook_path)}
 
     def execution_options(self, mirror):
         return {"execution_timeout": 300, "start_timeout": 60, "progress_bar": False}
@@ -186,12 +203,11 @@ class SnapshotAdapter(BaselineRunner):
         mirror = root / "project"
         code_copy = mirror / "code"
         shutil.copytree(self.code_dir, code_copy, ignore=self.copy_ignore)
-        data_copy = mirror / "data"
-        for source in self.source_inputs:
-            relative = source.relative_to(self.data_dir)
-            target = data_copy / relative
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(source, target)
+        current = self._source_and_input_hashes()
+        if not hasattr(self, "_capture_hashes"):
+            self._capture_hashes = current
+        elif current != self._capture_hashes:
+            raise RuntimeError("Source or input files changed between snapshot modes")
         self.exports_directory(mirror).mkdir(parents=True)
         return mirror
 
@@ -251,69 +267,65 @@ class SnapshotAdapter(BaselineRunner):
         from .baseline_runner import _normalized_member
         return _normalized_member(name, data, self.ignored_zip_xml_fields)
 
-    def preserve_snapshot(self, mirror, snapshot):
-        for name, source in (("source", mirror / "code"), ("data", mirror / "data")):
-            dest = snapshot / "preserved" / name
-            files = [path for path in source.rglob("*")
-                     if path.is_file()
-                     and (name != "source" or (
-                         path.suffix not in {".ipynb", ".pyc"}
-                         and not any(part in {"__pycache__", ".pytest_cache", "tmp"}
-                                     for part in path.relative_to(source).parts)
-                     ))]
-            hashes = {path.relative_to(source).as_posix(): self.sha256(path) for path in files}
-            if dest.exists():
-                actual = {path.relative_to(dest).as_posix(): self.sha256(path)
-                          for path in dest.rglob("*") if path.is_file()}
-                if actual != hashes:
-                    raise RuntimeError(f"{name.capitalize()} changed between report modes")
+    def _source_files(self):
+        ignored = {".git", ".venv", "__pycache__", ".pytest_cache", "tmp",
+                   ".snapshots", ".notebook-baselines", ".mypy_cache", ".ruff_cache"}
+        return [path for path in self.root.rglob("*") if path.is_file()
+                and not any(part in ignored for part in path.relative_to(self.root).parts)
+                and path.suffix not in {".ipynb", ".pyc"}]
+
+    def _source_and_input_hashes(self):
+        return {
+            "code_hashes": {path.relative_to(self.root).as_posix(): self.sha256(path)
+                            for path in self._source_files()},
+            "inputs": {str(path.relative_to(self.base_dir)): self.sha256(path)
+                       for path in self.source_inputs},
+        }
+
+    def saved_file_names(self, root):
+        lockfile = ["poetry.lock"] if (root / "poetry.lock").is_file() else []
+        return [self.config, *lockfile]
+
+    def check_stable_and_save_config(self, mirror, snapshot):
+        """Keep config/lockfile and fail if source or inputs changed during execution."""
+        for name in self.saved_file_names(mirror / "code"):
+            saved, used = snapshot / SAVED_DIR / name, mirror / "code" / name
+            if saved.exists():
+                if self.sha256(saved) != self.sha256(used):
+                    raise RuntimeError(f"{name} changed between snapshot modes")
             else:
-                for path in files:
-                    target = dest / path.relative_to(source)
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copy2(path, target)
+                saved.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(used, saved)
+        if self._source_and_input_hashes() != self._capture_hashes:
+            raise RuntimeError("Source or input files changed during snapshot execution")
 
     def capture_metadata(self):
-        ignored = {".git", ".venv", "__pycache__", ".pytest_cache", "tmp",
-                   ".snapshots", ".notebook-baselines"}
-        sources = [path for path in self.root.rglob("*") if path.is_file()
-                   and not any(part in ignored for part in path.relative_to(self.root).parts)
-                   and path.suffix != ".ipynb"
-                   and path.suffix != ".pyc"]
+        source_and_inputs = self._source_and_input_hashes()
         return {
-            "snapshot_format": "copied-runner-1",
+            "snapshot_format": "copied-runner-2",
             "config": self.config,
             "comparison_policy": self.comparison_policy,
             "input_root_relative": self.data_dir.relative_to(self.base_dir).as_posix(),
             "selection": {"report": self.selected_report, "mode": self.selected_mode},
-            "preserved": {
-                "source": {path.relative_to(self.root).as_posix(): self.sha256(path) for path in sources},
-                "data": {path.relative_to(self.data_dir).as_posix(): self.sha256(path)
-                         for path in self.source_inputs},
-            },
+            "saved_files": {name: self.sha256(self.root / name) for name in self.saved_file_names(self.root)},
+            **source_and_inputs,
         }
 
     def verify(self, destination):
         data = json.loads((destination / "manifest.json").read_text(encoding="utf-8"))
-        if data.get("snapshot_format") != "copied-runner-1":
+        if data.get("snapshot_format") != "copied-runner-2":
             raise ValueError("Not a snapshot produced by the template runner")
-        for folder in ("source", "data"):
-            root = destination / "preserved" / folder
-            actual = {path.relative_to(root).as_posix(): self.sha256(path)
-                      for path in root.rglob("*") if path.is_file()}
-            if actual != data["preserved"][folder]:
-                raise ValueError(f"Preserved {folder} inventory or hashes changed")
-        source_root = destination / "preserved" / "source"
-        saved = SnapshotAdapter(source_root, data["config"], **data["selection"])
+        saved_root = destination / SAVED_DIR
+        actual = {path.relative_to(saved_root).as_posix(): self.sha256(path)
+                  for path in saved_root.rglob("*") if path.is_file()}
+        if actual != data["saved_files"]:
+            raise ValueError("Saved config/lockfile changed")
+        saved_source = data["code_hashes"]
+        saved = SnapshotAdapter(saved_root, data["config"], **data["selection"])
         if data.get("comparison_policy") != saved.comparison_policy:
-            raise ValueError("Recorded comparison policy differs from preserved configuration")
-        if data.get("software", {}).get("poetry_lock_sha256") != data["preserved"]["source"].get("poetry.lock"):
-            raise ValueError("Lockfile metadata differs from preserved source")
-        if data["inputs"] != {
-            str(Path(data["input_root_relative"]) / name): digest
-            for name, digest in data["preserved"]["data"].items()
-        }:
-            raise ValueError("Recorded inputs differ from preserved input inventory")
+            raise ValueError("Recorded comparison policy differs from saved configuration")
+        if data.get("software", {}).get("poetry_lock_sha256") != saved_source.get("poetry.lock"):
+            raise ValueError("Lockfile metadata differs from recorded source")
         for path in destination.rglob("*"):
             if path.is_symlink():
                 raise ValueError("Symlinks are not allowed inside snapshot evidence")
@@ -331,12 +343,30 @@ class SnapshotAdapter(BaselineRunner):
                     saved._artifact_value(artifact)
                 except (OSError, ValueError, zipfile.BadZipFile, ET.ParseError, SyntaxError) as error:
                     raise ValueError(f"Unreadable declared artifact: {name}") from error
-        return BaselineRunner.verify(saved, destination)
+        result = BaselineRunner.verify(saved, destination)
+        current = {name: ("missing" if not (self.base_dir / name).is_file() else
+                          "changed" if self.sha256(self.base_dir / name) != value else "same")
+                   for name, value in data.get("inputs", {}).items()}
+        result["inputs_current"] = {
+            "matches": all(value == "same" for value in current.values()),
+            "changed": sorted(name for name, value in current.items() if value == "changed"),
+            "missing": sorted(name for name, value in current.items() if value == "missing"),
+        }
+        return result
 
     def compare(self, baseline, candidate):
         self.verify(baseline)
         self.verify(candidate)
         return BaselineRunner.compare(self, baseline, candidate)
+
+    def review_warning(self, baseline, candidate):
+        left = json.loads((baseline / "manifest.json").read_text(encoding="utf-8")).get("inputs")
+        right = json.loads((candidate / "manifest.json").read_text(encoding="utf-8")).get("inputs")
+        changes = describe_input_changes(left, right)
+        if not changes:
+            return None
+        return ("INPUT FILES DIFFER: the baseline and the candidate were captured from different input "
+                "files. Output differences below may come from this data change, not from code.", changes)
 
     def validate_cleanup(self, capture):
         self.verify(capture)

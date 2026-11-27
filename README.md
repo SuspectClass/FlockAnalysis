@@ -293,12 +293,14 @@ Run `poetry run poe test` and execute the notebook after updating its source or 
 
 FlockData uses the snapshot runner copied from DataNotebookTemplate, with project
 settings in `config/reports.toml` and its adapter in
-`flock/template_snapshot/snapshot_adapter.py`. The copied runner and CLI are kept
-verbatim in `flock/template_snapshot/` from template commit
-`f105fb416a0755cb9b0b99f30d64d9128b267a33`; project changes live in the adapter.
-Keep the template repository as the source of future shared changes. Do not patch
-the vendored core unless the change is also planned for contribution upstream.
-The source template is not a runtime dependency and is not modified by this integration.
+`flock/template_snapshot/snapshot_adapter.py`. The shared runner core is copied
+verbatim from template commit `4991ba3463fd5f5bd431b852bd259e159b2e1368`; the
+`no-input-copy` and `snapshot-auto-cleanup` changes come from template commits
+`ce25077` and `1b7539c`. Flock-specific paths and notebook parameters live in the
+adapter. Keep the template repository as the source of future shared changes. Do
+not patch the vendored core unless the change is also planned for contribution
+upstream. The source template is not a runtime dependency and is not modified by
+this integration.
 
 All reports and configured modes run from the shared CLI. The FlockData report
 keeps its commentary-on and commentary-off modes. To capture a first baseline:
@@ -330,11 +332,16 @@ Use `--no-cleanup` to preserve every capture for one run, or `--cleanup
 by default and deletes only with `--apply`.
 
 Snapshots are captures under `.snapshots/`; `latest` moves after a successful
-capture and `accepted` moves only when explicitly accepted. The snapshot
-preserves the source tree and exact input bytes, records their hashes and runtime
-identity, retains executed notebooks, and validates required exports. Keep captures
-local; they contain private data and executed reports. Old `.notebook-baselines/`
-captures are not migrated into the new format.
+capture and `accepted` moves only when explicitly accepted. New captures save the
+report config and lockfile, record source and input hashes plus runtime identity,
+retain executed notebooks, and validate required exports. Code and inputs are read
+from the working tree during execution; their hashes are checked before and after
+each mode. New captures do not bundle source or input bytes. Verification reports
+whether recorded inputs still match files on disk. Captures made with the previous
+snapshot format are not supported by the new verifier; capture a new baseline.
+
+Keep captures local; they contain private report outputs and executed notebooks.
+Old `.notebook-baselines/` captures are not migrated into the snapshot format.
 
 The HTML review is self-contained and compares report text, analytical exports,
 report-linked figures, and Office package contents. PNGs compare by pixels; TSV row
