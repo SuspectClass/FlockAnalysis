@@ -42,6 +42,10 @@ def absolute_paths(value: object, path: str = "") -> list[str]:
     return [path] if isinstance(value, str) and (value.startswith("/") or value[1:3] == ":\\") else []
 
 
+def new_run_id() -> str:
+    return datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:10]
+
+
 def declared_inputs(patterns: tuple[str, ...], data_dir: Path) -> list[Path]:
     """The files the report's input patterns match under the directory a run actually read."""
     files: set[Path] = set()
@@ -67,7 +71,9 @@ def begin_run(project_root: Path = CODE_DIR, *, config: str = "config/reports.to
     destination = output_folder(SnapshotAdapter(project_root.resolve(), config, report_id), output_dir)
     previous = read_manifest(destination)
     if previous is not None:
+        # The template's failed-run shape: the earlier manifest, status failed, and a failure entry.
         write_manifest(destination, {**previous, "status": FAILED, "failure": {
+            "run_id": new_run_id(), "error_type": "RunNotFinished",
             "message": "a run started and has not finished; the files may be from different runs",
             "at": datetime.now(timezone.utc).isoformat()}})
     return destination
@@ -94,7 +100,7 @@ def seal(project_root: Path = CODE_DIR, *, config: str = "config/reports.toml",
     lock = root / "poetry.lock"
     manifest = {
         "schema_version": 3, "kind": "run",
-        "run_id": datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:10],
+        "run_id": new_run_id(),
         "created_at": datetime.now(timezone.utc).isoformat(),
         "status": COMPLETE, "report_id": report.id, "report_config": config,
         "inputs": {path.relative_to(data_dir).as_posix(): file_digest(path) for path in input_files},

@@ -107,6 +107,7 @@ def test_a_run_that_starts_marks_the_old_manifest_failed_until_it_is_sealed(proj
     begin_run(root, report_id="demo")
     started = read_manifest(out)
     assert started["status"] == FAILED and "has not finished" in started["failure"]["message"]
+    assert set(started["failure"]) == {"run_id", "error_type", "message", "at"}  # the template's failure shape
     assert started["artifacts"]  # the earlier record is kept for diagnosis
     seal(root, report_id="demo", skip_git=True)  # the run finished
     sealed = read_manifest(out)
