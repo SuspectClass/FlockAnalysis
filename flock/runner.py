@@ -16,13 +16,13 @@ from jupyter_client.kernelspec import KernelSpecManager
 import papermill
 
 from .agreements import ROSTER
-from .config import BASE_DIR, CODE_DIR, DATASET_FILES, SUPPLEMENTAL_AGENCY_DATA
+from .config import BASE_DIR, CODE_DIR, DATASET_FILES, PROJECT_ROOT, SUPPLEMENTAL_AGENCY_DATA
 from .report_export import write_report
 from .report_contract import validate_artifacts
 
 
 def resolve_path(path: Path) -> Path:
-    return (CODE_DIR / path.expanduser()).resolve()
+    return (PROJECT_ROOT / path.expanduser()).resolve()
 
 
 @contextmanager

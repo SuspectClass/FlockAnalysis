@@ -209,6 +209,21 @@ pass `../tmp/redacted-data` as Papermill's `INPUT_DIR` parameter as shown in
 [Run the report](#run-the-report). Treat generated output as a prototype until
 you have reviewed and accepted it.
 
+## Working from a Git worktree
+
+Relative paths such as `../data` and `../exports` are measured from the checkout,
+so a worktree would look for them beside itself. Set `FLOCK_PROJECT_ROOT` to the
+main checkout's code folder to make a worktree's own code read and write the shared
+data and exports:
+
+```bash
+export FLOCK_PROJECT_ROOT=/path/to/FlockData/code
+poetry run poe snapshot capture
+```
+
+Code, `config/`, and `.snapshots/` stay in the worktree. The variable is unset by
+default, which means the checkout is its own project root.
+
 ## Project layout
 
 ```text
