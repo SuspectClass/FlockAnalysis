@@ -93,7 +93,7 @@ def execute(*, input_dir: Path = BASE_DIR / 'data',
                                        execution_timeout=timeout, log_output=False)
         write_report(executed, exports)
         validate_artifacts(exports)
-        seal(output_dir=exports, project_root=CODE_DIR)
+        seal(output_dir=exports, input_dir=inputs, project_root=CODE_DIR)
         record['status'] = 'complete'
     except Exception as error:
         record.update(status='failed', error_type=type(error).__name__)

@@ -4,8 +4,8 @@ import subprocess
 
 import pytest
 
-from flock.run_manifest import COMPLETE, MIXED, mark_mixed, read_manifest
-from flock.seal import seal
+from flock.run_manifest import COMPLETE, FAILED, MIXED, mark_mixed, read_manifest
+from flock.seal import begin_run, seal
 
 CONFIG = """
 [[reports]]
@@ -88,6 +88,35 @@ def test_a_worktree_seals_the_shared_exports_folder(project, tmp_path, monkeypat
     monkeypatch.setenv("NOTEBOOK_PROJECT_ROOT", str(main_code))
     assert seal(worktree, report_id="demo", skip_git=True) == out
     assert set(read_manifest(out)["inputs"]) == {"a.csv"}
+
+
+def test_inputs_come_from_the_directory_the_run_read(project, tmp_path):
+    root, out = project
+    other = tmp_path / "other-data"
+    other.mkdir()
+    (other / "b.csv").write_text("different\n")
+    seal(root, report_id="demo", input_dir=other, skip_git=True)
+    manifest = read_manifest(out)
+    assert set(manifest["inputs"]) == {"b.csv"}
+    assert manifest["inputs"]["b.csv"] != ""
+
+
+def test_a_run_that_starts_marks_the_old_manifest_failed_until_it_is_sealed(project):
+    root, out = project
+    seal(root, report_id="demo", skip_git=True)
+    begin_run(root, report_id="demo")
+    started = read_manifest(out)
+    assert started["status"] == FAILED and "has not finished" in started["failure"]["message"]
+    assert started["artifacts"]  # the earlier record is kept for diagnosis
+    seal(root, report_id="demo", skip_git=True)  # the run finished
+    sealed = read_manifest(out)
+    assert sealed["status"] == COMPLETE and "failure" not in sealed
+
+
+def test_beginning_a_run_in_a_folder_with_no_manifest_makes_no_claim(project):
+    root, out = project
+    begin_run(root, report_id="demo")
+    assert read_manifest(out) is None
 
 
 def test_inputs_under_an_unredacted_directory_are_recorded(project):

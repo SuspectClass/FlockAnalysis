@@ -17,7 +17,7 @@ from pathlib import Path
 
 from .config import CODE_DIR
 from .git_provenance import git_state, warn_if_unclean
-from .run_manifest import COMPLETE, FAILED_DIR, MANIFEST_FILE, file_digest, write_manifest
+from .run_manifest import COMPLETE, FAILED, FAILED_DIR, MANIFEST_FILE, file_digest, read_manifest, write_manifest
 from .template_snapshot.snapshot_adapter import SnapshotAdapter
 from .unredacted import unredacted_inputs
 
@@ -42,15 +42,53 @@ def absolute_paths(value: object, path: str = "") -> list[str]:
     return [path] if isinstance(value, str) and (value.startswith("/") or value[1:3] == ":\\") else []
 
 
+def declared_inputs(patterns: tuple[str, ...], data_dir: Path) -> list[Path]:
+    """The files the report's input patterns match under the directory a run actually read."""
+    files: set[Path] = set()
+    for pattern in patterns:
+        matches = [path for path in data_dir.glob(pattern) if path.is_file()]
+        if not matches:
+            raise FileNotFoundError(f"Configured input pattern has no files under {data_dir}: {pattern}")
+        files.update(matches)
+    return sorted(files)
+
+
+def output_folder(adapter: SnapshotAdapter, output_dir: Path | None) -> Path:
+    return (output_dir or (adapter.anchor / adapter.reports[0].parameters["OUTPUT_DIR"])).resolve()
+
+
+def begin_run(project_root: Path = CODE_DIR, *, config: str = "config/reports.toml",
+              report_id: str = "novi-analysis", output_dir: Path | None = None) -> Path:
+    """Mark an existing manifest ``failed`` before a run rewrites the folder in place.
+
+    If the run fails partway the folder is part old, part new, and the earlier
+    manifest would still call it complete. A successful `seal` replaces this marker.
+    """
+    destination = output_folder(SnapshotAdapter(project_root.resolve(), config, report_id), output_dir)
+    previous = read_manifest(destination)
+    if previous is not None:
+        write_manifest(destination, {**previous, "status": FAILED, "failure": {
+            "message": "a run started and has not finished; the files may be from different runs",
+            "at": datetime.now(timezone.utc).isoformat()}})
+    return destination
+
+
 def seal(project_root: Path = CODE_DIR, *, config: str = "config/reports.toml",
-         report_id: str = "novi-analysis", output_dir: Path | None = None, skip_git: bool = False) -> Path:
-    """Write ``manifest.json`` into the report's output folder and return that folder."""
+         report_id: str = "novi-analysis", output_dir: Path | None = None, input_dir: Path | None = None,
+         skip_git: bool = False) -> Path:
+    """Write ``manifest.json`` into the report's output folder and return that folder.
+
+    ``input_dir`` is the directory the run read its inputs from (default: the report's
+    ``input_root``); the manifest hashes the files the input patterns match there.
+    """
     root = project_root.resolve()
     adapter = SnapshotAdapter(root, config, report_id)
     report = adapter.reports[0]
-    destination = (output_dir or (adapter.anchor / report.parameters["OUTPUT_DIR"])).resolve()
+    destination = output_folder(adapter, output_dir)
     if not destination.is_dir():
         raise FileNotFoundError(f"Nothing to seal: {destination} does not exist")
+    data_dir = input_dir.resolve() if input_dir else adapter.data_dir
+    input_files = declared_inputs(report.inputs, data_dir)
     git = git_state(root, skip=skip_git)
     warn_if_unclean(git, "run")
     lock = root / "poetry.lock"
@@ -59,10 +97,10 @@ def seal(project_root: Path = CODE_DIR, *, config: str = "config/reports.toml",
         "run_id": datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:10],
         "created_at": datetime.now(timezone.utc).isoformat(),
         "status": COMPLETE, "report_id": report.id, "report_config": config,
-        "inputs": {path.relative_to(adapter.data_dir).as_posix(): file_digest(path) for path in adapter.source_inputs},
+        "inputs": {path.relative_to(data_dir).as_posix(): file_digest(path) for path in input_files},
         "git": git,
         # Inputs under a directory marked .unredacted; publishing refuses a capture that has any.
-        "unredacted_inputs": unredacted_inputs(adapter.source_inputs, relative_to=adapter.data_dir),
+        "unredacted_inputs": unredacted_inputs(input_files, relative_to=data_dir),
         "lock_sha256": file_digest(lock) if lock.is_file() else None,
         "python": sys.version,
         "packages": {dist.metadata["Name"]: dist.version for dist in importlib.metadata.distributions()},
@@ -78,9 +116,15 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--report", default="novi-analysis")
     parser.add_argument("--output-dir", type=Path, help="Folder to seal (default: the report's OUTPUT_DIR)")
+    parser.add_argument("--input-dir", type=Path, help="Directory the run read its inputs from")
+    parser.add_argument("--begin", action="store_true",
+                        help="Mark the existing manifest failed before a run starts (a successful seal replaces it)")
     parser.add_argument("--no-git", action="store_true", help="Do not record Git provenance")
     args = parser.parse_args(argv)
-    print(f"Sealed {seal(report_id=args.report, output_dir=args.output_dir, skip_git=args.no_git)}")
+    if args.begin:
+        print(f"Marked {begin_run(report_id=args.report, output_dir=args.output_dir)} as not finished")
+        return
+    print(f"Sealed {seal(report_id=args.report, output_dir=args.output_dir, input_dir=args.input_dir, skip_git=args.no_git)}")
 
 
 if __name__ == "__main__":
