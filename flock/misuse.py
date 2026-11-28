@@ -10,6 +10,7 @@ from .agreements import identity, load_roster
 from .config import BASE_DIR, DERIVED_DATA_DIR, EXPORTS_DIR, DATASET_FILES
 from .maintained import write_guarded
 from .rigor import fingerprint
+from .run_manifest import mark_mixed
 
 
 MISUSE_FILE = BASE_DIR / 'data' / 'ij_alpr_abuse_all_2026_10_27.csv'
@@ -538,6 +539,7 @@ def apply_article_reviews(results_path=ARTICLE_RESULTS_FILE, match_path=MISUSE_M
     shutil.copy2(match_path, backup_dir / f'{Path(match_path).stem}-{stamp}.csv')
     matches.to_csv(match_path, index=False, encoding='utf-8-sig')
     results.to_csv(results_path, index=False, encoding='utf-8-sig')
+    mark_mixed(Path(match_path).parent, 'article review files written after the run')
     return matches
 
 
@@ -637,4 +639,5 @@ def prepare_analysis_exports(con, output_dir=EXPORTS_DIR, import_agent_reviews=T
     for name, frame in tables.items():
         if name.startswith('misuse_'):
             export_tsv(frame, name + '.tsv', output_dir)
+    mark_mixed(Path(output_dir), 'misuse tables written after the run')
     return tables

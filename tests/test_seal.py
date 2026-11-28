@@ -1,0 +1,80 @@
+"""Sealing an export folder writes the run manifest the template defines."""
+
+import subprocess
+
+import pytest
+
+from flock.run_manifest import COMPLETE, MIXED, mark_mixed, read_manifest
+from flock.seal import seal
+
+CONFIG = """
+[[reports]]
+id = "demo"
+source = "demo.py"
+slug = "Demo"
+title = "Demo"
+input_root = "../data"
+inputs = ["*.csv"]
+
+[reports.parameters]
+OUTPUT_DIR = "../exports/demo"
+"""
+
+
+@pytest.fixture
+def project(tmp_path):
+    root = tmp_path / "code"
+    (root / "config").mkdir(parents=True)
+    (root / "config" / "reports.toml").write_text(CONFIG)
+    (root / "poetry.lock").write_text("lock")
+    (tmp_path / "data").mkdir()
+    (tmp_path / "data" / "a.csv").write_text("x\n1\n")
+    out = tmp_path / "exports" / "demo"
+    (out / "sub").mkdir(parents=True)
+    (out / "report.md").write_text("hello")
+    (out / "sub" / "t.tsv").write_text("t")
+    (out / ".DS_Store").write_text("junk")
+    return root, out
+
+
+def test_seal_lists_every_file_and_the_inputs(project):
+    root, out = project
+    assert seal(root, report_id="demo", skip_git=True) == out
+    manifest = read_manifest(out)
+    assert manifest["status"] == COMPLETE
+    assert set(manifest["artifacts"]) == {"report.md", "sub/t.tsv"}
+    assert set(manifest["inputs"]) == {"a.csv"}
+    assert manifest["git"]["clean"] is None  # --no-git
+
+
+def test_resealing_ignores_the_old_manifest(project):
+    root, out = project
+    seal(root, report_id="demo", skip_git=True)
+    seal(root, report_id="demo", skip_git=True)
+    assert "manifest.json" not in read_manifest(out)["artifacts"]
+
+
+def test_a_later_writer_marks_the_folder_mixed(project):
+    root, out = project
+    seal(root, report_id="demo", skip_git=True)
+    mark_mixed(out, "extra file")
+    assert read_manifest(out)["status"] == MIXED
+
+
+def test_git_state_is_recorded(project):
+    root, out = project
+    subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "x"],
+                   cwd=root, check=True)
+    seal(root, report_id="demo")
+    git = read_manifest(out)["git"]
+    assert git["commit"] and git["clean"] is False  # config and lock are untracked
+
+
+def test_missing_output_folder_is_an_error(project):
+    root, out = project
+    for path in sorted(out.rglob("*"), reverse=True):
+        path.unlink() if path.is_file() else path.rmdir()
+    out.rmdir()
+    with pytest.raises(FileNotFoundError):
+        seal(root, report_id="demo", skip_git=True)

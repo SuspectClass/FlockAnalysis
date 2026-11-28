@@ -10,6 +10,7 @@ from .report_contract import (
     REPORT_TABLES, validate_templates, validate_artifacts, validate_parameters,
 )
 
+from .run_manifest import mark_mixed
 import nbformat
 from nbconvert import MarkdownExporter
 from nbconvert.preprocessors import Preprocessor, TagRemovePreprocessor
@@ -294,7 +295,9 @@ def write_report(notebook_path, output_dir, *, deferred_markdown=None):
     output_dir = Path(output_dir)
     notebook = nbformat.read(notebook_path, as_version=4)
     validate_saved_execution(notebook)
-    return _write_report(notebook, output_dir, deferred_markdown=deferred_markdown)
+    written = _write_report(notebook, output_dir, deferred_markdown=deferred_markdown)
+    mark_mixed(output_dir, 'report exported again after the run')  # a run seals the folder afterwards
+    return written
 
 
 def write_markdown_docx(markdown_text, markdown_path, docx_path, *, resource_path,

@@ -82,7 +82,8 @@ kernel = { cmd = "python -m ipykernel install --sys-prefix --name flockdata --di
 materialize = { cmd = "python scripts/project_tasks.py materialize", help = "Create the local notebook from its tracked Python source" }
 sync = { cmd = "jupytext --sync novi_flock_data_analysis.py", help = "Sync the notebook and its Python source" }
 notebook = { cmd = "jupyter lab novi_flock_data_analysis.ipynb", deps = ["materialize"], help = "Open the report notebook in JupyterLab" }
-execute = { cmd = "jupyter nbconvert --to notebook --execute --inplace novi_flock_data_analysis.ipynb --ExecutePreprocessor.timeout=300", deps = ["sync"], help = "Execute the report notebook in place" }
+execute = { sequence = ["sync", "_execute-notebook", "seal"], help = "Execute the report notebook in place, then seal the exports with a manifest" }
+seal = { cmd = "python -m flock.seal", help = "Write manifest.json into the exports folder (listing its files, inputs and Git state)" }
 execute-isolated = { cmd = "python scripts/execute_report.py", help = "Execute a report in a separate run directory" }
 export = { cmd = "python scripts/export_report.py", help = "Export report files from an executed notebook" }
 verify = { cmd = "python scripts/verify_project_setup.py", help = "Check the local project setup" }
@@ -93,6 +94,9 @@ import-article-review = { cmd = "python scripts/misuse_workflow.py import-articl
 snapshot = { cmd = "python -m flock.template_snapshot.snapshot_cli", help = "Capture, compare, verify, accept, or clean snapshots (poe snapshot help)" }
 research-batch = { cmd = "python scripts/flock_research_pipeline.py run", help = "Run the Flock research batch pipeline" }
 research-status = { cmd = "python scripts/flock_research_batch.py status", help = "Show Flock research batch status" }
+
+[tool.poe.tasks._execute-notebook]
+cmd = "jupyter nbconvert --to notebook --execute --inplace novi_flock_data_analysis.ipynb --ExecutePreprocessor.timeout=300"
 
 [tool.poe.tasks._install]
 cmd = "poetry sync"

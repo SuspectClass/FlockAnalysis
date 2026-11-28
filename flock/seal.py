@@ -1,0 +1,72 @@
+"""Seal an export folder: write the run manifest that says what is in it and what made it.
+
+The manifest is written last, over whatever the notebook (or an isolated run) left in
+the output folder. It lists every file with its hash, so the folder is publishable as it
+stands. Anything that writes into a sealed folder afterwards should call
+`run_manifest.mark_mixed`. Built on the template's `run_manifest` and `git_provenance`.
+"""
+
+from __future__ import annotations
+
+import argparse
+import importlib.metadata
+import sys
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+
+from .config import CODE_DIR
+from .git_provenance import git_state, warn_if_unclean
+from .run_manifest import COMPLETE, FAILED_DIR, MANIFEST_FILE, file_digest, write_manifest
+from .template_snapshot.snapshot_adapter import SnapshotAdapter
+
+IGNORED = {".DS_Store"}
+
+
+def produced_files(directory: Path) -> dict[str, str]:
+    """Every file in the folder except the manifest itself, as ``{relative name: sha256}``."""
+    return {path.relative_to(directory).as_posix(): file_digest(path)
+            for path in sorted(directory.rglob("*"))
+            if path.is_file() and path.name not in IGNORED and path.name != MANIFEST_FILE
+            and FAILED_DIR not in path.relative_to(directory).parts}
+
+
+def seal(project_root: Path = CODE_DIR, *, config: str = "config/reports.toml",
+         report_id: str = "novi-analysis", output_dir: Path | None = None, skip_git: bool = False) -> Path:
+    """Write ``manifest.json`` into the report's output folder and return that folder."""
+    root = project_root.resolve()
+    adapter = SnapshotAdapter(root, config, report_id)
+    report = adapter.reports[0]
+    destination = (output_dir or (root / report.parameters["OUTPUT_DIR"])).resolve()
+    if not destination.is_dir():
+        raise FileNotFoundError(f"Nothing to seal: {destination} does not exist")
+    git = git_state(root, skip=skip_git)
+    warn_if_unclean(git, "run")
+    lock = root / "poetry.lock"
+    manifest = {
+        "schema_version": 3, "kind": "run",
+        "run_id": datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:10],
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "status": COMPLETE, "report_id": report.id, "report_config": config,
+        "inputs": {path.relative_to(adapter.data_dir).as_posix(): file_digest(path) for path in adapter.source_inputs},
+        "git": git,
+        "lock_sha256": file_digest(lock) if lock.is_file() else None,
+        "python": sys.version,
+        "packages": {dist.metadata["Name"]: dist.version for dist in importlib.metadata.distributions()},
+        "artifacts": produced_files(destination),
+    }
+    write_manifest(destination, manifest)
+    return destination
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--report", default="novi-analysis")
+    parser.add_argument("--output-dir", type=Path, help="Folder to seal (default: the report's OUTPUT_DIR)")
+    parser.add_argument("--no-git", action="store_true", help="Do not record Git provenance")
+    args = parser.parse_args(argv)
+    print(f"Sealed {seal(report_id=args.report, output_dir=args.output_dir, skip_git=args.no_git)}")
+
+
+if __name__ == "__main__":
+    main()

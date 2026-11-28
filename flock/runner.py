@@ -19,6 +19,7 @@ from .agreements import ROSTER
 from .config import BASE_DIR, CODE_DIR, DATASET_FILES, PROJECT_ROOT, SUPPLEMENTAL_AGENCY_DATA
 from .report_export import write_report
 from .report_contract import validate_artifacts
+from .seal import seal
 
 
 def resolve_path(path: Path) -> Path:
@@ -92,6 +93,7 @@ def execute(*, input_dir: Path = BASE_DIR / 'data',
                                        execution_timeout=timeout, log_output=False)
         write_report(executed, exports)
         validate_artifacts(exports)
+        seal(output_dir=exports, project_root=CODE_DIR)
         record['status'] = 'complete'
     except Exception as error:
         record.update(status='failed', error_type=type(error).__name__)
