@@ -8,6 +8,7 @@ import pandas as pd
 
 from .agreements import identity, load_roster
 from .config import BASE_DIR, DERIVED_DATA_DIR, EXPORTS_DIR, DATASET_FILES
+from .maintained import write_guarded
 from .rigor import fingerprint
 
 
@@ -630,8 +631,9 @@ def prepare_analysis_exports(con, output_dir=EXPORTS_DIR, import_agent_reviews=T
                               how='inner', validate='many_to_one')
     # Keep the report-facing agency field identical to the Flock roster label.
     accepted['matched_department'] = accepted['organization_name']
-    MISUSE_NOTEBOOK_FILE.parent.mkdir(parents=True, exist_ok=True)
-    accepted.to_csv(MISUSE_NOTEBOOK_FILE, index=False, encoding='utf-8-sig')
+    # The notebook input is maintained by hand once it exists: never overwrite it. A
+    # regenerated copy is written beside it as misuse_notebook_input.generated.csv.
+    write_guarded(accepted, MISUSE_NOTEBOOK_FILE, encoding='utf-8-sig')
     for name, frame in tables.items():
         if name.startswith('misuse_'):
             export_tsv(frame, name + '.tsv', output_dir)
