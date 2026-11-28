@@ -236,9 +236,9 @@ The article-by-article process and review decisions are documented in [MISUSE_AR
 That CSV is a maintained input: once it exists, `poetry run poe misuse-workflow`,
 `prepare`, and `import-article-review` never overwrite it. They write the regenerated
 result beside it as `../data/derived/misuse_notebook_input.generated.csv` (replacing
-any earlier candidate) and log how it differs, by row and by column. Review decisions
-still live in `../data/ij_article_review_overrides.csv`. To adopt a regenerated file,
-copy it over the maintained one deliberately.
+any earlier candidate). Review decisions still live in
+`../data/ij_article_review_overrides.csv`. To adopt a regenerated file, `diff` it
+against the maintained one and `cp` it over.
 
 ## Review IJ articles and record corrections
 

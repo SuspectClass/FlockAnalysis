@@ -633,8 +633,7 @@ def prepare_analysis_exports(con, output_dir=EXPORTS_DIR, import_agent_reviews=T
     accepted['matched_department'] = accepted['organization_name']
     # The notebook input is maintained by hand once it exists: never overwrite it. A
     # regenerated copy is written beside it as misuse_notebook_input.generated.csv.
-    write_guarded(accepted, MISUSE_NOTEBOOK_FILE, key=['incident_id', 'matched_department'],
-                  encoding='utf-8-sig')
+    write_guarded(accepted, MISUSE_NOTEBOOK_FILE, encoding='utf-8-sig')
     for name, frame in tables.items():
         if name.startswith('misuse_'):
             export_tsv(frame, name + '.tsv', output_dir)
