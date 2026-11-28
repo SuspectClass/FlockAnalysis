@@ -75,7 +75,7 @@ typecheck = { cmd = "mypy", help = "Run MyPy type checks" }
 check-static = { sequence = ["lint", "typecheck"], help = "Run lint and type checks" }
 test = { cmd = "python -m pytest -m 'not integration'", help = "Run unit tests (excluding notebook integration)" }
 check = { sequence = ["check-static", "test"], help = "Run static checks and unit tests" }
-check-full = { sequence = ["check", "baseline"], help = "Run checks and repeat the accepted baseline" }
+check-full = { sequence = ["check", { cmd = "python -m flock.template_snapshot.snapshot_cli repeat" }], help = "Run checks and repeat the accepted baseline" }
 enable-hooks = { cmd = "pre-commit install", help = "Install Git hooks for checks" }
 setup = { sequence = ["_install", "kernel"], help = "Install project dependencies and the Jupyter kernel" }
 kernel = { cmd = "python -m ipykernel install --sys-prefix --name flockdata --display-name 'Python (FlockData)'", help = "Install the FlockData Jupyter kernel" }
@@ -91,13 +91,7 @@ misuse-workflow = { cmd = "python scripts/misuse_workflow.py all", help = "Refre
 prepare-article-review = { cmd = "python scripts/misuse_workflow.py prepare-article-review", help = "Prepare a batch for article review" }
 import-article-review = { cmd = "python scripts/misuse_workflow.py import-article-review", help = "Import reviewed article decisions" }
 snapshot = { cmd = "python -m flock.template_snapshot.snapshot_cli", help = "Capture, compare, verify, accept, or clean snapshots (poe snapshot help)" }
-baseline = { cmd = "python -m flock.template_snapshot.snapshot_cli repeat", help = "Capture and compare with the accepted snapshot" }
-baseline-capture = { cmd = "python -m flock.template_snapshot.snapshot_cli capture", help = "Capture a new snapshot" }
-baseline-compare = { cmd = "python -m flock.template_snapshot.snapshot_cli compare", help = "Compare two snapshots" }
-baseline-verify = { cmd = "python -m flock.template_snapshot.snapshot_cli verify", help = "Verify a snapshot" }
 baseline-self-test = { cmd = "python -m flock.template_snapshot.self_test_cli", help = "Check that output changes are detected" }
-baseline-html = { cmd = "python -m flock.template_snapshot.snapshot_cli compare --open", help = "Compare snapshots and open the HTML review" }
-baseline-cleanup = { cmd = "python -m flock.template_snapshot.snapshot_cli cleanup", help = "Preview removal of old snapshots" }
 research-batch = { cmd = "python scripts/flock_research_pipeline.py run", help = "Run the Flock research batch pipeline" }
 research-status = { cmd = "python scripts/flock_research_batch.py status", help = "Show Flock research batch status" }
 

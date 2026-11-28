@@ -113,9 +113,7 @@ def test_capture_uses_the_project_and_keeps_kernel_and_outputs_in_scratch(tmp_pa
     assert kernel["env"]["MPLBACKEND"] == "module://matplotlib_inline.backend_inline"
     environment = adapter.execution_environment(mirror)
     assert environment["JUPYTER_PATH"] == str(snapshot / "jupyter")
-    assert environment["FLOCK_MISUSE_NOTEBOOK_FILE"] == str(
-        mirror / "scratch-inputs" / "misuse_notebook_input.csv"
-    )
+    assert set(environment) == {"JUPYTER_PATH"}
     parameters = adapter.notebook_parameters("test-report/commentary-on", Path("/tmp/run.ipynb"), mirror)
     assert parameters["INPUT_DIR"] == str((root / "../data").resolve())
     assert parameters["OUTPUT_DIR"] == str(adapter.exports_directory(mirror))
@@ -170,6 +168,33 @@ def test_cleanup_only_flags_are_not_accepted_for_capture_or_repeat(command):
     with pytest.raises(SystemExit) as error:
         parser.parse_args([command, "--apply"])
     assert error.value.code == 2
+
+
+@pytest.mark.parametrize("report_id", ["project", "jupyter"])
+def test_report_ids_reserved_by_capture_layout_are_rejected(tmp_path, report_id):
+    root = make_project(tmp_path / "project")
+    config = root / "config" / "reports.toml"
+    config.write_text(config.read_text(encoding="utf-8").replace(
+        'id = "test-report"', f'id = "{report_id}"', 1
+    ), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="reserved"):
+        SnapshotAdapter(root)
+
+
+def test_linked_report_media_directory_is_derived_from_report_slug(tmp_path):
+    adapter = SnapshotAdapter(make_project(tmp_path / "project"))
+    run = tmp_path / "run"
+    exports = run / "exports"
+    exports.mkdir(parents=True)
+    (exports / "Test_Report.md").write_text(
+        "![chart](Test_Report_files/chart.png)\n", encoding="utf-8"
+    )
+    linked = {"exports/Test_Report_files/chart.png"}
+
+    assert adapter.linked_report_images(run) == linked
+    assert adapter.ignore_png_copy("exports/Test_Report_files/chart.png", linked) is False
+    assert adapter.ignore_png_copy("exports/Test_Report_files/other.png", linked) is True
 
 
 def test_manifest_path_traversal_is_rejected(tmp_path, monkeypatch):

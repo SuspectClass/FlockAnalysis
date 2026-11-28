@@ -132,7 +132,7 @@ In VS Code, select `.venv/bin/python` as the notebook kernel. The `flockdata` ke
 
 When changing a Python helper under `flock/`, restart the notebook kernel before rerunning the notebook. Re-executing the import cell alone does not reload modules already imported by that kernel.
 
-Other Poe tasks are `poetry run poe test` for pytest, `poetry run poe integration` for the opt-in full-notebook Papermill test, `poetry run poe misuse-workflow` to refresh candidate and notebook-input data, `poetry run poe prepare-article-review` to prepare the default IJ queue, `poetry run poe import-article-review path/to/review.csv` to validate and apply an IJ export, `poetry run poe notebook` to open JupyterLab, `poetry run poe execute` to synchronize and execute the notebook in place, `poetry run poe execute-isolated` for a one-off fresh run directory, `poetry run poe export` to export the saved notebook, and `poetry run poe verify` to check the editable package and kernel. `poetry run poe snapshot` provides the shared snapshot CLI; `poetry run poe baseline` remains a short alias for repeating the report against the accepted capture.
+Other Poe tasks are `poetry run poe test` for pytest, `poetry run poe integration` for the opt-in full-notebook Papermill test, `poetry run poe misuse-workflow` to refresh candidate and notebook-input data, `poetry run poe prepare-article-review` to prepare the default IJ queue, `poetry run poe import-article-review path/to/review.csv` to validate and apply an IJ export, `poetry run poe notebook` to open JupyterLab, `poetry run poe execute` to synchronize and execute the notebook in place, `poetry run poe execute-isolated` for a one-off fresh run directory, `poetry run poe export` to export the saved notebook, and `poetry run poe verify` to check the editable package and kernel. Use `poetry run poe snapshot <command>` for snapshot operations; `poetry run notebook-baseline <command>` remains an installed command-line entry point for the same CLI.
 
 Notebook execution uses a local loopback socket and loads the large CSVs into memory. Each output run records package versions and hashes of the source files/code used.
 
@@ -417,12 +417,12 @@ MyPy; `poetry run poe check` adds unit tests without private notebook execution.
 requires the private inputs and an accepted baseline. Synthetic smoke coverage
 is planned separately; it is not included in `check` yet.
 
-Poe forwards arguments directly: use `poetry run poe baseline --help`,
+Poe forwards arguments directly: use `poetry run poe snapshot --help`,
 `poetry run poe export --notebook /path/to/executed.ipynb --output-dir /path/to/output`,
 or `poetry run poe prepare-article-review --input /path/to/articles.tsv --review-name batch`.
 The old Makefile has been removed. Replace FILE/INPUT/REVIEW_NAME/MERGE_INPUT
 assignments with a positional CSV path, `--input`, `--review-name`, and
-`--merge-input`, respectively; baseline options no longer need an ARGS wrapper.
+`--merge-input`, respectively; snapshot options no longer need an ARGS wrapper.
 
 `poetry run poe research-batch` and `poetry run poe research-status` preserve the
 local research entry points. These require the separately maintained local

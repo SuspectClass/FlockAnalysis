@@ -173,7 +173,7 @@ from flock.story import (classify_agencies, novi_reason_summary as summarize_nov
                          misuse_detail_from_csv, notebook_markdown_template,
                          reconstruct_access)
 from flock.misuse import load_misuse
-MISUSE_NOTEBOOK_FILE = Path(os.environ.get('FLOCK_MISUSE_NOTEBOOK_FILE', IJ_REVIEW_SOURCE))
+MISUSE_NOTEBOOK_FILE = IJ_REVIEW_SOURCE
 
 logging.basicConfig(level=logging.INFO, format='%(levelname)s: %(message)s')
 logger = logging.getLogger('novi_analysis')

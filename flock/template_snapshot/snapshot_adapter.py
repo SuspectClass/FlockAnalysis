@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from contextlib import contextmanager
 from dataclasses import dataclass
 import json
 import os
@@ -15,9 +14,8 @@ import tomllib
 
 from .snapshot_base import (
     EXPORTS_DIR,
-    FORMAT_PROJECT_DIR,
-    FORMAT_SAVED_DIR,
     SnapshotBase,
+    check_report_ids,
     parse_snapshot_settings,
 )
 from ..report_contract import REQUIRED_ARTIFACTS
@@ -58,6 +56,7 @@ class SnapshotAdapter(SnapshotBase):
         ) for entry in data.get("reports", [])]
         if not reports:
             raise ValueError("Configure at least one report")
+        check_report_ids(entry.id for entry in reports)
         if report is not None:
             reports = [entry for entry in reports if entry.id == report]
             if not reports:
@@ -78,10 +77,6 @@ class SnapshotAdapter(SnapshotBase):
                     raise ValueError(f"Mode {label!r} overrides undeclared parameters")
                 effective = {**entry.parameters, **overrides.get("parameters", {})}
                 self.members[f"{entry.id}/{label}"] = (entry, effective, overrides.get("environment", {}))
-
-    @property
-    def code_dir(self):
-        return self.root
 
     @property
     def base_dir(self):
@@ -179,18 +174,6 @@ class SnapshotAdapter(SnapshotBase):
     def execution_options(self, mirror):
         return {"execution_timeout": 300, "start_timeout": 60, "progress_bar": False}
 
-    def execution_environment(self, mirror):
-        return {
-            **super().execution_environment(mirror),
-            "FLOCK_MISUSE_NOTEBOOK_FILE": str(mirror / "scratch-inputs" / "misuse_notebook_input.csv"),
-        }
-
-    def make_mirror(self, root):
-        return super().make_mirror(root)
-
-    def project_dir(self, mirror):
-        return self.root
-
     def exports_directory(self, mirror):
         return mirror / "exports" / "novi-analysis"
 
@@ -213,18 +196,20 @@ class SnapshotAdapter(SnapshotBase):
         if report is None:
             return set()
         import re
+        media_dirs = {f"{entry.slug}_files" for entry in self.reports}
         return {
             str(Path(EXPORTS_DIR) / Path(target))
             for target in re.findall(r"!\[[^\]]*\]\(([^)]+)\)", report.read_text(encoding="utf-8"))
-            if Path(target).parent.name == "Novi_Flock_Analysis_files" and Path(target).suffix.lower() == ".png"
+            if Path(target).parent.name in media_dirs and Path(target).suffix.lower() == ".png"
         }
 
     def ignore_png_copy(self, relative, linked_images):
         path = Path(relative)
-        report_media = Path(EXPORTS_DIR) / "Novi_Flock_Analysis_files"
+        report_media = {Path(EXPORTS_DIR) / f"{entry.slug}_files" for entry in self.reports}
         return path.suffix.lower() == ".png" and (
-            (path.parent == report_media and relative not in linked_images)
-            or (path.parent == Path(EXPORTS_DIR) and str(report_media / path.name) in linked_images)
+            any(path.parent == media and relative not in linked_images for media in report_media)
+            or (path.parent == Path(EXPORTS_DIR)
+                and any(str(media / path.name) in linked_images for media in report_media))
         )
 
     def verification_summary(self, parameters):
@@ -234,15 +219,6 @@ class SnapshotAdapter(SnapshotBase):
         if path.name == "source_manifest.tsv":
             return {"bytes", "sha256"}
         return set()
-
-    def verify(self, destination):
-        data = json.loads((destination / "manifest.json").read_text(encoding="utf-8"))
-        if data.get("snapshot_format") not in {FORMAT_PROJECT_DIR, FORMAT_SAVED_DIR}:
-            raise ValueError("Not a snapshot produced by the template runner")
-        return super().verify(destination)
-
-    def validate_cleanup(self, capture):
-        self.verify(capture)
 
     def self_test(self, baseline):
         """Verify that a deliberately changed report is detected by comparison."""
@@ -267,16 +243,3 @@ class SnapshotAdapter(SnapshotBase):
             if expected not in result["differences"]:
                 raise RuntimeError(f"Comparator failed to detect intentional mutation: {result}")
             return {"self_test_passed": True, "detected_difference": expected}
-
-    @contextmanager
-    def operation(self):
-        self.baseline_root.mkdir(parents=True, exist_ok=True)
-        lock = self.baseline_root / ".operation-lock"
-        try:
-            lock.mkdir()
-        except FileExistsError:
-            raise RuntimeError("Snapshot operation already active; inspect stale locks manually") from None
-        try:
-            yield
-        finally:
-            lock.rmdir()
