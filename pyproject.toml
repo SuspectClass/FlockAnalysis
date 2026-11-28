@@ -91,7 +91,6 @@ misuse-workflow = { cmd = "python scripts/misuse_workflow.py all", help = "Refre
 prepare-article-review = { cmd = "python scripts/misuse_workflow.py prepare-article-review", help = "Prepare a batch for article review" }
 import-article-review = { cmd = "python scripts/misuse_workflow.py import-article-review", help = "Import reviewed article decisions" }
 snapshot = { cmd = "python -m flock.template_snapshot.snapshot_cli", help = "Capture, compare, verify, accept, or clean snapshots (poe snapshot help)" }
-baseline-self-test = { cmd = "python -m flock.template_snapshot.self_test_cli", help = "Check that output changes are detected" }
 research-batch = { cmd = "python scripts/flock_research_pipeline.py run", help = "Run the Flock research batch pipeline" }
 research-status = { cmd = "python scripts/flock_research_batch.py status", help = "Show Flock research batch status" }
 

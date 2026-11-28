@@ -258,6 +258,23 @@ def test_compare_marks_different_policies_as_unequal(tmp_path, monkeypatch):
     assert result["differences"] == ["Comparison policy differs"]
 
 
+def test_comparator_detects_changed_report_output(tmp_path):
+    adapter = SnapshotAdapter(make_project(tmp_path / "project"))
+    baseline = tmp_path / "baseline"
+    candidate = tmp_path / "candidate"
+    mode = "test-report/commentary-on"
+    for capture in (baseline, candidate):
+        (capture / mode / "exports").mkdir(parents=True)
+        (capture / "manifest.json").write_text(json.dumps({"runs": {mode: {}}}), encoding="utf-8")
+    (baseline / mode / "exports" / "Test_Report.md").write_text("before\n", encoding="utf-8")
+    (candidate / mode / "exports" / "Test_Report.md").write_text("after\n", encoding="utf-8")
+
+    result = BaselineRunner.compare(adapter, baseline, candidate)
+
+    assert result["equal"] is False
+    assert result["differences"] == [f"{mode}/exports/Test_Report.md: differs"]
+
+
 def test_html_report_verifies_both_captures(tmp_path, monkeypatch):
     adapter = SnapshotAdapter(make_project(tmp_path / "project"))
     baseline = tmp_path / "baseline"

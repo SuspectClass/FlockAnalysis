@@ -3,13 +3,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-import json
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import sys
-import tempfile
 import tomllib
 
 from .snapshot_base import (
@@ -189,27 +186,3 @@ class SnapshotAdapter(SnapshotBase):
         if path.name == "source_manifest.tsv":
             return {"bytes", "sha256"}
         return set()
-
-    def self_test(self, baseline):
-        """Verify that a deliberately changed report is detected by comparison."""
-        with tempfile.TemporaryDirectory(prefix="notebook-baseline-self-test-") as temp:
-            mutated = Path(temp) / "mutated"
-            shutil.copytree(baseline, mutated)
-            report = mutated / self.self_test_report
-            report.write_bytes(report.read_bytes() + b"\nIntentional comparator self-test mutation.\n")
-
-            # Verification checks captured file hashes, so refresh the one changed
-            # artifact hash to test comparison behavior rather than corruption checks.
-            manifest_path = mutated / "manifest.json"
-            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-            run = report.parent.parent
-            label = run.relative_to(mutated).as_posix()
-            relative = report.relative_to(run).as_posix()
-            manifest["runs"][label]["artifact_sha256"][relative] = self.sha256(report)
-            manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-
-            result = self.compare(baseline, mutated)
-            expected = f"{self.self_test_report.as_posix()}: differs"
-            if expected not in result["differences"]:
-                raise RuntimeError(f"Comparator failed to detect intentional mutation: {result}")
-            return {"self_test_passed": True, "detected_difference": expected}

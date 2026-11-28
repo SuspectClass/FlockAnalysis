@@ -373,13 +373,6 @@ The standalone duplicate PNG copies are omitted when the report already links to
 the figure. Provenance changes appear separately from output changes. A differing
 output exits with status 1; execution or evidence errors exit with status 2.
 
-The template tool has no self-test command, so FlockData keeps its existing
-comparator mutation check as a thin wrapper:
-
-```bash
-poetry run poe baseline-self-test .snapshots/pre-refactor-YYYY-MM-DD
-```
-
 The full Papermill integration check is opt-in because it executes both complete analyses:
 
 ```bash
