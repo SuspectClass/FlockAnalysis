@@ -1,0 +1,293 @@
+"""Flock-specific wiring for the shared snapshot base."""
+
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+import sys
+from types import SimpleNamespace
+
+import pytest
+
+from flock.template_snapshot.baseline_runner import BaselineRunner
+from flock.template_snapshot.snapshot_adapter import SnapshotAdapter
+from flock.template_snapshot.snapshot_cli import parser_and_commands
+
+
+def make_project(root: Path, *, input_patterns=("novi/**/*",), cleanup=True):
+    root.mkdir(parents=True, exist_ok=True)
+    (root / "config").mkdir()
+    (root / "config" / "reports.toml").write_text(
+        """[[reports]]
+id = "test-report"
+source = "novi_flock_data_analysis.py"
+slug = "Test_Report"
+title = "Test Report"
+input_root = "../data"
+inputs = """ + json.dumps(list(input_patterns)) + """
+
+[reports.parameters]
+INCLUDE_COMMENTARY = true
+INPUT_DIR = "../data"
+OUTPUT_DIR = "../exports/test-report"
+
+[reports.modes.commentary-on.parameters]
+INCLUDE_COMMENTARY = true
+
+[snapshot]
+png = "pixels"
+tsv = "unordered"
+
+[snapshot.cleanup]
+enabled = """ + str(cleanup).lower() + """
+keep_newest = 3
+""",
+        encoding="utf-8",
+    )
+    (root / "novi_flock_data_analysis.py").write_text("# notebook source\n", encoding="utf-8")
+    (root / "pyproject.toml").write_text("[tool.poetry]\n", encoding="utf-8")
+    (root / "poetry.lock").write_text("", encoding="utf-8")
+    (root / "jupytext.toml").write_text("", encoding="utf-8")
+    (root / "README.md").write_text("", encoding="utf-8")
+    (root / "AGENTS.md").write_text("", encoding="utf-8")
+    (root / "EXPORTS.md").write_text("", encoding="utf-8")
+    (root / "scripts").mkdir()
+    (root / "scripts" / "export_report.py").write_text("", encoding="utf-8")
+    (root / "scripts" / "research.py").write_text("", encoding="utf-8")
+    (root / "plans").mkdir()
+    (root / "plans" / "plan.md").write_text("", encoding="utf-8")
+    (root / "flock" / "template_snapshot" / "assets").mkdir(parents=True)
+    (root / "flock" / "__init__.py").write_text("", encoding="utf-8")
+    (root / "flock" / "kernel.py").write_text("", encoding="utf-8")
+    (root / "flock" / "module.py").write_text("", encoding="utf-8")
+    (root / "flock" / "template_snapshot" / "assets" / "diff2html.min.js").write_text("", encoding="utf-8")
+    data = root.parent / "data" / "novi" / "nested"
+    data.mkdir(parents=True, exist_ok=True)
+    (data / "records.csv").write_text("input data\n", encoding="utf-8")
+    subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+    subprocess.run(["git", "add", "-A"], cwd=root, check=True)
+    return root
+
+
+def manifest_for(adapter, *, runs=None):
+    capture = adapter.baseline_root.parent / "test-capture"
+    saved = capture / "saved"
+    (saved / "config").mkdir(parents=True)
+    config = adapter.config_path.read_bytes()
+    (saved / "config" / "reports.toml").write_bytes(config)
+    (capture / "manifest.json").write_text(json.dumps({
+        "snapshot_format": "copied-runner-2",
+        "config": "config/reports.toml",
+        "comparison_policy": adapter.comparison_policy,
+        "selection": {"report": None, "mode": None},
+        "saved_files": {"config/reports.toml": hashlib.sha256(config).hexdigest()},
+        "code_hashes": {},
+        "software": {"poetry_lock_sha256": None},
+        "inputs": {},
+        "runs": runs or {},
+    }), encoding="utf-8")
+    return capture
+
+
+def test_capture_uses_the_project_and_keeps_kernel_and_outputs_in_scratch(tmp_path):
+    root = make_project(tmp_path / "project")
+    adapter = SnapshotAdapter(root)
+    adapter.skip_git = True
+    snapshot = tmp_path / "snapshot"
+    snapshot.mkdir()
+    adapter.begin_capture(snapshot)
+
+    assert adapter.cleanup_enabled is True
+    assert adapter.cleanup_keep == 3
+    assert [path.name for path in adapter.source_inputs] == ["records.csv"]
+    assert adapter.run_modes["test-report/commentary-on"]["parameters"] == {
+        "INCLUDE_COMMENTARY": True,
+    }
+
+    mirror = adapter.make_mirror(tmp_path / "work" / "member")
+    assert mirror.is_dir()
+    assert adapter.project_dir(mirror) == root
+    assert not (mirror / "code").exists()
+    kernel = json.loads((snapshot / "jupyter/kernels/flockdata/kernel.json").read_text())
+    assert kernel["argv"][:3] == [sys.executable, "-m", "flock.kernel"]
+    assert kernel["env"]["MPLBACKEND"] == "module://matplotlib_inline.backend_inline"
+    environment = adapter.execution_environment(mirror)
+    assert environment["JUPYTER_PATH"] == str(snapshot / "jupyter")
+    assert set(environment) == {"JUPYTER_PATH"}
+    parameters = adapter.notebook_parameters("test-report/commentary-on", Path("/tmp/run.ipynb"), mirror)
+    assert parameters["INPUT_DIR"] == str((root / "../data").resolve())
+    assert parameters["OUTPUT_DIR"] == str(adapter.exports_directory(mirror))
+    assert (snapshot / "project/config/reports.toml").is_file()
+    assert (snapshot / "project/poetry.lock").is_file()
+
+
+def test_capture_metadata_uses_start_of_run_provenance(tmp_path):
+    root = make_project(tmp_path / "project")
+    adapter = SnapshotAdapter(root)
+    adapter.skip_git = True
+    snapshot = tmp_path / "capture"
+    snapshot.mkdir()
+    adapter.begin_capture(snapshot)
+    input_path = root.parent / "data" / "novi" / "nested" / "records.csv"
+    start_hash = adapter.sha256(input_path)
+    input_path.write_text("changed input\n", encoding="utf-8")
+
+    metadata = adapter.capture_metadata()
+    assert adapter.input_hashes()["data/novi/nested/records.csv"] == start_hash
+    assert metadata["snapshot_format"] == "copied-runner-3"
+    assert metadata["saved_files"]["config/reports.toml"] == adapter.sha256(
+        snapshot / "project/config/reports.toml"
+    )
+    assert "changed_during_run" not in metadata
+
+
+def test_git_provenance_records_commit_cleanliness_and_changed_names(tmp_path):
+    root = make_project(tmp_path / "project")
+    subprocess.run([
+        "git", "-c", "user.name=Test", "-c", "user.email=test@example.com",
+        "commit", "-qm", "start",
+    ], cwd=root, check=True)
+    adapter = SnapshotAdapter(root)
+
+    clean = adapter.git_state()
+    assert clean["commit"]
+    assert clean["clean"] is True
+    assert clean["changed_files"] == []
+
+    (root / "plans" / "plan.md").write_text("edited", encoding="utf-8")
+    (root / "notes.txt").write_text("untracked", encoding="utf-8")
+    dirty = adapter.git_state()
+    assert dirty["clean"] is False
+    assert dirty["changed_files"] == ["notes.txt", "plans/plan.md"]
+    assert set(dirty) == {"commit", "clean", "changed_files"}
+
+
+@pytest.mark.parametrize("command", ["capture", "repeat"])
+def test_cleanup_only_flags_are_not_accepted_for_capture_or_repeat(command):
+    parser, _ = parser_and_commands()
+    with pytest.raises(SystemExit) as error:
+        parser.parse_args([command, "--apply"])
+    assert error.value.code == 2
+
+
+@pytest.mark.parametrize("report_id", ["project", "jupyter"])
+def test_report_ids_reserved_by_capture_layout_are_rejected(tmp_path, report_id):
+    root = make_project(tmp_path / "project")
+    config = root / "config" / "reports.toml"
+    config.write_text(config.read_text(encoding="utf-8").replace(
+        'id = "test-report"', f'id = "{report_id}"', 1
+    ), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="reserved"):
+        SnapshotAdapter(root)
+
+
+def test_linked_report_media_directory_is_derived_from_report_slug(tmp_path):
+    adapter = SnapshotAdapter(make_project(tmp_path / "project"))
+    run = tmp_path / "run"
+    exports = run / "exports"
+    exports.mkdir(parents=True)
+    (exports / "Test_Report.md").write_text(
+        "![chart](Test_Report_files/chart.png)\n", encoding="utf-8"
+    )
+    linked = {"exports/Test_Report_files/chart.png"}
+
+    assert adapter.linked_report_images(run) == linked
+    assert adapter.ignore_png_copy("exports/Test_Report_files/chart.png", linked) is False
+    assert adapter.ignore_png_copy("exports/Test_Report_files/other.png", linked) is True
+
+
+def test_manifest_path_traversal_is_rejected(tmp_path, monkeypatch):
+    adapter = SnapshotAdapter(make_project(tmp_path / "project"))
+    capture = manifest_for(adapter, runs={"../escape": {"artifact_sha256": {}, "executed_notebooks": []}})
+    monkeypatch.setattr(adapter, "saved_adapter", lambda root, data: SimpleNamespace(
+        comparison_policy=adapter.comparison_policy,
+        required_exports_for_mode=lambda label: (),
+    ))
+    monkeypatch.setattr(BaselineRunner, "verify", lambda self, path: {"verified": True})
+
+    with pytest.raises(ValueError, match="safe relative path"):
+        adapter.verify(capture)
+
+
+def test_manifest_with_unexecuted_code_cell_is_rejected(tmp_path, monkeypatch):
+    adapter = SnapshotAdapter(make_project(tmp_path / "project"))
+    notebook = json.dumps({"cells": [{
+        "cell_type": "code", "source": "print('unfinished')", "execution_count": None,
+    }]})
+    relative = "notebooks/report.ipynb"
+    capture = manifest_for(adapter, runs={"test-report/commentary-on": {
+        "executed_notebooks": [relative],
+        "artifact_sha256": {relative: hashlib.sha256(notebook.encode()).hexdigest()},
+    }})
+    run = capture / "test-report" / "commentary-on" / "notebooks"
+    run.mkdir(parents=True)
+    (run / "report.ipynb").write_text(notebook, encoding="utf-8")
+    monkeypatch.setattr(adapter, "saved_adapter", lambda root, data: SimpleNamespace(
+        comparison_policy=adapter.comparison_policy,
+        required_exports_for_mode=lambda label: (),
+    ))
+    monkeypatch.setattr(BaselineRunner, "verify", lambda self, path: {"verified": True})
+
+    with pytest.raises(ValueError, match="unexecuted cells"):
+        adapter.verify(capture)
+
+
+def test_compare_marks_different_policies_as_unequal(tmp_path, monkeypatch):
+    adapter = SnapshotAdapter(make_project(tmp_path / "project"))
+    baseline = tmp_path / "baseline"
+    candidate = tmp_path / "candidate"
+    baseline.mkdir()
+    candidate.mkdir()
+    common = {"selection": {"report": None, "mode": None}}
+    (baseline / "manifest.json").write_text(json.dumps({
+        **common, "comparison_policy": {"png": "pixels", "tsv": "ordered"},
+    }), encoding="utf-8")
+    (candidate / "manifest.json").write_text(json.dumps({
+        **common, "comparison_policy": {"png": "pixels", "tsv": "unordered"},
+    }), encoding="utf-8")
+    monkeypatch.setattr(adapter, "verify", lambda path: {"verified": True})
+    monkeypatch.setattr(adapter, "saved_adapter", lambda root, data: adapter)
+    monkeypatch.setattr(BaselineRunner, "compare", lambda self, left, right: {
+        "equal": True, "differences": [], "difference_count": 0,
+    })
+
+    result = adapter.compare(baseline, candidate)
+    assert result["equal"] is False
+    assert result["difference_count"] == 1
+    assert result["differences"] == ["Comparison policy differs"]
+
+
+def test_comparator_detects_changed_report_output(tmp_path):
+    adapter = SnapshotAdapter(make_project(tmp_path / "project"))
+    baseline = tmp_path / "baseline"
+    candidate = tmp_path / "candidate"
+    mode = "test-report/commentary-on"
+    for capture in (baseline, candidate):
+        (capture / mode / "exports").mkdir(parents=True)
+        (capture / "manifest.json").write_text(json.dumps({"runs": {mode: {}}}), encoding="utf-8")
+    (baseline / mode / "exports" / "Test_Report.md").write_text("before\n", encoding="utf-8")
+    (candidate / mode / "exports" / "Test_Report.md").write_text("after\n", encoding="utf-8")
+
+    result = BaselineRunner.compare(adapter, baseline, candidate)
+
+    assert result["equal"] is False
+    assert result["differences"] == [f"{mode}/exports/Test_Report.md: differs"]
+
+
+def test_html_report_verifies_both_captures(tmp_path, monkeypatch):
+    adapter = SnapshotAdapter(make_project(tmp_path / "project"))
+    baseline = tmp_path / "baseline"
+    candidate = tmp_path / "candidate"
+    baseline.mkdir()
+    candidate.mkdir()
+    (baseline / "manifest.json").write_text(json.dumps({"selection": {"report": None, "mode": None}}))
+    (candidate / "manifest.json").write_text("{}")
+    checked = []
+    monkeypatch.setattr(adapter, "verify", lambda path: checked.append(path))
+    monkeypatch.setattr(adapter, "saved_adapter", lambda root, data: adapter)
+    monkeypatch.setattr(BaselineRunner, "html_report", lambda self, *args, **kwargs: {"html": "review.html"})
+
+    result = adapter.html_report(baseline, candidate, tmp_path / "review.html")
+    assert checked == [baseline, candidate]
+    assert result == {"html": "review.html"}

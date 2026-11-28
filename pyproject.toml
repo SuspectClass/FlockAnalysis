@@ -16,7 +16,7 @@ dependencies = [
 ]
 
 [project.scripts]
-notebook-baseline = "flock.baseline_adapter:FlockBaselineAdapter.main"
+notebook-baseline = "flock.template_snapshot.snapshot_cli:main"
 
 [tool.poetry]
 packages = [{ include = "flock" }]
@@ -54,7 +54,7 @@ markers = [
 ]
 
 [tool.ruff]
-extend-exclude = [".notebook-baselines", "tmp", "*.ipynb"]
+extend-exclude = [".notebook-baselines", ".snapshots", "tmp", "*.ipynb"]
 
 [tool.ruff.lint]
 select = ["F"]
@@ -70,35 +70,29 @@ warn_redundant_casts = true
 warn_unused_ignores = true
 
 [tool.poe.tasks]
-lint = "python scripts/lint.py"
-typecheck = "mypy"
-check-static = ["lint", "typecheck"]
-test = "python -m pytest -m 'not integration'"
-check = ["check-static", "test"]
-check-full = ["check", "baseline"]
-enable-hooks = "pre-commit install"
-setup = ["_install", "kernel"]
-kernel = "python -m ipykernel install --sys-prefix --name flockdata --display-name 'Python (FlockData)'"
-materialize = "python scripts/project_tasks.py materialize"
-sync = "jupytext --sync novi_flock_data_analysis.py"
-notebook = { cmd = "jupyter lab novi_flock_data_analysis.ipynb", deps = ["materialize"] }
-execute = { cmd = "jupyter nbconvert --to notebook --execute --inplace novi_flock_data_analysis.ipynb --ExecutePreprocessor.timeout=300", deps = ["sync"] }
-execute-isolated = "python scripts/execute_report.py"
-export = "python scripts/export_report.py"
-verify = "python scripts/verify_project_setup.py"
-versions = "python scripts/project_tasks.py versions"
-misuse-workflow = "python scripts/misuse_workflow.py all"
-prepare-article-review = "python scripts/misuse_workflow.py prepare-article-review"
-import-article-review = "python scripts/misuse_workflow.py import-article-review"
-baseline = "notebook-baseline repeat"
-baseline-capture = "notebook-baseline capture"
-baseline-compare = "notebook-baseline compare"
-baseline-verify = "notebook-baseline verify"
-baseline-self-test = "notebook-baseline self-test"
-baseline-html = "notebook-baseline html"
-baseline-cleanup = "notebook-baseline cleanup"
-research-batch = "python scripts/flock_research_pipeline.py run"
-research-status = "python scripts/flock_research_batch.py status"
+lint = { cmd = "python scripts/lint.py", help = "Run Ruff lint checks" }
+typecheck = { cmd = "mypy", help = "Run MyPy type checks" }
+check-static = { sequence = ["lint", "typecheck"], help = "Run lint and type checks" }
+test = { cmd = "python -m pytest -m 'not integration'", help = "Run unit tests (excluding notebook integration)" }
+check = { sequence = ["check-static", "test"], help = "Run static checks and unit tests" }
+check-full = { sequence = ["check", { cmd = "python -m flock.template_snapshot.snapshot_cli repeat" }], help = "Run checks and repeat the accepted baseline" }
+enable-hooks = { cmd = "pre-commit install", help = "Install Git hooks for checks" }
+setup = { sequence = ["_install", "kernel"], help = "Install project dependencies and the Jupyter kernel" }
+kernel = { cmd = "python -m ipykernel install --sys-prefix --name flockdata --display-name 'Python (FlockData)'", help = "Install the FlockData Jupyter kernel" }
+materialize = { cmd = "python scripts/project_tasks.py materialize", help = "Create the local notebook from its tracked Python source" }
+sync = { cmd = "jupytext --sync novi_flock_data_analysis.py", help = "Sync the notebook and its Python source" }
+notebook = { cmd = "jupyter lab novi_flock_data_analysis.ipynb", deps = ["materialize"], help = "Open the report notebook in JupyterLab" }
+execute = { cmd = "jupyter nbconvert --to notebook --execute --inplace novi_flock_data_analysis.ipynb --ExecutePreprocessor.timeout=300", deps = ["sync"], help = "Execute the report notebook in place" }
+execute-isolated = { cmd = "python scripts/execute_report.py", help = "Execute a report in a separate run directory" }
+export = { cmd = "python scripts/export_report.py", help = "Export report files from an executed notebook" }
+verify = { cmd = "python scripts/verify_project_setup.py", help = "Check the local project setup" }
+versions = { cmd = "python scripts/project_tasks.py versions", help = "Show dependency and tool versions" }
+misuse-workflow = { cmd = "python scripts/misuse_workflow.py all", help = "Refresh misuse inputs and article review outputs" }
+prepare-article-review = { cmd = "python scripts/misuse_workflow.py prepare-article-review", help = "Prepare a batch for article review" }
+import-article-review = { cmd = "python scripts/misuse_workflow.py import-article-review", help = "Import reviewed article decisions" }
+snapshot = { cmd = "python -m flock.template_snapshot.snapshot_cli", help = "Capture, compare, verify, accept, or clean snapshots (poe snapshot help)" }
+research-batch = { cmd = "python scripts/flock_research_pipeline.py run", help = "Run the Flock research batch pipeline" }
+research-status = { cmd = "python scripts/flock_research_batch.py status", help = "Show Flock research batch status" }
 
 [tool.poe.tasks._install]
 cmd = "poetry sync"
@@ -107,3 +101,4 @@ env = { POETRY_VIRTUALENVS_IN_PROJECT = "true" }
 [tool.poe.tasks.integration]
 cmd = "python -m pytest -m integration"
 env = { FLOCK_RUN_NOTEBOOK_INTEGRATION = "1" }
+help = "Run the full notebook integration test (executes the analysis)"

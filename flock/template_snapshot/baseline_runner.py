@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import argparse
 import base64
 from collections import Counter
 from abc import ABC, abstractmethod
@@ -15,22 +14,28 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import webbrowser
 import difflib
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import NotRequired, TypedDict
 import xml.etree.ElementTree as ET
-from zipfile import ZipFile
+from zipfile import ZipFile, is_zipfile
 
 import papermill as pm
 import jupytext
 
 
-OFFICE_SUFFIXES = {".docx", ".pptx"}
-CORE_PROPERTIES = "docProps/core.xml"
-IGNORED_CORE_FIELDS = {"{http://purl.org/dc/terms/}created", "{http://purl.org/dc/terms/}modified"}
+# Package part -> field name -> XML tag. Differences confined to these fields are
+# incidental (generation timestamps) and are reported as ignored, not as changes.
+# Fields match at any depth; adapters may supply a different table.
+IGNORED_ZIP_XML_FIELDS: dict[str, dict[str, str]] = {
+    "docProps/core.xml": {
+        "created": "{http://purl.org/dc/terms/}created",
+        "modified": "{http://purl.org/dc/terms/}modified",
+    },
+}
 
 
 class ReviewEntry(TypedDict):
@@ -38,20 +43,24 @@ class ReviewEntry(TypedDict):
     status: str
     reason: str
     members: NotRequired[dict[str, list[str]]]
-    ignored_members: NotRequired[list[str]]
 
 
-def _normalized_member(name: str, data: bytes) -> bytes:
-    if name != CORE_PROPERTIES:
+def _normalized_member(name: str, data: bytes, ignored: dict[str, dict[str, str]]) -> bytes:
+    fields = ignored.get(name)
+    if not fields:
         return data
-    root = ET.fromstring(data)
-    for element in root:
-        if element.tag in IGNORED_CORE_FIELDS:
+    try:
+        root = ET.fromstring(data)
+    except ET.ParseError:
+        return data  # Not XML: compare the raw bytes.
+    tags = set(fields.values())
+    for element in root.iter():
+        if element.tag in tags:
             element.text = None
     return ET.canonicalize(ET.tostring(root, encoding="unicode")).encode()
 
 
-def _office_members(path: Path) -> dict[str, Counter[bytes]]:
+def _zip_members(path: Path) -> dict[str, Counter[bytes]]:
     members: dict[str, Counter[bytes]] = {}
     with ZipFile(path) as archive:
         for entry in archive.infolist():
@@ -59,8 +68,8 @@ def _office_members(path: Path) -> dict[str, Counter[bytes]]:
     return members
 
 
-def _office_changes(left: Path, right: Path) -> dict[str, list[str]]:
-    a, b = _office_members(left), _office_members(right)
+def _zip_changes(left: Path, right: Path, ignored: dict[str, dict[str, str]]) -> dict[str, list[str]]:
+    a, b = _zip_members(left), _zip_members(right)
     changes = {
         "added": sorted(b.keys() - a.keys()),
         "removed": sorted(a.keys() - b.keys()),
@@ -74,7 +83,7 @@ def _office_changes(left: Path, right: Path) -> dict[str, list[str]]:
         for members in (a[name], b[name]):
             counts: Counter[bytes] = Counter()
             for data, count in members.items():
-                counts[_normalized_member(name, data)] += count
+                counts[_normalized_member(name, data, ignored)] += count
             normalized.append(counts)
         changes["ignored" if normalized[0] == normalized[1] else "changed"].append(name)
     return changes
@@ -119,6 +128,11 @@ class BaselineRunner(ABC):
     def notebook_name(self) -> str: ...
 
     @property
+    def notebook_sources(self) -> tuple[tuple[Path, str], ...]:
+        """Source notebooks to execute together for one complete artifact capture."""
+        return ((self.notebook_source, self.notebook_name),)
+
+    @property
     @abstractmethod
     def data_dir(self) -> Path: ...
 
@@ -129,10 +143,6 @@ class BaselineRunner(ABC):
     @property
     @abstractmethod
     def source_inputs(self) -> list[Path]: ...
-
-    @property
-    @abstractmethod
-    def copy_ignore(self): ...
 
     @property
     @abstractmethod
@@ -180,10 +190,55 @@ class BaselineRunner(ABC):
         """Allow project adapters to select a parallel input tree."""
         raise NotImplementedError("This baseline adapter does not support input-directory overrides")
 
-    @classmethod
-    def main(cls) -> None:
-        """Entry point shared by project adapters and callable from Poetry."""
-        cls()._cli()
+    def notebooks_for_mode(self, label: str) -> tuple[tuple[Path, str], ...]:
+        """Notebooks executed for one run label (default: all configured notebooks)."""
+        return self.notebook_sources
+
+    def required_exports_for_mode(self, label: str) -> tuple[str, ...]:
+        return self.required_exports
+
+    def notebook_parameters(self, label: str, notebook_path: Path, mirror: Path) -> dict:
+        return {**self.run_modes[label].get("parameters", {}), "TEMPLATE_NOTEBOOK_PATH": str(notebook_path)}
+
+    def execution_environment(self, mirror: Path) -> dict[str, str]:
+        return {}
+
+    def execution_options(self, mirror: Path) -> dict:
+        return {}
+
+    def input_hashes(self) -> dict[str, str]:
+        """Template patch: input hashes recorded in the manifest (default: hashed now)."""
+        return {str(path.relative_to(self.base_dir)): self.sha256(path) for path in self.source_inputs}
+
+    def begin_capture(self, snapshot: Path) -> None:
+        """Template patch: called once with the empty capture directory before any run."""
+
+    @abstractmethod
+    def project_dir(self, mirror: Path) -> Path:
+        """Template patch: directory the notebook executes in (the real project)."""
+
+    def capture_metadata(self) -> dict:
+        return {}
+
+    def validate_cleanup(self, capture: Path) -> None:
+        pass
+
+    @property
+    def ignored_zip_xml_fields(self) -> dict[str, dict[str, str]]:
+        """Package part -> field name -> XML tag whose differences are incidental."""
+        return IGNORED_ZIP_XML_FIELDS
+
+    @contextmanager
+    def capture_workspace(self, parent: Path):
+        # Retain interrupted/failed workspaces for diagnosis; remove only on success.
+        path = Path(tempfile.mkdtemp(prefix=".snapshot-work-", dir=parent))
+        try:
+            yield str(path)
+        except BaseException:
+            print(f"Snapshot failure workspace retained: {path}", file=sys.stderr)
+            raise
+        else:
+            shutil.rmtree(path)
 
     def sha256(self, path: Path) -> str:
         digest = hashlib.sha256()
@@ -230,10 +285,9 @@ class BaselineRunner(ABC):
                 reader = csv.DictReader(stream, delimiter="\t")
                 fields = list(reader.fieldnames or ())
                 rows = list(reader)
-                if path.name == "source_manifest.tsv":
-                    # Redaction changes file byte counts and hashes; still require
-                    # matching sources, types, and parsed row counts.
-                    fields = [field for field in fields if field not in {"bytes", "sha256"}]
+                ignored_columns = self.ignored_tsv_columns(path)
+                if ignored_columns:
+                    fields = [field for field in fields if field not in ignored_columns]
                     rows = [{key: value for key, value in row.items() if key in fields} for row in rows]
                 stable_rows = [tuple(sorted(row.items())) for row in rows]
                 return (tuple(fields), tuple(sorted(stable_rows)))
@@ -275,12 +329,15 @@ class BaselineRunner(ABC):
                     entries.append({**entry, "status": "removed", "reason": "missing from candidate"})
                 else:
                     try:
-                        if a.suffix.lower() in OFFICE_SUFFIXES:
+                        if is_zipfile(a) and is_zipfile(b):
                             if a.read_bytes() == b.read_bytes():
                                 continue
-                            changes = _office_changes(a, b)
+                            changes = _zip_changes(a, b, self.ignored_zip_xml_fields)
                             if changes["ignored"]:
-                                ignored.append({**entry, "members": changes["ignored"]})
+                                ignored.append({
+                                    **entry, "members": changes["ignored"],
+                                    "fields": {m: sorted(self.ignored_zip_xml_fields.get(m, {})) for m in changes["ignored"]},
+                                })
                             if any(changes[key] for key in ("added", "removed", "changed")):
                                 entries.append({**entry, "status": "changed", "reason": "package contents differ",
                                                 "members": changes})
@@ -322,8 +379,9 @@ class BaselineRunner(ABC):
                 str(path.relative_to(self.code_dir)): self.sha256(path)
                 for path in sorted(self.code_dir.rglob("*"))
                 if path.is_file()
+                and not any(part.startswith(".snapshot-work-") for part in path.relative_to(self.code_dir).parts)
                 and not set(path.relative_to(self.code_dir).parts).intersection(
-                    {".git", ".venv", "__pycache__", ".pytest_cache", "tmp", ".notebook-baselines"}
+                    {".git", ".venv", "__pycache__", ".pytest_cache", "tmp", ".notebook-baselines", ".snapshots", ".runs", ".mypy_cache", ".ruff_cache"}
                 )
             },
         }
@@ -336,78 +394,87 @@ class BaselineRunner(ABC):
                 f"Refusing to replace existing baseline: {destination}\n"
                 "Choose a new destination to capture a separate baseline."
             )
-        if not self.notebook_source.is_file():
-            raise FileNotFoundError(self.notebook_source)
+        missing_sources = [source for source, _ in self.notebook_sources if not source.is_file()]
+        if missing_sources:
+            raise FileNotFoundError("Notebook sources are missing:\n" + "\n".join(map(str, missing_sources)))
         missing = [path for path in self.source_inputs if not path.is_file()]
         if missing:
             raise FileNotFoundError("Required baseline inputs are missing:\n" + "\n".join(map(str, missing)))
 
         destination.parent.mkdir(parents=True, exist_ok=True)
-        with tempfile.TemporaryDirectory(
-            prefix=".notebook-papermill-", dir=destination.parent
-        ) as temp:
+        with self.capture_workspace(destination.parent) as temp:
             temp_root = Path(temp)
             snapshot = temp_root / "baseline"
             snapshot.mkdir()
+            self.begin_capture(snapshot)
             records = {}
+            source_records = [
+                {
+                    "source": str(source.relative_to(self.code_dir)),
+                    "source_sha256": self.sha256(source),
+                    "notebook_name": name,
+                }
+                for source, name in self.notebook_sources
+            ]
             for label, mode_config in self.run_modes.items():
                 run_dir = temp_root / label
-                run_dir.mkdir()
+                run_dir.mkdir(parents=True)
                 mirror = self.make_mirror(temp_root / f"{label}-workspace")
-                notebook_path = mirror / "code" / self.notebook_name
-                jupytext.write(jupytext.read(str(self.notebook_source)), str(notebook_path), fmt="ipynb")
-                executed = run_dir / self.notebook_name
-                pythonpath_key = "PYTHONPATH"
-                prior_pythonpath = os.environ.get(pythonpath_key)
-                prior_values = {key: os.environ.get(key) for key in mode_config.get("environment", {})}
-                os.environ.update({str(key): str(value) for key, value in mode_config.get("environment", {}).items()})
-                os.environ[pythonpath_key] = str(mirror / "code") + (
-                    os.pathsep + prior_pythonpath if prior_pythonpath else ""
-                )
-                try:
-                    pm.execute_notebook(
-                        str(notebook_path),
-                        str(executed),
-                        kernel_name=kernel_name,
-                        parameters=mode_config.get("parameters", {}),
-                        cwd=str(mirror / "code"),
-                        log_output=True,
-                    )
-                finally:
-                    for key, prior_value in prior_values.items():
-                        if prior_value is None:
-                            os.environ.pop(key, None)
-                        else:
-                            os.environ[key] = prior_value
-                    if prior_pythonpath is None:
-                        os.environ.pop(pythonpath_key, None)
-                    else:
-                        os.environ[pythonpath_key] = prior_pythonpath
+                executed_notebooks = []
+                for notebook_source, notebook_name in self.notebooks_for_mode(label):
+                    notebook_path = temp_root / f"{label}-materialized" / notebook_name
+                    notebook_path.parent.mkdir(parents=True, exist_ok=True)
+                    jupytext.write(jupytext.read(str(notebook_source)), str(notebook_path), fmt="ipynb")
+                    executed = temp_root / f"{label}-executed" / notebook_name
+                    executed.parent.mkdir(parents=True, exist_ok=True)
+                    mode_environment = {**mode_config.get("environment", {}), **self.execution_environment(mirror)}
+                    prior_values = {key: os.environ.get(key) for key in mode_environment}
+                    os.environ.update({str(key): str(value) for key, value in mode_environment.items()})
+                    parameters = self.notebook_parameters(label, notebook_path, mirror)
+                    try:
+                        pm.execute_notebook(
+                            str(notebook_path),
+                            str(executed),
+                            kernel_name=kernel_name,
+                            parameters=parameters,
+                            cwd=str(self.project_dir(mirror)),
+                            log_output=True,
+                            **self.execution_options(mirror),
+                        )
+                    finally:
+                        for key, prior_value in prior_values.items():
+                            if prior_value is None:
+                                os.environ.pop(key, None)
+                            else:
+                                os.environ[key] = prior_value
 
-                # Papermill writes the executed notebook after cells finish. Export now
-                # so saved outputs, rather than the source notebook's stale outputs,
-                # are the captured report baseline.
-                self.export_report(executed, mirror)
 
-                shutil.copy2(executed, run_dir / "executed.ipynb")
-                notebook_data = json.loads(executed.read_text(encoding="utf-8"))
-                recorded_parameters = notebook_data.get("metadata", {}).get("papermill", {}).get("parameters", {})
-                if any(recorded_parameters.get(key) != value for key, value in mode_config.get("parameters", {}).items()):
-                    raise RuntimeError(
-                        f"Papermill recorded parameters {recorded_parameters!r} "
-                        f"for {label}; expected {mode_config.get('parameters', {})!r}"
-                    )
-                errors = [
-                    cell.get("id", f"cell-{index}")
-                    for index, cell in enumerate(notebook_data.get("cells", []))
-                    if any(output.get("output_type") == "error" for output in cell.get("outputs", []))
-                ]
-                if errors:
-                    raise RuntimeError(f"Notebook contains error outputs in {label}: {', '.join(errors)}")
+                    # Keep both executed notebooks; their report artifacts share
+                    # the clean mirror export tree and are copied after both runs.
+                    self.export_report(executed, mirror)
+                    notebook_data = json.loads(executed.read_text(encoding="utf-8"))
+                    recorded_parameters = notebook_data.get("metadata", {}).get("papermill", {}).get("parameters", {})
+                    if any(recorded_parameters.get(key) != value for key, value in parameters.items()):
+                        raise RuntimeError(
+                            f"Papermill recorded parameters {recorded_parameters!r} "
+                            f"for {notebook_name}; expected {parameters!r}"
+                        )
+                    errors = [
+                        cell.get("id", f"cell-{index}")
+                        for index, cell in enumerate(notebook_data.get("cells", []))
+                        if any(output.get("output_type") == "error" for output in cell.get("outputs", []))
+                    ]
+                    if errors:
+                        raise RuntimeError(f"Notebook contains error outputs in {notebook_name}: {', '.join(errors)}")
+                    notebook_relative = Path("notebooks") / notebook_name
+                    captured_notebook = run_dir / notebook_relative
+                    captured_notebook.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(executed, captured_notebook)
+                    executed_notebooks.append(notebook_relative.as_posix())
                 shutil.copytree(self.exports_directory(mirror), run_dir / "exports")
                 shutil.copytree(run_dir, snapshot / label)
                 records[label] = {
-                    "executed_notebook": "executed.ipynb",
+                    "executed_notebooks": executed_notebooks,
                     "exports_directory": "exports",
                     "artifact_sha256": {
                         str(path.relative_to(run_dir)): self.sha256(path)
@@ -420,6 +487,7 @@ class BaselineRunner(ABC):
                 "captured_at_utc": datetime.now(timezone.utc).isoformat(),
                 "source": str(self.notebook_source.relative_to(self.code_dir)),
                 "source_sha256": self.sha256(self.notebook_source),
+                "notebook_sources": source_records,
                 "git": self.git_identity(),
                 "python": sys.version,
                 "papermill": pm.__version__,
@@ -431,18 +499,20 @@ class BaselineRunner(ABC):
                     if (self.code_dir / "poetry.lock").is_file() else None,
                 },
                 "kernel_name": kernel_name,
-                "inputs": {str(path.relative_to(self.base_dir)): self.sha256(path) for path in self.source_inputs},
+                "inputs": self.input_hashes(),
                 "runs": records,
+                **self.capture_metadata(),
             }
             (snapshot / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
-            # Publish only after both runs complete; baseline replacement is never automatic.
+            self.verify(snapshot)
+            # Publish only after all runs complete; baseline replacement is never automatic.
             if destination.exists():
                 raise FileExistsError(f"Refusing to replace existing baseline: {destination}")
             snapshot.rename(destination)
 
 
     def verify(self, destination: Path) -> dict:
-        """Validate the two-mode capture metadata, notebook execution, and required exports."""
+        """Validate configured notebook executions, capture metadata, and required exports."""
         destination = destination.expanduser().resolve()
         manifest = json.loads((destination / "manifest.json").read_text(encoding="utf-8"))
         expected_modes = self.run_modes
@@ -451,43 +521,62 @@ class BaselineRunner(ABC):
         verified = {}
         for mode, mode_config in expected_modes.items():
             run = destination / mode
-            notebook = json.loads((run / "executed.ipynb").read_text(encoding="utf-8"))
-            parameters = notebook.get("metadata", {}).get("papermill", {}).get("parameters", {})
-            expected_parameters = mode_config.get("parameters", {})
-            if any(parameters.get(key) != value for key, value in expected_parameters.items()):
-                raise RuntimeError(f"{mode}: Papermill parameters recorded as {parameters!r}; expected {expected_parameters!r}")
-            errors = [
-                cell.get("id", f"cell-{index}")
-                for index, cell in enumerate(notebook.get("cells", []))
-                if any(output.get("output_type") == "error" for output in cell.get("outputs", []))
-            ]
-            if errors:
-                raise RuntimeError(f"{mode}: notebook has error outputs in {', '.join(errors)}")
+            run_record = manifest["runs"][mode]
+            notebook_paths = run_record.get("executed_notebooks")
+            if notebook_paths is None:
+                notebook_paths = [run_record.get("executed_notebook", "executed.ipynb")]
+            if not notebook_paths:
+                raise RuntimeError(f"{mode}: capture does not list an executed notebook")
+            notebook_parameters = []
+            for notebook_relative in notebook_paths:
+                notebook_path = run / notebook_relative
+                if not notebook_path.is_file():
+                    raise RuntimeError(f"{mode}: executed notebook is missing: {notebook_relative}")
+                notebook = json.loads(notebook_path.read_text(encoding="utf-8"))
+                parameters = notebook.get("metadata", {}).get("papermill", {}).get("parameters", {})
+                notebook_parameters.append(parameters)
+                expected_parameters = mode_config.get("parameters", {})
+                if any(parameters.get(key) != value for key, value in expected_parameters.items()):
+                    raise RuntimeError(
+                        f"{mode}/{notebook_relative}: Papermill parameters recorded as {parameters!r}; "
+                        f"expected {expected_parameters!r}"
+                    )
+                errors = [
+                    cell.get("id", f"cell-{index}")
+                    for index, cell in enumerate(notebook.get("cells", []))
+                    if any(output.get("output_type") == "error" for output in cell.get("outputs", []))
+                ]
+                if errors:
+                    raise RuntimeError(
+                        f"{mode}/{notebook_relative}: notebook has error outputs in {', '.join(errors)}"
+                    )
             exports = run / "exports"
-            missing = [name for name in self.required_exports if not (exports / name).is_file()]
+            missing = [name for name in self.required_exports_for_mode(mode) if not (exports / name).is_file()]
             if missing:
                 raise RuntimeError(f"{mode}: required exports missing: {', '.join(missing)}")
             verified[mode] = {
-                **self.verification_summary(parameters),
+                "executed_notebooks": notebook_paths,
+                **self.verification_summary(notebook_parameters[-1]),
                 "error_outputs": 0,
                 "export_files": sum(path.is_file() for path in exports.rglob("*")),
             }
         return {"verified": True, "modes": verified}
 
 
-    def self_test(self, baseline: Path) -> dict:
-        """Prove the comparator rejects a changed report in a disposable copy."""
-        with tempfile.TemporaryDirectory(prefix="notebook-baseline-self-test-") as temp:
-            mutated = Path(temp) / "mutated"
-            shutil.copytree(baseline, mutated)
-            report = mutated / self.self_test_report
-            report.write_bytes(report.read_bytes() + b"\nIntentional comparator self-test mutation.\n")
-            result = self.compare(baseline, mutated)
-            expected = f"{self.self_test_report.as_posix()}: differs"
-            if expected not in result["differences"]:
-                raise RuntimeError(f"Comparator failed to detect intentional mutation: {result}")
-            return {"self_test_passed": True, "detected_difference": expected}
+    def ignored_tsv_columns(self, path: Path) -> set[str]:
+        """TSV columns excluded from comparison for this file (default: none).
 
+        FlockData used this for a redaction-dependent source manifest's byte count
+        and hash columns; that project-specific rule is now an adapter hook.
+        """
+        return set()
+
+    def preview_sorts_rows(self, suffix: str) -> bool:
+        """Whether text previews of this table type sort rows (as the comparison does)."""
+        return True
+
+    def include_artifact(self, relative: str) -> bool:
+        return True
 
     def _review_files(self, run: Path) -> set[str]:
         linked_images = self.linked_report_images(run)
@@ -495,12 +584,13 @@ class BaselineRunner(ABC):
             str(path.relative_to(run))
             for path in run.rglob("*")
             if path.is_file()
-            and path.relative_to(run) != Path(self.notebook_name)
+            and self.include_artifact(str(path.relative_to(run)))
+            and path.suffix.lower() != ".ipynb"
             and not self.ignore_png_copy(str(path.relative_to(run)), linked_images)
         }
 
 
-    def _review_diff(self, left: Path, right: Path, relative: str) -> str:
+    def _review_diff(self, left: Path | None, right: Path | None, relative: str) -> str:
         """Return a compact, format-aware preview of an already-normalized diff."""
         suffix = Path(relative).suffix.lower()
         if suffix in {".md", ".txt", ".sql", ".csv", ".tsv", ".json"}:
@@ -509,15 +599,13 @@ class BaselineRunner(ABC):
                     with path.open(encoding="utf-8-sig", newline="") as stream:
                         reader = csv.reader(stream, delimiter="\t")
                         rows = list(reader)
-                    return (["\t".join(rows[0])] if rows else []) + [
-                        "\t".join(row) for row in sorted(rows[1:])
-                    ]
+                    body = sorted(rows[1:]) if self.preview_sorts_rows(suffix) else rows[1:]
+                    return (["\t".join(rows[0])] if rows else []) + ["\t".join(row) for row in body]
                 if suffix == ".csv":
                     with path.open(encoding="utf-8-sig", newline="") as stream:
                         rows = list(csv.reader(stream))
-                    return ([",".join(rows[0])] if rows else []) + [
-                        ",".join(row) for row in sorted(rows[1:])
-                    ]
+                    body = sorted(rows[1:]) if self.preview_sorts_rows(suffix) else rows[1:]
+                    return ([",".join(rows[0])] if rows else []) + [",".join(row) for row in body]
                 if suffix == ".json":
                     try:
                         return json.dumps(json.loads(path.read_text(encoding="utf-8")), indent=2, sort_keys=True).splitlines()
@@ -526,11 +614,32 @@ class BaselineRunner(ABC):
                 return path.read_text(encoding="utf-8", errors="replace").splitlines()
 
             diff = list(difflib.unified_diff(
-                lines(left), lines(right), fromfile=relative,
-                tofile=relative, lineterm="", n=2,
+                lines(left) if left else [], lines(right) if right else [],
+                fromfile=relative if left else "/dev/null",
+                tofile=relative if right else "/dev/null", lineterm="", n=2,
             ))
             return "\n".join(diff) or "No textual preview available; normalized comparison found a difference."
+        if suffix == ".docx":
+            import zipfile
+            import xml.etree.ElementTree as ET
+            def document_lines(path):
+                if path is None:
+                    return []
+                with zipfile.ZipFile(path) as archive:
+                    root = ET.fromstring(archive.read("word/document.xml"))
+                    return [text for text in root.itertext() if text.strip()]
+            before, after = document_lines(left), document_lines(right)
+            docx_diff = "\n".join(difflib.unified_diff(before, after,
+                    fromfile=relative if left else "/dev/null", tofile=relative if right else "/dev/null", lineterm=""))
+            if left and right:
+                a, b = self._artifact_value(left), self._artifact_value(right)
+                if isinstance(a, dict) and isinstance(b, dict):
+                    parts = [name for name in sorted(set(a) | set(b)) if a.get(name) != b.get(name)]
+                    return "Changed document parts: " + ", ".join(parts) + "\n" + docx_diff
+            return docx_diff or "No visible text change; document structure differs."
         if suffix == ".png":
+            if left is None or right is None:
+                return "PNG present only on the candidate side." if left is None else "PNG present only on the baseline side."
             try:
                 from PIL import Image
                 with Image.open(left) as a, Image.open(right) as b:
@@ -552,6 +661,10 @@ class BaselineRunner(ABC):
             figures.append(f"<figure><figcaption>{label}</figcaption>{preview}</figure>")
         return '<div class="image-compare">' + "".join(figures) + "</div>"
 
+    def review_warning(self, baseline: Path, candidate: Path) -> tuple[str, list[str]] | None:
+        """Template patch: a (message, items) warning shown above the review's change list."""
+        return None
+
     def html_report(self, baseline: Path, candidate: Path, output: Path, *, result: dict | None = None) -> dict:
         """Render the same comparison used by the command line."""
         baseline, candidate, output = (p.expanduser().resolve() for p in (baseline, candidate, output))
@@ -562,12 +675,6 @@ class BaselineRunner(ABC):
         for entry in result["entries"]:
             counts[entry["status"]] += 1
             grouped.setdefault(entry["path"], {})[entry["mode"]] = entry.copy()
-        for entry in result["ignored_package_metadata"]:
-            mode_entries = grouped.setdefault(entry["path"], {})
-            mode_entry = mode_entries.setdefault(
-                entry["mode"], {"mode": entry["mode"], "status": "ignored", "reason": "timestamp fields differ"},
-            )
-            mode_entry["ignored_members"] = entry["members"]
         total = sum(counts.values())
         output.parent.mkdir(parents=True, exist_ok=True)
         cards = []
@@ -588,15 +695,14 @@ class BaselineRunner(ABC):
             mode_fragments = []
             for entry in entries:
                 mode, status = entry["mode"], entry["status"]
+                side = {"added": "Candidate only", "removed": "Baseline only"}.get(status, "Baseline → Candidate")
                 left, right = baseline / mode / relative, candidate / mode / relative
                 if suffix == ".png" and not entry["reason"].startswith("could not compare"):
                     body = self._image_compare_html(
                         left if status != "added" else None, right if status != "removed" else None,
                     )
-                elif "members" in entry or "ignored_members" in entry:
-                    changes = {key: names for key, names in entry.get("members", {}).items() if key != "ignored"}
-                    if "ignored_members" in entry:
-                        changes["ignored timestamp fields"] = entry["ignored_members"]
+                elif "members" in entry:
+                    changes = {key: names for key, names in entry["members"].items() if key != "ignored"}
                     parts = []
                     with ZipFile(left) as a, ZipFile(right) as b:
                         for kind, names in changes.items():
@@ -610,19 +716,48 @@ class BaselineRunner(ABC):
                                 preview = render_diff(_office_member_diff(name, before, after))
                                 parts.append(f"<details><summary><code>{label}</code></summary>{preview}</details>")
                     body = "".join(parts)
-                elif status == "changed" and not entry["reason"].startswith("could not compare"):
-                    body = render_diff(self._review_diff(left, right, relative))
+                elif status in {"changed", "added", "removed"} and not entry["reason"].startswith("could not compare"):
+                    body = render_diff(self._review_diff(
+                        left if status != "added" else None, right if status != "removed" else None, relative,
+                    ))
                 else:
                     body = f"<pre>{html.escape(entry['reason'])}</pre>"
                 mode_fragments.append(
-                    f'<details class="mode"><summary>{html.escape(mode)} <span class="badge">{status}</span></summary>{body}</details>'
+                    f'<details class="mode {status}"><summary>{html.escape(mode)} <span class="badge">{status}</span> <span>{side}</span></summary>{body}</details>'
                 )
             mode_details = "".join(mode_fragments)
             cards.append(
                 f'<details class="change {overall}" open><summary><span class="badge">{overall}</span> '
                 f'<code>{html.escape(relative)}</code> <small>({len(entries)} mode(s))</small></summary>{mode_details}</details>'
             )
+        # "Close enough": packages whose only differences are configured incidental
+        # fields (default: core.xml created/modified). Shown, but not counted as changes.
+        for item in sorted(result["ignored_package_metadata"], key=lambda i: (i["path"], i["mode"])):
+            left, right = baseline / item["mode"] / item["path"], candidate / item["mode"] / item["path"]
+            field_items = "".join(
+                f"<li><code>{html.escape(member)}</code>: {', '.join(f'<code>{html.escape(f)}</code>' for f in names)}</li>"
+                for member, names in item["fields"].items()
+            )
+            parts = []
+            with ZipFile(left) as a, ZipFile(right) as b:
+                for name in item["members"]:
+                    before = [a.read(entry) for entry in a.infolist() if entry.filename == name]
+                    after = [b.read(entry) for entry in b.infolist() if entry.filename == name]
+                    parts.append(f"<details><summary><code>{html.escape(name)}</code></summary>"
+                                 f"{render_diff(_office_member_diff(name, before, after))}</details>")
+            cards.append(
+                '<details class="change close-enough"><summary><span class="badge">CLOSE ENOUGH</span> '
+                f'<code>{html.escape(item["path"])}</code> <small>{html.escape(item["mode"])}: only configured '
+                'fields differ; not counted as a change</small></summary>'
+                f'<p>Fields shown but not counted:</p><ul>{field_items}</ul>{"".join(parts)}</details>'
+            )
         diagnostics = ""
+        warning_html = ""
+        warning = self.review_warning(baseline, candidate)
+        if warning:
+            message, items = warning
+            warning_html = (f'<div class="warning" role="alert"><strong>{html.escape(message)}</strong><ul>'
+                           + "".join(f"<li><code>{html.escape(item)}</code></li>" for item in items) + "</ul></div>")
         for label, value in (
             ("Run modes", result["mode_changes"] if any(result["mode_changes"].values()) else {}),
             ("Provenance changes", result["provenance"]),
@@ -643,6 +778,10 @@ class BaselineRunner(ABC):
     h1{{margin-bottom:.25rem}} .meta{{color:#52606d;margin:0 0 1.2rem}} .counts{{display:flex;gap:.6rem;flex-wrap:wrap;margin:1rem 0 1.5rem}}
     .pill,.badge{{padding:.15rem .55rem;border-radius:1rem;background:#eef2f6}} .removed .badge{{background:#ffe1df}} .added .badge{{background:#dff5e5}} .changed .badge{{background:#fff0c2}}
     details.change{{border:1px solid #d6dde5;border-radius:6px;margin:.5rem 0;overflow:hidden}} summary{{cursor:pointer;padding:.65rem .8rem;background:#f7f9fb}}
+    .close-enough .badge{{background:#dff5e5;color:#137333}}
+    .warning{{border:3px solid #b42318;background:#fee4e2;color:#7a271a;padding:.8rem 1rem;margin:1rem 0;border-radius:6px}}
+    .warning strong{{font-size:1.1em}}
+    .mode.removed .badge{{background:#ffe1df}} .mode.added .badge{{background:#dff5e5}} .mode.changed .badge{{background:#fff0c2}}
     details.mode{{margin-left:1rem;border-top:1px solid #e2e7ec}} details.mode summary{{background:white;font-size:.92rem}}
     summary code{{overflow-wrap:anywhere}} pre{{white-space:pre-wrap;overflow-wrap:anywhere;max-height:32rem;overflow:auto;padding:.8rem;margin:0;font:12px/1.45 ui-monospace,monospace;background:#fbfcfd}}
     .diff2html{{max-height:36rem;max-width:100%;overflow:auto;min-width:0}} .d2h-wrapper{{font-size:12px;max-width:100%;overflow-wrap:anywhere}}
@@ -653,16 +792,25 @@ class BaselineRunner(ABC):
     .image-compare{{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:1rem;padding:.8rem}}
     .image-compare figure{{margin:0;min-width:0}} .image-compare figcaption{{font-weight:600;margin-bottom:.35rem}}
     .image-compare img{{display:block;width:100%;height:auto;border:1px solid #d6dde5;background:white}}
+    .format-toggle{{display:flex;gap:1rem;flex-wrap:wrap;align-items:center;margin:0 0 1rem}} .format-toggle input{{width:auto;margin:0 .25rem 0 0}}
     input{{padding:.55rem;width:min(100%,32rem);margin:.3rem 0 1rem}} .empty{{padding:1rem;background:#eef8f0}}
     </style>
     <h1>Notebook baseline review</h1>
     <p class="meta"><strong>Baseline:</strong> {html.escape(str(baseline))}<br><strong>Candidate:</strong> {html.escape(str(candidate))}</p>
-    <div class="counts"><span class="pill">{total} mode/file changes</span><span class="pill">{counts['removed']} removed</span><span class="pill">{counts['added']} added</span><span class="pill">{counts['changed']} changed</span></div>
+    {warning_html}
+    <div class="counts"><span class="pill">{total} mode/file changes</span><span class="pill">{counts['removed']} removed</span><span class="pill">{counts['added']} added</span><span class="pill">{counts['changed']} changed</span><span class="pill">{len(result["ignored_package_metadata"])} CLOSE ENOUGH metadata difference(s)</span></div>
     {diagnostics}
     <label for="filter">Filter changes by mode, path, or status</label><br><input id="filter" type="search" placeholder="e.g. SCHEMAS.md or removed">
+    <div class="format-toggle"><span>View diffs:</span>
+      <label><input type="radio" name="format" value="line-by-line" checked> Line-by-line</label>
+      <label><input type="radio" name="format" value="side-by-side"> Side-by-side</label></div>
     <main id="changes">{''.join(cards) if cards else '<p class="empty">No normalized differences.</p>'}</main>
     <script>{diff_js}</script>
-    <script>const diffs={diff_json};Object.entries(diffs).forEach(([id,diff])=>{{const target=document.getElementById(id);if(target)target.innerHTML=Diff2Html.html(diff,{{drawFileList:false,matching:'lines',outputFormat:'line-by-line',colorScheme:'light'}});}});document.getElementById('filter').addEventListener('input',e=>{{const q=e.target.value.toLowerCase();document.querySelectorAll('.change').forEach(x=>x.hidden=!x.innerText.toLowerCase().includes(q));}});</script>
+    <script>const diffs={diff_json};
+    function renderDiffs(format){{Object.entries(diffs).forEach(([id,diff])=>{{const target=document.getElementById(id);if(target)target.innerHTML=Diff2Html.html(diff,{{drawFileList:false,matching:'lines',outputFormat:format,colorScheme:'light'}});}});}}
+    renderDiffs('line-by-line');
+    document.querySelectorAll('input[name="format"]').forEach(radio=>radio.addEventListener('change',e=>renderDiffs(e.target.value)));
+    document.getElementById('filter').addEventListener('input',e=>{{const q=e.target.value.toLowerCase();document.querySelectorAll('.change').forEach(x=>x.hidden=!x.innerText.toLowerCase().includes(q));}});</script>
     </html>'''
         output.write_text(content, encoding="utf-8")
         return {"html": str(output), "mode_file_changes": total, **counts}
@@ -673,11 +821,7 @@ class BaselineRunner(ABC):
 
 
     def _default_current(self) -> Path:
-        root = self._baseline_root()
-        current = root / ".current"
-        # Support the pre-workflow symlink until the first explicit acceptance
-        # creates the new hidden .current link.
-        return current if current.exists() else root / "current"
+        return self._baseline_root() / "accepted"
 
 
     def _set_link(self, name: str, target: Path) -> Path:
@@ -697,16 +841,25 @@ class BaselineRunner(ABC):
 
 
     def accept(self, run: Path | None = None) -> dict:
-        """Promote a completed run to .current without executing another run."""
+        """Promote a completed run to accepted without executing another run."""
         root = self._baseline_root().resolve()
-        latest = root / ".latest"
+        latest = root / "latest"
         selected = run.expanduser().resolve() if run is not None else latest.resolve()
         if not selected.is_relative_to(root):
             raise ValueError(f"Refusing to accept a capture outside {root}: {selected}")
         # A completed capture must carry its manifest and both report modes.
         self.verify(selected)
-        link = self._set_link(".current", selected)
-        return {"accepted": str(selected), "current_link": str(link)}
+        link = self._set_link("accepted", selected)
+        # Append-only audit trail of acceptances (idea from NoviElectionResults2026).
+        record = {
+            "accepted_at": datetime.now(timezone.utc).isoformat(),
+            "capture": selected.name,
+            "path": selected.relative_to(root).as_posix(),
+            "manifest_sha256": self.sha256(selected / "manifest.json"),
+        }
+        with (root / "acceptance.jsonl").open("a", encoding="utf-8") as stream:
+            stream.write(json.dumps(record) + "\n")
+        return {"accepted": str(selected), "accepted_link": str(link)}
 
 
     def repeat(self,
@@ -722,14 +875,18 @@ class BaselineRunner(ABC):
         self.capture(destination, kernel_name)
         result = self.compare(baseline, destination)
         (destination / "comparison.json").write_text(json.dumps(result, indent=2) + "\n")
-        self._set_link(".latest", destination)
+        self._set_link("latest", destination)
         if include_html:
             result["html"] = self.html_report(baseline, destination, destination / "review.html", result=result)
         return result
 
 
-    def cleanup(self, *, dry_run: bool = False, keep: int = 5) -> dict:
-        """Remove older capture directories while preserving aliases and newest captures."""
+    def cleanup(self, *, dry_run: bool = True, keep: int = 5, protect: tuple[Path, ...] = ()) -> dict:
+        """Remove older capture directories while preserving aliases and newest captures.
+
+        Template patch: ``protect`` names captures that must survive (anything the
+        user named on the command line), and the result adds ``kept_because``.
+        """
         if keep < 0:
             raise ValueError("keep must be non-negative")
         root = self._baseline_root().resolve()
@@ -737,7 +894,7 @@ class BaselineRunner(ABC):
             return {"dry_run": dry_run, "kept": [], "removed": []}
         protected = {
             (root / name).resolve()
-            for name in (".current", ".latest", "current")
+            for name in ("accepted", "latest")
             if (root / name).is_symlink()
         }
         captures = []
@@ -749,99 +906,27 @@ class BaselineRunner(ABC):
             if not manifest.is_file():
                 continue
             metadata = json.loads(manifest.read_text(encoding="utf-8"))
+            self.validate_cleanup(path)
             captured = datetime.fromisoformat(metadata["captured_at_utc"])
             if captured.tzinfo is None:
                 raise ValueError(f"Capture timestamp has no timezone: {manifest}")
             captures.append((captured, path))
         captures.sort(key=lambda item: (item[0], item[1].name), reverse=True)
-        protected.update(path for _, path in captures[:keep])
+        named = {Path(path).resolve() for path in protect}
+        newest = {path for _, path in captures[:keep]}
+        protected.update(newest, named)
         kept = [path for _, path in captures if any(target.is_relative_to(path) for target in protected)]
+        kept_because = {}
+        for path in kept:
+            if any(path.resolve() == target for target in named):
+                kept_because[str(path)] = "named on the command line"
+            elif path in newest:
+                kept_because[str(path)] = f"one of the newest {keep}"
+            else:
+                kept_because[str(path)] = "target of the accepted or latest link"
         removed = [path for _, path in captures if path not in kept]
         if not dry_run:
             for path in removed:
                 shutil.rmtree(path)
-        return {"dry_run": dry_run, "kept": list(map(str, kept)), "removed": list(map(str, removed))}
-
-    def _cli(self) -> None:
-        parser = argparse.ArgumentParser(description=__doc__)
-        subparsers = parser.add_subparsers(dest="command", required=True)
-        cleanup_parser = subparsers.add_parser("cleanup", help="Keep the newest five captures and alias targets; delete older captures")
-        cleanup_parser.add_argument("--dry-run", action="store_true", help="List captures without deleting")
-        cleanup_parser.add_argument("--keep", type=int, default=5, help="Number of newest captures to retain (default: 5)")
-        capture_parser = subparsers.add_parser("capture", help="Capture an immutable baseline")
-        capture_parser.add_argument("destination", type=Path, help="New, non-existing baseline directory")
-        capture_parser.add_argument("--input-dir", type=Path, help="Alternative project data root to capture")
-        repeat_parser = subparsers.add_parser("repeat", help="Run both modes and compare to a baseline")
-        repeat_parser.add_argument(
-            "paths", nargs="*", type=Path,
-            help="No paths: compare current to a timestamped run; one path: output directory; two: baseline and output",
-        )
-        repeat_parser.add_argument("--html", action="store_true", help="Also generate a local HTML diff overview")
-        repeat_parser.add_argument("--input-dir", type=Path, help="Alternative project data root for this run")
-        repeat_parser.add_argument(
-            "--accept", nargs="?", const="", metavar="RUN",
-            help="Promote RUN (or .latest when omitted) to .current; do not execute a run",
-        )
-        compare_parser = subparsers.add_parser("compare", help="Compare two existing captures")
-        compare_parser.add_argument("baseline", type=Path)
-        compare_parser.add_argument("candidate", type=Path)
-        verify_parser = subparsers.add_parser("verify", help="Validate a two-mode capture")
-        verify_parser.add_argument("capture", type=Path)
-        self_test_parser = subparsers.add_parser("self-test", help="Prove the comparator catches a changed report")
-        self_test_parser.add_argument("baseline", type=Path)
-        html_parser = subparsers.add_parser("html", help="Generate a local HTML overview of capture differences")
-        html_parser.add_argument("baseline", type=Path)
-        html_parser.add_argument("candidate", type=Path)
-        html_parser.add_argument("--output", type=Path, help="Output HTML path (default: candidate/review.html)")
-        parser.add_argument(
-            "--kernel-name",
-            default=os.environ.get(self.kernel_env_var, self.default_kernel_name),
-            help=f"Jupyter kernel to use (default: {self.default_kernel_name}; override with {self.kernel_env_var})",
-        )
-        args = parser.parse_args()
-        if args.command == "cleanup":
-            print(json.dumps(self.cleanup(dry_run=args.dry_run, keep=args.keep), indent=2))
-        elif args.command == "capture":
-            if args.input_dir is not None:
-                self.configure_input_dir(args.input_dir)
-            self.capture(args.destination, args.kernel_name)
-        elif args.command == "repeat":
-            if args.accept is not None:
-                if args.paths or args.html or args.input_dir:
-                    parser.error("--accept cannot be combined with run paths or --input-dir")
-                result = self.accept(Path(args.accept) if args.accept else None)
-                print(json.dumps(result, indent=2))
-                return
-            if len(args.paths) > 2:
-                parser.error("repeat accepts at most two paths")
-            if len(args.paths) == 2:
-                baseline, destination = args.paths
-            elif len(args.paths) == 1:
-                baseline, destination = self._default_current(), args.paths[0]
-            else:
-                baseline = self._default_current()
-                timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-                destination = self._baseline_root() / timestamp
-            result = self.repeat(
-                baseline, destination, args.kernel_name,
-                include_html=args.html, input_dir=args.input_dir,
-            )
-            print(json.dumps(result, indent=2))
-            if args.html and result.get("html"):
-                review_path = Path(result["html"]["html"]).resolve()
-                print(f"Review HTML: {review_path}")
-                webbrowser.open_new_tab(review_path.as_uri())
-            if not result["equal"]:
-                raise SystemExit(1)
-        elif args.command == "compare":
-            result = self.compare(args.baseline, args.candidate)
-            print(json.dumps(result, indent=2))
-            if not result["equal"]:
-                raise SystemExit(1)
-        elif args.command == "verify":
-            print(json.dumps(self.verify(args.capture), indent=2))
-        elif args.command == "html":
-            output = args.output or args.candidate / "review.html"
-            print(json.dumps(self.html_report(args.baseline, args.candidate, output), indent=2))
-        else:
-            print(json.dumps(self.self_test(args.baseline), indent=2))
+        return {"dry_run": dry_run, "kept": list(map(str, kept)), "removed": list(map(str, removed)),
+                "kept_because": kept_because}
