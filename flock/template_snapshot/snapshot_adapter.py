@@ -37,8 +37,8 @@ class SnapshotAdapter(SnapshotBase):
     def __init__(self, root: Path, config="config/reports.toml", report=None, mode=None):
         self.root = root.resolve()
         # Where relative report paths (input_root = "../data") are measured from; the
-        # checkout itself, unless FLOCK_PROJECT_ROOT says this is a worktree of another.
-        self.anchor = Path(os.environ.get("FLOCK_PROJECT_ROOT") or self.root).expanduser().resolve()
+        # checkout itself, unless NOTEBOOK_PROJECT_ROOT says this is a worktree of another.
+        self.anchor = Path(os.environ.get("NOTEBOOK_PROJECT_ROOT") or self.root).expanduser().resolve()
         self.config = str(config)
         self.config_path = (self.root / self.config).resolve()
         if not self.config_path.is_relative_to(self.root):
@@ -123,7 +123,7 @@ class SnapshotAdapter(SnapshotBase):
         return {**super().kernel_environment,
                 "MPLBACKEND": "module://matplotlib_inline.backend_inline",
                 # Say so explicitly instead of relying on the kernel inheriting our environment.
-                **({"FLOCK_PROJECT_ROOT": str(self.anchor)} if os.environ.get("FLOCK_PROJECT_ROOT") else {})}
+                **({"NOTEBOOK_PROJECT_ROOT": str(self.anchor)} if os.environ.get("NOTEBOOK_PROJECT_ROOT") else {})}
 
     def notebook_name_for(self, report):
         return Path(report.source).with_suffix(".ipynb").name

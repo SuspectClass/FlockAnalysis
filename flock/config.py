@@ -4,9 +4,9 @@ from pathlib import Path
 CODE_DIR = Path(__file__).resolve().parents[1]
 # Relative project paths (../data, ../exports) are measured from PROJECT_ROOT, and the
 # data and exports folders are its siblings. That is this checkout unless
-# FLOCK_PROJECT_ROOT names another directory: a Git worktree has its own code but
+# NOTEBOOK_PROJECT_ROOT names another directory: a Git worktree has its own code but
 # shares the main checkout's data, so it sets this to the main checkout's code folder.
-PROJECT_ROOT = Path(os.environ.get('FLOCK_PROJECT_ROOT') or CODE_DIR).expanduser().resolve()
+PROJECT_ROOT = Path(os.environ.get('NOTEBOOK_PROJECT_ROOT') or CODE_DIR).expanduser().resolve()
 BASE_DIR = PROJECT_ROOT.parent
 DATA_DIR = BASE_DIR / 'data' / 'novi'
 FOIA_RECORDS_DIR = DATA_DIR / 'foia'

@@ -170,7 +170,7 @@ def test_project_root_override_lets_a_worktree_use_the_main_checkouts_data(tmp_p
     records.mkdir(parents=True)
     (records / "records.csv").write_text("shared data\n", encoding="utf-8")
     worktree = make_project(tmp_path / "elsewhere" / "worktree")  # its own sibling data must not be used
-    monkeypatch.setenv("FLOCK_PROJECT_ROOT", str(main / "code"))
+    monkeypatch.setenv("NOTEBOOK_PROJECT_ROOT", str(main / "code"))
 
     adapter = SnapshotAdapter(worktree)
     adapter.skip_git = True
@@ -180,7 +180,7 @@ def test_project_root_override_lets_a_worktree_use_the_main_checkouts_data(tmp_p
     assert adapter.data_dir == (main / "data").resolve()
     assert [path.relative_to(main.resolve()).as_posix() for path in adapter.source_inputs] == [
         "data/novi/nested/records.csv"]
-    assert adapter.kernel_environment["FLOCK_PROJECT_ROOT"] == str((main / "code").resolve())
+    assert adapter.kernel_environment["NOTEBOOK_PROJECT_ROOT"] == str((main / "code").resolve())
     mirror = adapter.make_mirror(tmp_path / "work")
     parameters = adapter.notebook_parameters("test-report/commentary-on", Path("/tmp/run.ipynb"), mirror)
     assert parameters["INPUT_DIR"] == str((main / "data").resolve())
@@ -192,11 +192,11 @@ def test_project_root_override_lets_a_worktree_use_the_main_checkouts_data(tmp_p
 
 
 def test_without_the_override_the_checkout_is_its_own_project_root(tmp_path, monkeypatch):
-    monkeypatch.delenv("FLOCK_PROJECT_ROOT", raising=False)
+    monkeypatch.delenv("NOTEBOOK_PROJECT_ROOT", raising=False)
     root = make_project(tmp_path / "project")
     adapter = SnapshotAdapter(root)
     assert adapter.anchor == root.resolve() and adapter.base_dir == tmp_path.resolve()
-    assert "FLOCK_PROJECT_ROOT" not in adapter.kernel_environment
+    assert "NOTEBOOK_PROJECT_ROOT" not in adapter.kernel_environment
 
 
 def test_flock_config_follows_the_project_root_override(tmp_path):
@@ -204,14 +204,14 @@ def test_flock_config_follows_the_project_root_override(tmp_path):
     repo = Path(__file__).resolve().parents[1]
 
     def run(**extra):
-        env = {key: value for key, value in os.environ.items() if key != "FLOCK_PROJECT_ROOT"}
+        env = {key: value for key, value in os.environ.items() if key != "NOTEBOOK_PROJECT_ROOT"}
         done = subprocess.run([sys.executable, "-c", code], cwd=repo, env={**env, **extra},
                               capture_output=True, text=True, check=True)
         return [Path(line) for line in done.stdout.splitlines()]
 
     base, project, code_dir = run()
     assert project == code_dir == repo and base == repo.parent
-    base, project, code_dir = run(FLOCK_PROJECT_ROOT=str(tmp_path / "main" / "code"))
+    base, project, code_dir = run(NOTEBOOK_PROJECT_ROOT=str(tmp_path / "main" / "code"))
     assert base == (tmp_path / "main").resolve() and project == (tmp_path / "main" / "code").resolve()
     assert code_dir == repo  # the code itself is still this checkout
 

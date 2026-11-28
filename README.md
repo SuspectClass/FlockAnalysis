@@ -212,12 +212,12 @@ you have reviewed and accepted it.
 ## Working from a Git worktree
 
 Relative paths such as `../data` and `../exports` are measured from the checkout,
-so a worktree would look for them beside itself. Set `FLOCK_PROJECT_ROOT` to the
+so a worktree would look for them beside itself. Set `NOTEBOOK_PROJECT_ROOT` to the
 main checkout's code folder to make a worktree's own code read and write the shared
 data and exports:
 
 ```bash
-export FLOCK_PROJECT_ROOT=/path/to/FlockData/code
+export NOTEBOOK_PROJECT_ROOT=/path/to/FlockData/code
 poetry run poe snapshot capture
 ```
 
