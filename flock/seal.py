@@ -48,7 +48,7 @@ def seal(project_root: Path = CODE_DIR, *, config: str = "config/reports.toml",
     root = project_root.resolve()
     adapter = SnapshotAdapter(root, config, report_id)
     report = adapter.reports[0]
-    destination = (output_dir or (root / report.parameters["OUTPUT_DIR"])).resolve()
+    destination = (output_dir or (adapter.anchor / report.parameters["OUTPUT_DIR"])).resolve()
     if not destination.is_dir():
         raise FileNotFoundError(f"Nothing to seal: {destination} does not exist")
     git = git_state(root, skip=skip_git)

@@ -80,6 +80,16 @@ def test_missing_output_folder_is_an_error(project):
         seal(root, report_id="demo", skip_git=True)
 
 
+def test_a_worktree_seals_the_shared_exports_folder(project, tmp_path, monkeypatch):
+    main_code, out = project
+    worktree = tmp_path / "elsewhere" / "worktree"
+    (worktree / "config").mkdir(parents=True)
+    (worktree / "config" / "reports.toml").write_text(CONFIG)
+    monkeypatch.setenv("NOTEBOOK_PROJECT_ROOT", str(main_code))
+    assert seal(worktree, report_id="demo", skip_git=True) == out
+    assert set(read_manifest(out)["inputs"]) == {"a.csv"}
+
+
 def test_inputs_under_an_unredacted_directory_are_recorded(project):
     root, out = project
     (root.parent / "data" / ".unredacted").write_text("do not publish")
