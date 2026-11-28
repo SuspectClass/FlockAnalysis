@@ -78,3 +78,27 @@ def test_missing_output_folder_is_an_error(project):
     out.rmdir()
     with pytest.raises(FileNotFoundError):
         seal(root, report_id="demo", skip_git=True)
+
+
+def test_inputs_under_an_unredacted_directory_are_recorded(project):
+    root, out = project
+    (root.parent / "data" / ".unredacted").write_text("do not publish")
+    seal(root, report_id="demo", skip_git=True)
+    assert read_manifest(out)["unredacted_inputs"] == ["a.csv"]
+
+
+def test_no_unredacted_inputs_is_recorded_as_an_empty_list(project):
+    root, out = project
+    seal(root, report_id="demo", skip_git=True)
+    assert read_manifest(out)["unredacted_inputs"] == []
+
+
+def test_absolute_paths_are_found_and_refused(project, monkeypatch):
+    from flock import seal as seal_module
+
+    assert seal_module.absolute_paths({"a": ["/x/y", "ok"], "b": {"c": "C:\\x"}}) == ["/a/0", "/b/c"]
+    root, out = project
+    monkeypatch.setattr(seal_module, "produced_files", lambda directory: {"/etc/passwd": "0"})
+    with pytest.raises(ValueError, match="absolute paths"):
+        seal(root, report_id="demo", skip_git=True)
+    assert not (out / "manifest.json").exists()

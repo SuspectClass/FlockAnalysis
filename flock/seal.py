@@ -19,6 +19,7 @@ from .config import CODE_DIR
 from .git_provenance import git_state, warn_if_unclean
 from .run_manifest import COMPLETE, FAILED_DIR, MANIFEST_FILE, file_digest, write_manifest
 from .template_snapshot.snapshot_adapter import SnapshotAdapter
+from .unredacted import unredacted_inputs
 
 IGNORED = {".DS_Store"}
 
@@ -29,6 +30,16 @@ def produced_files(directory: Path) -> dict[str, str]:
             for path in sorted(directory.rglob("*"))
             if path.is_file() and path.name not in IGNORED and path.name != MANIFEST_FILE
             and FAILED_DIR not in path.relative_to(directory).parts}
+
+
+def absolute_paths(value: object, path: str = "") -> list[str]:
+    """Where in a manifest a value looks like an absolute path (it would describe one machine)."""
+    if isinstance(value, dict):  # file names are keys, so they are checked as well as values
+        return [found for key, item in value.items()
+                for found in [*absolute_paths(key, f"{path}/{key}"), *absolute_paths(item, f"{path}/{key}")]]
+    if isinstance(value, list):
+        return [found for index, item in enumerate(value) for found in absolute_paths(item, f"{path}/{index}")]
+    return [path] if isinstance(value, str) and (value.startswith("/") or value[1:3] == ":\\") else []
 
 
 def seal(project_root: Path = CODE_DIR, *, config: str = "config/reports.toml",
@@ -50,11 +61,15 @@ def seal(project_root: Path = CODE_DIR, *, config: str = "config/reports.toml",
         "status": COMPLETE, "report_id": report.id, "report_config": config,
         "inputs": {path.relative_to(adapter.data_dir).as_posix(): file_digest(path) for path in adapter.source_inputs},
         "git": git,
+        # Inputs under a directory marked .unredacted; publishing refuses a capture that has any.
+        "unredacted_inputs": unredacted_inputs(adapter.source_inputs, relative_to=adapter.data_dir),
         "lock_sha256": file_digest(lock) if lock.is_file() else None,
         "python": sys.version,
         "packages": {dist.metadata["Name"]: dist.version for dist in importlib.metadata.distributions()},
         "artifacts": produced_files(destination),
     }
+    if found := absolute_paths(manifest):
+        raise ValueError("The manifest would record absolute paths: " + ", ".join(found))
     write_manifest(destination, manifest)
     return destination
 
