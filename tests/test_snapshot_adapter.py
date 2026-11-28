@@ -11,6 +11,7 @@ import pytest
 
 from flock.template_snapshot.baseline_runner import BaselineRunner
 from flock.template_snapshot.snapshot_adapter import SnapshotAdapter
+from flock.template_snapshot.snapshot_cli import parser_and_commands
 
 
 def make_project(root: Path, *, input_patterns=("novi/**/*",), cleanup=True):
@@ -88,44 +89,87 @@ def manifest_for(adapter, *, runs=None):
     return capture
 
 
-def test_code_files_are_an_allowlist_and_mirror_uses_a_run_local_kernel(tmp_path):
+def test_capture_uses_the_project_and_keeps_kernel_and_outputs_in_scratch(tmp_path):
     root = make_project(tmp_path / "project")
     adapter = SnapshotAdapter(root)
-    files = {path.relative_to(root).as_posix() for path in adapter.code_files()}
+    adapter.skip_git = True
+    snapshot = tmp_path / "snapshot"
+    snapshot.mkdir()
+    adapter.begin_capture(snapshot)
 
     assert adapter.cleanup_enabled is True
     assert adapter.cleanup_keep == 3
     assert [path.name for path in adapter.source_inputs] == ["records.csv"]
-    assert "flock/module.py" in files
-    assert "plans/plan.md" not in files
-    assert "scripts/research.py" not in files
+    assert adapter.run_modes["test-report/commentary-on"]["parameters"] == {
+        "INCLUDE_COMMENTARY": True,
+    }
 
-    mirror = adapter.make_mirror(tmp_path / "work")
-    assert (mirror / "code" / "plans" / "plan.md").exists() is False
-    assert (mirror / "code" / "scripts" / "research.py").exists() is False
-    assert (mirror / "data").exists() is False
-    kernel = json.loads((mirror / "jupyter/kernels/flockdata/kernel.json").read_text())
+    mirror = adapter.make_mirror(tmp_path / "work" / "member")
+    assert mirror.is_dir()
+    assert adapter.project_dir(mirror) == root
+    assert not (mirror / "code").exists()
+    kernel = json.loads((snapshot / "jupyter/kernels/flockdata/kernel.json").read_text())
     assert kernel["argv"][:3] == [sys.executable, "-m", "flock.kernel"]
-    assert adapter.execution_environment(mirror)["JUPYTER_PATH"] == str(mirror / "jupyter")
-    (root / "plans" / "plan.md").write_text("edited during run", encoding="utf-8")
-    snapshot = tmp_path / "snapshot"
-    snapshot.mkdir()
-    adapter.check_stable_and_save_config(mirror, snapshot)
-    assert (snapshot / "saved" / "config" / "reports.toml").is_file()
+    assert kernel["env"]["MPLBACKEND"] == "module://matplotlib_inline.backend_inline"
+    environment = adapter.execution_environment(mirror)
+    assert environment["JUPYTER_PATH"] == str(snapshot / "jupyter")
+    assert environment["FLOCK_MISUSE_NOTEBOOK_FILE"] == str(
+        mirror / "scratch-inputs" / "misuse_notebook_input.csv"
+    )
+    parameters = adapter.notebook_parameters("test-report/commentary-on", Path("/tmp/run.ipynb"), mirror)
+    assert parameters["INPUT_DIR"] == str((root / "../data").resolve())
+    assert parameters["OUTPUT_DIR"] == str(adapter.exports_directory(mirror))
+    assert (snapshot / "project/config/reports.toml").is_file()
+    assert (snapshot / "project/poetry.lock").is_file()
 
 
-def test_input_change_during_execution_aborts_and_saves_config(tmp_path):
+def test_capture_metadata_uses_start_of_run_provenance(tmp_path):
     root = make_project(tmp_path / "project")
     adapter = SnapshotAdapter(root)
-    mirror = adapter.make_mirror(tmp_path / "work")
-    snapshot = tmp_path / "snapshot"
+    adapter.skip_git = True
+    snapshot = tmp_path / "capture"
     snapshot.mkdir()
+    adapter.begin_capture(snapshot)
     input_path = root.parent / "data" / "novi" / "nested" / "records.csv"
+    start_hash = adapter.sha256(input_path)
     input_path.write_text("changed input\n", encoding="utf-8")
 
-    with pytest.raises(RuntimeError, match="Input changed during snapshot execution"):
-        adapter.check_stable_and_save_config(mirror, snapshot)
-    assert (snapshot / "saved" / "config" / "reports.toml").is_file()
+    metadata = adapter.capture_metadata()
+    assert adapter.input_hashes()["data/novi/nested/records.csv"] == start_hash
+    assert metadata["snapshot_format"] == "copied-runner-3"
+    assert metadata["saved_files"]["config/reports.toml"] == adapter.sha256(
+        snapshot / "project/config/reports.toml"
+    )
+    assert "changed_during_run" not in metadata
+
+
+def test_git_provenance_records_commit_cleanliness_and_changed_names(tmp_path):
+    root = make_project(tmp_path / "project")
+    subprocess.run([
+        "git", "-c", "user.name=Test", "-c", "user.email=test@example.com",
+        "commit", "-qm", "start",
+    ], cwd=root, check=True)
+    adapter = SnapshotAdapter(root)
+
+    clean = adapter.git_state()
+    assert clean["commit"]
+    assert clean["clean"] is True
+    assert clean["changed_files"] == []
+
+    (root / "plans" / "plan.md").write_text("edited", encoding="utf-8")
+    (root / "notes.txt").write_text("untracked", encoding="utf-8")
+    dirty = adapter.git_state()
+    assert dirty["clean"] is False
+    assert dirty["changed_files"] == ["notes.txt", "plans/plan.md"]
+    assert set(dirty) == {"commit", "clean", "changed_files"}
+
+
+@pytest.mark.parametrize("command", ["capture", "repeat"])
+def test_cleanup_only_flags_are_not_accepted_for_capture_or_repeat(command):
+    parser, _ = parser_and_commands()
+    with pytest.raises(SystemExit) as error:
+        parser.parse_args([command, "--apply"])
+    assert error.value.code == 2
 
 
 def test_manifest_path_traversal_is_rejected(tmp_path, monkeypatch):

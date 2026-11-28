@@ -29,12 +29,20 @@ PATH is a new destination; by default a timestamped directory under .snapshots/.
 Destinations must not exist and must be outside every input root. `latest` moves
 only after a complete, verified capture; a failed capture keeps its workspace for
 diagnosis and moves nothing. --report runs one report (all its modes), --mode one
-of its modes. With neither, every report and mode in config/reports.toml runs.""",
+of its modes. With neither, every report and mode in config/reports.toml runs.
+The manifest records the Git commit the capture started from, whether the tree was
+clean, and the names of any changed files (a warning is printed if it was not). With
+no Git, or --no-git, that is recorded as unavailable; if Git is present but fails,
+the capture stops with Git's message, and --no-git skips it. Files are not
+re-checked afterwards: the manifest describes the state at the start, and does not
+prove that nothing changed while the notebooks ran.""",
     "verify": """\
-Checks saved config/lockfile, notebook and artifact hashes, expected report/mode
-coverage, parameters, notebook errors and required artifacts. PATH defaults to
-`latest`. If current inputs no longer match the recorded hashes, a warning is printed
-to stderr; verification itself still succeeds.""",
+Checks the saved config and lockfile, notebook and artifact hashes, expected
+report/mode coverage, parameters, notebook errors and required artifacts. PATH
+defaults to `latest`. If the input files on disk no longer match the recorded hashes,
+a boxed "INPUT FILES DIFFER" warning is printed to stderr (verification itself still
+succeeds). `repeat` and `compare` print the same warning, and the HTML review shows
+it at the top, when baseline and candidate used different inputs.""",
     "compare": """\
 With no paths, compares `accepted` → `latest`; with two, compares those captures
 (one path is an error). Always writes JSON and an offline HTML review, and prints
@@ -42,9 +50,7 @@ the HTML path; --output chooses where. If the candidate is also the accepted
 capture, the review goes under .snapshots/reviews/ so accepted evidence is not
 changed. Packages (DOCX, PPTX, XLSX, any ZIP) compare member by member, ignoring
 only the timestamps in docProps/core.xml; those show as CLOSE ENOUGH, not changes.
-Runtime/input/source provenance differences are reported separately from outputs.
-When captures used different inputs, the HTML review shows a warning above the
-change list.""",
+Runtime/input/source provenance differences are reported separately from outputs.""",
     "accept": """\
 Moves `accepted` to PATH (default `latest`) after verifying it; never executes
 anything. PATH must be inside .snapshots/. Each acceptance is appended to
@@ -62,7 +68,7 @@ PATH you named, and the output lists what was removed and why the rest was kept.
 It is off unless enabled.
 
 Previews by default; --apply deletes eligible captures after planning and
-validation. Keeps the newest --keep captures plus the `latest` and `accepted`
+validation. Keeps the newest --keep-newest captures plus the `latest` and `accepted`
 targets; failed workspaces are retained.""",
 }
 EPILOG = """\
@@ -95,6 +101,8 @@ def parser_and_commands():
         if name in {"capture", "repeat"}:
             sub.add_argument("--report", help="Only this report (all its modes)")
             sub.add_argument("--mode", help="Only this mode; requires --report")
+            sub.add_argument("--no-git", action="store_true",
+                             help="Do not record Git provenance (for a broken Git); input hashes are still recorded")
         if name == "repeat":
             sub.add_argument("--baseline", type=Path, help="Compare against this snapshot instead of accepted")
         if name == "compare":
@@ -110,6 +118,7 @@ def parser_and_commands():
         if name in {"capture", "repeat", "cleanup"}:
             sub.add_argument("--keep-newest", "--keep", type=int, dest="keep_newest", metavar="N",
                              help="Newest captures to keep (default: [snapshot.cleanup] keep_newest, else 5)")
+        if name == "cleanup":
             group = sub.add_mutually_exclusive_group()
             group.add_argument("--apply", action="store_true")
             group.add_argument("--dry-run", action="store_true", help="Default: preview only")
@@ -132,6 +141,7 @@ def main(argv=None):
     try:
         root = args.project_root.resolve()
         adapter = SnapshotAdapter(root, args.config, getattr(args, "report", None), getattr(args, "mode", None))
+        adapter.skip_git = getattr(args, "no_git", False)
         storage = adapter.baseline_root
         def resolve(path, alias):
             selected = storage / str(path) if path is not None and str(path) in {"latest", "accepted"} else root / path if path is not None else storage / alias
@@ -174,7 +184,7 @@ def main(argv=None):
                         keep = args.keep_newest if args.keep_newest is not None else adapter.cleanup_keep
                         # Only after a complete capture; anything named on the command
                         # line (the destination and --baseline) is never removed.
-                        named = tuple(path for path in (destination, baseline) if path is not None)
+                        named = tuple(p for p in (destination, baseline) if p is not None)
                         try:
                             result["cleanup"] = adapter.cleanup(dry_run=False, keep=keep, protect=named)
                         except (OSError, ValueError, RuntimeError, KeyError) as error:
@@ -213,8 +223,7 @@ def input_warning(command, result):
         what = ("The baseline and the candidate were captured from DIFFERENT input files:", lines,
                 "Differences in outputs below may come from this data change, not from code.")
     bar = "!" * 78
-    return "\n".join([bar, "!! INPUT FILES DIFFER", bar, what[0],
-                     *("  - " + line for line in what[1]), "", what[2], bar])
+    return "\n".join([bar, "!! INPUT FILES DIFFER", bar, what[0], *("  - " + line for line in what[1]), "", what[2], bar])
 
 
 def compare_and_review(adapter, baseline, candidate, output=None):

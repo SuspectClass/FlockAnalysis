@@ -13,7 +13,13 @@ import sys
 import tempfile
 import tomllib
 
-from .snapshot_base import SnapshotBase, parse_snapshot_settings
+from .snapshot_base import (
+    EXPORTS_DIR,
+    FORMAT_PROJECT_DIR,
+    FORMAT_SAVED_DIR,
+    SnapshotBase,
+    parse_snapshot_settings,
+)
 from ..report_contract import REQUIRED_ARTIFACTS
 
 
@@ -118,7 +124,8 @@ class SnapshotAdapter(SnapshotBase):
     def run_modes(self):
         return {
             label: {
-                "parameters": {name: value for name, value in params.items() if name != "INPUT_DIR"},
+                "parameters": {name: value for name, value in params.items()
+                               if name not in {"INPUT_DIR", "OUTPUT_DIR"}},
                 "environment": environment,
             }
             for label, (_, params, environment) in self.members.items()
@@ -130,24 +137,6 @@ class SnapshotAdapter(SnapshotBase):
 
     def required_exports_for_mode(self, label):
         return self.members[label][0].required_artifacts
-
-    def code_files(self):
-        fixed = (
-            "AGENTS.md", "EXPORTS.md", "README.md", "jupytext.toml", "poetry.lock", "pyproject.toml",
-            "config/reports.toml", "novi_flock_data_analysis.py", "scripts/export_report.py",
-        )
-        candidates = [self.root / name for name in fixed]
-        candidates.extend((self.root / "flock").rglob("*.py"))
-        candidates.extend((self.root / "flock" / "template_snapshot" / "assets").glob("*"))
-        try:
-            tracked = set(subprocess.check_output(
-                ["git", "ls-files", "-z"], cwd=self.root, stderr=subprocess.DEVNULL,
-            ).decode().split("\0"))
-        except (OSError, subprocess.CalledProcessError):
-            tracked = None
-        files = {path.resolve() for path in candidates if path.is_file()
-                 and (tracked is None or path.relative_to(self.root).as_posix() in tracked)}
-        return sorted(files)
 
     @property
     def diff_assets_dir(self):
@@ -167,6 +156,15 @@ class SnapshotAdapter(SnapshotBase):
     def default_kernel_name(self):
         return "flockdata"
 
+    @property
+    def kernel_module(self):
+        return "flock.kernel"
+
+    @property
+    def kernel_environment(self):
+        return {**super().kernel_environment,
+                "MPLBACKEND": "module://matplotlib_inline.backend_inline"}
+
     def notebooks_for_mode(self, label):
         report = self.members[label][0]
         return ((self.root / report.source, Path(report.source).with_suffix(".ipynb").name),)
@@ -175,49 +173,23 @@ class SnapshotAdapter(SnapshotBase):
         report = self.members[label][0]
         params = self.run_modes[label]["parameters"]
         return {**params, "INPUT_DIR": str((self.root / report.input_root).resolve()),
+                "OUTPUT_DIR": str(self.exports_directory(mirror)),
                 "TEMPLATE_NOTEBOOK_PATH": str(notebook_path)}
 
     def execution_options(self, mirror):
         return {"execution_timeout": 300, "start_timeout": 60, "progress_bar": False}
 
     def execution_environment(self, mirror):
-        code = str(mirror / "code")
         return {
-            "JUPYTER_PATH": str(mirror / "jupyter"),
-            "JUPYTER_RUNTIME_DIR": str(mirror / "jupyter-runtime"),
-            "IPYTHONDIR": str(mirror / "ipython"),
-            "MPLCONFIGDIR": str(mirror / "matplotlib"),
-            "MPLBACKEND": "module://matplotlib_inline.backend_inline",
-            "PYTHONPATH": code + (os.pathsep + os.environ["PYTHONPATH"] if os.environ.get("PYTHONPATH") else ""),
+            **super().execution_environment(mirror),
+            "FLOCK_MISUSE_NOTEBOOK_FILE": str(mirror / "scratch-inputs" / "misuse_notebook_input.csv"),
         }
 
     def make_mirror(self, root):
-        mirror = root / "project"
-        code_copy = mirror / "code"
-        code_copy.mkdir(parents=True)
-        for source in self.code_files():
-            target = code_copy / source.relative_to(self.root)
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(source, target)
-        self.record_stable_state()
-        kernel_dir = mirror / "jupyter" / "kernels" / self.default_kernel_name
-        kernel_dir.mkdir(parents=True)
-        kernel_environment = {
-            "IPYTHONDIR": str(mirror / "ipython"),
-            "MPLBACKEND": "module://matplotlib_inline.backend_inline",
-            "MPLCONFIGDIR": str(mirror / "matplotlib"),
-            "PYTHONDONTWRITEBYTECODE": "1",
-        }
-        (kernel_dir / "kernel.json").write_text(json.dumps({
-            "argv": [sys.executable, "-m", "flock.kernel", "-f", "{connection_file}"],
-            "display_name": "FlockData snapshot environment",
-            "language": "python",
-            "env": kernel_environment,
-        }, indent=2) + "\n", encoding="utf-8")
-        for name in ("jupyter-runtime", "ipython", "matplotlib"):
-            (mirror / name).mkdir(parents=True, exist_ok=True)
-        self.exports_directory(mirror).mkdir(parents=True)
-        return mirror
+        return super().make_mirror(root)
+
+    def project_dir(self, mirror):
+        return self.root
 
     def exports_directory(self, mirror):
         return mirror / "exports" / "novi-analysis"
@@ -225,34 +197,34 @@ class SnapshotAdapter(SnapshotBase):
     def export_report(self, executed, mirror):
         env = {
             **os.environ,
-            "PYTHONPATH": str(mirror / "code") + (
+            "PYTHONPATH": str(self.root) + (
                 os.pathsep + os.environ["PYTHONPATH"] if os.environ.get("PYTHONPATH") else ""
             ),
         }
         subprocess.run(
-            [sys.executable, str(mirror / "code" / "scripts" / "export_report.py"),
+            [sys.executable, str(self.root / "scripts" / "export_report.py"),
              "--notebook", str(executed), "--output-dir", str(self.exports_directory(mirror))],
-            cwd=mirror / "code", env=env, check=True,
+            cwd=self.root, env=env, check=True,
         )
 
     def linked_report_images(self, run):
-        report = next((run / "exports" / f"{entry.slug}.md"
-                       for entry in self.reports if (run / "exports" / f"{entry.slug}.md").is_file()), None)
+        report = next((run / EXPORTS_DIR / f"{entry.slug}.md"
+                       for entry in self.reports if (run / EXPORTS_DIR / f"{entry.slug}.md").is_file()), None)
         if report is None:
             return set()
         import re
         return {
-            str(Path("exports") / Path(target))
+            str(Path(EXPORTS_DIR) / Path(target))
             for target in re.findall(r"!\[[^\]]*\]\(([^)]+)\)", report.read_text(encoding="utf-8"))
             if Path(target).parent.name == "Novi_Flock_Analysis_files" and Path(target).suffix.lower() == ".png"
         }
 
     def ignore_png_copy(self, relative, linked_images):
         path = Path(relative)
-        report_media = Path("exports") / "Novi_Flock_Analysis_files"
+        report_media = Path(EXPORTS_DIR) / "Novi_Flock_Analysis_files"
         return path.suffix.lower() == ".png" and (
             (path.parent == report_media and relative not in linked_images)
-            or (path.parent == Path("exports") and str(report_media / path.name) in linked_images)
+            or (path.parent == Path(EXPORTS_DIR) and str(report_media / path.name) in linked_images)
         )
 
     def verification_summary(self, parameters):
@@ -265,7 +237,7 @@ class SnapshotAdapter(SnapshotBase):
 
     def verify(self, destination):
         data = json.loads((destination / "manifest.json").read_text(encoding="utf-8"))
-        if data.get("snapshot_format") != "copied-runner-2":
+        if data.get("snapshot_format") not in {FORMAT_PROJECT_DIR, FORMAT_SAVED_DIR}:
             raise ValueError("Not a snapshot produced by the template runner")
         return super().verify(destination)
 

@@ -2,6 +2,25 @@
 
 This project builds a story-driven Jupyter report about searches recorded in Novi Police Department Flock audit exports. A network-audit row is treated as surveillance activity involving Novi’s shared Flock system whether or not a result was returned. The report distinguishes Novi-user organization-audit rows from outside-agency network-audit rows and documents the limits of both.
 
+## What you can do
+
+Run `poetry run poe` to list project tasks and their descriptions. The snapshot tool
+is available as a task too: `poetry run poe snapshot help` lists its commands.
+
+| I want to... | Run |
+| --- | --- |
+| Open or refresh the notebook | `poetry run poe misuse-workflow` then `poetry run poe notebook` |
+| Execute the regular report | `poetry run poe execute` |
+| Run it in an isolated directory | `poetry run poe execute-isolated` |
+| Check lint, types, and unit tests | `poetry run poe check` |
+| Capture and accept a first snapshot | `poetry run poe snapshot capture`, then `poetry run poe snapshot accept` |
+| Compare a new run with the accepted snapshot | `poetry run poe snapshot repeat --open` |
+| Compare or verify snapshots | `poetry run poe snapshot compare --open` or `poetry run poe snapshot verify` |
+| Preview cleanup of old snapshots | `poetry run poe snapshot cleanup` |
+
+`poetry run poe snapshot ...` and `poetry run notebook-baseline ...` invoke the
+same snapshot CLI; this guide uses the `poe snapshot` form.
+
 ## Run the report
 
 From `code/`, refresh the misuse article candidates/review import and open the notebook:
@@ -294,14 +313,12 @@ Run `poetry run poe test` and execute the notebook after updating its source or 
 FlockData uses the snapshot runner copied from DataNotebookTemplate, with project
 settings in `config/reports.toml` and its adapter in
 `flock/template_snapshot/snapshot_adapter.py`. The shared runner core matches
-DataNotebookTemplate commit `20ca332`; the snapshot base and kernel are copied from
-`30c7d11`. The no-input and auto-cleanup features came from template commits
-`ce25077` and `1b7539c`. Flock-specific source selection, input paths and notebook
-parameters live in the adapter. Vendored feature provenance is tracked in
-`docs/VENDORED_FEATURES.md`. Keep the template repository as the source of future
-shared changes. Do not patch the vendored core unless the change is also planned
-for contribution upstream. The source template is not a runtime dependency and is
-not modified by this integration.
+DataNotebookTemplate commit `4ba3e75`, with the core runner descended from `20ca332`.
+Flock-specific input paths, output handling and kernel entry point live in the
+adapter. Vendored feature provenance is tracked in `docs/VENDORED_FEATURES.md`.
+Keep the template repository as the source of future shared changes. Do not patch
+the vendored core unless the change is also planned for contribution upstream. The
+source template is not a runtime dependency and is not modified by this integration.
 
 All reports and configured modes run from the shared CLI. The FlockData report
 keeps its commentary-on and commentary-off modes. To capture a first baseline:
@@ -334,18 +351,20 @@ by default and deletes only with `--apply`.
 
 Snapshots are captures under `.snapshots/`; `latest` moves after a successful
 capture and `accepted` moves only when explicitly accepted. New captures save the
-report config and lockfile, record source and input hashes plus runtime identity,
-retain executed notebooks, and validate required exports. Code and inputs are read
-from the working tree during execution; their hashes are checked before and after
-each mode. New captures do not bundle source or input bytes. Verification reports
-whether recorded inputs still match files on disk. Captures made with the previous
-snapshot format are not supported by the new verifier; capture a new baseline.
+report config, lockfile and kernel spec, record the starting Git state and input
+hashes, retain executed notebooks, and validate required exports. Code and inputs
+are read from the working tree during execution; provenance describes the state at
+capture start and does not prove that files stayed unchanged while the notebooks
+ran. New captures do not bundle source or input bytes. Verification reports whether
+recorded inputs still match files on disk. Captures in the earlier `copied-runner-2`
+layout remain verifiable; the older `copied-runner-1` format is unsupported.
 
 Keep captures local; they contain private report outputs and executed notebooks.
 Old `.notebook-baselines/` captures are not migrated into the snapshot format.
 
-Each snapshot execution uses a run-local offline kernel spec that invokes the
-current project interpreter. The HTML review is self-contained and compares report
+Each snapshot execution uses an offline kernel spec stored in the capture and runs
+the notebook from the project directory, with generated notebooks and exports in
+scratch space. The HTML review is self-contained and compares report
 text, analytical exports, report-linked figures, and Office package contents. PNGs
 compare by pixels; TSV row order is ignored. For `source_manifest.tsv`, byte counts
 and input hashes are excluded from table equality while the original input hashes
