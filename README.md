@@ -233,6 +233,13 @@ The Markdown files in `../data/novi/foia/` are the source of truth for FOIA deta
 
 The article-by-article process and review decisions are documented in [MISUSE_ARTICLE_REVIEW.md](MISUSE_ARTICLE_REVIEW.md). Agent confidence is a review score, not a calibrated probability; the current provisional acceptance threshold is 0.90. The report reads `../data/derived/misuse_notebook_input.csv`; the separate article-review commands below prepare and apply its reviewed contents.
 
+That CSV is a maintained input: once it exists, `poetry run poe misuse-workflow`,
+`prepare`, and `import-article-review` never overwrite it. They write the regenerated
+result beside it as `../data/derived/misuse_notebook_input.generated.csv` (replacing
+any earlier candidate) and log how it differs, by row and by column. Review decisions
+still live in `../data/ij_article_review_overrides.csv`. To adopt a regenerated file,
+copy it over the maintained one deliberately.
+
 ## Review IJ articles and record corrections
 
 From `code/`, prepare the IJ review queue and generate its local page:
