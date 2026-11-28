@@ -83,19 +83,6 @@ class SnapshotAdapter(SnapshotBase):
         return self.root.parent
 
     @property
-    def notebook_source(self):
-        return self.root / self.reports[0].source
-
-    @property
-    def notebook_name(self):
-        return Path(self.reports[0].source).with_suffix(".ipynb").name
-
-    @property
-    def notebook_sources(self):
-        return tuple((self.root / report.source, Path(report.source).with_suffix(".ipynb").name)
-                     for report in self.reports)
-
-    @property
     def data_dir(self):
         return (self.root / self.reports[0].input_root).resolve()
 
@@ -116,32 +103,8 @@ class SnapshotAdapter(SnapshotBase):
         return sorted(files)
 
     @property
-    def run_modes(self):
-        return {
-            label: {
-                "parameters": {name: value for name, value in params.items()
-                               if name not in {"INPUT_DIR", "OUTPUT_DIR"}},
-                "environment": environment,
-            }
-            for label, (_, params, environment) in self.members.items()
-        }
-
-    @property
-    def required_exports(self):
-        return tuple(dict.fromkeys(name for report in self.reports for name in report.required_artifacts))
-
-    def required_exports_for_mode(self, label):
-        return self.members[label][0].required_artifacts
-
-    @property
     def diff_assets_dir(self):
         return Path(__file__).parent / "assets"
-
-    @property
-    def self_test_report(self):
-        label = next(iter(self.members))
-        report = self.members[label][0]
-        return Path(label) / "exports" / f"{report.slug}.md"
 
     @property
     def kernel_env_var(self):
@@ -160,9 +123,16 @@ class SnapshotAdapter(SnapshotBase):
         return {**super().kernel_environment,
                 "MPLBACKEND": "module://matplotlib_inline.backend_inline"}
 
-    def notebooks_for_mode(self, label):
-        report = self.members[label][0]
-        return ((self.root / report.source, Path(report.source).with_suffix(".ipynb").name),)
+    def notebook_name_for(self, report):
+        return Path(report.source).with_suffix(".ipynb").name
+
+    def mode_parameters(self, label):
+        params = self.members[label][1]
+        return {name: value for name, value in params.items()
+                if name not in {"INPUT_DIR", "OUTPUT_DIR"}}
+
+    def mode_environment(self, label):
+        return self.members[label][2]
 
     def notebook_parameters(self, label, notebook_path, mirror):
         report = self.members[label][0]
