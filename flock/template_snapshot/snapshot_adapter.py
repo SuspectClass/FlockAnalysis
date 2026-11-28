@@ -36,6 +36,9 @@ class SnapshotAdapter(SnapshotBase):
 
     def __init__(self, root: Path, config="config/reports.toml", report=None, mode=None):
         self.root = root.resolve()
+        # Where relative report paths (input_root = "../data") are measured from; the
+        # checkout itself, unless NOTEBOOK_PROJECT_ROOT says this is a worktree of another.
+        self.anchor = Path(os.environ.get("NOTEBOOK_PROJECT_ROOT") or self.root).expanduser().resolve()
         self.config = str(config)
         self.config_path = (self.root / self.config).resolve()
         if not self.config_path.is_relative_to(self.root):
@@ -77,11 +80,11 @@ class SnapshotAdapter(SnapshotBase):
 
     @property
     def base_dir(self):
-        return self.root.parent
+        return self.anchor.parent
 
     @property
     def data_dir(self):
-        return (self.root / self.reports[0].input_root).resolve()
+        return (self.anchor / self.reports[0].input_root).resolve()
 
     @property
     def baseline_root(self):
@@ -118,7 +121,9 @@ class SnapshotAdapter(SnapshotBase):
     @property
     def kernel_environment(self):
         return {**super().kernel_environment,
-                "MPLBACKEND": "module://matplotlib_inline.backend_inline"}
+                "MPLBACKEND": "module://matplotlib_inline.backend_inline",
+                # Say so explicitly instead of relying on the kernel inheriting our environment.
+                **({"NOTEBOOK_PROJECT_ROOT": str(self.anchor)} if os.environ.get("NOTEBOOK_PROJECT_ROOT") else {})}
 
     def notebook_name_for(self, report):
         return Path(report.source).with_suffix(".ipynb").name
@@ -134,7 +139,7 @@ class SnapshotAdapter(SnapshotBase):
     def notebook_parameters(self, label, notebook_path, mirror):
         report = self.members[label][0]
         params = self.run_modes[label]["parameters"]
-        return {**params, "INPUT_DIR": str((self.root / report.input_root).resolve()),
+        return {**params, "INPUT_DIR": str((self.anchor / report.input_root).resolve()),
                 "OUTPUT_DIR": str(self.exports_directory(mirror)),
                 "TEMPLATE_NOTEBOOK_PATH": str(notebook_path)}
 
