@@ -46,17 +46,6 @@ def new_run_id() -> str:
     return datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:10]
 
 
-def declared_inputs(patterns: tuple[str, ...], data_dir: Path) -> list[Path]:
-    """The files the report's input patterns match under the directory a run actually read."""
-    files: set[Path] = set()
-    for pattern in patterns:
-        matches = [path for path in data_dir.glob(pattern) if path.is_file()]
-        if not matches:
-            raise FileNotFoundError(f"Configured input pattern has no files under {data_dir}: {pattern}")
-        files.update(matches)
-    return sorted(files)
-
-
 def output_folder(adapter: SnapshotAdapter, output_dir: Path | None) -> Path:
     return (output_dir or (adapter.anchor / adapter.reports[0].parameters["OUTPUT_DIR"])).resolve()
 
@@ -94,7 +83,7 @@ def seal(project_root: Path = CODE_DIR, *, config: str = "config/reports.toml",
     if not destination.is_dir():
         raise FileNotFoundError(f"Nothing to seal: {destination} does not exist")
     data_dir = input_dir.resolve() if input_dir else adapter.data_dir
-    input_files = declared_inputs(report.inputs, data_dir)
+    input_files = adapter.inputs_in(data_dir)  # the same matching the snapshot capture uses
     git = git_state(root, skip=skip_git)
     warn_if_unclean(git, "run")
     lock = root / "poetry.lock"
