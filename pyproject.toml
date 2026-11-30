@@ -84,6 +84,8 @@ sync = { cmd = "jupytext --sync novi_flock_data_analysis.py", help = "Sync the n
 notebook = { cmd = "jupyter lab novi_flock_data_analysis.ipynb", deps = ["materialize"], help = "Open the report notebook in JupyterLab" }
 execute = { cmd = "python scripts/execute_report.py --in-place", help = "Run the report in isolation and replace the exports folder with the sealed result (--commentary on|off)" }
 execute-isolated = { cmd = "python scripts/execute_report.py", help = "Run the report in isolation into a new run folder under ../exports/novi-runs" }
+checkout-run = { cmd = "python -m flock.reproduce checkout", help = "Move to the commit and lockfile a pulled run names: checkout-run BASELINE" }
+reproduce = { cmd = "python -m flock.reproduce run", help = "Rerun a pulled run from the code it names and compare: reproduce BASELINE [--review FILE] [--force]" }
 compare-exports = { cmd = "python -m flock.compare", help = "Compare a published run's exports with a rerun's: compare-exports BASELINE [CANDIDATE] [--review FILE]" }
 export = { cmd = "python scripts/export_report.py", help = "Export report files from an executed notebook" }
 verify = { cmd = "python scripts/verify_project_setup.py", help = "Check the local project setup" }
