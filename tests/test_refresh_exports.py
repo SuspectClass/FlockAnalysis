@@ -28,7 +28,8 @@ def fake_run(tmp_path, monkeypatch):
     inputs = synthetic_inputs(tmp_path / 'inputs')
     exports = tmp_path / 'exports'
     monkeypatch.setattr(runner.shutil, 'which', lambda _: '/synthetic/pandoc')
-    monkeypatch.setattr(runner, 'output_folder', lambda adapter, output_dir: exports)
+    monkeypatch.setattr(SnapshotAdapter, 'external_version', lambda self, executable, *args: f'{executable} synthetic')
+    monkeypatch.setattr(runner, 'output_folder', lambda adapter: exports)
     state = SimpleNamespace(inputs=inputs, exports=exports, fail_in_notebook=False, invalid_output=False)
 
     def execute_notebook(source, saved, **kwargs):
@@ -36,14 +37,12 @@ def fake_run(tmp_path, monkeypatch):
         Path(saved).write_text(json.dumps({'cells': [], 'metadata': {'papermill': {'parameters': injected}}}))
         if state.fail_in_notebook:
             raise RuntimeError('synthetic kernel failure')
-        Path(injected['OUTPUT_DIR']).mkdir(parents=True, exist_ok=True)
-        (Path(injected['OUTPUT_DIR']) / 'run_manifest.json').write_text(
-            json.dumps({'parameters': {'INCLUDE_COMMENTARY': injected['INCLUDE_COMMENTARY']}}))
+        Path(injected['OUTPUT_DIR']).mkdir(parents=True, exist_ok=True)  # the notebook writes its tables here
 
     def export_report(self, executed, mirror):
         (self.exports_directory(mirror) / 'Novi_Flock_Analysis.md').write_text('new report')
 
-    def validate(directory):
+    def validate(directory, **kwargs):
         if state.invalid_output:
             raise ValueError('synthetic invalid output')
 
@@ -71,7 +70,7 @@ def test_refresh_replaces_the_earlier_exports_and_seals_them(fake_run):
     assert not (fake_run.exports / 'stale.tsv').exists()  # listed by the earlier manifest, not produced now
     manifest = json.loads((fake_run.exports / 'manifest.json').read_text())
     assert manifest['parameters'] == {'INCLUDE_COMMENTARY': False}
-    assert sorted(manifest['artifacts']) == ['Novi_Flock_Analysis.md', 'run_manifest.json']
+    assert sorted(manifest['artifacts']) == ['Novi_Flock_Analysis.md']
     assert manifest['status'] == 'mixed' and 'mine.txt' in manifest['mixed_reason']  # the extra file is left alone
 
 
@@ -123,18 +122,31 @@ def test_the_manifest_is_not_complete_while_the_files_are_being_replaced(fake_ru
     assert manifest_of(fake_run)['status'] == 'complete'  # the seal replaced the marker
 
 
-def test_a_seal_that_fails_after_publishing_does_not_leave_a_complete_manifest(fake_run, monkeypatch):
+def test_a_failure_writing_the_new_manifest_does_not_leave_a_complete_one(fake_run, monkeypatch):
     earlier_sealed_exports(fake_run.exports)
 
-    def failing_seal(**kwargs):
-        raise ValueError('synthetic seal failure')
+    def failing_write(directory, manifest):
+        raise OSError('synthetic write failure')
 
-    monkeypatch.setattr(runner, 'seal', failing_seal)
-    with pytest.raises(ValueError, match='synthetic seal failure'):
+    monkeypatch.setattr(runner, 'write_manifest', failing_write)  # the last step, after the files are copied
+    with pytest.raises(OSError, match='synthetic write failure'):
         runner.refresh_exports(input_dir=fake_run.inputs)
     assert (fake_run.exports / 'Novi_Flock_Analysis.md').read_text() == 'new report'  # publishing had happened
     manifest = manifest_of(fake_run)
-    assert manifest['status'] == 'failed' and manifest['failure']['message'] == 'synthetic seal failure'
+    assert manifest['status'] == 'failed' and manifest['failure']['message'] == 'synthetic write failure'
+
+
+def test_an_error_while_sealing_stops_the_run_before_anything_is_published(fake_run, monkeypatch):
+    earlier_sealed_exports(fake_run.exports)
+
+    def failing_seal(adapter, label, exports, **kwargs):
+        raise RuntimeError('synthetic seal failure')
+
+    monkeypatch.setattr('flock.template_snapshot.snapshot_adapter.seal_exports', failing_seal)
+    with pytest.raises(RuntimeError, match='synthetic seal failure'):
+        runner.refresh_exports(input_dir=fake_run.inputs)
+    assert (fake_run.exports / 'Novi_Flock_Analysis.md').read_text() == 'old report'  # untouched
+    assert manifest_of(fake_run)['status'] == 'failed'
 
 
 def test_a_failure_while_publishing_is_recorded(fake_run, monkeypatch):
@@ -164,6 +176,39 @@ def test_a_kill_while_publishing_leaves_the_failed_marker(fake_run, monkeypatch)
     manifest = manifest_of(fake_run)
     assert manifest['status'] == 'failed' and manifest['failure']['error_type'] == 'PublishNotFinished'
     assert 'part old, part new' in manifest['failure']['message']
+
+
+def test_a_manifest_is_not_written_over_files_that_do_not_match_it(fake_run, monkeypatch):
+    earlier_sealed_exports(fake_run.exports)
+    real_publish = runner.publish_files
+
+    def publish_then_corrupt(produced_dir, destination, previous):
+        produced = real_publish(produced_dir, destination, previous)
+        (destination / 'Novi_Flock_Analysis.md').write_text('changed after it was copied')
+        return produced
+
+    monkeypatch.setattr(runner, 'publish_files', publish_then_corrupt)
+    with pytest.raises(ValueError, match='do not match the run.s manifest.*changed since it was hashed'):
+        runner.refresh_exports(input_dir=fake_run.inputs)
+    manifest = manifest_of(fake_run)
+    assert manifest['status'] == 'failed'  # not the complete manifest the run sealed
+
+
+def test_a_run_whose_exports_did_not_start_empty_is_refused_not_called_complete(fake_run, monkeypatch):
+    earlier_sealed_exports(fake_run.exports)
+    real_mirror = SnapshotAdapter.make_mirror
+
+    def stale_mirror(self, root):  # an adapter whose mirror is a copy of a project that already has exports
+        mirror = real_mirror(self, root)
+        exports = self.exports_directory(mirror)
+        exports.mkdir(parents=True)
+        (exports / 'stale.tsv').write_text('left there by something else')
+        return mirror
+
+    monkeypatch.setattr(SnapshotAdapter, 'make_mirror', stale_mirror)
+    with pytest.raises(FileExistsError, match='must be empty before a run, but hold: stale.tsv'):
+        runner.refresh_exports(input_dir=fake_run.inputs)
+    assert (fake_run.exports / 'Novi_Flock_Analysis.md').read_text() == 'old report'  # nothing was published
 
 
 def test_a_successful_refresh_clears_an_earlier_failure(fake_run):

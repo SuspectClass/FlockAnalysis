@@ -119,19 +119,20 @@ Each analytical section now calculates its own named results. The executive summ
 
 ## The run manifest
 
-`poe execute` and `poe execute-isolated` end by writing `manifest.json` into the
-exports folder (`poe seal` writes it for a folder that is already there). It records
-how that folder was generated, which is what lets someone judge whether it can be
-reproduced and whether it is one run's output.
+Every run of the report ends by sealing its exports with a `manifest.json`: `poe execute`,
+`poe execute-isolated`, and each mode of a snapshot capture (so a capture's per-mode
+`exports/` folder is a sealed folder too). It records how that folder was generated,
+which is what lets someone judge whether it can be reproduced and whether it is one run's
+output. A folder you fill by running cells in JupyterLab has no manifest and makes no claim.
 
 | To answer | Look at |
 | --- | --- |
 | Which code made it? | `git.commit`, `git.clean` and `git.changed_files` (names only). The run is reproducible from the commit alone only when the tree was clean. |
-| In which environment? | `lock_sha256`, `environment_matches_lock`, `python`, `packages`. The run refuses to start or seal if the installed packages differ from `poetry.lock`. |
-| With which settings? | `parameters`: the settings the notebook says it ran with (today `INCLUDE_COMMENTARY`, so each run is the commentary or the plain version). The notebook records them in `run_manifest.json` and `seal` copies them, so it still holds if the environment overrode a setting. A folder with no recorded settings is not sealed. |
+| In which environment? | `lock_sha256`, `environment_matches_lock`, `python`, `pandoc`, `packages`. A run refuses to start or seal if the installed packages differ from `poetry.lock`. |
+| With which settings? | `parameters`: the settings of the mode that ran (today `INCLUDE_COMMENTARY`, so each run is the commentary or the plain version), the same values the run injected into the notebook. |
 | From which data? | `inputs`: a hash for each file the input patterns in `config/reports.toml` match under the directory the run read. `unredacted_inputs` lists any that sit under a directory marked `.unredacted`. |
 | What did it produce? | `artifacts`: a hash for every file in the folder. |
-| Is the folder still one run's output? | `status`: `complete`; `mixed` once something else wrote into the folder (a re-export, `misuse-workflow`, the article-review files); `failed` if the last run failed (the files are then from an earlier run). Treat only `complete` as one run's output. |
+| Is the folder still one run's output? | `status`: `complete` when a run sealed its own exports (a run refuses to start unless its exports are empty); `mixed` once something else wrote into the folder (a re-export, `misuse-workflow`, the article-review files) or `poe execute` found files it did not produce; `failed` if the last run failed (the files are then from an earlier run). Treat only `complete` as one run's output. It cannot be kept true after it is written (a notebook cell run in JupyterLab writes into the folder without telling anyone), so `poe execute` checks the folder against the manifest after copying into it; anything else that relies on a manifest should check the folder again (`flock.seal.check_folder`). |
 
 Both commands run the notebook through the same code as a snapshot (`run_mode`), so a
 sealed folder and a snapshot of the same mode come from one path. `poe execute` publishes

@@ -209,6 +209,31 @@ def test_an_input_directory_can_replace_the_configured_one(tmp_path, monkeypatch
     assert adapter.execution_options(tmp_path)["log_output"] is False
 
 
+def test_runs_compare_by_what_was_asked_of_them_not_by_what_they_ran_on(tmp_path):
+    adapter = SnapshotAdapter(make_project(tmp_path / "project"))
+    base = {"schema_version": 3, "kind": "run", "status": "complete", "report_id": "r", "report_config": "c",
+            "parameters": {"INCLUDE_COMMENTARY": True}, "inputs": {"a.csv": "1"}, "lock_sha256": "L",
+            "python": "3.14", "pandoc": "pandoc 3.1", "packages": {"pandas": "2.3"}, "run_id": "r1",
+            "created_at": "t1", "git": {"commit": "abc"}, "artifacts": {"report.md": "h1"}}
+    rerun = {"run_id": "r2", "created_at": "t2", "git": {"commit": "def"}, "artifacts": {"report.md": "h2"}}
+    other_toolchain = {"python": "3.15", "pandoc": "pandoc 3.2", "packages": {"pandas": "2.4"},
+                       "lock_sha256": "M", "inputs": {"a.csv": "2"}}
+    first, second, third, fourth, fifth = (tmp_path / name / "manifest.json"
+                                           for name in ("one", "two", "three", "four", "five"))
+    for path, changes in ((first, {}), (second, rerun), (third, other_toolchain),
+                          (fourth, {"parameters": {"INCLUDE_COMMENTARY": False}}), (fifth, {"status": "mixed"})):
+        path.parent.mkdir()
+        path.write_text(json.dumps({**base, **changes}))
+    assert adapter._artifact_value(first) == adapter._artifact_value(second)  # a rerun of the same thing
+    # A dependency, pandoc or input change is provenance (a snapshot reports it separately), not
+    # a difference in what was asked of the run: it must not make every mode "changed".
+    assert adapter._artifact_value(first) == adapter._artifact_value(third)
+    assert adapter._artifact_value(first) != adapter._artifact_value(fourth)  # a different setting
+    assert adapter._artifact_value(first) != adapter._artifact_value(fifth)  # no longer one run's output
+    (tmp_path / "plain.txt").write_text("x")
+    assert adapter._artifact_value(tmp_path / "plain.txt") == b"x"  # other files are compared as before
+
+
 def test_without_the_override_the_checkout_is_its_own_project_root(tmp_path, monkeypatch):
     monkeypatch.delenv("NOTEBOOK_PROJECT_ROOT", raising=False)
     root = make_project(tmp_path / "project")

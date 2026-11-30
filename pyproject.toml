@@ -83,7 +83,6 @@ materialize = { cmd = "python scripts/project_tasks.py materialize", help = "Cre
 sync = { cmd = "jupytext --sync novi_flock_data_analysis.py", help = "Sync the notebook and its Python source" }
 notebook = { cmd = "jupyter lab novi_flock_data_analysis.ipynb", deps = ["materialize"], help = "Open the report notebook in JupyterLab" }
 execute = { cmd = "python scripts/execute_report.py --in-place", help = "Run the report in isolation and replace the exports folder with the sealed result (--commentary on|off)" }
-seal = { cmd = "python -m flock.seal", help = "Write manifest.json into the exports folder (listing its files, inputs and Git state)" }
 execute-isolated = { cmd = "python scripts/execute_report.py", help = "Run the report in isolation into a new run folder under ../exports/novi-runs" }
 export = { cmd = "python scripts/export_report.py", help = "Export report files from an executed notebook" }
 verify = { cmd = "python scripts/verify_project_setup.py", help = "Check the local project setup" }

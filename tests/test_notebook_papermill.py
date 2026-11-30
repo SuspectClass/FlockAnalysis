@@ -31,4 +31,4 @@ def test_notebook_executes_and_exports_both_commentary_modes(tmp_path: Path) -> 
         exports = run / "exports"
         assert (exports / "Novi_Flock_Analysis.md").is_file()
         assert (exports / "Novi_Flock_Analysis.docx").is_file()
-        assert (exports / "run_manifest.json").is_file()
+        assert (exports / "manifest.json").is_file()
