@@ -10,8 +10,22 @@ from .base import (
     VersioningUnsupported,
 )
 from .local import LocalStorage
+from .publication import (
+    MANIFEST,
+    PUBLICATION,
+    PublishError,
+    PublishResult,
+    RollbackResult,
+    history,
+    plan_folder,
+    publish,
+    read_publication,
+    rollback,
+    verify,
+)
 
 __all__ = [
-    "Entry", "InvalidPath", "LocalStorage", "NotFound", "Storage", "StorageError", "Version",
-    "VersioningUnsupported",
+    "Entry", "InvalidPath", "LocalStorage", "MANIFEST", "NotFound", "PUBLICATION", "PublishError",
+    "PublishResult", "RollbackResult", "Storage", "StorageError", "Version", "VersioningUnsupported",
+    "history", "plan_folder", "publish", "read_publication", "rollback", "verify",
 ]
