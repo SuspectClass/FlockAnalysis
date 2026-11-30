@@ -17,6 +17,7 @@ from pathlib import Path
 
 from .config import CODE_DIR
 from .git_provenance import git_state, warn_if_unclean
+from .lockcheck import drift
 from .run_manifest import COMPLETE, FAILED, FAILED_DIR, MANIFEST_FILE, file_digest, read_manifest, write_manifest
 from .template_snapshot.snapshot_adapter import SnapshotAdapter
 from .unredacted import unredacted_inputs
@@ -50,6 +51,21 @@ def output_folder(adapter: SnapshotAdapter, output_dir: Path | None) -> Path:
     return (output_dir or (adapter.anchor / adapter.reports[0].parameters["OUTPUT_DIR"])).resolve()
 
 
+def require_locked_environment(root: Path) -> bool | None:
+    """True when the installed packages match poetry.lock; None when there is no lock to check.
+
+    Raises with each difference, so a manifest that records the lockfile's hash can be
+    trusted to describe the environment that actually ran.
+    """
+    lock = root / "poetry.lock"
+    if not lock.is_file():
+        return None
+    if problems := drift(lock):
+        raise RuntimeError("The installed environment does not match poetry.lock (run `poetry sync`):\n  "
+                           + "\n  ".join(problems))
+    return True
+
+
 def begin_run(project_root: Path = CODE_DIR, *, config: str = "config/reports.toml",
               report_id: str = "novi-analysis", output_dir: Path | None = None) -> Path:
     """Mark an existing manifest ``failed`` before a run rewrites the folder in place.
@@ -57,7 +73,9 @@ def begin_run(project_root: Path = CODE_DIR, *, config: str = "config/reports.to
     If the run fails partway the folder is part old, part new, and the earlier
     manifest would still call it complete. A successful `seal` replaces this marker.
     """
-    destination = output_folder(SnapshotAdapter(project_root.resolve(), config, report_id), output_dir)
+    root = project_root.resolve()
+    require_locked_environment(root)  # fail before a long run, not after it
+    destination = output_folder(SnapshotAdapter(root, config, report_id), output_dir)
     previous = read_manifest(destination)
     if previous is not None:
         # The template's failed-run shape: the earlier manifest, status failed, and a failure entry.
@@ -87,6 +105,7 @@ def seal(project_root: Path = CODE_DIR, *, config: str = "config/reports.toml",
     git = git_state(root, skip=skip_git)
     warn_if_unclean(git, "run")
     lock = root / "poetry.lock"
+    locked = require_locked_environment(root)
     manifest = {
         "schema_version": 3, "kind": "run",
         "run_id": new_run_id(),
@@ -97,6 +116,7 @@ def seal(project_root: Path = CODE_DIR, *, config: str = "config/reports.toml",
         # Inputs under a directory marked .unredacted; publishing refuses a capture that has any.
         "unredacted_inputs": unredacted_inputs(input_files, relative_to=data_dir),
         "lock_sha256": file_digest(lock) if lock.is_file() else None,
+        "environment_matches_lock": locked,
         "python": sys.version,
         "packages": {dist.metadata["Name"]: dist.version for dist in importlib.metadata.distributions()},
         "artifacts": produced_files(destination),
@@ -117,7 +137,9 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--no-git", action="store_true", help="Do not record Git provenance")
     args = parser.parse_args(argv)
     if args.begin:
-        print(f"Marked {begin_run(report_id=args.report, output_dir=args.output_dir)} as not finished")
+        folder = begin_run(report_id=args.report, output_dir=args.output_dir)
+        marked = (read_manifest(folder) or {}).get("status") == FAILED
+        print(f"Marked {folder} as not finished" if marked else f"{folder} has no manifest; nothing to mark")
         return
     print(f"Sealed {seal(report_id=args.report, output_dir=args.output_dir, input_dir=args.input_dir, skip_git=args.no_git)}")
 

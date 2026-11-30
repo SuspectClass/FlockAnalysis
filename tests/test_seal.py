@@ -21,12 +21,18 @@ OUTPUT_DIR = "../exports/demo"
 """
 
 
+@pytest.fixture(autouse=True)
+def environment_matches_the_lock(monkeypatch):
+    """These tests are about the manifest, not about the packages installed where they run."""
+    monkeypatch.setattr("flock.seal.drift", lambda lock: [])
+
+
 @pytest.fixture
 def project(tmp_path):
     root = tmp_path / "code"
     (root / "config").mkdir(parents=True)
     (root / "config" / "reports.toml").write_text(CONFIG)
-    (root / "poetry.lock").write_text("lock")
+    (root / "poetry.lock").write_text('[[package]]\nname = "demo"\nversion = "1.0"\n')
     (tmp_path / "data").mkdir()
     (tmp_path / "data" / "a.csv").write_text("x\n1\n")
     out = tmp_path / "exports" / "demo"
@@ -118,6 +124,37 @@ def test_beginning_a_run_in_a_folder_with_no_manifest_makes_no_claim(project):
     root, out = project
     begin_run(root, report_id="demo")
     assert read_manifest(out) is None
+
+
+def test_a_matching_environment_is_recorded(project):
+    root, out = project
+    seal(root, report_id="demo", skip_git=True)
+    assert read_manifest(out)["environment_matches_lock"] is True
+
+
+def test_seal_refuses_when_the_environment_has_drifted_from_the_lock(project, monkeypatch):
+    root, out = project
+    monkeypatch.setattr("flock.seal.drift", lambda lock: ["pandas 9.9 is installed, the lock has 2.3"])
+    with pytest.raises(RuntimeError, match=r"(?s)does not match poetry.lock.*pandas 9.9"):
+        seal(root, report_id="demo", skip_git=True)
+    assert not (out / "manifest.json").exists()
+
+
+def test_beginning_a_run_also_refuses_a_drifted_environment(project, monkeypatch):
+    root, out = project
+    seal(root, report_id="demo", skip_git=True)
+    monkeypatch.setattr("flock.seal.drift", lambda lock: ["pandas 9.9 is installed, the lock has 2.3"])
+    with pytest.raises(RuntimeError, match="poetry sync"):
+        begin_run(root, report_id="demo")
+    assert read_manifest(out)["status"] == COMPLETE  # nothing was touched
+
+
+def test_without_a_lockfile_there_is_nothing_to_check(project):
+    root, out = project
+    (root / "poetry.lock").unlink()
+    seal(root, report_id="demo", skip_git=True)
+    manifest = read_manifest(out)
+    assert manifest["environment_matches_lock"] is None and manifest["lock_sha256"] is None
 
 
 def test_inputs_under_an_unredacted_directory_are_recorded(project):
