@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import importlib.metadata
+import json
 import sys
 import uuid
 from datetime import datetime, timezone
@@ -23,6 +24,7 @@ from .template_snapshot.snapshot_adapter import SnapshotAdapter
 from .unredacted import unredacted_inputs
 
 IGNORED = {".DS_Store"}
+RUN_RECORD = "run_manifest.json"  # written by the notebook (flock.delivery); not the sealed manifest
 
 
 def produced_files(directory: Path) -> dict[str, str]:
@@ -86,6 +88,28 @@ def begin_run(project_root: Path = CODE_DIR, *, config: str = "config/reports.to
     return destination
 
 
+def recorded_parameters(folder: Path) -> dict:
+    """The settings the notebook says it ran with (see `delivery.write_outputs`).
+
+    Only the notebook knows what it ran with: the environment can override a setting after
+    the notebook is started, and a later `poe seal` cannot see that. So the manifest
+    copies the notebook's own record instead of working it out again.
+    """
+    record_file = folder / RUN_RECORD
+    if not record_file.is_file():
+        raise ValueError(f"{folder} has no {RUN_RECORD}, so the settings of its run are unknown; "
+                         "run the report again")
+    try:
+        record = json.loads(record_file.read_text(encoding="utf-8"))
+    except ValueError as error:
+        raise ValueError(f"{record_file} is damaged ({error}); run the report again") from error
+    parameters = record.get("parameters") if isinstance(record, dict) else None
+    if not isinstance(parameters, dict):
+        raise ValueError(f"{record_file} does not record the run's settings (no parameters); "
+                         "run the report again")
+    return parameters
+
+
 def seal(project_root: Path = CODE_DIR, *, config: str = "config/reports.toml",
          report_id: str = "novi-analysis", output_dir: Path | None = None, input_dir: Path | None = None,
          skip_git: bool = False) -> Path:
@@ -100,6 +124,7 @@ def seal(project_root: Path = CODE_DIR, *, config: str = "config/reports.toml",
     destination = output_folder(adapter, output_dir)
     if not destination.is_dir():
         raise FileNotFoundError(f"Nothing to seal: {destination} does not exist")
+    parameters = recorded_parameters(destination)
     data_dir = input_dir.resolve() if input_dir else adapter.data_dir
     input_files = adapter.inputs_in(data_dir)  # the same matching the snapshot capture uses
     git = git_state(root, skip=skip_git)
@@ -111,6 +136,7 @@ def seal(project_root: Path = CODE_DIR, *, config: str = "config/reports.toml",
         "run_id": new_run_id(),
         "created_at": datetime.now(timezone.utc).isoformat(),
         "status": COMPLETE, "report_id": report.id, "report_config": config,
+        "parameters": parameters,  # the settings that decide what the run produces
         "inputs": {path.relative_to(data_dir).as_posix(): file_digest(path) for path in input_files},
         "git": git,
         # Inputs under a directory marked .unredacted; publishing refuses a capture that has any.

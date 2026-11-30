@@ -124,7 +124,16 @@ def test_isolated_run_seals_with_the_inputs_it_read(tmp_path, monkeypatch):
     monkeypatch.setattr(runner.shutil, 'which', lambda _: '/synthetic/pandoc')
     monkeypatch.setattr(runner.KernelSpecManager, 'get_kernel_spec',
                         lambda self, _: SimpleNamespace(argv=[runner.sys.executable]))
-    monkeypatch.setattr(runner.papermill, 'execute_notebook', lambda source, saved, **kwargs: Path(saved).write_text('ok'))
+
+    def execute_notebook(source, saved, **kwargs):
+        # What the notebook does at the end of a run (flock.delivery.write_outputs).
+        injected = kwargs['parameters']
+        Path(injected['OUTPUT_DIR']).mkdir(parents=True, exist_ok=True)
+        (Path(injected['OUTPUT_DIR']) / 'run_manifest.json').write_text(
+            json.dumps({'parameters': {'INCLUDE_COMMENTARY': injected['INCLUDE_COMMENTARY']}}))
+        Path(saved).write_text('ok')
+
+    monkeypatch.setattr(runner.papermill, 'execute_notebook', execute_notebook)
 
     def write_report(executed, exports):
         Path(exports).mkdir(parents=True, exist_ok=True)
@@ -132,10 +141,11 @@ def test_isolated_run_seals_with_the_inputs_it_read(tmp_path, monkeypatch):
 
     monkeypatch.setattr(runner, 'write_report', write_report)
     monkeypatch.setattr(runner, 'validate_artifacts', lambda exports: None)
-    run = runner.execute(input_dir=inputs, output_root=runs)
+    run = runner.execute(input_dir=inputs, output_root=runs, commentary=False)
     manifest = json.loads((run / 'exports' / 'manifest.json').read_text())
+    assert manifest['parameters'] == {'INCLUDE_COMMENTARY': False}  # the setting this run was started with
     expected = hashlib.sha256(b'placeholder from a non-default input directory').hexdigest()
     assert manifest['status'] == 'complete'
     assert 'novi/foia/N-example.md' in manifest['inputs']
     assert set(manifest['inputs'].values()) == {expected}  # every hash is of the files this run read
-    assert list(manifest['artifacts']) == ['Novi_Flock_Analysis.md']
+    assert sorted(manifest['artifacts']) == ['Novi_Flock_Analysis.md', 'run_manifest.json']

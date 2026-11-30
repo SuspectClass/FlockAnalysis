@@ -17,7 +17,14 @@ def write_outputs(
     provenance_files=(),
     primary_window,
     supplemental_window,
+    parameters,
 ):
+    """Write the exported tables and `run_manifest.json`.
+
+    `parameters` are the settings this run used that change what it produces (not where it
+    reads or writes). They are recorded so the run can be repeated, and `flock.seal` copies
+    them into the folder's manifest.
+    """
     if set(frames) != set(EXPORTED_TABLES):
         raise ValueError('Exported table names differ from the report contract')
     directory=Path(output_dir);directory.mkdir(parents=True,exist_ok=True)
@@ -53,6 +60,7 @@ def write_outputs(
     record={'executed_at_utc':datetime.now(timezone.utc).isoformat(),
       'primary_window':dict(primary_window),
       'supplemental_window':dict(supplemental_window),
+      'parameters':dict(parameters),
       'runtime':runtime_versions(),
       'input_files_sha256':input_hashes,
       'code_sha256':{str(p.relative_to(code_root)):fingerprint(p) for p in sorted(code_files)}}
