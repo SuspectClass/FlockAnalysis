@@ -1,6 +1,9 @@
 """Git provenance for a run: the commit it starts from, whether the tree is clean, what differs.
 
 Shared by ``poe execute`` and the snapshot tool; imports nothing else from this package.
+
+Copied unchanged, apart from this link, from
+https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/1232e0d0072468a4e2562c087d7c0d672a4c8381/src/notebook_project/git_provenance.py
 """
 from pathlib import Path
 import subprocess

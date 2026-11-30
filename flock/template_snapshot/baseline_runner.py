@@ -1,4 +1,8 @@
-"""Shared command-line and comparison logic for notebook baseline adapters."""
+"""Shared command-line and comparison logic for notebook baseline adapters.
+
+Copied unchanged, apart from this link, from
+https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/4ba3e7535294d55ae6a9e82dd96580ff27a6a322/src/notebook_project/baseline_runner.py
+"""
 
 from __future__ import annotations
 
