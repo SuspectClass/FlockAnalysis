@@ -102,6 +102,14 @@ def test_parameter_only_papermill_metadata_is_not_an_interrupted_run():
     validate_saved_execution(nb)
 
 
+def test_isolated_run_refuses_a_drifted_environment_before_it_starts(tmp_path, monkeypatch):
+    monkeypatch.setattr('flock.seal.drift', lambda lock: ['pandas 9.9 is installed, the lock has 2.3'])
+    runs = tmp_path / 'runs'
+    with pytest.raises(RuntimeError, match='poetry sync'):
+        runner.execute(input_dir=tmp_path / 'inputs', output_root=runs)
+    assert not runs.exists()  # no run directory, no notebook execution
+
+
 def test_isolated_run_seals_with_the_inputs_it_read(tmp_path, monkeypatch):
     inputs = tmp_path / 'inputs'
     runs = tmp_path / 'runs'

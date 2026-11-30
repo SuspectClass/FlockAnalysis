@@ -19,7 +19,7 @@ from .agreements import ROSTER
 from .config import BASE_DIR, CODE_DIR, DATASET_FILES, PROJECT_ROOT, SUPPLEMENTAL_AGENCY_DATA
 from .report_export import write_report
 from .report_contract import validate_artifacts
-from .seal import seal
+from .seal import require_locked_environment, seal
 
 
 def resolve_path(path: Path) -> Path:
@@ -50,6 +50,7 @@ def execute(*, input_dir: Path = BASE_DIR / 'data',
         raise ValueError('Timeout must be positive')
     if parent == inputs or parent.is_relative_to(inputs):
         raise ValueError('Output root must be outside the input tree')
+    require_locked_environment(CODE_DIR)  # fail now, not when the run is sealed at the end
     environment_value = os.environ.get('FLOCK_INCLUDE_COMMENTARY', '').strip().lower()
     if commentary is None:
         if environment_value and environment_value not in {'true', 'false', '1', '0', 'yes', 'no'}:
