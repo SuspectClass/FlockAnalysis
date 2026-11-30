@@ -10,6 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from flock.git_provenance import git_state
 from flock.template_snapshot.baseline_runner import BaselineRunner
 from flock.template_snapshot.snapshot_adapter import SnapshotAdapter
 from flock.template_snapshot.snapshot_cli import parser_and_commands
@@ -148,16 +149,15 @@ def test_git_provenance_records_commit_cleanliness_and_changed_names(tmp_path):
         "git", "-c", "user.name=Test", "-c", "user.email=test@example.com",
         "commit", "-qm", "start",
     ], cwd=root, check=True)
-    adapter = SnapshotAdapter(root)
 
-    clean = adapter.git_state()
+    clean = git_state(root)
     assert clean["commit"]
     assert clean["clean"] is True
     assert clean["changed_files"] == []
 
     (root / "plans" / "plan.md").write_text("edited", encoding="utf-8")
     (root / "notes.txt").write_text("untracked", encoding="utf-8")
-    dirty = adapter.git_state()
+    dirty = git_state(root)
     assert dirty["clean"] is False
     assert dirty["changed_files"] == ["notes.txt", "plans/plan.md"]
     assert set(dirty) == {"commit", "clean", "changed_files"}
