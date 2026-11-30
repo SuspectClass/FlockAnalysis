@@ -280,8 +280,12 @@ class SnapshotBase(BaselineRunner):
             saved.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(self.root / name, saved)
             self._saved_files[name] = self.sha256(saved)
-        self._jupyter_path = snapshot / JUPYTER_DIR
-        spec = self._jupyter_path / "kernels" / self.default_kernel_name
+        self.prepare_kernel(snapshot / JUPYTER_DIR)
+
+    def prepare_kernel(self, jupyter_path):
+        """Write the kernel spec the runs use, under `jupyter_path`, so they never depend on one installed."""
+        self._jupyter_path = jupyter_path
+        spec = jupyter_path / "kernels" / self.default_kernel_name
         spec.mkdir(parents=True)
         (spec / "kernel.json").write_text(json.dumps({
             "argv": [sys.executable, "-m", self.kernel_module, "-f", "{connection_file}"],

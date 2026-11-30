@@ -1,21 +1,32 @@
-"""Run tracked source in an isolated directory, save it, then export the report."""
+"""Run the tracked notebook source in isolation, then export and seal the report.
+
+By default the result goes to a new run folder under --output-root. With --in-place it replaces
+the report's own exports folder, but only once the run has succeeded.
+"""
 import argparse
 from pathlib import Path
 
 from flock.config import BASE_DIR
-from flock.runner import execute
+from flock.runner import execute, refresh_exports
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--in-place', action='store_true',
+                        help="Replace the report's exports folder instead of making a new run folder")
     parser.add_argument('--input-dir', type=Path, default=BASE_DIR / 'data')
-    parser.add_argument('--output-root', type=Path, default=BASE_DIR / 'exports' / 'novi-runs')
+    parser.add_argument('--output-root', type=Path, default=BASE_DIR / 'exports' / 'novi-runs',
+                        help='Where run folders go (not used with --in-place)')
     parser.add_argument('--commentary', choices=('on', 'off'), default=None)
     parser.add_argument('--kernel-name', default=None)
     parser.add_argument('--timeout', type=int, default=300)
     args = parser.parse_args()
-    execute(input_dir=args.input_dir, output_root=args.output_root,
-            commentary=None if args.commentary is None else args.commentary == 'on',
+    commentary = None if args.commentary is None else args.commentary == 'on'
+    if args.in_place:
+        refresh_exports(input_dir=args.input_dir, commentary=commentary,
+                        kernel_name=args.kernel_name, timeout=args.timeout)
+        return
+    execute(input_dir=args.input_dir, output_root=args.output_root, commentary=commentary,
             kernel_name=args.kernel_name, timeout=args.timeout)
 
 

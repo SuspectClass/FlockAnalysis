@@ -1,9 +1,10 @@
 """Seal an export folder: write the run manifest that says what is in it and what made it.
 
-The manifest is written last, over whatever the notebook (or an isolated run) left in
-the output folder. It lists every file with its hash, so the folder is publishable as it
-stands. Anything that writes into a sealed folder afterwards should call
-`run_manifest.mark_mixed`. Built on the template's `run_manifest` and `git_provenance`.
+The manifest is written last, over what a run left in the output folder. It lists the
+files with their hashes, so the folder is publishable as it stands. Anything that writes
+into a sealed folder afterwards should call `run_manifest.mark_mixed`. A run that fails
+calls `record_failure`, which keeps the earlier manifest and marks it failed. Built on the
+template's `run_manifest` and `git_provenance`.
 """
 
 from __future__ import annotations
@@ -19,7 +20,8 @@ from pathlib import Path
 from .config import CODE_DIR
 from .git_provenance import git_state, warn_if_unclean
 from .lockcheck import drift
-from .run_manifest import COMPLETE, FAILED, FAILED_DIR, MANIFEST_FILE, file_digest, read_manifest, write_manifest
+from .run_manifest import (COMPLETE, FAILED, FAILED_DIR, MANIFEST_FILE, MIXED, file_digest, read_manifest,
+                           unlisted_files, write_manifest)
 from .template_snapshot.snapshot_adapter import SnapshotAdapter
 from .unredacted import unredacted_inputs
 
@@ -68,24 +70,21 @@ def require_locked_environment(root: Path) -> bool | None:
     return True
 
 
-def begin_run(project_root: Path = CODE_DIR, *, config: str = "config/reports.toml",
-              report_id: str = "novi-analysis", output_dir: Path | None = None) -> Path:
-    """Mark an existing manifest ``failed`` before a run rewrites the folder in place.
+class PublishNotFinished(RuntimeError):
+    """A run was replacing the folder's files and did not finish: they may be part old, part new."""
 
-    If the run fails partway the folder is part old, part new, and the earlier
-    manifest would still call it complete. A successful `seal` replaces this marker.
+
+def record_failure(destination: Path, error: BaseException) -> None:
+    """Mark the folder's manifest failed: the last run failed, so its files are from an earlier run.
+
+    The template's failed-run shape: the earlier manifest is kept, with status failed and a
+    failure entry. A later successful run replaces it.
     """
-    root = project_root.resolve()
-    require_locked_environment(root)  # fail before a long run, not after it
-    destination = output_folder(SnapshotAdapter(root, config, report_id), output_dir)
-    previous = read_manifest(destination)
-    if previous is not None:
-        # The template's failed-run shape: the earlier manifest, status failed, and a failure entry.
-        write_manifest(destination, {**previous, "status": FAILED, "failure": {
-            "run_id": new_run_id(), "error_type": "RunNotFinished",
-            "message": "a run started and has not finished; the files may be from different runs",
-            "at": datetime.now(timezone.utc).isoformat()}})
-    return destination
+    destination.mkdir(parents=True, exist_ok=True)
+    previous = read_manifest(destination) or {"schema_version": 3, "kind": "run"}
+    write_manifest(destination, {**previous, "status": FAILED, "failure": {
+        "run_id": new_run_id(), "error_type": type(error).__name__, "message": str(error),
+        "at": datetime.now(timezone.utc).isoformat()}})
 
 
 def recorded_parameters(folder: Path) -> dict:
@@ -112,11 +111,16 @@ def recorded_parameters(folder: Path) -> dict:
 
 def seal(project_root: Path = CODE_DIR, *, config: str = "config/reports.toml",
          report_id: str = "novi-analysis", output_dir: Path | None = None, input_dir: Path | None = None,
-         skip_git: bool = False) -> Path:
+         skip_git: bool = False, produced: dict[str, str] | None = None) -> Path:
     """Write ``manifest.json`` into the report's output folder and return that folder.
 
     ``input_dir`` is the directory the run read its inputs from (default: the report's
     ``input_root``); the manifest hashes the files the input patterns match there.
+
+    ``produced`` is what a run published into the folder (see `run_manifest.publish_files`),
+    when the caller knows it. The manifest then lists exactly those files, and the status is
+    ``mixed`` if the folder holds others. Without it the manifest lists every file present
+    and calls the folder complete.
     """
     root = project_root.resolve()
     adapter = SnapshotAdapter(root, config, report_id)
@@ -131,11 +135,13 @@ def seal(project_root: Path = CODE_DIR, *, config: str = "config/reports.toml",
     warn_if_unclean(git, "run")
     lock = root / "poetry.lock"
     locked = require_locked_environment(root)
+    extras = ([] if produced is None else
+              [name for name in unlisted_files(destination, produced) if Path(name).name not in IGNORED])
     manifest = {
         "schema_version": 3, "kind": "run",
         "run_id": new_run_id(),
         "created_at": datetime.now(timezone.utc).isoformat(),
-        "status": COMPLETE, "report_id": report.id, "report_config": config,
+        "status": MIXED if extras else COMPLETE, "report_id": report.id, "report_config": config,
         "parameters": parameters,  # the settings that decide what the run produces
         "inputs": {path.relative_to(data_dir).as_posix(): file_digest(path) for path in input_files},
         "git": git,
@@ -145,8 +151,10 @@ def seal(project_root: Path = CODE_DIR, *, config: str = "config/reports.toml",
         "environment_matches_lock": locked,
         "python": sys.version,
         "packages": {dist.metadata["Name"]: dist.version for dist in importlib.metadata.distributions()},
-        "artifacts": produced_files(destination),
+        "artifacts": produced_files(destination) if produced is None else dict(produced),
     }
+    if extras:
+        manifest["mixed_reason"] = f"files this run did not produce: {', '.join(extras)}"
     if found := absolute_paths(manifest):
         raise ValueError("The manifest would record absolute paths: " + ", ".join(found))
     write_manifest(destination, manifest)
@@ -158,15 +166,8 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--report", default="novi-analysis")
     parser.add_argument("--output-dir", type=Path, help="Folder to seal (default: the report's OUTPUT_DIR)")
     parser.add_argument("--input-dir", type=Path, help="Directory the run read its inputs from")
-    parser.add_argument("--begin", action="store_true",
-                        help="Mark the existing manifest failed before a run starts (a successful seal replaces it)")
     parser.add_argument("--no-git", action="store_true", help="Do not record Git provenance")
     args = parser.parse_args(argv)
-    if args.begin:
-        folder = begin_run(report_id=args.report, output_dir=args.output_dir)
-        marked = (read_manifest(folder) or {}).get("status") == FAILED
-        print(f"Marked {folder} as not finished" if marked else f"{folder} has no manifest; nothing to mark")
-        return
     print(f"Sealed {seal(report_id=args.report, output_dir=args.output_dir, input_dir=args.input_dir, skip_git=args.no_git)}")
 
 

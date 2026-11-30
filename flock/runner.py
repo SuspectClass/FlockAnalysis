@@ -1,55 +1,52 @@
-"""Execute tracked notebook source in a fresh run, then export saved outputs."""
+"""Run the report notebook in isolation, then keep its exports, sealed.
+
+The notebook is executed and its report exported by `BaselineRunner.run_mode`, the same code a
+snapshot capture runs for each mode, so every way of running the report goes through one
+path. This module adds what a single run needs around it: preflight checks and where the
+result goes.
+
+* `execute`: a new run folder under the output root, with the notebooks kept for diagnosis.
+* `refresh_exports`: the report's own exports folder, replaced only after the run succeeds.
+"""
 from __future__ import annotations
 
-from contextlib import contextmanager
 from datetime import datetime, timezone
-from collections.abc import Iterator
 import json
 import os
 from pathlib import Path
 import shutil
 import sys
+import tempfile
 from uuid import uuid4
 
-import jupytext
 from jupyter_client.kernelspec import KernelSpecManager
-import papermill
 
 from .agreements import ROSTER
-from .config import BASE_DIR, CODE_DIR, DATASET_FILES, PROJECT_ROOT, SUPPLEMENTAL_AGENCY_DATA
-from .report_export import write_report
+from .config import BASE_DIR, CODE_DIR, DATASET_FILES, SUPPLEMENTAL_AGENCY_DATA
 from .report_contract import validate_artifacts
-from .seal import require_locked_environment, seal
+from .run_manifest import FAILED_DIR, publish_files, read_manifest
+from .seal import PublishNotFinished, output_folder, record_failure, require_locked_environment, seal
+from .template_snapshot.snapshot_adapter import SnapshotAdapter
+
+REPORT_ID = 'novi-analysis'
 
 
 def resolve_path(path: Path) -> Path:
-    return (PROJECT_ROOT / path.expanduser()).resolve()
+    return (CODE_DIR / path.expanduser()).resolve()
 
 
-@contextmanager
-def commentary_environment(commentary: bool) -> Iterator[None]:
-    previous = os.environ.get('FLOCK_INCLUDE_COMMENTARY')
-    os.environ['FLOCK_INCLUDE_COMMENTARY'] = str(commentary).lower()
-    try:
-        yield
-    finally:
-        if previous is None:
-            os.environ.pop('FLOCK_INCLUDE_COMMENTARY', None)
-        else:
-            os.environ['FLOCK_INCLUDE_COMMENTARY'] = previous
+def mode_label(adapter: SnapshotAdapter, commentary: bool) -> str:
+    """The configured mode that runs with commentary on or off."""
+    for label, mode in adapter.run_modes.items():
+        if mode.get('parameters', {}).get('INCLUDE_COMMENTARY') is commentary:
+            return str(label)
+    raise ValueError(f'No configured mode runs with INCLUDE_COMMENTARY={commentary}')
 
 
-def execute(*, input_dir: Path = BASE_DIR / 'data',
-            output_root: Path = BASE_DIR / 'exports' / 'novi-runs',
-            commentary: bool | None = None, kernel_name: str | None = None,
-            timeout: int = 300) -> Path:
-    """Preserve the interactive notebook and retain diagnostics on run failure."""
-    inputs = resolve_path(input_dir)
-    parent = resolve_path(output_root)
+def preflight(inputs: Path, commentary: bool | None, kernel_name: str | None, timeout: int) -> tuple[bool, str]:
+    """Refuse a run that cannot succeed, before anything is created. Returns (commentary, kernel)."""
     if timeout <= 0:
         raise ValueError('Timeout must be positive')
-    if parent == inputs or parent.is_relative_to(inputs):
-        raise ValueError('Output root must be outside the input tree')
     require_locked_environment(CODE_DIR)  # fail now, not when the run is sealed at the end
     environment_value = os.environ.get('FLOCK_INCLUDE_COMMENTARY', '').strip().lower()
     if commentary is None:
@@ -69,36 +66,117 @@ def execute(*, input_dir: Path = BASE_DIR / 'data',
         ))
     if shutil.which('pandoc') is None:
         raise RuntimeError('Pandoc is required for report execution/export')
-    kernel = kernel_name or os.environ.get('FLOCK_PAPERMILL_KERNEL', 'flockdata')
-    spec = KernelSpecManager().get_kernel_spec(kernel)
-    if (Path(spec.argv[0]).resolve() != Path(sys.executable).resolve()
-            or Path(spec.argv[0]).parent.resolve() != Path(sys.executable).parent.resolve()):
-        raise ValueError(f'Kernel {kernel!r} must use the project Python: {sys.executable}')
+    # By default the run uses a kernel written for it (see prepare_kernel), which is the
+    # project Python by construction. A kernel named here is an installed one, so check it.
+    named = kernel_name or os.environ.get('FLOCK_PAPERMILL_KERNEL')
+    if named:
+        argv = KernelSpecManager().get_kernel_spec(named).argv
+        if Path(argv[0]).resolve() != Path(sys.executable).resolve() \
+                or Path(argv[0]).parent.resolve() != Path(sys.executable).parent.resolve():
+            raise ValueError(f'Kernel {named!r} must use the project Python: {sys.executable}')
+    return commentary, named or ''
+
+
+def make_adapter(inputs: Path, timeout: int) -> SnapshotAdapter:
+    adapter = SnapshotAdapter(CODE_DIR, report=REPORT_ID)
+    adapter.configure_input_dir(inputs)
+    adapter.execution_timeout = timeout
+    adapter.log_output = False  # as before: a single run reports progress, not the notebook's printed output
+    return adapter
+
+
+def execute(*, input_dir: Path = BASE_DIR / 'data',
+            output_root: Path = BASE_DIR / 'exports' / 'novi-runs',
+            commentary: bool | None = None, kernel_name: str | None = None,
+            timeout: int = 300) -> Path:
+    """Run one mode in isolation; keep its exports, sealed, and its notebooks for diagnosis."""
+    inputs = resolve_path(input_dir)
+    parent = resolve_path(output_root)
+    if parent == inputs or parent.is_relative_to(inputs):
+        raise ValueError('Output root must be outside the input tree')
+    commentary, named = preflight(inputs, commentary, kernel_name, timeout)
+    adapter = make_adapter(inputs, timeout)
+    label = mode_label(adapter, commentary)
+    kernel = named or adapter.default_kernel_name
     run = parent / (datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ') + '-' + uuid4().hex[:10])
     run.mkdir(parents=True, exist_ok=False)
     print(f'Run directory: {run}', flush=True)
-    source = run / 'source.ipynb'
-    executed = run / 'executed.ipynb'
-    exports = run / 'exports'
-    parameters = {'INPUT_DIR': str(inputs), 'OUTPUT_DIR': str(exports),
-                  'INCLUDE_COMMENTARY': commentary, 'TEMPLATE_NOTEBOOK_PATH': str(source)}
-    record = {'status': 'running', 'parameters': parameters, 'kernel': kernel, 'timeout': timeout}
+    record: dict[str, object] = {'status': 'running', 'mode': label, 'kernel': kernel, 'timeout': timeout}
     status = run / 'execution.json'
     status.write_text(json.dumps(record, indent=2) + '\n')
-    try:
-        jupytext.write(jupytext.read(str(CODE_DIR / 'novi_flock_data_analysis.py')), str(source), fmt='ipynb')
-        # Explicit CLI selection wins over the legacy environment override.
-        with commentary_environment(commentary):
-            papermill.execute_notebook(str(source), str(executed), parameters=parameters,
-                                       kernel_name=kernel, cwd=str(CODE_DIR),
-                                       execution_timeout=timeout, log_output=False)
-        write_report(executed, exports)
-        validate_artifacts(exports)
-        seal(output_dir=exports, input_dir=inputs, project_root=CODE_DIR)
-        record['status'] = 'complete'
-    except Exception as error:
-        record.update(status='failed', error_type=type(error).__name__)
-        raise
-    finally:
-        status.write_text(json.dumps(record, indent=2) + '\n')
+    with tempfile.TemporaryDirectory(prefix='flock-run-') as scratch_name:
+        scratch = Path(scratch_name)
+        (notebook_name,) = [name for _, name in adapter.notebooks_for_mode(label)]
+        try:
+            adapter.prepare_kernel(scratch / 'jupyter')
+            ran = adapter.run_mode(label, kernel, scratch)
+            shutil.copytree(ran.exports, run / 'exports')
+            shutil.copyfile(scratch / f'{label}-materialized' / notebook_name, run / 'source.ipynb')
+            shutil.copyfile(dict(ran.executed)[notebook_name], run / 'executed.ipynb')
+            validate_artifacts(run / 'exports')
+            seal(output_dir=run / 'exports', input_dir=inputs, project_root=CODE_DIR)
+            record['status'] = 'complete'
+        except Exception as error:
+            record.update(status='failed', error_type=type(error).__name__)
+            # Papermill writes the executed notebook even when a cell fails; keep it for diagnosis.
+            for kept, found in (('source.ipynb', scratch / f'{label}-materialized' / notebook_name),
+                                ('executed.ipynb', scratch / f'{label}-executed' / notebook_name)):
+                if found.is_file():
+                    shutil.copyfile(found, run / kept)
+            shutil.rmtree(run / 'exports', ignore_errors=True)
+            raise
+        finally:
+            status.write_text(json.dumps(record, indent=2) + '\n')
     return run
+
+
+def refresh_exports(*, input_dir: Path = BASE_DIR / 'data', commentary: bool | None = None,
+                    kernel_name: str | None = None, timeout: int = 300) -> Path:
+    """Run one mode and replace the report's exports folder with the result, sealed.
+
+    The run happens in a scratch area, so the exports folder is untouched until the run has
+    succeeded and its output is valid: a run that fails before then leaves the earlier files
+    exactly as they were, with their manifest marked failed (and the executed notebook beside
+    them, in `failed-run/`). Publishing is the one step that changes the folder, so the
+    manifest is marked failed just before it and replaced by the seal once it is done. Whether
+    publishing raises, is interrupted or is killed, the folder is never `complete` over files
+    that are part old and part new. Files the folder holds that the run did not produce are
+    left alone and make the manifest `mixed`.
+    """
+    inputs = resolve_path(input_dir)
+    commentary, named = preflight(inputs, commentary, kernel_name, timeout)
+    adapter = make_adapter(inputs, timeout)
+    label = mode_label(adapter, commentary)
+    kernel = named or adapter.default_kernel_name
+    destination = output_folder(adapter, None)
+    previous = read_manifest(destination)
+    (notebook_name,) = [name for _, name in adapter.notebooks_for_mode(label)]
+    publishing = False
+    with tempfile.TemporaryDirectory(prefix='flock-run-') as scratch_name:
+        scratch = Path(scratch_name)
+        try:
+            adapter.prepare_kernel(scratch / 'jupyter')
+            ran = adapter.run_mode(label, kernel, scratch)
+            validate_artifacts(ran.exports)
+            # From here the files change. Until the seal replaces it, the manifest must not say
+            # complete over them, and this marker also covers an interrupt or a kill.
+            record_failure(destination, PublishNotFinished(
+                'a run was replacing the files and did not finish; they may be part old, part new'))
+            publishing = True
+            produced = publish_files(ran.exports, destination, previous)
+            seal(output_dir=destination, input_dir=inputs, project_root=CODE_DIR, produced=produced)
+        except Exception as error:
+            record_failure(destination, error)
+            executed = scratch / f'{label}-executed' / notebook_name
+            if executed.is_file():  # Papermill writes it even when a cell fails
+                (destination / FAILED_DIR).mkdir(exist_ok=True)
+                shutil.copyfile(executed, destination / FAILED_DIR / 'executed.ipynb')
+            if publishing:
+                print('Run failed while replacing the exports: they may be part old, part new, and their '
+                      f'manifest is marked failed. Run again. Details in {destination / FAILED_DIR}',
+                      file=sys.stderr)
+            else:
+                print(f'Run failed; the earlier exports are unchanged. Details in {destination / FAILED_DIR}',
+                      file=sys.stderr)
+            raise
+    return destination
