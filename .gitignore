@@ -12,3 +12,4 @@ tmp/
 .notebook-baselines/
 .snapshots/
 plans/
+config/reports.local.toml

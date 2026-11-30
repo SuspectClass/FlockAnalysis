@@ -12,6 +12,8 @@ is available as a task too: `poetry run poe snapshot help` lists its commands.
 | Open or refresh the notebook | `poetry run poe misuse-workflow` then `poetry run poe notebook` |
 | Run the report and refresh the standard outputs | `poetry run poe execute` |
 | Run it in an isolated directory | `poetry run poe execute-isolated` |
+| Publish the sealed exports | `poetry run poe push --to official` ([details](#publishing-and-fetching-a-run)) |
+| Fetch a published run | `poetry run poe pull --from official --to ../pulled/novi` |
 | Check lint, types, and unit tests | `poetry run poe check` |
 | Capture and accept a first snapshot | `poetry run poe snapshot capture`, then `poetry run poe snapshot accept` |
 | Compare a new run with the accepted snapshot | `poetry run poe snapshot repeat --open` |
@@ -143,6 +145,53 @@ is replaced whole, never half-written.
 
 The manifest code is the template's run-manifest feature
 ([docs/VENDORED_FEATURES.md](docs/VENDORED_FEATURES.md)).
+
+## Publishing and fetching a run
+
+`poe push` publishes the sealed exports folder (`../exports/novi-analysis`, or `--from DIR`) to a
+location, and `poe pull` fetches a published folder back. Locations are named in
+`config/reports.toml`: a folder (Google Drive and others are planned) and a mode.
+
+```toml
+[storage]
+default = "official"                 # used when --to / --from is not given
+
+[locations.official]
+url = "../published/official"        # measured from the project root, like ../data
+mode = "update"                      # the same folder every time; each push adds versions
+
+[locations.releases]
+url = "../published/releases"
+mode = "new"                         # every push creates <report id>-<time>/ under url
+```
+
+`config/reports.local.toml` (not tracked) adds or overrides locations, so personal paths and
+folder ids stay out of the repository. A run makes one version of the report, so publish each
+version to its own location: `poe execute` then `poe push --to official`, and
+`poe execute --commentary off` then `poe push --to official-plain`.
+
+```bash
+poetry run poe push                          # the default location
+poetry run poe push --to official --versions # list its publications
+poetry run poe push --to official --verify   # check it against its publication.json
+poetry run poe push --to official --rollback v1
+poetry run poe pull --from official --to ../pulled/novi
+```
+
+A push publishes only the files the folder's `manifest.json` lists, and the manifest itself,
+unchanged, at the same paths. It reads the folder again first and refuses (publishing nothing,
+and creating nothing at the location) if:
+
+- the status is not `complete`, or the environment did not match `poetry.lock`;
+- a listed file is missing, has changed since the manifest hashed it, or is a symlink;
+- the run read inputs from a directory marked `.unredacted`, or the manifest holds an absolute path;
+- the run was made from an unclean Git tree (`--allow-dirty` overrides this one).
+
+Publishing the same content again creates no new versions; an update writes only what changed and
+keeps the same ids, so links stay stable. `publication.json` is written last and records each file's
+version and hash. A rollback restores an earlier publication from the location's version history as
+new versions, never by rewriting history, and changes nothing if a needed version is gone. `poe pull`
+checks every file against the publication before writing any of them, into a new or empty folder.
 
 ## Inputs and setup
 
