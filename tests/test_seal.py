@@ -6,7 +6,7 @@ import subprocess
 import pytest
 
 from flock.run_manifest import COMPLETE, FAILED, MIXED, mark_mixed, read_manifest
-from flock.seal import begin_run, seal
+from flock.seal import record_failure, seal
 
 CONFIG = """
 [[reports]]
@@ -109,23 +109,45 @@ def test_inputs_come_from_the_directory_the_run_read(project, tmp_path):
     assert manifest["inputs"]["b.csv"] != ""
 
 
-def test_a_run_that_starts_marks_the_old_manifest_failed_until_it_is_sealed(project):
+def test_a_failed_run_keeps_the_earlier_manifest_and_marks_it_failed(project):
     root, out = project
     seal(root, report_id="demo", skip_git=True)
-    begin_run(root, report_id="demo")
-    started = read_manifest(out)
-    assert started["status"] == FAILED and "has not finished" in started["failure"]["message"]
-    assert set(started["failure"]) == {"run_id", "error_type", "message", "at"}  # the template's failure shape
-    assert started["artifacts"]  # the earlier record is kept for diagnosis
-    seal(root, report_id="demo", skip_git=True)  # the run finished
+    record_failure(out, RuntimeError("a cell raised"))
+    failed = read_manifest(out)
+    assert failed["status"] == FAILED
+    assert set(failed["failure"]) == {"run_id", "error_type", "message", "at"}  # the template's failure shape
+    assert failed["failure"]["error_type"] == "RuntimeError" and failed["failure"]["message"] == "a cell raised"
+    assert failed["artifacts"]  # the earlier record is kept
+    seal(root, report_id="demo", skip_git=True)  # a later run succeeded
     sealed = read_manifest(out)
     assert sealed["status"] == COMPLETE and "failure" not in sealed
 
 
-def test_beginning_a_run_in_a_folder_with_no_manifest_makes_no_claim(project):
+def test_a_failure_in_a_folder_with_no_manifest_leaves_a_failed_one(tmp_path):
+    folder = tmp_path / "new-exports"
+    record_failure(folder, ValueError("no inputs"))
+    manifest = read_manifest(folder)
+    assert manifest["status"] == FAILED and manifest["failure"]["error_type"] == "ValueError"
+
+
+def test_sealing_what_a_run_published_lists_exactly_those_files(project):
     root, out = project
-    begin_run(root, report_id="demo")
-    assert read_manifest(out) is None
+    (out / "other.txt").write_text("not from the run")
+    published = {"report.md": "x", "run_manifest.json": "y"}
+    seal(root, report_id="demo", skip_git=True, produced=published)
+    manifest = read_manifest(out)
+    assert manifest["artifacts"] == published
+    assert manifest["status"] == "mixed"  # sub/t.tsv and other.txt are not from the run
+    assert "sub/t.tsv" in manifest["mixed_reason"] and "other.txt" in manifest["mixed_reason"]
+    assert ".DS_Store" not in manifest["mixed_reason"]
+
+
+def test_a_folder_holding_only_what_the_run_published_is_complete(project):
+    root, out = project
+    published = {name: "x" for name in ("report.md", "sub/t.tsv", "run_manifest.json")}
+    seal(root, report_id="demo", skip_git=True, produced=published)
+    manifest = read_manifest(out)
+    assert manifest["status"] == COMPLETE and "mixed_reason" not in manifest
 
 
 def test_the_settings_the_notebook_ran_with_are_recorded(project):
@@ -165,15 +187,6 @@ def test_seal_refuses_when_the_environment_has_drifted_from_the_lock(project, mo
     with pytest.raises(RuntimeError, match=r"(?s)does not match poetry.lock.*pandas 9.9"):
         seal(root, report_id="demo", skip_git=True)
     assert not (out / "manifest.json").exists()
-
-
-def test_beginning_a_run_also_refuses_a_drifted_environment(project, monkeypatch):
-    root, out = project
-    seal(root, report_id="demo", skip_git=True)
-    monkeypatch.setattr("flock.seal.drift", lambda lock: ["pandas 9.9 is installed, the lock has 2.3"])
-    with pytest.raises(RuntimeError, match="poetry sync"):
-        begin_run(root, report_id="demo")
-    assert read_manifest(out)["status"] == COMPLETE  # nothing was touched
 
 
 def test_without_a_lockfile_there_is_nothing_to_check(project):

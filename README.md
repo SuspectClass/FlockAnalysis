@@ -10,7 +10,7 @@ is available as a task too: `poetry run poe snapshot help` lists its commands.
 | I want to... | Run |
 | --- | --- |
 | Open or refresh the notebook | `poetry run poe misuse-workflow` then `poetry run poe notebook` |
-| Execute the regular report | `poetry run poe execute` |
+| Run the report and refresh the standard outputs | `poetry run poe execute` |
 | Run it in an isolated directory | `poetry run poe execute-isolated` |
 | Check lint, types, and unit tests | `poetry run poe check` |
 | Capture and accept a first snapshot | `poetry run poe snapshot capture`, then `poetry run poe snapshot accept` |
@@ -30,15 +30,21 @@ poetry run poe misuse-workflow
 poetry run poe notebook
 ```
 
-To run the report in place and refresh the standard outputs, run:
+To run the report and refresh the standard outputs, run:
 
 ```bash
 poetry run poe execute
+poetry run poe execute --commentary off
 ```
 
-This synchronizes the paired Python source and notebook, executes the notebook
-in place in a fresh kernel, and writes the regular outputs to
-`../exports/novi-analysis/`. It does not create a separate run directory.
+This runs the tracked notebook source in a fresh kernel in a scratch area, the same way a
+snapshot runs one mode, and only if the run succeeds and its output is valid replaces the
+files in `../exports/novi-analysis/` with the result and seals them (see
+[The run manifest](#the-run-manifest)). A failed run leaves the earlier files exactly as
+they were and marks their manifest `failed`; the executed notebook is kept in `failed-run/`.
+Files in the folder that the run did not produce are left alone and make the manifest
+`mixed`. It does not touch your interactive notebook: running cells in JupyterLab writes
+into the same folder directly, so a sealed folder you then edit by hand is no longer one run's output.
 
 For a one-off isolated run, use:
 
@@ -125,12 +131,14 @@ reproduced and whether it is one run's output.
 | With which settings? | `parameters`: the settings the notebook says it ran with (today `INCLUDE_COMMENTARY`, so each run is the commentary or the plain version). The notebook records them in `run_manifest.json` and `seal` copies them, so it still holds if the environment overrode a setting. A folder with no recorded settings is not sealed. |
 | From which data? | `inputs`: a hash for each file the input patterns in `config/reports.toml` match under the directory the run read. `unredacted_inputs` lists any that sit under a directory marked `.unredacted`. |
 | What did it produce? | `artifacts`: a hash for every file in the folder. |
-| Is the folder still one run's output? | `status`: `complete`; `mixed` once something else wrote into the folder (a re-export, `misuse-workflow`, the article-review files); `failed` if a run started and did not finish. Treat only `complete` as one run's output. |
+| Is the folder still one run's output? | `status`: `complete`; `mixed` once something else wrote into the folder (a re-export, `misuse-workflow`, the article-review files); `failed` if the last run failed (the files are then from an earlier run). Treat only `complete` as one run's output. |
 
-`poe execute` marks an existing manifest `failed` before it starts, because it writes
-into the exports folder in place, so a notebook that stops partway cannot leave a
-manifest that still says `complete`. The manifest holds no absolute paths and is
-replaced whole, never half-written.
+Both commands run the notebook through the same code as a snapshot (`run_mode`), so a
+sealed folder and a snapshot of the same mode come from one path. `poe execute` publishes
+into the exports folder only after the run has succeeded. Its manifest is marked `failed`
+just before the files are replaced and sealed again afterwards, so an error, an interrupt or
+a kill in between cannot leave a manifest that says `complete` over half-new files. The manifest holds no absolute paths and
+is replaced whole, never half-written.
 
 The manifest code is the template's run-manifest feature
 ([docs/VENDORED_FEATURES.md](docs/VENDORED_FEATURES.md)).
@@ -156,7 +164,7 @@ In VS Code, select `.venv/bin/python` as the notebook kernel. The `flockdata` ke
 
 When changing a Python helper under `flock/`, restart the notebook kernel before rerunning the notebook. Re-executing the import cell alone does not reload modules already imported by that kernel.
 
-Other Poe tasks are `poetry run poe test` for pytest, `poetry run poe integration` for the opt-in full-notebook Papermill test, `poetry run poe misuse-workflow` to refresh candidate and notebook-input data, `poetry run poe prepare-article-review` to prepare the default IJ queue, `poetry run poe import-article-review path/to/review.csv` to validate and apply an IJ export, `poetry run poe notebook` to open JupyterLab, `poetry run poe execute` to synchronize and execute the notebook in place, `poetry run poe execute-isolated` for a one-off fresh run directory, `poetry run poe export` to export the saved notebook, and `poetry run poe verify` to check the editable package and kernel. Use `poetry run poe snapshot <command>` for snapshot operations; `poetry run notebook-baseline <command>` remains an installed command-line entry point for the same CLI.
+Other Poe tasks are `poetry run poe test` for pytest, `poetry run poe integration` for the opt-in full-notebook Papermill test, `poetry run poe misuse-workflow` to refresh candidate and notebook-input data, `poetry run poe prepare-article-review` to prepare the default IJ queue, `poetry run poe import-article-review path/to/review.csv` to validate and apply an IJ export, `poetry run poe notebook` to open JupyterLab, `poetry run poe execute` to run the report and replace the standard outputs, `poetry run poe execute-isolated` for a one-off fresh run directory, `poetry run poe export` to export the saved notebook, and `poetry run poe verify` to check the editable package and kernel. Use `poetry run poe snapshot <command>` for snapshot operations; `poetry run notebook-baseline <command>` remains an installed command-line entry point for the same CLI.
 
 Notebook execution uses a local loopback socket and loads the large CSVs into memory. Each output run records package versions and hashes of the source files/code used.
 
