@@ -115,7 +115,7 @@ def execute(*, input_dir: Path = BASE_DIR / 'data',
             shutil.copytree(ran.exports, run / 'exports')
             shutil.copyfile(scratch / f'{label}-materialized' / notebook_name, run / 'source.ipynb')
             shutil.copyfile(dict(ran.executed)[notebook_name], run / 'executed.ipynb')
-            validate_artifacts(run / 'exports')  # sealed by run_mode: manifest.json is in the exports
+            validate_artifacts(run / 'exports', sealed=True)  # run_mode sealed it
             record['status'] = 'complete'
         except Exception as error:
             record.update(status='failed', error_type=type(error).__name__)
@@ -159,7 +159,7 @@ def refresh_exports(*, input_dir: Path = BASE_DIR / 'data', commentary: bool | N
         try:
             adapter.prepare_kernel(scratch / 'jupyter')
             ran = adapter.run_mode(label, kernel, scratch)
-            validate_artifacts(ran.exports)
+            validate_artifacts(ran.exports, sealed=True)
             manifest = read_manifest(ran.exports)
             if manifest is None:
                 raise RuntimeError('The run did not seal its exports (no manifest.json)')

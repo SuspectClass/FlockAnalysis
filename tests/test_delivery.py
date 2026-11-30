@@ -1,18 +1,16 @@
-"""The notebook records the settings it ran with in run_manifest.json."""
-
-import json
+"""The notebook's exported tables are written without a manifest of their own."""
 
 import pandas as pd
 
 from flock.delivery import write_outputs
 from flock.report_contract import EXPORTED_TABLES
 
-WINDOW = {"start_inclusive": "2026-08-01", "end_exclusive": "2026-09-01"}
 
-
-def test_the_run_record_names_the_settings_the_run_used(tmp_path):
+def test_the_tables_and_their_schemas_are_written_and_the_folder_is_left_for_the_seal(tmp_path):
     frames = {name: pd.DataFrame({"a": [1]}) for name in EXPORTED_TABLES}
-    write_outputs(frames, tmp_path, primary_window=WINDOW, supplemental_window=WINDOW,
-                  parameters={"INCLUDE_COMMENTARY": False})
-    record = json.loads((tmp_path / "run_manifest.json").read_text())
-    assert record["parameters"] == {"INCLUDE_COMMENTARY": False}
+    write_outputs(frames, tmp_path)
+    assert (tmp_path / "SCHEMAS.md").is_file()
+    assert all((tmp_path / f"{name}.tsv").is_file() for name in EXPORTED_TABLES)
+    # What describes the run is the sealed manifest.json, written once the report is exported.
+    assert not (tmp_path / "run_manifest.json").exists()
+    assert not (tmp_path / "manifest.json").exists()

@@ -37,14 +37,12 @@ def fake_run(tmp_path, monkeypatch):
         Path(saved).write_text(json.dumps({'cells': [], 'metadata': {'papermill': {'parameters': injected}}}))
         if state.fail_in_notebook:
             raise RuntimeError('synthetic kernel failure')
-        Path(injected['OUTPUT_DIR']).mkdir(parents=True, exist_ok=True)
-        (Path(injected['OUTPUT_DIR']) / 'run_manifest.json').write_text(
-            json.dumps({'parameters': {'INCLUDE_COMMENTARY': injected['INCLUDE_COMMENTARY']}}))
+        Path(injected['OUTPUT_DIR']).mkdir(parents=True, exist_ok=True)  # the notebook writes its tables here
 
     def export_report(self, executed, mirror):
         (self.exports_directory(mirror) / 'Novi_Flock_Analysis.md').write_text('new report')
 
-    def validate(directory):
+    def validate(directory, **kwargs):
         if state.invalid_output:
             raise ValueError('synthetic invalid output')
 
@@ -72,7 +70,7 @@ def test_refresh_replaces_the_earlier_exports_and_seals_them(fake_run):
     assert not (fake_run.exports / 'stale.tsv').exists()  # listed by the earlier manifest, not produced now
     manifest = json.loads((fake_run.exports / 'manifest.json').read_text())
     assert manifest['parameters'] == {'INCLUDE_COMMENTARY': False}
-    assert sorted(manifest['artifacts']) == ['Novi_Flock_Analysis.md', 'run_manifest.json']
+    assert sorted(manifest['artifacts']) == ['Novi_Flock_Analysis.md']
     assert manifest['status'] == 'mixed' and 'mine.txt' in manifest['mixed_reason']  # the extra file is left alone
 
 

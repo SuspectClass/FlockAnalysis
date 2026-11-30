@@ -2490,16 +2490,6 @@ output_dir = write_outputs(
     export_tables,
     input_files=[SUPPLEMENTAL_AGENCY_SOURCE],
     provenance_files=FOIA_RECORD_FILES,
-    primary_window={
-        'start_inclusive': STUDY_START,
-        'end_exclusive': STUDY_END,
-        'timezone': STUDY_TIMEZONE,
-    },
-    supplemental_window={
-        'start_inclusive': SUPPLEMENTAL_START,
-        'end_exclusive': SUPPLEMENTAL_END,
-    },
-    parameters={'INCLUDE_COMMENTARY': INCLUDE_COMMENTARY},
     output_dir=OUTPUT_ROOT,
 )
 logger.info('Analysis outputs written to %s', output_dir)

@@ -45,10 +45,12 @@ EXPORTED_TABLES = (
 )
 REQUIRED_ARTIFACTS = (
     f'{REPORT_STEM}.md', f'{REPORT_STEM}.docx', PRESENTATION_FILENAME,
-    'run_manifest.json', 'SCHEMAS.md',
+    'SCHEMAS.md',
     *(f'{name}.tsv' for name in EXPORTED_TABLES),
     *(f'{REPORT_STEM}_files/{name}.png' for name in FIGURES),
 )
+# The manifest is written last, when the run seals its exports, so only a sealed folder has it.
+SEALED_ARTIFACTS = (*REQUIRED_ARTIFACTS, 'manifest.json')
 
 
 def safe_name(name: str) -> str:
@@ -57,8 +59,9 @@ def safe_name(name: str) -> str:
     return name
 
 
-def validate_artifacts(directory: Path) -> None:
-    missing = [name for name in REQUIRED_ARTIFACTS
+def validate_artifacts(directory: Path, *, sealed: bool = False) -> None:
+    """Require every artifact the report exports; with `sealed`, also the manifest a run writes last."""
+    missing = [name for name in (SEALED_ARTIFACTS if sealed else REQUIRED_ARTIFACTS)
                if not (directory / name).is_file() or not (directory / name).stat().st_size]
     if missing:
         raise ValueError(f'Missing or empty required report artifacts: {missing}')

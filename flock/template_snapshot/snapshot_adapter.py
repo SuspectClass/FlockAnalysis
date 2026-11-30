@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -16,7 +17,7 @@ from .snapshot_base import (
     parse_snapshot_settings,
 )
 from ..git_provenance import git_state as read_git_state, warn_if_unclean
-from ..report_contract import REQUIRED_ARTIFACTS
+from ..report_contract import SEALED_ARTIFACTS
 from ..seal import seal_exports
 
 
@@ -30,7 +31,7 @@ class Report:
     inputs: tuple[str, ...]
     parameters: dict
     modes: dict
-    required_artifacts: tuple[str, ...] = REQUIRED_ARTIFACTS
+    required_artifacts: tuple[str, ...] = SEALED_ARTIFACTS  # a capture's exports are sealed by their run
 
 
 class SnapshotAdapter(SnapshotBase):
@@ -156,6 +157,20 @@ class SnapshotAdapter(SnapshotBase):
             self._run_git = read_git_state(self.root, skip=self.skip_git)
             warn_if_unclean(self._run_git, "run")
         return self._run_git
+
+    def _artifact_value(self, path):
+        """Compare each run's sealed manifest by what was asked of the run, not what it ran on.
+
+        The kind of run, its status and its settings are compared. Everything else in it is
+        provenance (code commit, inputs, lockfile, python, pandoc, packages, time), which a
+        snapshot already reports separately under `provenance` without making the outputs
+        unequal, and the hashes of the files are not needed because the files are compared.
+        """
+        if path.name == "manifest.json":
+            value = json.loads(path.read_text(encoding="utf-8"))
+            return {key: value.get(key) for key in
+                    ("schema_version", "kind", "status", "report_id", "report_config", "parameters")}
+        return super()._artifact_value(path)
 
     def finalize_exports(self, label, exports):
         # Every run of a mode ends with its exports sealed: a manifest of what is in them and

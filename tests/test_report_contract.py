@@ -124,6 +124,18 @@ def test_artifact_inventory_requires_every_file_and_nonempty_bytes(tmp_path):
         validate_artifacts(tmp_path)
 
 
+def test_the_manifest_is_required_only_of_a_sealed_folder(tmp_path):
+    for name in REQUIRED_ARTIFACTS:
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b'synthetic fixture')
+    validate_artifacts(tmp_path)  # what the exporter checks at its end: no manifest yet
+    with pytest.raises(ValueError, match=r"\['manifest.json'\]"):
+        validate_artifacts(tmp_path, sealed=True)
+    (tmp_path / 'manifest.json').write_bytes(b'{}')
+    validate_artifacts(tmp_path, sealed=True)
+
+
 def test_figure_identity_alt_and_numbering(tmp_path, monkeypatch):
     captured = []
     monkeypatch.setattr('flock.plots.display', lambda fig, **kwargs: captured.append(kwargs))

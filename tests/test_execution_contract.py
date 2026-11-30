@@ -128,12 +128,10 @@ def test_isolated_run_seals_with_the_inputs_it_read(tmp_path, monkeypatch):
     monkeypatch.setattr(SnapshotAdapter, 'external_version', lambda self, executable, *args: f'{executable} synthetic')
 
     def execute_notebook(source, saved, **kwargs):
-        # What the notebook does at the end of a run (flock.delivery.write_outputs), and what
-        # Papermill leaves behind: the executed notebook, recording the parameters it was given.
+        # What the notebook does (writes into its output directory), and what Papermill leaves
+        # behind: the executed notebook, recording the parameters it was given.
         injected = kwargs['parameters']
         Path(injected['OUTPUT_DIR']).mkdir(parents=True, exist_ok=True)
-        (Path(injected['OUTPUT_DIR']) / 'run_manifest.json').write_text(
-            json.dumps({'parameters': {'INCLUDE_COMMENTARY': injected['INCLUDE_COMMENTARY']}}))
         Path(saved).write_text(json.dumps({'cells': [], 'metadata': {'papermill': {'parameters': injected}}}))
 
     def export_report(self, executed, mirror):
@@ -143,7 +141,7 @@ def test_isolated_run_seals_with_the_inputs_it_read(tmp_path, monkeypatch):
 
     monkeypatch.setattr(papermill, 'execute_notebook', execute_notebook)
     monkeypatch.setattr(SnapshotAdapter, 'export_report', export_report)
-    monkeypatch.setattr(runner, 'validate_artifacts', lambda exports: None)
+    monkeypatch.setattr(runner, 'validate_artifacts', lambda exports, **kwargs: None)
     run = runner.execute(input_dir=inputs, output_root=runs, commentary=False)
     manifest = json.loads((run / 'exports' / 'manifest.json').read_text())
     assert manifest['parameters'] == {'INCLUDE_COMMENTARY': False}  # the setting this run was started with
@@ -151,4 +149,4 @@ def test_isolated_run_seals_with_the_inputs_it_read(tmp_path, monkeypatch):
     assert manifest['status'] == 'complete'
     assert 'novi/foia/N-example.md' in manifest['inputs']
     assert set(manifest['inputs'].values()) == {expected}  # every hash is of the files this run read
-    assert sorted(manifest['artifacts']) == ['Novi_Flock_Analysis.md', 'run_manifest.json']
+    assert sorted(manifest['artifacts']) == ['Novi_Flock_Analysis.md']
