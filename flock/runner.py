@@ -24,8 +24,9 @@ from jupyter_client.kernelspec import KernelSpecManager
 from .agreements import ROSTER
 from .config import BASE_DIR, CODE_DIR, DATASET_FILES, SUPPLEMENTAL_AGENCY_DATA
 from .report_contract import validate_artifacts
-from .run_manifest import FAILED_DIR, publish_files, read_manifest
-from .seal import PublishNotFinished, output_folder, record_failure, require_locked_environment, seal
+from .run_manifest import FAILED_DIR, MANIFEST_FILE, MIXED, publish_files, read_manifest, write_manifest
+from .seal import (FolderDifferences, PublishNotFinished, compare_folder, output_folder, record_failure,
+                   require_locked_environment)
 from .template_snapshot.snapshot_adapter import SnapshotAdapter
 
 REPORT_ID = 'novi-analysis'
@@ -82,6 +83,7 @@ def make_adapter(inputs: Path, timeout: int) -> SnapshotAdapter:
     adapter.configure_input_dir(inputs)
     adapter.execution_timeout = timeout
     adapter.log_output = False  # as before: a single run reports progress, not the notebook's printed output
+    adapter.git_at_start()  # the state the run starts from, read (and warned about) once, now
     return adapter
 
 
@@ -113,8 +115,7 @@ def execute(*, input_dir: Path = BASE_DIR / 'data',
             shutil.copytree(ran.exports, run / 'exports')
             shutil.copyfile(scratch / f'{label}-materialized' / notebook_name, run / 'source.ipynb')
             shutil.copyfile(dict(ran.executed)[notebook_name], run / 'executed.ipynb')
-            validate_artifacts(run / 'exports')
-            seal(output_dir=run / 'exports', input_dir=inputs, project_root=CODE_DIR)
+            validate_artifacts(run / 'exports')  # sealed by run_mode: manifest.json is in the exports
             record['status'] = 'complete'
         except Exception as error:
             record.update(status='failed', error_type=type(error).__name__)
@@ -138,17 +139,18 @@ def refresh_exports(*, input_dir: Path = BASE_DIR / 'data', commentary: bool | N
     succeeded and its output is valid: a run that fails before then leaves the earlier files
     exactly as they were, with their manifest marked failed (and the executed notebook beside
     them, in `failed-run/`). Publishing is the one step that changes the folder, so the
-    manifest is marked failed just before it and replaced by the seal once it is done. Whether
-    publishing raises, is interrupted or is killed, the folder is never `complete` over files
-    that are part old and part new. Files the folder holds that the run did not produce are
-    left alone and make the manifest `mixed`.
+    manifest is marked failed just before it, and the run's own manifest (sealed in the scratch
+    exports by `run_mode`) is copied in last, once every other file is there. Whether publishing
+    raises, is interrupted or is killed, the folder is never `complete` over files that are part
+    old and part new. Files the folder holds that the run did not produce are left alone and
+    make the manifest `mixed`.
     """
     inputs = resolve_path(input_dir)
     commentary, named = preflight(inputs, commentary, kernel_name, timeout)
     adapter = make_adapter(inputs, timeout)
     label = mode_label(adapter, commentary)
     kernel = named or adapter.default_kernel_name
-    destination = output_folder(adapter, None)
+    destination = output_folder(adapter)
     previous = read_manifest(destination)
     (notebook_name,) = [name for _, name in adapter.notebooks_for_mode(label)]
     publishing = False
@@ -158,13 +160,24 @@ def refresh_exports(*, input_dir: Path = BASE_DIR / 'data', commentary: bool | N
             adapter.prepare_kernel(scratch / 'jupyter')
             ran = adapter.run_mode(label, kernel, scratch)
             validate_artifacts(ran.exports)
-            # From here the files change. Until the seal replaces it, the manifest must not say
-            # complete over them, and this marker also covers an interrupt or a kill.
+            manifest = read_manifest(ran.exports)
+            if manifest is None:
+                raise RuntimeError('The run did not seal its exports (no manifest.json)')
+            (ran.exports / MANIFEST_FILE).unlink()  # it is copied last, below
+            # From here the files change. Until the new manifest replaces it, the manifest must
+            # not say complete over them, and this marker also covers an interrupt or a kill.
             record_failure(destination, PublishNotFinished(
                 'a run was replacing the files and did not finish; they may be part old, part new'))
             publishing = True
-            produced = publish_files(ran.exports, destination, previous)
-            seal(output_dir=destination, input_dir=inputs, project_root=CODE_DIR, produced=produced)
+            publish_files(ran.exports, destination, previous)
+            # Before a manifest is written over the folder, check it against the folder as it is now.
+            found = compare_folder(destination, manifest)
+            if found.missing or found.changed:  # what was just copied must be what the manifest lists
+                raise ValueError('The published files do not match the run\'s manifest: ' + '; '.join(
+                    FolderDifferences(found.missing, [], found.changed).problems()[:10]))
+            if found.unlisted:  # the folder holds files this run did not produce, so it is not one run's output
+                manifest.update(status=MIXED, mixed_reason=f"files this run did not produce: {', '.join(found.unlisted)}")
+            write_manifest(destination, manifest)
         except Exception as error:
             record_failure(destination, error)
             executed = scratch / f'{label}-executed' / notebook_name

@@ -15,7 +15,9 @@ from .snapshot_base import (
     check_report_ids,
     parse_snapshot_settings,
 )
+from ..git_provenance import git_state as read_git_state, warn_if_unclean
 from ..report_contract import REQUIRED_ARTIFACTS
+from ..seal import seal_exports
 
 
 @dataclass(frozen=True)
@@ -138,6 +140,27 @@ class SnapshotAdapter(SnapshotBase):
 
     def notebook_name_for(self, report):
         return Path(report.source).with_suffix(".ipynb").name
+
+    _run_git = None  # the Git state a single run started from (see git_at_start)
+
+    def git_at_start(self):
+        """The Git state the run started from, read once and reused (a seal must not re-read it).
+
+        A capture reads it when it begins (begin_capture, which also warns about an unclean tree).
+        A single run reads it the first time it is asked, at its start, and warns once there.
+        """
+        started = getattr(self, "_started", None)
+        if started and "git" in started:
+            return started["git"]
+        if self._run_git is None:
+            self._run_git = read_git_state(self.root, skip=self.skip_git)
+            warn_if_unclean(self._run_git, "run")
+        return self._run_git
+
+    def finalize_exports(self, label, exports):
+        # Every run of a mode ends with its exports sealed: a manifest of what is in them and
+        # what made them. A capture's per-mode folder is then a sealed run folder too.
+        seal_exports(self, label, exports)
 
     def mode_parameters(self, label):
         params = self.members[label][1]

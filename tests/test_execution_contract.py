@@ -125,6 +125,7 @@ def test_isolated_run_seals_with_the_inputs_it_read(tmp_path, monkeypatch):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text('placeholder from a non-default input directory')
     monkeypatch.setattr(runner.shutil, 'which', lambda _: '/synthetic/pandoc')
+    monkeypatch.setattr(SnapshotAdapter, 'external_version', lambda self, executable, *args: f'{executable} synthetic')
 
     def execute_notebook(source, saved, **kwargs):
         # What the notebook does at the end of a run (flock.delivery.write_outputs), and what
