@@ -122,6 +122,7 @@ reproduced and whether it is one run's output.
 | --- | --- |
 | Which code made it? | `git.commit`, `git.clean` and `git.changed_files` (names only). The run is reproducible from the commit alone only when the tree was clean. |
 | In which environment? | `lock_sha256`, `environment_matches_lock`, `python`, `packages`. The run refuses to start or seal if the installed packages differ from `poetry.lock`. |
+| With which settings? | `parameters`: the settings the notebook says it ran with (today `INCLUDE_COMMENTARY`, so each run is the commentary or the plain version). The notebook records them in `run_manifest.json` and `seal` copies them, so it still holds if the environment overrode a setting. A folder with no recorded settings is not sealed. |
 | From which data? | `inputs`: a hash for each file the input patterns in `config/reports.toml` match under the directory the run read. `unredacted_inputs` lists any that sit under a directory marked `.unredacted`. |
 | What did it produce? | `artifacts`: a hash for every file in the folder. |
 | Is the folder still one run's output? | `status`: `complete`; `mixed` once something else wrote into the folder (a re-export, `misuse-workflow`, the article-review files); `failed` if a run started and did not finish. Treat only `complete` as one run's output. |

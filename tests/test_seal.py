@@ -1,5 +1,6 @@
 """Sealing an export folder writes the run manifest the template defines."""
 
+import json
 import subprocess
 
 import pytest
@@ -40,6 +41,7 @@ def project(tmp_path):
     (out / "report.md").write_text("hello")
     (out / "sub" / "t.tsv").write_text("t")
     (out / ".DS_Store").write_text("junk")
+    (out / "run_manifest.json").write_text(json.dumps({"parameters": {"INCLUDE_COMMENTARY": False}}))  # the notebook's record
     return root, out
 
 
@@ -48,7 +50,7 @@ def test_seal_lists_every_file_and_the_inputs(project):
     assert seal(root, report_id="demo", skip_git=True) == out
     manifest = read_manifest(out)
     assert manifest["status"] == COMPLETE
-    assert set(manifest["artifacts"]) == {"report.md", "sub/t.tsv"}
+    assert set(manifest["artifacts"]) == {"report.md", "sub/t.tsv", "run_manifest.json"}
     assert set(manifest["inputs"]) == {"a.csv"}
     assert manifest["git"]["clean"] is None  # --no-git
 
@@ -124,6 +126,31 @@ def test_beginning_a_run_in_a_folder_with_no_manifest_makes_no_claim(project):
     root, out = project
     begin_run(root, report_id="demo")
     assert read_manifest(out) is None
+
+
+def test_the_settings_the_notebook_ran_with_are_recorded(project):
+    root, out = project
+    seal(root, report_id="demo", skip_git=True)
+    assert read_manifest(out)["parameters"] == {"INCLUDE_COMMENTARY": False}
+
+
+def test_a_folder_whose_settings_are_unknown_is_not_sealed(project):
+    root, out = project
+    (out / "run_manifest.json").write_text(json.dumps({"executed_at_utc": "x"}))  # an older notebook's record
+    with pytest.raises(ValueError, match="does not record the run's settings"):
+        seal(root, report_id="demo", skip_git=True)
+    (out / "run_manifest.json").unlink()
+    with pytest.raises(ValueError, match="settings of its run are unknown"):
+        seal(root, report_id="demo", skip_git=True)
+    assert not (out / "manifest.json").exists()
+
+
+@pytest.mark.parametrize("text", ['{"parameters": ', "[1, 2]", "null", '"text"'])
+def test_a_damaged_or_non_object_record_gets_the_same_clear_error(project, text):
+    root, out = project
+    (out / "run_manifest.json").write_text(text)
+    with pytest.raises(ValueError, match="run the report again"):
+        seal(root, report_id="demo", skip_git=True)
 
 
 def test_a_matching_environment_is_recorded(project):

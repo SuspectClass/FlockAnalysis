@@ -2499,6 +2499,7 @@ output_dir = write_outputs(
         'start_inclusive': SUPPLEMENTAL_START,
         'end_exclusive': SUPPLEMENTAL_END,
     },
+    parameters={'INCLUDE_COMMENTARY': INCLUDE_COMMENTARY},
     output_dir=OUTPUT_ROOT,
 )
 logger.info('Analysis outputs written to %s', output_dir)
