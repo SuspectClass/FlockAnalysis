@@ -111,6 +111,29 @@ parameter cell. Invalid environment values fail when used.
 
 Each analytical section now calculates its own named results. The executive summary's editable template stays at the top, and its resolved preview appears in the final cell after those results exist. Export places that resolved text at the top of the report. Rerun finalization after changing a section's results; save the notebook text before rendering templates. The final cell also persists the resolved summary for later CLI export, so the CLI does not need the kernel's variables. Supporting audit queries occupy an internal appendix, and the selected analytical exports are written at finalization.
 
+## The run manifest
+
+`poe execute` and `poe execute-isolated` end by writing `manifest.json` into the
+exports folder (`poe seal` writes it for a folder that is already there). It records
+how that folder was generated, which is what lets someone judge whether it can be
+reproduced and whether it is one run's output.
+
+| To answer | Look at |
+| --- | --- |
+| Which code made it? | `git.commit`, `git.clean` and `git.changed_files` (names only). The run is reproducible from the commit alone only when the tree was clean. |
+| In which environment? | `lock_sha256`, `environment_matches_lock`, `python`, `packages`. The run refuses to start or seal if the installed packages differ from `poetry.lock`. |
+| From which data? | `inputs`: a hash for each file the input patterns in `config/reports.toml` match under the directory the run read. `unredacted_inputs` lists any that sit under a directory marked `.unredacted`. |
+| What did it produce? | `artifacts`: a hash for every file in the folder. |
+| Is the folder still one run's output? | `status`: `complete`; `mixed` once something else wrote into the folder (a re-export, `misuse-workflow`, the article-review files); `failed` if a run started and did not finish. Treat only `complete` as one run's output. |
+
+`poe execute` marks an existing manifest `failed` before it starts, because it writes
+into the exports folder in place, so a notebook that stops partway cannot leave a
+manifest that still says `complete`. The manifest holds no absolute paths and is
+replaced whole, never half-written.
+
+The manifest code is the template's run-manifest feature
+([docs/VENDORED_FEATURES.md](docs/VENDORED_FEATURES.md)).
+
 ## Inputs and setup
 
 The repository expects the complete audit CSVs and supporting data in `../data/novi/`. Split copies of the oversized files are not used. Directive 581 is linked from its official [PowerDMS document page](https://public.powerdms.com/NOVI/tree/documents/3182088), so no local PDF is required. The analysis also uses the ICE 287(g) roster and the prepared misuse workflow input described in `MISUSE_ARTICLE_REVIEW.md`.

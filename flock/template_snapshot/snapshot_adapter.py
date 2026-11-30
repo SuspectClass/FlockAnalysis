@@ -92,7 +92,10 @@ class SnapshotAdapter(SnapshotBase):
 
     @property
     def source_inputs(self):
-        data = self.data_dir
+        return self.inputs_in(self.data_dir)
+
+    def inputs_in(self, data):
+        """The files the reports' input patterns match under `data` (the directory a run reads)."""
         files = set()
         for report in self.reports:
             for pattern in report.inputs:

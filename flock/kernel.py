@@ -2,6 +2,9 @@
 
 This guard prevents accidental remote lookups; it is not a security sandbox for
 untrusted Python code. Dependencies are installed before report execution.
+
+Copied unchanged, apart from this link, from
+https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/e9c45c321191b794d3e5664067d2a7a6702afd74/src/notebook_project/kernel.py
 """
 import ipaddress
 import socket

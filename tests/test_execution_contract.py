@@ -1,5 +1,7 @@
 """Saved-artifact and isolated-run failure contracts, without private inputs."""
 import ast
+import hashlib
+import json
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -98,3 +100,42 @@ def test_parameter_only_papermill_metadata_is_not_an_interrupted_run():
     nb = notebook()
     nb.metadata.papermill = {"parameters": {"INCLUDE_COMMENTARY": True}}
     validate_saved_execution(nb)
+
+
+def test_isolated_run_refuses_a_drifted_environment_before_it_starts(tmp_path, monkeypatch):
+    monkeypatch.setattr('flock.seal.drift', lambda lock: ['pandas 9.9 is installed, the lock has 2.3'])
+    runs = tmp_path / 'runs'
+    with pytest.raises(RuntimeError, match='poetry sync'):
+        runner.execute(input_dir=tmp_path / 'inputs', output_root=runs)
+    assert not runs.exists()  # no run directory, no notebook execution
+
+
+def test_isolated_run_seals_with_the_inputs_it_read(tmp_path, monkeypatch):
+    inputs = tmp_path / 'inputs'
+    runs = tmp_path / 'runs'
+    required = [inputs / path.relative_to(runner.BASE_DIR / 'data') for path in (
+        *runner.DATASET_FILES.values(), runner.ROSTER, runner.SUPPLEMENTAL_AGENCY_DATA
+    )]
+    required += [inputs / 'derived' / 'misuse_notebook_input.csv',
+                 inputs / 'ij_alpr_abuse_all_2026_10_27.csv', inputs / 'novi' / 'foia' / 'N-example.md']
+    for path in required:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text('placeholder from a non-default input directory')
+    monkeypatch.setattr(runner.shutil, 'which', lambda _: '/synthetic/pandoc')
+    monkeypatch.setattr(runner.KernelSpecManager, 'get_kernel_spec',
+                        lambda self, _: SimpleNamespace(argv=[runner.sys.executable]))
+    monkeypatch.setattr(runner.papermill, 'execute_notebook', lambda source, saved, **kwargs: Path(saved).write_text('ok'))
+
+    def write_report(executed, exports):
+        Path(exports).mkdir(parents=True, exist_ok=True)
+        (Path(exports) / 'Novi_Flock_Analysis.md').write_text('report')
+
+    monkeypatch.setattr(runner, 'write_report', write_report)
+    monkeypatch.setattr(runner, 'validate_artifacts', lambda exports: None)
+    run = runner.execute(input_dir=inputs, output_root=runs)
+    manifest = json.loads((run / 'exports' / 'manifest.json').read_text())
+    expected = hashlib.sha256(b'placeholder from a non-default input directory').hexdigest()
+    assert manifest['status'] == 'complete'
+    assert 'novi/foia/N-example.md' in manifest['inputs']
+    assert set(manifest['inputs'].values()) == {expected}  # every hash is of the files this run read
+    assert list(manifest['artifacts']) == ['Novi_Flock_Analysis.md']

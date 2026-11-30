@@ -1,0 +1,181 @@
+"""Sealing an export folder writes the run manifest the template defines."""
+
+import subprocess
+
+import pytest
+
+from flock.run_manifest import COMPLETE, FAILED, MIXED, mark_mixed, read_manifest
+from flock.seal import begin_run, seal
+
+CONFIG = """
+[[reports]]
+id = "demo"
+source = "demo.py"
+slug = "Demo"
+title = "Demo"
+input_root = "../data"
+inputs = ["*.csv"]
+
+[reports.parameters]
+OUTPUT_DIR = "../exports/demo"
+"""
+
+
+@pytest.fixture(autouse=True)
+def environment_matches_the_lock(monkeypatch):
+    """These tests are about the manifest, not about the packages installed where they run."""
+    monkeypatch.setattr("flock.seal.drift", lambda lock: [])
+
+
+@pytest.fixture
+def project(tmp_path):
+    root = tmp_path / "code"
+    (root / "config").mkdir(parents=True)
+    (root / "config" / "reports.toml").write_text(CONFIG)
+    (root / "poetry.lock").write_text('[[package]]\nname = "demo"\nversion = "1.0"\n')
+    (tmp_path / "data").mkdir()
+    (tmp_path / "data" / "a.csv").write_text("x\n1\n")
+    out = tmp_path / "exports" / "demo"
+    (out / "sub").mkdir(parents=True)
+    (out / "report.md").write_text("hello")
+    (out / "sub" / "t.tsv").write_text("t")
+    (out / ".DS_Store").write_text("junk")
+    return root, out
+
+
+def test_seal_lists_every_file_and_the_inputs(project):
+    root, out = project
+    assert seal(root, report_id="demo", skip_git=True) == out
+    manifest = read_manifest(out)
+    assert manifest["status"] == COMPLETE
+    assert set(manifest["artifacts"]) == {"report.md", "sub/t.tsv"}
+    assert set(manifest["inputs"]) == {"a.csv"}
+    assert manifest["git"]["clean"] is None  # --no-git
+
+
+def test_resealing_ignores_the_old_manifest(project):
+    root, out = project
+    seal(root, report_id="demo", skip_git=True)
+    seal(root, report_id="demo", skip_git=True)
+    assert "manifest.json" not in read_manifest(out)["artifacts"]
+
+
+def test_a_later_writer_marks_the_folder_mixed(project):
+    root, out = project
+    seal(root, report_id="demo", skip_git=True)
+    mark_mixed(out, "extra file")
+    assert read_manifest(out)["status"] == MIXED
+
+
+def test_git_state_is_recorded(project):
+    root, out = project
+    subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "x"],
+                   cwd=root, check=True)
+    seal(root, report_id="demo")
+    git = read_manifest(out)["git"]
+    assert git["commit"] and git["clean"] is False  # config and lock are untracked
+
+
+def test_missing_output_folder_is_an_error(project):
+    root, out = project
+    for path in sorted(out.rglob("*"), reverse=True):
+        path.unlink() if path.is_file() else path.rmdir()
+    out.rmdir()
+    with pytest.raises(FileNotFoundError):
+        seal(root, report_id="demo", skip_git=True)
+
+
+def test_a_worktree_seals_the_shared_exports_folder(project, tmp_path, monkeypatch):
+    main_code, out = project
+    worktree = tmp_path / "elsewhere" / "worktree"
+    (worktree / "config").mkdir(parents=True)
+    (worktree / "config" / "reports.toml").write_text(CONFIG)
+    monkeypatch.setenv("NOTEBOOK_PROJECT_ROOT", str(main_code))
+    assert seal(worktree, report_id="demo", skip_git=True) == out
+    assert set(read_manifest(out)["inputs"]) == {"a.csv"}
+
+
+def test_inputs_come_from_the_directory_the_run_read(project, tmp_path):
+    root, out = project
+    other = tmp_path / "other-data"
+    other.mkdir()
+    (other / "b.csv").write_text("different\n")
+    seal(root, report_id="demo", input_dir=other, skip_git=True)
+    manifest = read_manifest(out)
+    assert set(manifest["inputs"]) == {"b.csv"}
+    assert manifest["inputs"]["b.csv"] != ""
+
+
+def test_a_run_that_starts_marks_the_old_manifest_failed_until_it_is_sealed(project):
+    root, out = project
+    seal(root, report_id="demo", skip_git=True)
+    begin_run(root, report_id="demo")
+    started = read_manifest(out)
+    assert started["status"] == FAILED and "has not finished" in started["failure"]["message"]
+    assert set(started["failure"]) == {"run_id", "error_type", "message", "at"}  # the template's failure shape
+    assert started["artifacts"]  # the earlier record is kept for diagnosis
+    seal(root, report_id="demo", skip_git=True)  # the run finished
+    sealed = read_manifest(out)
+    assert sealed["status"] == COMPLETE and "failure" not in sealed
+
+
+def test_beginning_a_run_in_a_folder_with_no_manifest_makes_no_claim(project):
+    root, out = project
+    begin_run(root, report_id="demo")
+    assert read_manifest(out) is None
+
+
+def test_a_matching_environment_is_recorded(project):
+    root, out = project
+    seal(root, report_id="demo", skip_git=True)
+    assert read_manifest(out)["environment_matches_lock"] is True
+
+
+def test_seal_refuses_when_the_environment_has_drifted_from_the_lock(project, monkeypatch):
+    root, out = project
+    monkeypatch.setattr("flock.seal.drift", lambda lock: ["pandas 9.9 is installed, the lock has 2.3"])
+    with pytest.raises(RuntimeError, match=r"(?s)does not match poetry.lock.*pandas 9.9"):
+        seal(root, report_id="demo", skip_git=True)
+    assert not (out / "manifest.json").exists()
+
+
+def test_beginning_a_run_also_refuses_a_drifted_environment(project, monkeypatch):
+    root, out = project
+    seal(root, report_id="demo", skip_git=True)
+    monkeypatch.setattr("flock.seal.drift", lambda lock: ["pandas 9.9 is installed, the lock has 2.3"])
+    with pytest.raises(RuntimeError, match="poetry sync"):
+        begin_run(root, report_id="demo")
+    assert read_manifest(out)["status"] == COMPLETE  # nothing was touched
+
+
+def test_without_a_lockfile_there_is_nothing_to_check(project):
+    root, out = project
+    (root / "poetry.lock").unlink()
+    seal(root, report_id="demo", skip_git=True)
+    manifest = read_manifest(out)
+    assert manifest["environment_matches_lock"] is None and manifest["lock_sha256"] is None
+
+
+def test_inputs_under_an_unredacted_directory_are_recorded(project):
+    root, out = project
+    (root.parent / "data" / ".unredacted").write_text("do not publish")
+    seal(root, report_id="demo", skip_git=True)
+    assert read_manifest(out)["unredacted_inputs"] == ["a.csv"]
+
+
+def test_no_unredacted_inputs_is_recorded_as_an_empty_list(project):
+    root, out = project
+    seal(root, report_id="demo", skip_git=True)
+    assert read_manifest(out)["unredacted_inputs"] == []
+
+
+def test_absolute_paths_are_found_and_refused(project, monkeypatch):
+    from flock import seal as seal_module
+
+    assert seal_module.absolute_paths({"a": ["/x/y", "ok"], "b": {"c": "C:\\x"}}) == ["/a/0", "/b/c"]
+    root, out = project
+    monkeypatch.setattr(seal_module, "produced_files", lambda directory: {"/etc/passwd": "0"})
+    with pytest.raises(ValueError, match="absolute paths"):
+        seal(root, report_id="demo", skip_git=True)
+    assert not (out / "manifest.json").exists()
