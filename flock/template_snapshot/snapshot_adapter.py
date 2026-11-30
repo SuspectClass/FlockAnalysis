@@ -82,9 +82,17 @@ class SnapshotAdapter(SnapshotBase):
     def base_dir(self):
         return self.anchor.parent
 
+    input_override: Path | None = None  # a parallel input tree, set by configure_input_dir
+    execution_timeout = 300  # seconds allowed for each notebook cell
+    log_output = True  # show the notebook's own output as it runs (a snapshot does; a single run does not)
+
+    def configure_input_dir(self, path):
+        """Read the inputs from `path` instead of the report's input_root."""
+        self.input_override = Path(path).expanduser().resolve()
+
     @property
     def data_dir(self):
-        return (self.anchor / self.reports[0].input_root).resolve()
+        return self.input_override or (self.anchor / self.reports[0].input_root).resolve()
 
     @property
     def baseline_root(self):
@@ -142,12 +150,13 @@ class SnapshotAdapter(SnapshotBase):
     def notebook_parameters(self, label, notebook_path, mirror):
         report = self.members[label][0]
         params = self.run_modes[label]["parameters"]
-        return {**params, "INPUT_DIR": str((self.anchor / report.input_root).resolve()),
+        return {**params, "INPUT_DIR": str(self.input_override or (self.anchor / report.input_root).resolve()),
                 "OUTPUT_DIR": str(self.exports_directory(mirror)),
                 "TEMPLATE_NOTEBOOK_PATH": str(notebook_path)}
 
     def execution_options(self, mirror):
-        return {"execution_timeout": 300, "start_timeout": 60, "progress_bar": False}
+        return {"execution_timeout": self.execution_timeout, "start_timeout": 60, "progress_bar": False,
+                "log_output": self.log_output}
 
     def exports_directory(self, mirror):
         return mirror / "exports" / "novi-analysis"

@@ -191,6 +191,24 @@ def test_project_root_override_lets_a_worktree_use_the_main_checkouts_data(tmp_p
     assert list(adapter.input_hashes()) == ["data/novi/nested/records.csv"]
 
 
+def test_an_input_directory_can_replace_the_configured_one(tmp_path, monkeypatch):
+    monkeypatch.delenv("NOTEBOOK_PROJECT_ROOT", raising=False)
+    adapter = SnapshotAdapter(make_project(tmp_path / "project"))
+    other = tmp_path / "other-data"
+    (other / "novi").mkdir(parents=True)
+    (other / "novi" / "records.csv").write_text("x\n")
+    adapter.configure_input_dir(other)
+    assert adapter.data_dir == other.resolve()
+    assert [p.name for p in adapter.source_inputs] == ["records.csv"]
+    parameters = adapter.notebook_parameters("test-report/commentary-on", Path("run.ipynb"), tmp_path / "mirror")
+    assert parameters["INPUT_DIR"] == str(other.resolve())
+    adapter.execution_timeout = 45
+    assert adapter.execution_options(tmp_path)["execution_timeout"] == 45
+    assert adapter.execution_options(tmp_path)["log_output"] is True  # a snapshot shows the notebook's output
+    adapter.log_output = False
+    assert adapter.execution_options(tmp_path)["log_output"] is False
+
+
 def test_without_the_override_the_checkout_is_its_own_project_root(tmp_path, monkeypatch):
     monkeypatch.delenv("NOTEBOOK_PROJECT_ROOT", raising=False)
     root = make_project(tmp_path / "project")

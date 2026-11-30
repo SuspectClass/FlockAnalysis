@@ -7,10 +7,12 @@ from types import SimpleNamespace
 
 import jupytext
 import nbformat
+import papermill
 import pytest
 
 from flock import runner
 from flock.report_export import validate_saved_execution, write_report
+from flock.template_snapshot.snapshot_adapter import SnapshotAdapter
 
 
 def notebook():
@@ -73,10 +75,11 @@ def test_run_preflight_and_failed_execution_retention(tmp_path, monkeypatch):
         path.write_text('synthetic placeholder')
     monkeypatch.setattr(runner.shutil, 'which', lambda _: '/synthetic/pandoc')
     monkeypatch.setattr(runner.KernelSpecManager, 'get_kernel_spec', lambda self, _: SimpleNamespace(argv=['/wrong/python']))
-    with pytest.raises(ValueError, match='project Python'):
-        runner.execute(input_dir=inputs, output_root=runs)
+    with pytest.raises(ValueError, match='project Python'):  # an installed kernel named explicitly is checked
+        runner.execute(input_dir=inputs, output_root=runs, kernel_name='installed-kernel')
     assert not runs.exists()
-    monkeypatch.setattr(runner.KernelSpecManager, 'get_kernel_spec', lambda self, _: SimpleNamespace(argv=[runner.sys.executable]))
+    monkeypatch.undo()  # the default run needs no installed kernel: it writes one for itself
+    monkeypatch.setattr(runner.shutil, 'which', lambda _: '/synthetic/pandoc')
     monkeypatch.setenv('FLOCK_INCLUDE_COMMENTARY', 'true')
 
     def fail_execution(source, saved, **kwargs):
@@ -86,7 +89,7 @@ def test_run_preflight_and_failed_execution_retention(tmp_path, monkeypatch):
         Path(saved).write_text('retained failure artifact')
         raise RuntimeError('synthetic kernel failure')
 
-    monkeypatch.setattr(runner.papermill, 'execute_notebook', fail_execution)
+    monkeypatch.setattr(papermill, 'execute_notebook', fail_execution)
     with pytest.raises(RuntimeError, match='synthetic kernel failure'):
         runner.execute(input_dir=inputs, output_root=runs, commentary=False)
     assert runner.os.environ['FLOCK_INCLUDE_COMMENTARY'] == 'true'
@@ -122,24 +125,23 @@ def test_isolated_run_seals_with_the_inputs_it_read(tmp_path, monkeypatch):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text('placeholder from a non-default input directory')
     monkeypatch.setattr(runner.shutil, 'which', lambda _: '/synthetic/pandoc')
-    monkeypatch.setattr(runner.KernelSpecManager, 'get_kernel_spec',
-                        lambda self, _: SimpleNamespace(argv=[runner.sys.executable]))
 
     def execute_notebook(source, saved, **kwargs):
-        # What the notebook does at the end of a run (flock.delivery.write_outputs).
+        # What the notebook does at the end of a run (flock.delivery.write_outputs), and what
+        # Papermill leaves behind: the executed notebook, recording the parameters it was given.
         injected = kwargs['parameters']
         Path(injected['OUTPUT_DIR']).mkdir(parents=True, exist_ok=True)
         (Path(injected['OUTPUT_DIR']) / 'run_manifest.json').write_text(
             json.dumps({'parameters': {'INCLUDE_COMMENTARY': injected['INCLUDE_COMMENTARY']}}))
-        Path(saved).write_text('ok')
+        Path(saved).write_text(json.dumps({'cells': [], 'metadata': {'papermill': {'parameters': injected}}}))
 
-    monkeypatch.setattr(runner.papermill, 'execute_notebook', execute_notebook)
+    def export_report(self, executed, mirror):
+        exports = self.exports_directory(mirror)
+        exports.mkdir(parents=True, exist_ok=True)
+        (exports / 'Novi_Flock_Analysis.md').write_text('report')
 
-    def write_report(executed, exports):
-        Path(exports).mkdir(parents=True, exist_ok=True)
-        (Path(exports) / 'Novi_Flock_Analysis.md').write_text('report')
-
-    monkeypatch.setattr(runner, 'write_report', write_report)
+    monkeypatch.setattr(papermill, 'execute_notebook', execute_notebook)
+    monkeypatch.setattr(SnapshotAdapter, 'export_report', export_report)
     monkeypatch.setattr(runner, 'validate_artifacts', lambda exports: None)
     run = runner.execute(input_dir=inputs, output_root=runs, commentary=False)
     manifest = json.loads((run / 'exports' / 'manifest.json').read_text())
