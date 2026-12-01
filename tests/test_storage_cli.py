@@ -1,0 +1,137 @@
+"""The push and pull commands: named locations, history, rollback, errors."""
+
+import pytest
+
+from flock.storage import cli, locations
+from flock.storage.locations import LocationError, load_locations, resolve
+from tests.test_storage_publication import REPORT, TABLE, make_folder
+
+CONFIG = """
+[[reports]]
+id = "demo"
+source = "demo.py"
+slug = "Demo"
+title = "Demo"
+input_root = "../data"
+inputs = ["*.csv"]
+
+[reports.parameters]
+OUTPUT_DIR = "../exports/demo"
+
+[storage]
+default = "official"
+
+[locations.official]
+url = "../published/official"
+mode = "update"
+
+[locations.releases]
+url = "../published/releases"
+mode = "new"
+"""
+
+
+@pytest.fixture
+def project(tmp_path):
+    code = tmp_path / "code"
+    (code / "config").mkdir(parents=True)
+    (code / "config" / "reports.toml").write_text(CONFIG)
+    make_folder(tmp_path / "exports" / "demo")
+    return code
+
+
+def run(project, *argv):
+    return cli.main(list(argv), code_dir=project, project_root=project)
+
+
+def test_push_to_the_default_location_then_pull_it_back(project, capsys, tmp_path):
+    assert run(project, "push") == 0
+    assert "3 written, 0 unchanged" in capsys.readouterr().out
+    assert (tmp_path / "published" / "official" / "publication.json").is_file()
+
+    assert run(project, "pull", "--to", str(tmp_path / "pulled")) == 0
+    assert "every file matched its published hash" in capsys.readouterr().out
+    assert (tmp_path / "pulled" / REPORT).read_bytes() == (tmp_path / "exports" / "demo" / REPORT).read_bytes()
+    assert run(project, "push", "--verify") == 0
+
+
+def test_pushing_again_without_changes_writes_nothing(project, capsys):
+    run(project, "push")
+    capsys.readouterr()
+    run(project, "push")
+    assert "0 written, 3 unchanged" in capsys.readouterr().out
+
+
+def test_versions_and_rollback(project, capsys, tmp_path):
+    run(project, "push")
+    make_folder(tmp_path / "exports" / "demo", {REPORT: b"report v2", TABLE: b"a\t1\n"})
+    run(project, "push")
+    capsys.readouterr()
+    assert run(project, "push", "--versions") == 0
+    listing = capsys.readouterr().out.splitlines()
+    assert [line.split()[0] for line in listing] == ["v2", "v1"]
+
+    assert run(project, "push", "--rollback", "v1") == 0
+    assert "back to v1" in capsys.readouterr().out
+    assert (tmp_path / "published" / "official" / REPORT).read_bytes() == b"report"
+    assert run(project, "push", "--versions") == 0
+    assert "restored from v1" in capsys.readouterr().out
+    assert run(project, "push", "--verify") == 0
+
+
+def test_a_new_location_gets_a_fresh_folder_each_push_and_pull_takes_the_newest(project, monkeypatch, capsys, tmp_path):
+    names = iter(["demo-20261129T100000Z", "demo-20261129T110000Z"])
+    monkeypatch.setattr(locations, "new_name", lambda report_id, now=None: next(names))
+    run(project, "push", "--to", "releases")
+    make_folder(tmp_path / "exports" / "demo", {REPORT: b"report v2", TABLE: b"a\t1\n"})
+    run(project, "push", "--to", "releases")
+    base = tmp_path / "published" / "releases"
+    assert sorted(p.name for p in base.iterdir()) == ["demo-20261129T100000Z", "demo-20261129T110000Z"]
+
+    capsys.readouterr()
+    assert run(project, "pull", "--from", "releases", "--to", str(tmp_path / "pulled")) == 0
+    assert (tmp_path / "pulled" / REPORT).read_bytes() == b"report v2"
+    assert "demo-20261129T110000Z" in capsys.readouterr().out
+
+
+def test_a_folder_can_be_given_instead_of_a_name(project, tmp_path):
+    other = tmp_path / "elsewhere"
+    assert run(project, "push", "--to", str(other)) == 0
+    assert (other / "publication.json").is_file()
+
+
+def test_a_local_file_adds_and_overrides_locations(project):
+    (project / "config" / "reports.local.toml").write_text(
+        '[storage]\ndefault = "mine"\n[locations.mine]\nurl = "../mine"\nmode = "update"\n'
+        '[locations.official]\nurl = "../elsewhere"\n')
+    found, default = load_locations(project / "config" / "reports.toml")
+    assert default == "mine" and found["mine"].url == "../mine"
+    assert found["official"].url == "../elsewhere" and found["official"].mode == "update"  # mode kept from the base
+
+
+def test_resolving_a_location(project):
+    found, default = load_locations(project / "config" / "reports.toml")
+    assert resolve(None, found, default).name == "official"
+    assert resolve("releases", found, default).mode == "new"
+    assert resolve("/some/folder", found, default).url == "/some/folder"
+    with pytest.raises(LocationError, match="no .storage. default"):
+        resolve(None, found, None)
+
+
+def test_a_host_that_is_not_available_yet_is_an_error(project, capsys):
+    assert run(project, "push", "--to", "gdrive:abc123") == 1
+    assert "not available yet" in capsys.readouterr().err
+
+
+def test_publishing_a_dirty_run_is_refused_with_a_message(project, capsys, tmp_path):
+    make_folder(tmp_path / "exports" / "demo", clean=False)
+    assert run(project, "push") == 1
+    assert "clean Git tree" in capsys.readouterr().err
+    assert not (tmp_path / "published").exists()  # nothing was created at the location
+    assert run(project, "push", "--allow-dirty") == 0
+
+
+def test_pulling_from_a_location_with_nothing_published_is_an_error(project, capsys, tmp_path):
+    assert run(project, "pull", "--to", str(tmp_path / "pulled")) == 1
+    assert "Nothing has been published" in capsys.readouterr().err
+    assert not (tmp_path / "pulled").exists()

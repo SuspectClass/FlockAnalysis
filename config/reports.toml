@@ -31,3 +31,25 @@ tsv = "unordered"
 [snapshot.cleanup]
 enabled = true
 keep_newest = 5
+
+# Where `poe push` and `poe pull` publish. Relative folders are measured from the project
+# root (like ../data). Put personal locations, such as a Google Drive folder id, in
+# config/reports.local.toml, which is not tracked.
+#
+# A run makes one version of the report (commentary on or off), so each version publishes to
+# its own location: `poe execute` then `poe push --to official`, and
+# `poe execute --commentary off` then `poe push --to official-plain`.
+[storage]
+default = "official"
+
+[locations.official]
+url = "../published/official"   # one folder, updated in place, with version history
+mode = "update"
+
+[locations.official-plain]
+url = "../published/official-plain"
+mode = "update"
+
+[locations.releases]
+url = "../published/releases"   # every push creates a new <report id>-<time> folder here
+mode = "new"
