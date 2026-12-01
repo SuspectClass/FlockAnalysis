@@ -4,7 +4,7 @@
     default = "official"            # used when --to / --from is not given
 
     [locations.official]
-    url = "../published/official"   # a folder; later also gdrive:<folder id>
+    url = "../published/official"   # a folder, or gdrive:<folder id> (read-only for now)
     mode = "update"                 # publish in place, keeping version history
 
     [locations.releases]
@@ -24,15 +24,13 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from .base import Storage, StorageError
-from .local import LocalStorage
+from . import gdrive, local
+from .base import LocationError, Storage
+
+BACKENDS = (gdrive, local)  # the first whose parse_url recognises a url opens it; local folders take plain paths
 
 MODES = ("new", "update")
 LOCAL_OVERRIDES = "reports.local.toml"
-
-
-class LocationError(StorageError):
-    """The location is unknown, misconfigured, or not available yet."""
 
 
 @dataclass(frozen=True)
@@ -79,36 +77,29 @@ def resolve(choice: str | None, locations: dict[str, Location], default: str | N
     return Location(choice, "update")
 
 
-def _folder(location: Location, project_root: Path) -> Path:
-    url = location.url
-    if ":" in url and not Path(url).is_absolute() and not url.startswith("path:"):
-        raise LocationError(f"Storage host {url.split(':', 1)[0]!r} is not available yet; "
-                            "only local folders are supported")
-    return (project_root / Path(url.removeprefix("path:")).expanduser()).resolve()
-
-
 def new_name(report_id: str, now: datetime | None = None) -> str:
     return f"{report_id}-{(now or datetime.now(timezone.utc)).strftime('%Y%m%dT%H%M%SZ')}"
+
+
+def _backend(url: str) -> tuple[Any, str]:
+    """The storage host that owns `url`, and what it calls the place (a folder path or id)."""
+    for backend in BACKENDS:
+        if (ref := backend.parse_url(url)) is not None:
+            return backend, ref
+    raise LocationError(f"Storage host {url.split(':', 1)[0]!r} is not available yet; "
+                        "only local folders and Google Drive folders are supported")
 
 
 def open_for_push(location: Location, project_root: Path, report_id: str,
                   now: datetime | None = None) -> tuple[Storage, str]:
     """The storage to publish into, and a label for it. A `new` location gets a fresh folder."""
-    folder = _folder(location, project_root)
-    if location.mode == "new":
-        folder = folder / new_name(report_id, now)
-    return LocalStorage(folder), str(folder)
+    backend, ref = _backend(location.url)
+    storage, label = backend.open_for_push(ref, location.mode, project_root, new_name(report_id, now))
+    return storage, label
 
 
 def open_for_pull(location: Location, project_root: Path, report_id: str) -> tuple[Storage, str]:
     """The storage to read from. A `new` location means its newest publication."""
-    folder = _folder(location, project_root)
-    if location.mode == "new":
-        found = sorted(p for p in folder.glob(f"{report_id}-*") if (p / "publication.json").is_file()) \
-            if folder.is_dir() else []
-        if not found:
-            raise LocationError(f"No publications of {report_id} under {folder}")
-        folder = found[-1]
-    if not (folder / "publication.json").is_file():
-        raise LocationError(f"Nothing has been published at {folder}")
-    return LocalStorage(folder), str(folder)
+    backend, ref = _backend(location.url)
+    storage, label = backend.open_for_pull(ref, location.mode, project_root, report_id)
+    return storage, label

@@ -22,6 +22,7 @@ from typing import Any
 from .base import (
     VERSIONS_DIR,
     Entry,
+    LocationError,
     NotFound,
     Storage,
     Version,
@@ -179,3 +180,40 @@ class LocalStorage(Storage):
                 self._save_index(path, records)
                 return
         raise NotFound(f"{path} version {version}")
+
+
+# -- locations ------------------------------------------------------------------
+
+
+def parse_url(url: str) -> str | None:
+    """The folder in a local url (a plain or `path:` path); None for another host's url, like `s3:...`."""
+    if url.startswith("path:") or Path(url).is_absolute() or ":" not in url:
+        return url.removeprefix("path:")
+    return None
+
+
+def _folder(ref: str, project_root: Path) -> Path:
+    """A relative folder is measured from the project root, like the report's `../data`."""
+    return (project_root / Path(ref).expanduser()).resolve()
+
+
+def open_for_push(ref: str, mode: str, project_root: Path, new_folder: str) -> tuple[Storage, str]:
+    """The folder to publish into. A `new` location gets a fresh folder, `new_folder`, inside it."""
+    folder = _folder(ref, project_root)
+    if mode == "new":
+        folder = folder / new_folder
+    return LocalStorage(folder), str(folder)
+
+
+def open_for_pull(ref: str, mode: str, project_root: Path, report_id: str) -> tuple[Storage, str]:
+    """The folder to read from. A `new` location means its newest publication."""
+    folder = _folder(ref, project_root)
+    if mode == "new":
+        found = sorted(p for p in folder.glob(f"{report_id}-*") if (p / "publication.json").is_file()) \
+            if folder.is_dir() else []
+        if not found:
+            raise LocationError(f"No publications of {report_id} under {folder}")
+        folder = found[-1]
+    if not (folder / "publication.json").is_file():
+        raise LocationError(f"Nothing has been published at {folder}")
+    return LocalStorage(folder), str(folder)

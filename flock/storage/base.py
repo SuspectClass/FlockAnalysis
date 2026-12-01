@@ -33,6 +33,14 @@ class NotFound(StorageError):
     """The path or version does not exist."""
 
 
+class StorageAuthError(StorageError):
+    """Not signed in to the storage host, or the sign-in has expired or does not allow this."""
+
+
+class LocationError(StorageError):
+    """The location is unknown, misconfigured, or has nothing published."""
+
+
 class VersioningUnsupported(StorageError):
     """The backend keeps no version history."""
 
