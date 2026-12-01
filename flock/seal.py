@@ -11,7 +11,6 @@ and `git_provenance`.
 
 from __future__ import annotations
 
-import importlib.metadata
 import sys
 import uuid
 from dataclasses import dataclass
@@ -161,7 +160,6 @@ def seal_exports(adapter: SnapshotAdapter, label: str, exports: Path) -> None:
         "environment_matches_lock": require_locked_environment(root),
         "python": sys.version,
         "pandoc": adapter.external_version("pandoc", "--version"),
-        "packages": {dist.metadata["Name"]: dist.version for dist in importlib.metadata.distributions()},
         "artifacts": produced_files(exports),
     }
     if found := absolute_paths(manifest):

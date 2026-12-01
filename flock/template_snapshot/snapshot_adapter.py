@@ -162,7 +162,7 @@ class SnapshotAdapter(SnapshotBase):
         """Compare each run's sealed manifest by what was asked of the run, not what it ran on.
 
         The kind of run, its status and its settings are compared. Everything else in it is
-        provenance (code commit, inputs, lockfile, python, pandoc, packages, time), which a
+        provenance (code commit, inputs, lockfile, python, pandoc, time), which a
         snapshot already reports separately under `provenance` without making the outputs
         unequal, and the hashes of the files are not needed because the files are compared.
         """

@@ -213,10 +213,10 @@ def test_runs_compare_by_what_was_asked_of_them_not_by_what_they_ran_on(tmp_path
     adapter = SnapshotAdapter(make_project(tmp_path / "project"))
     base = {"schema_version": 3, "kind": "run", "status": "complete", "report_id": "r", "report_config": "c",
             "parameters": {"INCLUDE_COMMENTARY": True}, "inputs": {"a.csv": "1"}, "lock_sha256": "L",
-            "python": "3.14", "pandoc": "pandoc 3.1", "packages": {"pandas": "2.3"}, "run_id": "r1",
+            "python": "3.14", "pandoc": "pandoc 3.1", "run_id": "r1",
             "created_at": "t1", "git": {"commit": "abc"}, "artifacts": {"report.md": "h1"}}
     rerun = {"run_id": "r2", "created_at": "t2", "git": {"commit": "def"}, "artifacts": {"report.md": "h2"}}
-    other_toolchain = {"python": "3.15", "pandoc": "pandoc 3.2", "packages": {"pandas": "2.4"},
+    other_toolchain = {"python": "3.15", "pandoc": "pandoc 3.2",
                        "lock_sha256": "M", "inputs": {"a.csv": "2"}}
     first, second, third, fourth, fifth = (tmp_path / name / "manifest.json"
                                            for name in ("one", "two", "three", "four", "five"))
