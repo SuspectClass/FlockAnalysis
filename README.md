@@ -193,6 +193,52 @@ version and hash. A rollback restores an earlier publication from the location's
 new versions, never by rewriting history, and changes nothing if a needed version is gone. `poe pull`
 checks every file against the publication before writing any of them, into a new or empty folder.
 
+## Comparing two runs
+
+`poe compare-exports BASELINE [CANDIDATE]` compares two sealed exports folders, for example a
+published run you pulled and a rerun of it. `CANDIDATE` defaults to the newest run under
+`../exports/novi-runs`.
+
+```bash
+poetry run poe compare-exports ../pulled/novi
+poetry run poe compare-exports ../pulled/novi ../exports/novi-runs/<run>/exports --review review.html
+```
+
+The files are compared with the snapshot tool's engine: Word and PowerPoint files by their content
+(their creation times are ignored), TSV files without regard to row order, images by pixels, and
+`manifest.json` by what was asked of the run. Above the file comparison the report says what the
+two runs were made from (code commit, lockfile, inputs, settings, python, pandoc)
+and names what differs, but that does not decide the files: the result is "identical" or
+"differ" by the files alone, and the exit status is 0 or 1 accordingly (2 if a folder is not
+sealed). `--review` writes the snapshot tool's HTML review of any differences.
+
+## Checking that a published run reproduces
+
+Someone who pulls a published run can rerun it from the code and lockfile it names and see for
+themselves that the outputs are the same, with three commands:
+
+```bash
+poetry run poe pull --from official --to ../pulled/novi   # the published run
+poetry run poe checkout-run ../pulled/novi                # the commit and lockfile its manifest names
+poetry run poe reproduce ../pulled/novi                   # rerun with its settings, then compare
+```
+
+`checkout-run` moves this checkout to the commit in the run's `manifest.json` (a detached `HEAD`;
+`git switch -` returns), fetching it from `origin` if it is not here, and runs `poetry sync` so the
+environment is the one the run's lockfile describes (that removes anything else installed, such as the
+optional redaction group; `poetry install --with redaction` puts it back). It refuses if the working
+tree has uncommitted changes. `reproduce` then checks the checkout against the manifest (commit, clean tree, lockfile,
+an environment that matches it, and inputs with the same hashes) and stops, naming what is wrong
+and the command that fixes it, if any of it differs, because a rerun from anything else proves
+nothing (`--force` reruns anyway and lets the comparison show what differed). It reruns the report
+with the manifest's own settings (what `poe execute-isolated` does) and compares the rerun's sealed
+exports with the pulled ones as `poe compare-exports` does: exit status 0 and "the outputs are
+identical" when they match. `--review review.html` writes the HTML review of any differences.
+
+The inputs are not part of what is published, so they have to be in place first, with the same
+contents (`reproduce` says which differ). The commands exist at the published commit only if that
+commit is recent enough to contain them.
+
 ## Inputs and setup
 
 The repository expects the complete audit CSVs and supporting data in `../data/novi/`. Split copies of the oversized files are not used. Directive 581 is linked from its official [PowerDMS document page](https://public.powerdms.com/NOVI/tree/documents/3182088), so no local PDF is required. The analysis also uses the ICE 287(g) roster and the prepared misuse workflow input described in `MISUSE_ARTICLE_REVIEW.md`.

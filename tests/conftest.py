@@ -17,3 +17,15 @@ def _no_inherited_git_environment(monkeypatch):
     """
     for name in [name for name in os.environ if name.startswith("GIT_")]:
         monkeypatch.delenv(name)
+
+
+@pytest.fixture
+def adapter(tmp_path):
+    """A snapshot adapter for a small throwaway project whose one report has two commentary modes."""
+    from flock.template_snapshot.snapshot_adapter import SnapshotAdapter
+    from tests.test_seal import CONFIG
+
+    root = tmp_path / "code"
+    (root / "config").mkdir(parents=True)
+    (root / "config" / "reports.toml").write_text(CONFIG)
+    return SnapshotAdapter(root, "config/reports.toml", "demo")
