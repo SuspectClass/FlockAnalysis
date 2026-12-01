@@ -42,6 +42,13 @@ mypy = ">=1.13,<2"
 poethepoet = ">=0.37,<1"
 pre-commit = ">=3.2,<5"
 
+[tool.poetry.group.storage]
+optional = true
+
+[tool.poetry.group.storage.dependencies]
+google-api-python-client = ">=2,<3"
+google-auth-oauthlib = ">=1,<2"
+
 [build-system]
 requires = ["poetry-core>=2.0.0,<3.0.0"]
 build-backend = "poetry.core.masonry.api"
