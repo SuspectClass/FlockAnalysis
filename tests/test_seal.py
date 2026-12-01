@@ -180,7 +180,8 @@ def test_the_toolchain_and_environment_are_recorded(project, monkeypatch):
     monkeypatch.setattr(adapter, "external_version", lambda executable, *args: f"{executable} 9.9")
     seal_exports(adapter, ON, out)
     manifest = read_manifest(out)
-    assert manifest["pandoc"] == "pandoc 9.9" and manifest["python"] and manifest["packages"]
+    assert manifest["pandoc"] == "pandoc 9.9" and manifest["python"]
+    assert "packages" not in manifest  # the lockfile, which the run matched, says which versions ran
     assert manifest["environment_matches_lock"] is True and manifest["lock_sha256"]
 
 

@@ -128,7 +128,7 @@ output. A folder you fill by running cells in JupyterLab has no manifest and mak
 | To answer | Look at |
 | --- | --- |
 | Which code made it? | `git.commit`, `git.clean` and `git.changed_files` (names only). The run is reproducible from the commit alone only when the tree was clean. |
-| In which environment? | `lock_sha256`, `environment_matches_lock`, `python`, `pandoc`, `packages`. A run refuses to start or seal if the installed packages differ from `poetry.lock`. |
+| In which environment? | `lock_sha256`, `environment_matches_lock`, `python`, `pandoc`. A run refuses to start or seal if the installed packages differ from `poetry.lock`, so, for a clean tree, the lockfile at `git.commit` (its hash is `lock_sha256`) is the list of what ran. |
 | With which settings? | `parameters`: the settings of the mode that ran (today `INCLUDE_COMMENTARY`, so each run is the commentary or the plain version), the same values the run injected into the notebook. |
 | From which data? | `inputs`: a hash for each file the input patterns in `config/reports.toml` match under the directory the run read. `unredacted_inputs` lists any that sit under a directory marked `.unredacted`. |
 | What did it produce? | `artifacts`: a hash for every file in the folder. |
