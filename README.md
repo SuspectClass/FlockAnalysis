@@ -260,7 +260,7 @@ In VS Code, select `.venv/bin/python` as the notebook kernel. The `flockdata` ke
 
 When changing a Python helper under `flock/`, restart the notebook kernel before rerunning the notebook. Re-executing the import cell alone does not reload modules already imported by that kernel.
 
-Other Poe tasks are `poetry run poe test` for pytest, `poetry run poe integration` for the opt-in full-notebook Papermill test, `poetry run poe misuse-workflow --agencies path/to/agencies.txt` to refresh candidate and notebook-input data, `poetry run poe prepare-article-review` to prepare the default IJ queue, `poetry run poe import-article-review path/to/review.csv` to validate and apply an IJ export (both take `--agencies` and `--review-dir`), `poetry run poe notebook` to open JupyterLab, `poetry run poe execute` to run the report and replace the standard outputs, `poetry run poe execute-isolated` for a one-off fresh run directory, `poetry run poe export` to export the saved notebook, and `poetry run poe verify` to check the editable package and kernel. Use `poetry run poe snapshot <command>` for snapshot operations; `poetry run notebook-baseline <command>` remains an installed command-line entry point for the same CLI.
+Other Poe tasks are `poetry run poe test` for pytest, `poetry run poe integration` for the opt-in full-notebook Papermill test, `poetry run poe misuse-workflow --agencies path/to/agencies.txt` to refresh candidate and notebook-input data, `poetry run poe prepare-ij-review` to prepare the default IJ queue, `poetry run poe import-ij-review path/to/review.csv` to validate and apply an IJ export, `poetry run poe prepare-article-review` and `poetry run poe import-article-review` to review any other article batch (all four take `--agencies` and `--review-dir`; the batch commands also require `--input`), `poetry run poe notebook` to open JupyterLab, `poetry run poe execute` to run the report and replace the standard outputs, `poetry run poe execute-isolated` for a one-off fresh run directory, `poetry run poe export` to export the saved notebook, and `poetry run poe verify` to check the editable package and kernel. Use `poetry run poe snapshot <command>` for snapshot operations; `poetry run notebook-baseline <command>` remains an installed command-line entry point for the same CLI.
 
 Notebook execution uses a local loopback socket and loads the large CSVs into memory. Each output run records package versions and hashes of the source files/code used.
 
@@ -364,7 +364,8 @@ FlockData/
     ├── novi_flock_data_analysis.py  # Tracked notebook source
     ├── novi_flock_data_analysis.ipynb # Local working copy, generated as needed
     ├── scripts/export_report.py   # Re-export Markdown and DOCX from the saved notebook
-    ├── scripts/misuse_workflow.py  # IJ candidate, review, and preparation CLI
+    ├── scripts/novi_misuse_inputs.py  # Novi report's IJ candidates, review queue, and notebook input
+    ├── scripts/misuse_workflow.py  # Review CLI for any article batch
     ├── flock/                      # Analysis, quality, story helpers, exports
     ├── tests/
     └── EXPORTS.md                  # Export row grains and interpretation
@@ -377,7 +378,7 @@ The Markdown files in `../data/novi/foia/` are the source of truth for FOIA deta
 The article-by-article process and review decisions are documented in [MISUSE_ARTICLE_REVIEW.md](MISUSE_ARTICLE_REVIEW.md). Agent confidence is a review score, not a calibrated probability; the current provisional acceptance threshold is 0.90. The report reads `../data/derived/misuse_notebook_input.csv`; the separate article-review commands below prepare and apply its reviewed contents.
 
 That CSV is a maintained input: once it exists, `poetry run poe misuse-workflow`,
-`prepare`, and `import-article-review` never overwrite it. They write the regenerated
+`prepare`, and `import-ij-review` never overwrite it. They write the regenerated
 result beside it as `../data/derived/misuse_notebook_input.generated.csv` (replacing
 any earlier candidate). Review decisions still live in
 `../data/ij_article_review_overrides.csv`. To adopt a regenerated file, `diff` it
@@ -394,7 +395,7 @@ store are written.
 From `code/`, prepare the IJ review queue and generate its local page:
 
 ```bash
-poetry run poe prepare-article-review --agencies path/to/agencies.txt --review-dir path/to/review
+poetry run poe prepare-ij-review --agencies path/to/agencies.txt --review-dir path/to/review
 ```
 
 Open `misuse_article_review.html` in the review directory in a
@@ -416,7 +417,7 @@ Import the downloaded CSV to validate and persist the changes, then rebuild
 the notebook input and review page:
 
 ```bash
-poetry run poe import-article-review --agencies path/to/agencies.txt --review-dir path/to/review \
+poetry run poe import-ij-review --agencies path/to/agencies.txt --review-dir path/to/review \
   "$HOME/Downloads/misuse_article_review-changes.csv"
 ```
 

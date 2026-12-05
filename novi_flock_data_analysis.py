@@ -275,7 +275,7 @@ ij_all_incidents, ij_all_incident_provenance = load_misuse(INPUT_ROOT / 'ij_alpr
 
 # %%
 if not IJ_REVIEW_SOURCE.is_file():
-    raise FileNotFoundError(f'Missing {IJ_REVIEW_SOURCE}. Run `python scripts/misuse_workflow.py prepare` from code/ first.')
+    raise FileNotFoundError(f'Missing {IJ_REVIEW_SOURCE}. Run `python scripts/novi_misuse_inputs.py prepare --agencies <agency list>` from code/ first.')
 misuse_articles = pd.read_csv(IJ_REVIEW_SOURCE, encoding='utf-8-sig')
 
 # %% [markdown] tags=["report_internal"]

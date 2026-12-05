@@ -16,17 +16,21 @@ a different allowed agency merely because it serves the same location. The
 current agent recommendations and acceptance rules predate this clarified rule
 and must be audited before they are treated as valid links.
 
-The script `scripts/misuse_workflow.py` owns candidate generation, review-result
-validation/import, analysis-table preparation, and misuse exports. It produces
+The script `scripts/novi_misuse_inputs.py` owns candidate generation, review-result
+validation/import, analysis-table preparation, and misuse exports for the Novi
+report. It produces
 `../data/derived/misuse_notebook_input.csv`, the one misuse-specific
 file consumed by the notebook. Candidate lists, recommendations, and review
 history remain outside the notebook. See `EXPORTS.md` for output purposes.
+The script `scripts/misuse_workflow.py` reviews any other article batch (see
+below) and does not read the Novi logs.
 
-From `code/`, use these two commands for the article-review phase:
+From `code/`, use these two commands for the article-review phase of the default
+IJ queue:
 
 ```bash
-poetry run poe prepare-article-review --agencies path/to/agencies.txt --review-dir path/to/review
-poetry run poe import-article-review --agencies path/to/agencies.txt --review-dir path/to/review \\
+poetry run poe prepare-ij-review --agencies path/to/agencies.txt --review-dir path/to/review
+poetry run poe import-ij-review --agencies path/to/agencies.txt --review-dir path/to/review \
   "$HOME/Downloads/misuse_article_review-changes.csv"
 ```
 
@@ -176,7 +180,7 @@ incident IDs and input context so every recommendation can be traced to the
 IJ record and candidate list. The current file contains all 97 completed
 candidate-URL reviews.
 
-`misuse_article_review.tsv` is a generated agent-recommendation summary, not the human decision form. Use the local multi-agency review page described above, then export its CSV and import it with `poetry run poe import-article-review`.
+`misuse_article_review.tsv` is a generated agent-recommendation summary, not the human decision form. Use the local multi-agency review page described above, then export its CSV and import it with `poetry run poe import-ij-review`.
 Keep `review_confidence` as the agent's score; human reviewers make a categorical
 decision and record their name and optional notes in the browser page.
 
@@ -185,12 +189,12 @@ For the current provisional analysis, recommendations with agent
 apply that rule and refresh the analysis tables:
 
 ```bash
-.venv/bin/python scripts/misuse_workflow.py prepare --min-agent-confidence 0.90
+.venv/bin/python scripts/novi_misuse_inputs.py prepare --agencies path/to/agencies.txt --min-agent-confidence 0.90
 ```
 
 The lower-level `apply-reviews` command applies agent recommendations using
 the agent-confidence threshold. For current human decisions, use the browser
-page and `poetry run poe import-article-review`. Imported article association snapshots
+page and `poetry run poe import-ij-review`. Imported article association snapshots
 override agent acceptance for those URLs: an accepted row enters the notebook
 input when it has a key on the agency list and a reviewer name.
 Confidence is not required for a human decision. Pending, rejected, and
@@ -245,7 +249,7 @@ contains one.
 - After review, check each article's agency rows and ensure every accepted key is
   in the allowlist. Agent confidence and evidence describe the recommendation;
   human decisions are recorded by status, reviewer, and optional notes.
-- Import human decisions with `poetry run poe import-article-review path/to/review.csv`; it
+- Import human decisions with `poetry run poe import-ij-review path/to/review.csv`; it
   validates the export and rebuilds the notebook input and review page. Then
   rerun the standard report workflow and inspect the prepared joined results
   before reporting counts. Distinguish agent recommendations from human
