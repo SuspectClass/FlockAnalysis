@@ -192,7 +192,6 @@ def test_project_root_override_lets_a_worktree_use_the_main_checkouts_data(tmp_p
 
 
 def test_an_input_directory_can_replace_the_configured_one(tmp_path, monkeypatch):
-    monkeypatch.delenv("NOTEBOOK_PROJECT_ROOT", raising=False)
     adapter = SnapshotAdapter(make_project(tmp_path / "project"))
     other = tmp_path / "other-data"
     (other / "novi").mkdir(parents=True)
@@ -235,7 +234,6 @@ def test_runs_compare_by_what_was_asked_of_them_not_by_what_they_ran_on(tmp_path
 
 
 def test_without_the_override_the_checkout_is_its_own_project_root(tmp_path, monkeypatch):
-    monkeypatch.delenv("NOTEBOOK_PROJECT_ROOT", raising=False)
     root = make_project(tmp_path / "project")
     adapter = SnapshotAdapter(root)
     assert adapter.anchor == root.resolve() and adapter.base_dir == tmp_path.resolve()
