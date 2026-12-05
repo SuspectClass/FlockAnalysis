@@ -9,7 +9,8 @@ is available as a task too: `poetry run poe snapshot help` lists its commands.
 
 | I want to... | Run |
 | --- | --- |
-| Open or refresh the notebook | `poetry run poe misuse-workflow` then `poetry run poe notebook` |
+| Open the notebook | `poetry run poe notebook` |
+| Review IJ articles for a project | `poetry run poe ij prepare --data-dir ../data/novi`, review, then `ij import` and `ij export` |
 | Run the report and refresh the standard outputs | `poetry run poe execute` |
 | Run it in an isolated directory | `poetry run poe execute-isolated` |
 | Publish the sealed exports | `poetry run poe publications push --to official` ([details](#publishing-and-fetching-a-run)) |
@@ -25,10 +26,9 @@ same snapshot CLI; this guide uses the `poe snapshot` form.
 
 ## Run the report
 
-From `code/`, refresh the misuse article candidates/review import and open the notebook:
+From `code/`, open the notebook:
 
 ```bash
-poetry run poe misuse-workflow
 poetry run poe notebook
 ```
 
@@ -280,7 +280,7 @@ In VS Code, select `.venv/bin/python` as the notebook kernel. The `flockdata` ke
 
 When changing a Python helper under `flock/`, restart the notebook kernel before rerunning the notebook. Re-executing the import cell alone does not reload modules already imported by that kernel.
 
-Other Poe tasks are `poetry run poe test` for pytest, `poetry run poe integration` for the opt-in full-notebook Papermill test, `poetry run poe misuse-workflow` to refresh candidate and notebook-input data, `poetry run poe prepare-article-review` to prepare the default IJ queue, `poetry run poe import-article-review path/to/review.csv` to validate and apply an IJ export, `poetry run poe notebook` to open JupyterLab, `poetry run poe execute` to run the report and replace the standard outputs, `poetry run poe execute-isolated` for a one-off fresh run directory, `poetry run poe export` to export the saved notebook, and `poetry run poe verify` to check the editable package and kernel. Use `poetry run poe snapshot <command>` for snapshot operations; `poetry run notebook-baseline <command>` remains an installed command-line entry point for the same CLI.
+Other Poe tasks are `poetry run poe test` for pytest, `poetry run poe integration` for the opt-in full-notebook Papermill test, `poetry run poe ij prepare|import|export --data-dir DIR` for the IJ review workflow, `poetry run poe prepare-article-review` and `poetry run poe import-article-review` to review any other article batch (all four take `--agencies` and `--review-dir`; the batch commands also require `--input`), `poetry run poe notebook` to open JupyterLab, `poetry run poe execute` to run the report and replace the standard outputs, `poetry run poe execute-isolated` for a one-off fresh run directory, `poetry run poe export` to export the saved notebook, and `poetry run poe verify` to check the editable package and kernel. Use `poetry run poe snapshot <command>` for snapshot operations; `poetry run notebook-baseline <command>` remains an installed command-line entry point for the same CLI.
 
 Notebook execution uses a local loopback socket and loads the large CSVs into memory. Each output run records package versions and hashes of the source files/code used.
 
@@ -384,7 +384,8 @@ FlockData/
     ├── novi_flock_data_analysis.py  # Tracked notebook source
     ├── novi_flock_data_analysis.ipynb # Local working copy, generated as needed
     ├── scripts/export_report.py   # Re-export Markdown and DOCX from the saved notebook
-    ├── scripts/misuse_workflow.py  # IJ candidate, review, and preparation CLI
+    ├── scripts/ij.py              # IJ review workflow: prepare, import, export
+    ├── scripts/misuse_workflow.py  # Review CLI for any other article batch
     ├── flock/                      # Analysis, quality, story helpers, exports
     ├── tests/
     └── EXPORTS.md                  # Export row grains and interpretation
@@ -394,26 +395,29 @@ FlockData/
 
 The Markdown files in `../data/novi/foia/` are the source of truth for FOIA details. The notebook appendix reads those records directly; contact-email metadata is omitted from the rendered report.
 
-The article-by-article process and review decisions are documented in [MISUSE_ARTICLE_REVIEW.md](MISUSE_ARTICLE_REVIEW.md). Agent confidence is a review score, not a calibrated probability; the current provisional acceptance threshold is 0.90. The report reads `../data/derived/misuse_notebook_input.csv`; the separate article-review commands below prepare and apply its reviewed contents.
+The article-by-article process and review decisions are documented in [MISUSE_ARTICLE_REVIEW.md](MISUSE_ARTICLE_REVIEW.md). Agent confidence is a review score, not a calibrated probability; the current provisional acceptance threshold is 0.90. The separate IJ review commands below prepare and apply the reviewed contents the report reads.
 
-That CSV is a maintained input: once it exists, `poetry run poe misuse-workflow`,
-`prepare`, and `import-article-review` never overwrite it. They write the regenerated
-result beside it as `../data/derived/misuse_notebook_input.generated.csv` (replacing
-any earlier candidate). Review decisions still live in
-`../data/ij_article_review_overrides.csv`. To adopt a regenerated file, `diff` it
-against the maintained one and `cp` it over.
+The notebook reads the IJ export and two files written from the review decisions,
+`../data/novi/ij/ij_flock_matches.csv` and `../data/novi/ij/ij_corrections.csv`, with
+`poetry run poe ij export --data-dir ../data/novi`; MISUSE_ARTICLE_REVIEW.md has the column
+definitions. Review decisions live in `../data/novi/ij/ij_review.csv`.
 
 ## Review IJ articles and record corrections
 
-From `code/`, prepare the IJ review queue and generate its local page:
+The IJ review commands take one argument, `--data-dir DIR`: the project's data
+directory. All IJ files live in its `ij/` subdirectory, including the agency list
+`ij/agencies.txt` (one Flock organization name per line, no header). Only agencies
+on the list can be accepted. MISUSE_ARTICLE_REVIEW.md lists every file.
+
+From `code/`, prepare the review queue and generate its local page:
 
 ```bash
-poetry run poe prepare-article-review
+poetry run poe ij prepare --data-dir ../data/novi
 ```
 
-Open `../exports/novi-analysis/reviews/misuse_article_review.html` in a
-browser. The page reviews articles by URL, with one association row per Novi
-sharing agency. Its **Article corrections** section records optional title
+Open `ij/review/ij_review.html` in the data directory in a
+browser. The page reviews articles by URL, with one association row per
+candidate agency. Its **Article corrections** section records optional title
 and URL replacements, plus incident type, report date/period, and description
 corrections keyed by incident ID. Use correction notes to record the reason or
 supporting source. The original IJ values remain visible in the form.
@@ -421,47 +425,54 @@ supporting source. The original IJ values remain visible in the form.
 Agency edits and corrections autosave in that browser's Local Storage. Use
 **Export changed rows CSV** for a portable copy; the single file contains
 `association`, `article_correction`, `incident_correction`, and
-`supplementary_source` rows. **Import
+`supplementary_source` rows, each stamped with the reviewer name typed at the top
+of the page and the time. **Import
 review CSV** restores an exported file into the page. Keep the CSV as the
-durable handoff; browser storage is specific to the browser and page path. The IJ batch downloads as `misuse_article_review-changes.csv`.
+durable handoff; browser storage is specific to the browser and page path. The IJ batch downloads as `ij_review-changes.csv`.
 Article sites may block the embedded preview; use **Open article in new tab**.
 
-Import the downloaded CSV to validate and persist the changes, then rebuild
-the notebook input and review page:
+Import the downloaded CSV to validate and persist the changes, then refresh the
+review page:
 
 ```bash
-poetry run poe import-article-review "$HOME/Downloads/misuse_article_review-changes.csv"
+poetry run poe ij import --data-dir ../data/novi "$HOME/Downloads/ij_review-changes.csv"
 ```
 
 Import validates the whole CSV before writing, merges it into the durable
-`../data/ij_article_review_overrides.csv`, backs up the previous store under
-`code/tmp/article-review-backups/`, and rebuilds the review exports. The
-notebook is not rerun automatically; run it after importing to use the updated
-agency associations and article corrections. `poetry run poe misuse-workflow` also
-preserves and applies the imported overrides when rebuilding its outputs.
+`../data/novi/ij/ij_review.csv`, and backs up the previous file under
+`code/tmp/article-review-backups/`. Then write the files the notebook reads:
+
+```bash
+poetry run poe ij export --data-dir ../data/novi
+```
+
+The notebook is not rerun automatically; run it after exporting to use the updated
+agency associations and article corrections.
 
 ### Review an alternate article batch
 
 An agent can provide a tab-separated file with one row per article URL in the
-same format as `misuse_article_review.tsv`. Prepare a separate page by passing
+same format as the review queue (`ij/ij_review_queue.tsv`). Prepare a separate page by passing
 that file; IJ data is not refreshed for this command:
 
 ```bash
-poetry run poe prepare-article-review --input "$HOME/path/to/non_ij_misuse_article_review.tsv"
+poetry run poe prepare-article-review --agencies path/to/agencies.txt --review-dir path/to/review \
+  --input "$HOME/path/to/non_ij_misuse_article_review.tsv"
 ```
 
-The page and review queue are written under
-`../exports/novi-analysis/reviews/` using the input basename. The browser
+The page and review queue are written under the review directory using the
+input basename. The browser
 downloads `<basename>-changes.csv`. If two inputs share a basename, pass
 `--review-name ...` to both commands to give the batch a unique name. Drafts are
 isolated by generated page path, and imported results are kept in a separate
-`../data/article_review_batches/` store for each batch.
+`<review-dir>/<basename>-overrides.csv` store for each batch.
 
 Import against the same input file. This validates all URLs and incident IDs
 against that batch and rebuilds its page:
 
 ```bash
-poetry run poe import-article-review --input "$HOME/path/to/non_ij_misuse_article_review.tsv" \
+poetry run poe import-article-review --agencies path/to/agencies.txt --review-dir path/to/review \
+  --input "$HOME/path/to/non_ij_misuse_article_review.tsv" \
   "$HOME/Downloads/non_ij_misuse_article_review-changes.csv"
 ```
 
@@ -582,7 +593,7 @@ is planned separately; it is not included in `check` yet.
 
 Poe forwards arguments directly: use `poetry run poe snapshot --help`,
 `poetry run poe export --notebook /path/to/executed.ipynb --output-dir /path/to/output`,
-or `poetry run poe prepare-article-review --input /path/to/articles.tsv --review-name batch`.
+or `poetry run poe prepare-article-review --agencies /path/to/agencies.txt --review-dir /path/to/review --input /path/to/articles.tsv --review-name batch`.
 The old Makefile has been removed. Replace FILE/INPUT/REVIEW_NAME/MERGE_INPUT
 assignments with a positional CSV path, `--input`, `--review-name`, and
 `--merge-input`, respectively; snapshot options no longer need an ARGS wrapper.
