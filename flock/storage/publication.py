@@ -20,7 +20,7 @@ made from a dirty Git tree, or read inputs from a directory marked `.unredacted`
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -147,6 +147,28 @@ def _comparable(publication: dict[str, Any]) -> tuple[Any, ...]:
             tuple((f["path"], f["id"], f["version"], f["sha256"]) for f in publication["files"]))
 
 
+def write_files(storage: Storage, sources: Iterable[tuple[str, Callable[[], bytes], str]], *,
+                pin: bool) -> tuple[list[str], list[str], list[dict[str, Any]]]:
+    """Write each file the location does not already hold; return what was written, what was unchanged, and a record of each.
+
+    A source is a path, a function that reads the file's bytes, and the file's sha256. A file the
+    location already reports that sha256 for is not read or written, so it gets no new version.
+    """
+    written: list[str] = []
+    unchanged: list[str] = []
+    records: list[dict[str, Any]] = []
+    for path, read, digest in sources:
+        entry = storage.stat(path)
+        if entry is not None and (entry.hashes.get("sha256") == digest
+                                  or ("sha256" not in entry.hashes and entry.matches(read()))):
+            unchanged.append(path)  # identical content: do not create a version
+        else:
+            entry = storage.write(path, read(), pin=pin)
+            written.append(path)
+        records.append(_record(path, entry, digest))
+    return written, unchanged, records
+
+
 def publish(folder: Path, storage: Storage, *, git_remote: str | None = None, pin: bool = True,
             allow_dirty: bool = False, strict: bool = False, allow_unversioned: bool = False,
             now: Callable[[], datetime] = _now) -> PublishResult:
@@ -158,19 +180,10 @@ def publish(folder: Path, storage: Storage, *, git_remote: str | None = None, pi
                            "rolled back. Pass allow_unversioned to update it anyway.")
 
     result = PublishResult(strays=list(plan.strays))
-    sources: list[tuple[str, bytes, str]] = [
-        (MANIFEST, plan.manifest_bytes, sha256_hex(plan.manifest_bytes)),
-        *((f.path, f.source.read_bytes(), f.sha256) for f in plan.files),
-    ]
-    records: list[dict[str, Any]] = []
-    for path, data, digest in sources:
-        entry = storage.stat(path)
-        if entry is not None and entry.matches(data):
-            result.unchanged.append(path)  # identical content: do not create a version
-        else:
-            entry = storage.write(path, data, pin=pin)
-            result.written.append(path)
-        records.append(_record(path, entry, digest))
+    result.written, result.unchanged, records = write_files(storage, [
+        (MANIFEST, lambda: plan.manifest_bytes, sha256_hex(plan.manifest_bytes)),
+        *((f.path, f.source.read_bytes, f.sha256) for f in plan.files),
+    ], pin=pin)
 
     publication: dict[str, Any] = {
         "schema": SCHEMA, "generator": GENERATOR, "git_remote": git_remote,
