@@ -190,6 +190,15 @@ def test_reviewed_dropdown_reason_labels_stay_visible_and_dob_is_narrow(redactor
     assert dob_reason.text == "DOB: [REDACTED] - FELONY FRAUD WARRANTS"
 
 
+def test_welfare_check_suspicious_reason_stays_visible(redactor):
+    for phrase in (
+        "Welfare Check - Suspicious",
+        "Welfare Check - Suspicious Vehicle Ice Age Trail on Cty Tk H/Oak",
+    ):
+        result = redactor.redact_text(phrase, field="reason")
+        assert result.text == phrase
+
+
 def test_full_reviewed_non_pii_reason_list_stays_visible(redactor):
     labels = """Robbery Suspect
 Wildlife Commercial
