@@ -279,7 +279,7 @@ ij_all_incidents, ij_all_incident_provenance = load_misuse(IJ_SOURCE)
 # %%
 for ij_path in (IJ_MATCHES_SOURCE, IJ_CORRECTIONS_SOURCE):
     if not ij_path.is_file():
-        raise FileNotFoundError(f'Missing {ij_path}. Run `python scripts/ij_flock_export.py --data-dir ../data/novi --agencies <agency list> ...` from code/ first (see MISUSE_ARTICLE_REVIEW.md).')
+        raise FileNotFoundError(f'Missing {ij_path}. Run `poetry run poe ij export --data-dir ../data/novi` from code/ first (see MISUSE_ARTICLE_REVIEW.md).')
 misuse_articles, _ = load_ij_matches(IJ_SOURCE, IJ_MATCHES_SOURCE, IJ_CORRECTIONS_SOURCE)
 
 # %% [markdown] tags=["report_internal"]

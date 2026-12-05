@@ -10,7 +10,7 @@ See MISUSE_ARTICLE_REVIEW.md for the review procedure and CSV schemas.
       --review-dir review --input articles.tsv ~/Downloads/<name>-changes.csv
 
 Neither command reads the Novi audit logs or runs the report notebook. The Novi
-report's own IJ inputs are built by scripts/novi_misuse_inputs.py.
+IJ articles use scripts/ij.py.
 """
 from pathlib import Path
 import argparse
@@ -96,7 +96,7 @@ def main():
         sub.add_argument('--input', type=Path, required=True, help='IJ-compatible TSV with one row per article URL.')
         sub.add_argument('--store', type=Path, metavar='FILE',
                          help='Review store CSV to hold the decisions (default: <review-dir>/<name>-overrides.csv). '
-                              'Use a project\'s ij/ij_article_review_overrides.csv for IJ articles; never for agent-found ones.')
+                              'Use a project\'s ij/ij_review.csv for IJ articles; never for agent-found ones.')
         sub.add_argument('--review-name', help='Batch name when input basenames collide (letters, numbers, - and _).')
     import_parser.add_argument('--merge-input', action='store_true', help='Merge human decisions into the input TSV.')
     args = parser.parse_args()

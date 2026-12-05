@@ -16,31 +16,29 @@ a different allowed agency merely because it serves the same location. The
 current agent recommendations and acceptance rules predate this clarified rule
 and must be audited before they are treated as valid links.
 
-The script `scripts/novi_misuse_inputs.py` owns candidate generation, review-result
-validation/import, analysis-table preparation, and misuse exports for the Novi
-report. The notebook reads the IJ export, `ij_flock_matches.csv` and
-`ij_corrections.csv` from `../data/novi/ij/` (see "Shared files" below for how
-the last two are written). Candidate lists, recommendations, and review
-history remain outside the notebook. See `EXPORTS.md` for output purposes.
-The script `scripts/misuse_workflow.py` reviews any other article batch (see
-below) and does not read the Novi logs.
+`scripts/ij.py` runs the whole IJ workflow for any project, with three commands
+that differ between projects only in `--data-dir` (see "A project's IJ data
+directory" below). The Novi report reads the IJ export, `ij_flock_matches.csv` and
+`ij_corrections.csv` from `../data/novi/ij/`. Candidate lists, recommendations and
+review history stay outside the notebook. See `EXPORTS.md` for output purposes.
+`scripts/misuse_workflow.py` reviews any other article batch (see below).
 
-From `code/`, use these two commands for the article-review phase of the default
-IJ queue:
+From `code/`, with the project's data directory (shown for Novi):
 
 ```bash
-poetry run poe prepare-ij-review --agencies path/to/agencies.txt --review-dir path/to/review
-poetry run poe import-ij-review --agencies path/to/agencies.txt --review-dir path/to/review \
-  "$HOME/Downloads/misuse_article_review-changes.csv"
+poetry run poe ij prepare --data-dir ../data/novi
+# Review the page it prints, then click "Export changed rows CSV".
+poetry run poe ij import  --data-dir ../data/novi "$HOME/Downloads/ij_review-changes.csv"
+poetry run poe ij export  --data-dir ../data/novi
 ```
 
-`--review-dir` is required: the page, the queue CSV and any non-IJ batch store
-are written there. The first command refreshes the IJ review data and generates
-the local page. The second
-validates the downloaded CSV, applies its decisions and corrections, and
-refreshes the review data and page. The report notebook is not run as part of
-these review commands; run the standard report workflow when you are ready to
-update the report.
+`prepare` finds candidate agencies, queues the articles that need a person, and builds
+the review page. `import` validates the downloaded CSV, merges it into the project's
+review file `ij_review.csv`, and refreshes the page. `export` writes the shareable
+`ij_flock_matches.csv` and `ij_corrections.csv` from the review file and any agent
+results. Repeat `import` as often as you review; run `export` when you want fresh
+shareable files. None of them runs the report notebook; run the standard report
+workflow when you are ready to update the report.
 
 ### Review a non-IJ article batch
 
@@ -67,7 +65,7 @@ the generator reports an error if a proposed name does not resolve. Do not add
    supply a unique `--review-name ...` and use it on both prepare and import.
    Decisions are saved to a batch store, `<review-dir>/<name>-overrides.csv`. For a
    batch of IJ articles whose decisions belong in a project's own IJ review store, add
-   `--store path/to/project-data/ij/ij_article_review_overrides.csv` to both prepare
+   `--store path/to/project-data/ij/ij_review.csv` to both prepare
    and import. Never do that for articles found by agents outside IJ.
 
 2. Review articles in the page. Drafts are saved in browser Local Storage under
@@ -105,7 +103,7 @@ the generator reports an error if a proposed name does not resolve. Do not add
 
 ## Local multi-agency review page
 
-Open `misuse_article_review.html` in the `--review-dir` in a browser. The default
+Open `ij/review/ij_review.html` in a browser (`ij prepare` prints its address). The default
 queue is limited to articles with at least one agency on the agency list. Choose
 **All articles** or **No agency-list candidate** to inspect other articles. Previously saved rows do not change an
 article's allowlist eligibility.
@@ -129,13 +127,12 @@ The page autosaves to browser Local Storage as a convenience. Export changed
 rows CSV for a portable copy. The single CSV contains `association`,
 `article_correction`, `incident_correction`, and `supplementary_source` row
 types; its Import review CSV button restores those rows into the page. The
-import command above validates the complete file, merges it into
-`../data/novi/ij/ij_article_review_overrides.csv`, and rebuilds the review exports.
-Regenerate the notebook's matches and corrections files afterward (see "Shared
-files"). The overrides file is the durable source of truth;
-imports create a backup under `code/tmp/article-review-backups/`. The notebook
-is not executed automatically. Rerun the standard report workflow after import
-to update the report.
+`ij import` command validates the complete file and merges it into the project's
+`ij/ij_review.csv`. That review file is the durable source of truth; imports create
+a backup under `code/tmp/article-review-backups/`. Run `ij export` afterward to
+regenerate the matches and corrections files, then rerun the standard report
+workflow to update the report. The review page stamps each decision and correction
+with the reviewer name typed at the top of the page and the time.
 
 ## Scope and inputs
 
@@ -179,31 +176,23 @@ agent's prior article context.
 
 ## Save and apply the results
 
-Save one row per article URL in
-`../exports/novi-analysis/ij_alpr_abuse_article_review_results.csv`. Include the
-incident IDs and input context so every recommendation can be traced to the
-IJ record and candidate list. The current file contains all 97 completed
-candidate-URL reviews.
+Save one row per article URL in the project's `ij/ij_agent_results.csv`.
+Include the incident IDs and input context so every recommendation can be traced
+to the IJ record and candidate list.
 
-`misuse_article_review.tsv` is a generated agent-recommendation summary, not the human decision form. Use the local multi-agency review page described above, then export its CSV and import it with `poetry run poe import-ij-review`.
+The review queue is a generated list of articles for people to review, not the
+human decision form. Use the local multi-agency review page described above, then
+export its CSV and import it with `poetry run poe ij import`.
 Keep `review_confidence` as the agent's score; human reviewers make a categorical
 decision and record their name and optional notes in the browser page.
 
-For the current provisional analysis, recommendations with agent
-`review_confidence` of 0.90 or higher are accepted automatically. Run this to
-apply that rule and refresh the analysis tables:
-
-```bash
-.venv/bin/python scripts/novi_misuse_inputs.py prepare --agencies path/to/agencies.txt --min-agent-confidence 0.90
-```
-
-The lower-level `apply-reviews` command applies agent recommendations using
-the agent-confidence threshold. For current human decisions, use the browser
-page and `poetry run poe import-ij-review`. Imported article association snapshots
-override agent acceptance for those URLs: an accepted row enters the notebook
-input when it has a key on the agency list and a reviewer name.
-Confidence is not required for a human decision. Pending, rejected, and
-unmatched rows do not fall through to automatic agent acceptance.
+For the current provisional analysis, `ij export` includes agent recommendations
+with `review_confidence` of 0.90 or higher (`--min-agent-confidence` changes the
+threshold). Human decisions imported with `ij import` override agent acceptance for
+those URLs: an accepted row enters the matches file when it has a key on the
+agency list and a reviewer name. Confidence is not required for a human decision.
+Pending, rejected and unmatched rows do not fall through to automatic agent
+acceptance.
 
 ## Required result fields
 
@@ -254,84 +243,40 @@ contains one.
 - After review, check each article's agency rows and ensure every accepted key is
   in the allowlist. Agent confidence and evidence describe the recommendation;
   human decisions are recorded by status, reviewer, and optional notes.
-- Import human decisions with `poetry run poe import-ij-review path/to/review.csv`; it
-  validates the export and rebuilds the notebook input and review page. Then
-  rerun the standard report workflow and inspect the prepared joined results
+- Import human decisions with `poetry run poe ij import --data-dir DIR path/to/review.csv`,
+  then `ij export`. Then rerun the standard report workflow and inspect the prepared joined results
   before reporting counts. Distinguish agent recommendations from human
   decisions in any findings.
 
-## Building a project's IJ data directory
+## A project's IJ data directory
 
 Each project keeps all of its IJ work in `<data-dir>/ij/` (for example `../data/michigan/ij/`),
-so the data directory is standalone. The scripts take the directory as `--data-dir`.
+so the data directory is standalone. The commands find every file below by name.
 
 | File in `<data-dir>/ij/` | What it is |
 | --- | --- |
-| `ij_alpr_abuse_all_<date>.csv` | The IJ database export; exactly one per directory. It is screen-scraped from https://ij.org/the-ij-database-of-alpr-abuse/, and the date in the name is the capture date. |
-| `ij_article_review_overrides.csv` | The review store: every decision and correction, by article URL. It is the durable source for everything below. |
-| `ij_alpr_abuse_article_review_results.csv` | Agent recommendations, one row per article URL (optional; see "One fresh agent per article"). |
-| `ij_agency_candidates.csv`, `ij_ambiguous_review.tsv` | Staging files from steps 3 and 4. |
-| `review/` | The review page, its queue, and any batch store the page wrote. |
-| `ij_flock_matches.csv`, `ij_corrections.csv` | The shareable output (see "Shared files" below). |
+| `ij_alpr_abuse_all_<date>.csv` | Input. The IJ database export; exactly one per directory. It is screen-scraped from https://ij.org/the-ij-database-of-alpr-abuse/, and the date in the name is the capture date. |
+| `agencies.txt` | Input. The agency list: one Flock organization name per line, no header. Build it outside this workflow, for example from a sharing export (the organizations that share outward). |
+| `ij_agent_results.csv` | Input, optional. Agent recommendations, one row per article URL (see "One fresh agent per article"). |
+| `ij_review.csv` | The review file: every decision and correction, by article URL, each stamped with reviewer and time. It is the permanent record; `ij import` adds to it. To reuse another project's decisions, copy its review file here first. |
+| `ij_agency_candidates.csv`, `ij_review_queue.tsv`, `review/` | Rebuilt by `ij prepare`: candidates, the queue of articles that need a person, and the review page. |
+| `ij_flock_matches.csv`, `ij_corrections.csv` | Rebuilt by `ij export`: the shareable output (see below). |
 | `README.md` | For people who receive the data: where it came from and the schema of each file. It is not generated, so update its counts when the files are regenerated. |
 
-To build it, from `code/` (shown for `../data/michigan`):
-
-1. Save the IJ export as `ij/ij_alpr_abuse_all_<date>.csv`. Start the review store by copying another
-   project's `ij_article_review_overrides.csv` to reuse its decisions, or leave it out to start empty.
-2. Write the agency list: one Flock organization name per line, no header. For Michigan it is every
-   organization that shares outward in the two sharing exports.
-3. Find candidate agencies by location (existing outputs are not overwritten):
-
-   ```bash
-   poetry run python scripts/michigan_ij_csv.py --data-dir ../data/michigan \
-     --agencies ../data/michigan/agencies.txt --output ../data/michigan/ij/ij_agency_candidates.csv
-   ```
-
-4. Queue the articles that need a person. By default these are the articles whose incidents have
-   several candidate agencies:
-
-   ```bash
-   poetry run python scripts/michigan_review_tsv.py --data-dir ../data/michigan \
-     --candidates ../data/michigan/ij/ij_agency_candidates.csv \
-     --output ../data/michigan/ij/ij_ambiguous_review.tsv
-   ```
-
-5. Review them on the page, saving decisions to the project's review store. Use the same `--store` on
-   `import-article-review` after exporting the page's CSV:
-
-   ```bash
-   poetry run poe prepare-article-review --agencies ../data/michigan/agencies.txt \
-     --input ../data/michigan/ij/ij_ambiguous_review.tsv --review-name michigan \
-     --review-dir ../data/michigan/ij/review \
-     --store ../data/michigan/ij/ij_article_review_overrides.csv
-   ```
-
-6. Optionally add agent recommendations for the remaining articles, saved as
-   `ij/ij_alpr_abuse_article_review_results.csv`. The export takes them with `--agent-results`.
-7. Write the shareable files with `scripts/ij_flock_export.py` (next section), into `ij/`.
+To set up a new project: save the IJ export and write `agencies.txt` in `<data-dir>/ij/`
+(optionally copy in a review file and agent results), then run the three commands
+above with `--data-dir <data-dir>`. By default `prepare` queues the articles whose
+incidents have several candidate agencies, proposing "<location> PD" when it is the
+only such candidate; `--status` queues other match statuses.
 
 ## Shared files: matches and corrections
 
-`scripts/ij_flock_export.py` writes two CSV files for sharing the reviewed result.
-Neither copies IJ's incident data: a recipient starts from the IJ CSV and joins on
-`incident_id`, which is unique per IJ incident. An article has no ID of its own;
-it is identified by `original_source_url`, and one URL can cover several incidents.
-Incidents with no accepted agency have no row in the matches file, so an inner join
-skips them. Run it from `code/`:
-
-```bash
-poetry run python scripts/ij_flock_export.py --data-dir path/to/project-data \
-  --agencies path/to/agencies.txt [--agent-results path/to/article_review_results.csv] \
-  --correction-reviewer reviewer@example.com \
-  --matches-output ij_flock_matches.csv --corrections-output ij_corrections.csv
-```
-
-`--data-dir` is the project's data directory. Each project keeps its own copy of the
-IJ files in its `ij/` subdirectory: the saved export `ij/ij_alpr_abuse_all_<date>.csv`
-(exactly one) and the review store `ij/ij_article_review_overrides.csv`. The same
-flag locates them for `michigan_ij_csv.py` and `michigan_review_tsv.py`. Output
-files are never overwritten.
+`ij export` writes two CSV files for sharing the reviewed result. It overwrites them
+each time. Neither copies IJ's incident data: a recipient starts from the IJ CSV and
+joins on `incident_id`, which is unique per IJ incident. An article has no ID of its
+own; it is identified by `original_source_url`, and one URL can cover several
+incidents. Incidents with no accepted agency have no row in the matches file, so an
+inner join skips them.
 
 **Matches file**, one row per accepted incident and Flock agency:
 
@@ -348,8 +293,8 @@ files are never overwritten.
 A human decision on a URL replaces any agent or article match for that URL. Only
 agencies on the agency list are written. Agent matches have not been audited
 against the agency-list rule above, so filter on `decision_source` to keep only
-reviewed rows. The reviewer is whatever identifier was typed on the review page;
-check it before sharing.
+reviewed rows. The reviewer is whatever name was typed on the review page; check it
+before sharing.
 
 An article decision applies to every incident under that URL, so an article that
 covers incidents with different agencies in the same state can produce a pairing
@@ -367,22 +312,7 @@ the incident's state, which avoids this across states.
 | `original_value` | IJ's value for that field, for comparison; blank for `note` and `supplementary_source`. |
 | `corrected_value` | Our value. For `supplementary_source` it is the extra source's URL; for `note` it is the note text. |
 | `note` | The reason or supporting source recorded with the correction; for `supplementary_source`, the source's display text. |
-| `reviewer`, `reviewed_at` | Who made the correction and when. The review page does not store these for corrections, so the export stamps every row with `--correction-reviewer` and the time the export ran; it is not the time the correction was made. |
-
-The Novi report reads its copies from `../data/novi/ij/`. The agency list is every
-organization in the sharing snapshot that shares outward, and the agent results file
-is kept beside the other IJ files. Regenerate both files after review decisions
-change (move the previous ones aside first, since existing outputs are not
-overwritten):
-
-```bash
-poetry run python scripts/ij_flock_export.py --data-dir ../data/novi \
-  --agencies <(python3 -c "import csv,sys; [print(r['Organization Name']) for r in csv.DictReader(open(sys.argv[1], encoding='utf-8-sig')) if r[\"Networks I'm Sharing\"].strip()]" ../data/novi/SharedNetworks_2026_October_5.csv) \
-  --agent-results ../data/novi/ij/ij_alpr_abuse_article_review_results.csv \
-  --correction-reviewer reviewer@example.com \
-  --matches-output ../data/novi/ij/ij_flock_matches.csv \
-  --corrections-output ../data/novi/ij/ij_corrections.csv
-```
+| `reviewer`, `reviewed_at` | Who made the correction and when, as recorded on the review page. |
 
 ## Per-article prompt template
 

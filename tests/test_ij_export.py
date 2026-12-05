@@ -1,15 +1,9 @@
 import csv
-import importlib.util
-from pathlib import Path
 
 import pandas as pd
 
+from flock import ij_export as module
 from flock.article_review import FIELDS
-
-SCRIPT = Path(__file__).resolve().parents[1] / 'scripts' / 'ij_flock_export.py'
-spec = importlib.util.spec_from_file_location('ij_flock_export', SCRIPT)
-module = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(module)
 
 
 def _reports():
@@ -30,6 +24,9 @@ def _store(path, rows):
         for row in rows:
             writer.writerow({field: row.get(field, '') for field in FIELDS})
     return path
+
+
+STAMP = dict(human_reviewer='me@example.com', reviewed_at='2026-12-05T18:00:00Z')
 
 
 def _accept(url, key, decision='accepted', **extra):
@@ -60,7 +57,7 @@ def test_only_accepted_human_matches_are_rows_with_reviewer_time_and_notes(tmp_p
         _accept('https://a', 'MI|adrian so', 'rejected'),
         _accept('https://b', 'IL|joliet pd'),
     ])
-    matches, _ = module.build_exports(_reports(), [agencies], [store])
+    matches, _ = module.build_exports(_reports(), [agencies], store)
     assert list(matches.flock_agency_name) == ['Adrian MI PD', 'Joliet IL PD']
     assert list(matches.agency_key) == ['adrian pd', 'joliet pd']
     first = matches.iloc[0]
@@ -68,14 +65,6 @@ def test_only_accepted_human_matches_are_rows_with_reviewer_time_and_notes(tmp_p
         'human', 'someone@example.com', '2026-12-05T10:00:00Z', 'Clear from the article')
     assert first.agent_confidence == ''
     assert list(matches.columns) == module.MATCH_COLUMNS
-
-
-def test_the_last_store_wins_for_a_url_both_hold(tmp_path):
-    agencies = _agencies(tmp_path, 'Adrian MI PD\nAdrian MI SO\n')
-    first = _store(tmp_path / 'first.csv', [_accept('https://a', 'MI|adrian pd')])
-    second = _store(tmp_path / 'second.csv', [_accept('https://a', 'MI|adrian so')])
-    matches, _ = module.build_exports(_reports(), [agencies], [first, second])
-    assert list(matches.flock_agency_name) == ['Adrian MI SO']
 
 
 def test_agent_recommendations_at_or_above_the_threshold_carry_confidence_and_evidence(tmp_path):
@@ -86,7 +75,7 @@ def test_agent_recommendations_at_or_above_the_threshold_carry_confidence_and_ev
         dict(original_source_url='https://b', review_confidence='0.60', reviewed_department='Joliet IL PD',
              review_evidence='Unclear.'),
     ])
-    matches, _ = module.build_exports(_reports(), [agencies], [], results)
+    matches, _ = module.build_exports(_reports(), [agencies], tmp_path / 'none.csv', results)
     assert list(matches.flock_agency_name) == ['Adrian MI PD']
     row = matches.iloc[0]
     assert (row.decision_source, row.agent_confidence, row.notes, row.reviewer) == (
@@ -99,7 +88,7 @@ def test_a_human_decision_replaces_the_agent_recommendation_for_that_url(tmp_pat
         dict(original_source_url='https://a', review_confidence='0.99', reviewed_department='Adrian MI PD',
              review_evidence='Agent evidence.')])
     store = _store(tmp_path / 'store.csv', [_accept('https://a', 'MI|adrian so')])
-    matches, _ = module.build_exports(_reports(), [agencies], [store], results)
+    matches, _ = module.build_exports(_reports(), [agencies], store, results)
     assert list(matches.flock_agency_name) == ['Adrian MI SO']
     assert list(matches.decision_source) == ['human']
     assert list(matches.agent_confidence) == ['']
@@ -110,7 +99,7 @@ def test_an_agent_agency_that_is_not_on_the_agency_list_is_dropped(tmp_path):
     results = _agent_results(tmp_path / 'results.csv', [
         dict(original_source_url='https://b', review_confidence='0.99', reviewed_department='Joliet IL PD',
              review_evidence='')])
-    matches, _ = module.build_exports(_reports(), [agencies], [], results)
+    matches, _ = module.build_exports(_reports(), [agencies], tmp_path / 'none.csv', results)
     assert matches.empty
 
 
@@ -118,7 +107,7 @@ def test_article_confirmed_agencies_are_included_with_their_note(tmp_path, monke
     agencies = _agencies(tmp_path, 'Adrian MI SO\n')
     monkeypatch.setattr(module, 'ARTICLE_CONFIRMED_AGENCIES',
                         {'https://a': ("Adrian Sheriff's Office", 'Article names the sheriff.')})
-    matches, _ = module.build_exports(_reports(), [agencies], [])
+    matches, _ = module.build_exports(_reports(), [agencies], tmp_path / 'none.csv')
     row = matches.iloc[0]
     assert (row.flock_agency_name, row.decision_source, row.notes) == ('Adrian MI SO', 'article', 'Article names the sheriff.')
 
@@ -128,15 +117,14 @@ def test_corrections_are_long_form_with_ijs_original_value(tmp_path):
     store = _store(tmp_path / 'store.csv', [
         _accept('https://a', 'MI|adrian pd'),
         dict(record_type='article_correction', original_source_url='https://a', correction_source_title='Better title',
-             correction_notes='The headline was wrong.'),
+             correction_notes='The headline was wrong.', **STAMP),
         dict(record_type='incident_correction', original_source_url='https://a', incident_id='1',
-             corrected_summary='Fixed summary', corrected_date_display='December 2024'),
+             corrected_summary='Fixed summary', corrected_date_display='December 2024', **STAMP),
         dict(record_type='supplementary_source', original_source_url='https://a', supplementary_url='https://x',
-             supplementary_text='Confirms the dates'),
+             supplementary_text='Confirms the dates', **STAMP),
         dict(record_type='article_correction', original_source_url='https://b'),
     ])
-    _, corrections = module.build_exports(_reports(), [agencies], [store], correction_reviewer='me@example.com',
-                                          reviewed_at='2026-12-05T18:00:00Z')
+    _, corrections = module.build_exports(_reports(), [agencies], store)
     rows = {(r.scope, r.field): r for r in corrections.itertuples()}
     assert set(rows) == {('article', 'source_title'), ('article', 'supplementary_source'),
                          ('incident', 'summary'), ('incident', 'date_display')}
@@ -156,15 +144,15 @@ def test_a_notes_only_article_correction_becomes_a_note_row(tmp_path):
     agencies = _agencies(tmp_path, 'Adrian MI PD\n')
     store = _store(tmp_path / 'store.csv', [
         dict(record_type='article_correction', original_source_url='https://a', correction_notes='Search began in 2024.')])
-    _, corrections = module.build_exports(_reports(), [agencies], [store])
+    _, corrections = module.build_exports(_reports(), [agencies], store)
     row = corrections.iloc[0]
     assert (row.scope, row.field, row.corrected_value) == ('article', 'note', 'Search began in 2024.')
 
 
-def test_several_supplementary_sources_for_one_article_keep_their_store_order(tmp_path):
+def test_several_supplementary_sources_for_one_article_keep_their_order(tmp_path):
     agencies = _agencies(tmp_path, 'Adrian MI PD\n')
     store = _store(tmp_path / 'store.csv', [
         dict(record_type='supplementary_source', original_source_url='https://a', supplementary_url=f'https://{name}',
              supplementary_text=name) for name in ('z', 'a', 'm')])
-    _, corrections = module.build_exports(_reports(), [agencies], [store])
+    _, corrections = module.build_exports(_reports(), [agencies], store)
     assert list(corrections.corrected_value) == ['https://z', 'https://a', 'https://m']

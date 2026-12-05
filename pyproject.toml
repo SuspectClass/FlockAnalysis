@@ -90,9 +90,7 @@ compare-exports = { cmd = "python -m flock.compare", help = "Compare a published
 export = { cmd = "python scripts/export_report.py", help = "Export report files from an executed notebook" }
 verify = { cmd = "python scripts/verify_project_setup.py", help = "Check the local project setup" }
 versions = { cmd = "python scripts/project_tasks.py versions", help = "Show dependency and tool versions" }
-misuse-workflow = { cmd = "python scripts/novi_misuse_inputs.py all", help = "Refresh the Novi report's misuse inputs (--agencies FILE)" }
-prepare-ij-review = { cmd = "python scripts/novi_misuse_inputs.py prepare-ij-review", help = "Refresh the IJ queue and generate its review page (--agencies FILE --review-dir DIR)" }
-import-ij-review = { cmd = "python scripts/novi_misuse_inputs.py import-ij-review", help = "Import reviewed IJ decisions (--agencies FILE --review-dir DIR)" }
+ij = { cmd = "python scripts/ij.py", help = "IJ review workflow: ij prepare|import|export --data-dir DIR" }
 prepare-article-review = { cmd = "python scripts/misuse_workflow.py prepare-article-review", help = "Generate the review page for an article batch (--agencies FILE --review-dir DIR --input TSV)" }
 import-article-review = { cmd = "python scripts/misuse_workflow.py import-article-review", help = "Import reviewed decisions for an article batch (--agencies FILE --review-dir DIR --input TSV)" }
 push = { cmd = "python -m flock.storage.cli push", help = "Publish the sealed exports folder to a location (--to NAME, --versions, --rollback VERSION, --verify)" }

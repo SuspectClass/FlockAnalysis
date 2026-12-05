@@ -1,6 +1,6 @@
 """Join IJ incidents to the shared matches and corrections files.
 
-``scripts/ij_flock_export.py`` writes the two files; ``MISUSE_ARTICLE_REVIEW.md``
+``poetry run poe ij export`` writes the two files; ``MISUSE_ARTICLE_REVIEW.md``
 defines their columns. This module is the reading side: it returns one row per
 accepted (incident, Flock agency), with the effective ``report_*`` display fields
 that apply our corrections to IJ's values.

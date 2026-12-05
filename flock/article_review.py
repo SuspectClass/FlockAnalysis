@@ -14,11 +14,11 @@ import pandas as pd
 from .agency_sources import load_agency_names
 from .agreements import identity
 from .config import BASE_DIR
-from .ij_data import ij_review_store
+from .ij_data import IjPaths
 
 CODE_DIR = Path(__file__).resolve().parents[1]
 # Defaults for the Novi report; other projects pass their own data directory's files.
-ARTICLE_REVIEW_STORE = ij_review_store(BASE_DIR / "data" / "novi")
+ARTICLE_REVIEW_STORE = IjPaths(BASE_DIR / "data" / "novi").review_file
 MISUSE_SOURCE_FILE = BASE_DIR / "data" / "novi" / "ij" / "ij_alpr_abuse_all_2026_10_27.csv"
 FIELDS = [
     "record_type", "original_source_url", "incident_id", "association_id",

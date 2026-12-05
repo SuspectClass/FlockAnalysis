@@ -26,12 +26,14 @@ FlockData checkout on the original workstation:
 - Sharing snapshot: `data/novi/SharedNetworks_2026_October_5.csv`
 - Derived agency roster: `exports/novi-analysis/misuse_shared_agency_detail.tsv`
 - Saved IJ source: `data/novi/ij/ij_alpr_abuse_all_2026_10_27.csv`
-- IJ human decisions/corrections: `data/novi/ij/ij_article_review_overrides.csv`
+- IJ agency list: `data/novi/ij/agencies.txt`
+- IJ human decisions/corrections (the review file): `data/novi/ij/ij_review.csv`
 - Existing review guidance: `code/MISUSE_ARTICLE_REVIEW.md`
 - Existing generator: `code/scripts/generate_article_review_page.py`
-- Existing IJ review exports: `exports/novi-analysis/misuse_article_review.tsv` and `ij_alpr_abuse_article_review_results.csv`
+- Agent recommendations: `data/novi/ij/ij_agent_results.csv`
+- Commands: `poetry run poe ij prepare|import|export --data-dir data/<project>`
 
-Each project keeps its own copy of the IJ files in an `ij/` subdirectory of its own data directory, so that the directory is standalone. For this Novi work use `data/novi/ij/`. For any other project, copy the IJ export into `data/<project>/ij/`, start its decisions file there, and give the scripts that read IJ data `--data-dir data/<project>`. Do not point a project at another project's `ij/` directory, and do not keep IJ files at the top of `data/`; the duplication is intended.
+Each project keeps its own copy of the IJ files in an `ij/` subdirectory of its own data directory, so that the directory is standalone. For this Novi work use `data/novi/ij/`. For any other project, copy the IJ export into `data/<project>/ij/`, write its `agencies.txt` there, and pass `--data-dir data/<project>` to the `ij` commands. Do not point a project at another project's `ij/` directory, and do not keep IJ files at the top of `data/`; the duplication is intended.
 
 Prior research workspace:
 
