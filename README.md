@@ -174,7 +174,7 @@ version to its own location: `poe execute` then `poe publications push --to offi
 poetry run poe publications push                        # the default location
 poetry run poe publications list --at official          # its publications, newest first
 poetry run poe publications verify --at official        # check it against its publication.json
-poetry run poe publications rollback v1 --at official
+poetry run poe publications rollback v1 --at official    # a version from list, or the start of its date
 poetry run poe publications pull --from official --to ../pulled/novi
 ```
 

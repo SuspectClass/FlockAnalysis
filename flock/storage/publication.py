@@ -217,6 +217,20 @@ def history(storage: Storage) -> list[dict[str, Any]]:
     return rows
 
 
+def resolve_version(storage: Storage, text: str) -> str:
+    """The publication.json version `text` names: its id, or the start of the date and time it was published."""
+    if text in {version.id for version in storage.versions(PUBLICATION)}:
+        return text
+    matches = [row for row in history(storage) if row["published_at"].startswith(text)]
+    if not matches:
+        raise PublishError(f"No publication has the version or date {text!r} (see `poe publications list`)")
+    if len(matches) > 1:
+        raise PublishError(f"{text!r} matches {len(matches)} publications; give more of the date: "
+                           + ", ".join(row["published_at"] for row in matches))
+    version: str = matches[0]["version"]
+    return version
+
+
 @dataclass
 class RollbackResult:
     restored: list[str] = field(default_factory=list)

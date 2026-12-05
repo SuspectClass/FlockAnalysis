@@ -69,7 +69,8 @@ def test_versions_and_rollback(project, capsys, tmp_path):
     capsys.readouterr()
     assert run(project, "list") == 0
     listing = capsys.readouterr().out.splitlines()
-    assert [line.split()[0] for line in listing] == ["v2", "v1"]
+    assert [line.split()[-1] for line in listing] == ["v2", "v1"]
+    assert listing[0].split()[0] > listing[1].split()[0]  # the date comes first, newest first
     assert run(project) == 0  # no subcommand lists too
     assert capsys.readouterr().out.splitlines() == listing
 
@@ -79,6 +80,25 @@ def test_versions_and_rollback(project, capsys, tmp_path):
     assert run(project, "list") == 0
     assert "restored from v1" in capsys.readouterr().out
     assert run(project, "verify") == 0
+
+
+def test_a_publication_can_be_named_by_its_date_and_time(project, capsys, tmp_path):
+    run(project, "push")
+    make_folder(tmp_path / "exports" / "demo", {REPORT: b"report v2", TABLE: b"a\t1\n"})
+    run(project, "push")
+    capsys.readouterr()
+    run(project, "list")
+    first_date = capsys.readouterr().out.splitlines()[1].split()[0]  # when v1 was published
+
+    assert run(project, "rollback", first_date) == 0
+    assert "back to v1" in capsys.readouterr().out
+    assert run(project, "pull", "--version", first_date, "--to", str(tmp_path / "old")) == 0
+    assert (tmp_path / "old" / REPORT).read_bytes() == b"report"
+
+    assert run(project, "rollback", "2") == 1  # the start of every date: more than one publication
+    assert "matches 3 publications" in capsys.readouterr().err
+    assert run(project, "rollback", "1999-01-01") == 1
+    assert "No publication has the version or date '1999-01-01'" in capsys.readouterr().err
 
 
 def test_a_new_location_gets_a_fresh_folder_each_push_and_pull_takes_the_newest(project, monkeypatch, capsys, tmp_path):

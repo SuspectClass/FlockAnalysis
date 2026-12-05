@@ -5,7 +5,7 @@
     poe publications pull --from official --to ../pulled/novi-analysis
     poe publications list --at official            # its publications, newest first (also the default)
     poe publications verify --at official          # check it against its publication.json
-    poe publications rollback v2 --at official
+    poe publications rollback v2 --at official     # a version from `list`, or the start of its date and time
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ from pathlib import Path
 from ..config import CODE_DIR, PROJECT_ROOT
 from .base import StorageError
 from .locations import load_locations, open_for_pull, open_for_push, resolve
-from .publication import history, plan_folder, publish, rollback, verify
+from .publication import history, plan_folder, publish, resolve_version, rollback, verify
 from .pull import pull
 
 
@@ -61,13 +61,13 @@ def parser() -> argparse.ArgumentParser:
     pulled = commands.add_parser("pull", help="Fetch a published folder, checked against its publication")
     pulled.add_argument("--from", dest="source", help="Location name, or a folder (default: [storage] default)")
     pulled.add_argument("--to", dest="destination", type=Path, required=True, help="New or empty folder to fill")
-    pulled.add_argument("--version", help="An earlier publication.json version (see `list`)")
+    pulled.add_argument("--version", help="An earlier publication: its version, or its date and time (see `list`)")
     listed = commands.add_parser("list", help="List a location's publications, newest first")
     listed.add_argument("--at", help="Location name, or a folder (default: [storage] default)")
     verified = commands.add_parser("verify", help="Check a location against its publication.json")
     verified.add_argument("--at", help="Location name, or a folder (default: [storage] default)")
     rolled = commands.add_parser("rollback", help="Make a location match an earlier publication")
-    rolled.add_argument("version", help="The publication to restore (see `list`)")
+    rolled.add_argument("version", help="The publication to restore: its version, or its date and time (see `list`)")
     rolled.add_argument("--at", help="Location name, or a folder (default: [storage] default)")
     rolled.add_argument("--pin", action=argparse.BooleanOptionalAction, default=True,
                         help="Keep every restored version from being expired by the host (default: on)")
@@ -112,7 +112,8 @@ def run_push(args, location, project_root, report_id, output_dir, code_dir) -> i
 
 def run_pull(args, location, project_root, report_id) -> int:
     storage, label = open_for_pull(location, project_root, report_id)
-    result = pull(storage, args.destination, version=args.version)
+    version = resolve_version(storage, args.version) if args.version else None
+    result = pull(storage, args.destination, version=version)
     print(f"Pulled {result.files} file(s) ({result.bytes:,} bytes) from {label} into {args.destination}; "
           f"every file matched its published hash.")
     return 0
@@ -122,8 +123,8 @@ def run_list(location, project_root, report_id) -> int:
     storage, _ = open_for_pull(location, project_root, report_id)
     for row in history(storage):
         note = f"  (restored from {row['restored_from']['version']})" if row["restored_from"] else ""
-        print(f"{row['version']:>5}  {row['published_at']}  {row['files']} files  "
-              f"manifest {row['manifest_sha256'][:10]}{note}")
+        print(f"{row['published_at']}  {row['files']} files  manifest {row['manifest_sha256'][:10]}  "
+              f"{row['version']}{note}")
     return 0
 
 
@@ -136,8 +137,9 @@ def run_verify(location, project_root, report_id) -> int:
 
 def run_rollback(args, location, project_root, report_id) -> int:
     storage, label = open_for_pull(location, project_root, report_id, write=True)
-    undone = rollback(storage, args.version, pin=args.pin)
-    print(f"Rolled {label} back to {args.version}: restored {len(undone.restored)} file(s), "
+    version = resolve_version(storage, args.version)
+    undone = rollback(storage, version, pin=args.pin)
+    print(f"Rolled {label} back to {version}: restored {len(undone.restored)} file(s), "
           f"{len(undone.unchanged)} already matched.")
     if undone.orphaned:
         print(f"  left in place but no longer published: {', '.join(undone.orphaned)}")
