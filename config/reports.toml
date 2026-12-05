@@ -38,6 +38,7 @@ keep_newest = 5
 # its own location: `poe execute` then `poe publications push --to official`, and
 # `poe execute --commentary off` then `poe publications push --to official-plain`.
 [storage]
+# data_default = "source-data"   # where `poe data push` and `poe data pull` go; define it under [locations]
 default = "official"
 
 [locations.official]

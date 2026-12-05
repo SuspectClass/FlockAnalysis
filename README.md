@@ -213,6 +213,15 @@ otherwise expires old revisions after about 30 days; `--no-pin` leaves that to D
 in the folder is listed but cannot be read or replaced; Drive can hold two items with one name in a
 folder, and that is an error here.
 
+**Input data.** `poe data push` publishes the report's input files (what its `inputs` patterns match under
+`../data`, at the same relative paths the run manifest names) to a location, and `poe data pull` fetches them
+into a new or empty folder (default `../data`) with every file checked against its sha256. A rerun can then check
+them against a published run's manifest. Name the location in `[storage] data_default` (and define it under
+`[locations]`, in `config/reports.local.toml` if it is a Drive folder), or pass `--to` / `--from`. Data under a
+folder marked `.unredacted` is never published, and a push shows the file count and size and asks first (`--yes`
+skips the question). Republishing uploads only the files that changed, and the location must be updated in place
+(`mode = "update"`).
+
 ## Comparing two runs
 
 `poe compare-exports BASELINE [CANDIDATE]` compares two sealed exports folders, for example a

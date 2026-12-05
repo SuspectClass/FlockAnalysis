@@ -1,0 +1,137 @@
+"""`poe data`: publish the report's input data and fetch it back, checked."""
+
+import json
+
+import pytest
+
+from flock.storage import LocalStorage
+from flock.storage.data import DATA_PUBLICATION, plan_data, publish_data, pull_data
+from flock.storage.data_cli import main
+from flock.storage.base import sha256_hex
+from flock.storage.publication import PublishError
+from tests.test_storage_cli import CONFIG
+
+DATA_CONFIG = CONFIG.replace('[storage]\ndefault = "official"', '[storage]\ndefault = "official"\ndata_default = "source-data"') + """
+[locations.source-data]
+url = "../published/source-data"
+mode = "update"
+"""
+
+
+@pytest.fixture
+def project(tmp_path):
+    code = tmp_path / "code"
+    (code / "config").mkdir(parents=True)
+    (code / "config" / "reports.toml").write_text(DATA_CONFIG)
+    data = tmp_path / "data"
+    data.mkdir()
+    (data / "a.csv").write_text("a,1\n")
+    (data / "b.csv").write_text("b,2\n")
+    (data / "notes.txt").write_text("not an input: no pattern matches it")
+    return code
+
+
+def run(project, *argv):
+    return main(list(argv), code_dir=project, project_root=project)
+
+
+def test_push_publishes_only_the_inputs_and_pull_restores_them_checked(project, capsys, tmp_path):
+    assert run(project, "push", "--yes") == 0
+    out = capsys.readouterr().out
+    assert "Published 2 data file(s)" in out and "2 written, 0 unchanged" in out
+    published = tmp_path / "published" / "source-data"
+    assert sorted(p.name for p in published.iterdir() if p.is_file()) == ["a.csv", "b.csv", DATA_PUBLICATION]
+    record = json.loads((published / DATA_PUBLICATION).read_text())
+    assert {f["path"]: f["sha256"] for f in record["files"]} == {
+        "a.csv": sha256_hex(b"a,1\n"), "b.csv": sha256_hex(b"b,2\n")}
+
+    assert run(project, "pull", "--to", str(tmp_path / "pulled")) == 0
+    assert "every file matched its published hash" in capsys.readouterr().out
+    assert (tmp_path / "pulled" / "a.csv").read_bytes() == b"a,1\n"
+    assert not (tmp_path / "pulled" / "notes.txt").exists()
+
+
+def test_pushing_again_uploads_only_what_changed(project, capsys, tmp_path):
+    run(project, "push", "--yes")
+    capsys.readouterr()
+    run(project, "push", "--yes")
+    assert "0 written, 2 unchanged" in capsys.readouterr().out
+    (tmp_path / "data" / "b.csv").write_text("b,22\n")
+    run(project, "push", "--yes")
+    assert "1 written, 1 unchanged" in capsys.readouterr().out
+    store = LocalStorage(tmp_path / "published" / "source-data")
+    assert [v.id for v in store.versions("b.csv")] == ["v1", "v2"] and [v.id for v in store.versions("a.csv")] == ["v1"]
+
+
+def test_data_under_an_unredacted_folder_is_refused_and_nothing_is_written(project, capsys, tmp_path):
+    (tmp_path / "data" / ".unredacted").write_text("raw data")
+    assert run(project, "push", "--yes") == 1
+    assert "marked .unredacted" in capsys.readouterr().err
+    assert not (tmp_path / "published").exists()
+
+
+def test_without_a_terminal_or_yes_nothing_is_published(project, capsys, tmp_path):
+    assert run(project, "push") == 1  # pytest has no terminal
+    assert "pass --yes" in capsys.readouterr().err
+    assert not (tmp_path / "published").exists()
+
+
+def test_a_confirmation_can_be_given_or_refused(project, monkeypatch, capsys, tmp_path):
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True, raising=False)
+    monkeypatch.setattr("builtins.input", lambda prompt: "n")
+    assert run(project, "push") == 1
+    assert "Nothing was published." in capsys.readouterr().out
+    monkeypatch.setattr("builtins.input", lambda prompt: "y")
+    assert run(project, "push") == 0
+    assert (tmp_path / "published" / "source-data" / "a.csv").is_file()
+
+
+def test_a_pull_that_does_not_check_out_leaves_nothing(project, capsys, tmp_path):
+    run(project, "push", "--yes")
+    (tmp_path / "published" / "source-data" / "b.csv").write_text("tampered\n")
+    capsys.readouterr()
+    assert run(project, "pull", "--to", str(tmp_path / "pulled")) == 1
+    assert "b.csv differs from the data publication" in capsys.readouterr().err
+    assert not (tmp_path / "pulled").exists()
+    assert [p.name for p in tmp_path.iterdir() if p.name.startswith(".pulled")] == []  # no partial folder either
+
+
+def test_a_pull_needs_a_new_or_empty_destination_and_a_publication(project, capsys, tmp_path):
+    assert run(project, "pull", "--to", str(tmp_path / "pulled")) == 1  # nothing published yet
+    assert "Nothing has been published at" in capsys.readouterr().err
+    run(project, "push", "--yes")
+    (tmp_path / "full").mkdir()
+    (tmp_path / "full" / "x").write_text("x")
+    assert run(project, "pull", "--to", str(tmp_path / "full")) == 1
+    assert "new or empty" in capsys.readouterr().err
+    (tmp_path / "empty").mkdir()
+    assert run(project, "pull", "--to", str(tmp_path / "empty")) == 0  # an empty folder is filled
+
+
+def test_the_location_comes_from_data_default_or_the_command_line(project, capsys, tmp_path):
+    assert run(project, "push", "--yes", "--to", "official") == 0  # a named location instead of the default
+    assert (tmp_path / "published" / "official" / "a.csv").is_file()
+    assert run(project, "push", "--yes", "--to", "releases") == 1  # a new folder per push makes no sense for data
+    assert "updated in place" in capsys.readouterr().err
+    (project / "config" / "reports.toml").write_text(CONFIG)  # no data_default configured
+    capsys.readouterr()
+    assert run(project, "push", "--yes") == 1
+    assert "no [storage] data_default" in capsys.readouterr().err
+
+
+def test_no_matching_inputs_is_an_error(tmp_path):
+    with pytest.raises(PublishError, match="match no files"):
+        plan_data(tmp_path, [])
+
+
+def test_a_publication_that_is_unchanged_keeps_its_record(tmp_path):
+    data = tmp_path / "data"
+    data.mkdir()
+    (data / "a.csv").write_text("a,1\n")
+    store = LocalStorage(tmp_path / "loc")
+    files = plan_data(data, [data / "a.csv"])
+    first = publish_data(files, store)
+    second = publish_data(files, store)
+    assert first.changed and not second.changed and second.unchanged == ["a.csv"]
+    assert [v.id for v in store.versions(DATA_PUBLICATION)] == ["v1"]
+    assert pull_data(store, tmp_path / "out").files == 1

@@ -66,6 +66,13 @@ def load_locations(config: Path) -> tuple[dict[str, Location], str | None]:
     return locations, default
 
 
+def storage_setting(config: Path, key: str) -> str | None:
+    """A `[storage]` setting, with `reports.local.toml` overriding the tracked config."""
+    local, base = _read(config.with_name(LOCAL_OVERRIDES)), _read(config)
+    value = (local.get("storage") or {}).get(key) or (base.get("storage") or {}).get(key)
+    return None if value is None else str(value)
+
+
 def resolve(choice: str | None, locations: dict[str, Location], default: str | None) -> Location:
     """A named location, the default one, or a folder given directly (published in place)."""
     if choice is None:
@@ -112,15 +119,16 @@ def snapshot_names(location: Location, project_root: Path, report_id: str) -> li
     return names
 
 
-def open_for_pull(location: Location, project_root: Path, report_id: str, *,
-                  write: bool = False, snapshot: str | None = None) -> tuple[Storage, str]:
+def open_for_pull(location: Location, project_root: Path, report_id: str, *, write: bool = False,
+                  snapshot: str | None = None, record: str = "publication.json") -> tuple[Storage, str]:
     """The storage to read from. A `new` location means its newest snapshot, or `snapshot` by name.
 
     `write` is for a rollback, which changes what it opened: a Drive location then needs a write sign-in.
+    `record` is the file whose presence means something was published there (the data publication has its own).
     """
     backend, ref = _backend(location.url)
     if snapshot is None:
-        storage, label = backend.open_for_pull(ref, location.mode, project_root, report_id, write)
+        storage, label = backend.open_for_pull(ref, location.mode, project_root, report_id, write, record)
     else:
         if snapshot not in snapshot_names(location, project_root, report_id):
             raise LocationError(f"No snapshot {snapshot!r} at {location.name or location.url} "

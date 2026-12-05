@@ -220,7 +220,7 @@ def open_snapshot(ref: str, project_root: Path, name: str, write: bool = False) 
 
 
 def open_for_pull(ref: str, mode: str, project_root: Path, report_id: str,
-                  write: bool = False) -> tuple[Storage, str]:
+                  write: bool = False, record: str = "publication.json") -> tuple[Storage, str]:
     """The folder to read from. A `new` location means its newest snapshot. `write` is unused: only Drive
     needs a different sign-in to change what it opened."""
     if mode == "new":
@@ -229,6 +229,6 @@ def open_for_pull(ref: str, mode: str, project_root: Path, report_id: str,
             raise LocationError(f"No publications of {report_id} under {_folder(ref, project_root)}")
         return open_snapshot(ref, project_root, names[0])
     folder = _folder(ref, project_root)
-    if not (folder / "publication.json").is_file():
+    if not (folder / record).is_file():
         raise LocationError(f"Nothing has been published at {folder}")
     return LocalStorage(folder), str(folder)
