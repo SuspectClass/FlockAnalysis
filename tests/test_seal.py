@@ -37,7 +37,6 @@ ON, OFF = "demo/commentary-on", "demo/commentary-off"
 def environment_matches_the_lock(monkeypatch):
     """These tests are about the manifest, not about the packages installed where they run."""
     monkeypatch.setattr("flock.seal.drift", lambda lock: [])
-    monkeypatch.delenv("NOTEBOOK_PROJECT_ROOT", raising=False)
 
 
 @pytest.fixture

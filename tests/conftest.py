@@ -19,6 +19,17 @@ def _no_inherited_git_environment(monkeypatch):
         monkeypatch.delenv(name)
 
 
+@pytest.fixture(autouse=True)
+def _no_inherited_project_root(monkeypatch):
+    """Keep tests from reading the data of the checkout that is running them.
+
+    A Git worktree sets NOTEBOOK_PROJECT_ROOT to the main checkout so it can use that checkout's
+    data and exports. Left set, it points tests that build their own project at the real data. A
+    test that needs it sets it itself.
+    """
+    monkeypatch.delenv("NOTEBOOK_PROJECT_ROOT", raising=False)
+
+
 @pytest.fixture
 def adapter(tmp_path):
     """A snapshot adapter for a small throwaway project whose one report has two commentary modes."""

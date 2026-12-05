@@ -15,7 +15,6 @@ from tests.test_seal import CONFIG, ON
 def sealed(tmp_path, monkeypatch):
     """A real sealed folder: the seal writes the manifest, not the test."""
     monkeypatch.setattr("flock.seal.drift", lambda lock: [])
-    monkeypatch.delenv("NOTEBOOK_PROJECT_ROOT", raising=False)
     root = tmp_path / "code"
     (root / "config").mkdir(parents=True)
     (root / "config" / "reports.toml").write_text(CONFIG)
