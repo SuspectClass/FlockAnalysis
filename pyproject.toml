@@ -97,9 +97,9 @@ compare-exports = { cmd = "python -m flock.compare", help = "Compare a published
 export = { cmd = "python scripts/export_report.py", help = "Export report files from an executed notebook" }
 verify = { cmd = "python scripts/verify_project_setup.py", help = "Check the local project setup" }
 versions = { cmd = "python scripts/project_tasks.py versions", help = "Show dependency and tool versions" }
-misuse-workflow = { cmd = "python scripts/misuse_workflow.py all", help = "Refresh misuse inputs and article review outputs" }
-prepare-article-review = { cmd = "python scripts/misuse_workflow.py prepare-article-review", help = "Prepare a batch for article review" }
-import-article-review = { cmd = "python scripts/misuse_workflow.py import-article-review", help = "Import reviewed article decisions" }
+ij = { cmd = "python scripts/ij.py", help = "IJ review workflow: ij prepare|import|export --data-dir DIR" }
+prepare-article-review = { cmd = "python scripts/misuse_workflow.py prepare-article-review", help = "Generate the review page for an article batch (--agencies FILE --review-dir DIR --input TSV)" }
+import-article-review = { cmd = "python scripts/misuse_workflow.py import-article-review", help = "Import reviewed decisions for an article batch (--agencies FILE --review-dir DIR --input TSV)" }
 publications = { cmd = "python -m flock.storage.cli", help = "Publish, fetch and manage published runs: publications push|pull|list|verify|rollback (--help)" }
 gdrive-login = { cmd = "python -m flock.storage.gdrive_google", help = "Sign in to Google Drive (once; --write to publish; needs `poetry install --with storage`)" }
 snapshot = { cmd = "python -m flock.template_snapshot.snapshot_cli", help = "Capture, compare, verify, accept, or clean snapshots (poe snapshot help)" }
