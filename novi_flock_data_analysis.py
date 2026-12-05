@@ -684,6 +684,34 @@ report_display.preview_table(
 # %%
 from flock.immigration import read_log_header, sql_condition, tag_rows, write_log_subset, TAG_COLUMNS
 
+# Background for the term list (web research, Dec 2026). We found no published keyword list or
+# coding protocol from any outlet; the tiers below are our own judgment.
+# Read in full:
+# - UW Center for Human Rights, "Leaving the Door Wide Open" (Oct 2025), Washington audits sorted into
+#   front door (direct federal sharing), back door (Border Patrol searches) and side door (local users
+#   with immigration reasons). Example reasons: ICE, immigration, ERO, criminal alien, USBP, "HSI assist".
+#   A "bp" reason turned out to mean Bellevue Police, a false positive. Vague reasons were not counted.
+#   https://jsis.washington.edu/humanrights/2025/10/21/leaving-the-door-wide-open/
+# - EFF, protester-surveillance analysis (Nov 2025): keyword filters over 12M+ searches; about 20% of
+#   reasons were vague ("investigation", "suspect"), so explicit-only counting undercounts. Border Patrol
+#   examples: "assault on agent", "18 usc 111".
+#   https://www.eff.org/deeplinks/2025/11/how-cops-are-using-flock-safetys-alpr-network-surveil-protesters-and-activists
+# - 404 Media, Florida wildlife officers: filtered on "immigration" labels such as
+#   "Immigration (civil/administrative) - I.C.E."; the label alone does not show ICE involvement.
+#   https://www.404media.co/floridas-wildlife-cops-are-searching-thousands-of-flock-cameras-for-ice/
+# - Columbus, Ohio audit (ABC6): 15,577 "possible immigration-related" searches (<0.1%) using ICE,
+#   Border Patrol, Homeland Security, removals, detention and federal immigration statutes; method not given.
+#   https://abc6onyourside.com/news/local/audit-finds-ice-immigration-customs-enforcement-ran-zero-searches-cpd-columbus-police-flock-camera-network-25-years-ohio-traffic-searches-license-plate-reader
+# Seen only in search snippets, not read: ACLU on audit logs (reasons are self-reported, no accuracy check)
+# https://www.aclu.org/news/privacy-technology/police-audit-logs ; 404 Media on Danville reasons
+# https://404media.co/ice-taps-into-nationwide-ai-enabled-camera-network-data-shows ; KUNC on Denver
+# https://www.kunc.org/news/2025-08-10/frequent-immigration-related-searches-of-denver-flock-camera-data-revealed-in-logs ;
+# The 74 on Alvin https://www.the74million.org/?p=1028296
+# Not found: the Cascade PBS article, the Illinois Secretary of State audit, Flock's policy-change documentation.
+# Practices they suggest: report tier 1 as the confident count and tiers 1+2 as the upper bound; sample
+# each tier to measure precision; treat vague/blank reasons as a lower-bound caveat; Flock moved to required
+# offense dropdowns and immigration filtering in late 2025, so counts before and after are not comparable;
+# do not call a search ICE-directed from a keyword alone (the reason field is self-reported).
 IMMIGRATION_CATEGORY_LABELS = ['Immigration (civil/administrative)', 'Immigration (criminal)']
 # name: (tier, regex). Regexes must work in both Python re and DuckDB RE2.
 IMMIGRATION_TERMS = {
