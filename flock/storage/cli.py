@@ -22,7 +22,8 @@ from pathlib import Path
 from ..config import CODE_DIR, PROJECT_ROOT
 from .base import LocationError, StorageError
 from .locations import load_locations, open_for_pull, open_for_push, resolve, snapshot_names
-from .publication import history, plan_folder, publish, resolve_version, rollback, unlisted_files, verify
+from .publication import (MANIFEST, PublishError, history, plan_folder, publish, resolve_version, rollback,
+                          unlisted_files, verify)
 from .pull import pull
 
 
@@ -47,6 +48,18 @@ def report_settings(config: Path, report: str | None) -> tuple[str, str]:
     return chosen[0]["id"], chosen[0]["parameters"]["OUTPUT_DIR"]
 
 
+def default_source(exports: Path) -> Path:
+    """The report's exports folder if it is sealed, else the sealed exports of the newest run beside it."""
+    if (exports / MANIFEST).is_file():
+        return exports
+    runs = exports.parent / "novi-runs"
+    sealed = sorted(runs.glob(f"*/exports/{MANIFEST}"))
+    if not sealed:
+        raise PublishError(f"Nothing sealed to publish: no {MANIFEST} in {exports} or in a run under {runs}; "
+                           "run `poe execute` first")
+    return sealed[-1].parent
+
+
 def parser() -> argparse.ArgumentParser:
     root = argparse.ArgumentParser(prog="publications", description=__doc__,
                                    formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -54,7 +67,8 @@ def parser() -> argparse.ArgumentParser:
     root.add_argument("--report", help="Report id (default: the first report)")
     commands = root.add_subparsers(dest="command")
     push = commands.add_parser("push", help="Publish the sealed exports folder to a location")
-    push.add_argument("--from", dest="source", type=Path, help="Sealed export folder (default: the report's OUTPUT_DIR)")
+    push.add_argument("--from", dest="source", type=Path,
+                      help="Sealed export folder (default: the report's OUTPUT_DIR if sealed, else the newest run)")
     push.add_argument("--to", help="Location name, or a folder (default: [storage] default)")
     push.add_argument("--allow-dirty", action="store_true", help="Publish a run made from an unclean Git tree")
     push.add_argument("--strict", action="store_true", help="Refuse if the folder holds files its manifest does not list")
@@ -107,7 +121,7 @@ def main(argv: list[str] | None = None, *, code_dir: Path = CODE_DIR, project_ro
 
 
 def run_push(args, location, project_root, report_id, output_dir, code_dir) -> int:
-    source = args.source or (project_root / output_dir)
+    source = args.source or default_source(project_root / output_dir)
     plan_folder(source, allow_dirty=args.allow_dirty, strict=args.strict)  # refuse before creating anything
     storage, label = open_for_push(location, project_root, report_id)
     result = publish(source, storage, git_remote=git_remote(code_dir), pin=args.pin,

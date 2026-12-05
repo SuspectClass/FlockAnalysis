@@ -148,8 +148,8 @@ The manifest code is the template's run-manifest feature
 
 ## Publishing and fetching a run
 
-`poe publications push` publishes the sealed exports folder (`../exports/novi-analysis`, or `--from DIR`)
-to a location, and `poe publications pull` fetches a published folder back. Locations are named in
+`poe publications push` publishes the sealed exports folder (`../exports/novi-analysis`, else the newest
+run under `../exports/novi-runs`, or `--from DIR`) to a location, and `poe publications pull` fetches a published folder back. Locations are named in
 `config/reports.toml`: a folder (or a Google Drive folder; other hosts are planned) and a mode.
 
 ```toml

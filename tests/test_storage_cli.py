@@ -1,5 +1,7 @@
 """The publications commands: named locations, history, rollback, errors."""
 
+import shutil
+
 import pytest
 
 from flock.storage import cli, locations
@@ -53,6 +55,22 @@ def test_push_to_the_default_location_then_pull_it_back(project, capsys, tmp_pat
     assert "every file matched its published hash" in capsys.readouterr().out
     assert (tmp_path / "pulled" / REPORT).read_bytes() == (tmp_path / "exports" / "demo" / REPORT).read_bytes()
     assert run(project, "verify") == 0
+
+
+def test_push_without_a_folder_uses_the_exports_if_sealed_else_the_newest_run(project, capsys, tmp_path):
+    runs = tmp_path / "exports" / "novi-runs"
+    make_folder(runs / "20261201T100000Z-aaaa" / "exports", {REPORT: b"older run", TABLE: b"a\t1\n"})
+    make_folder(runs / "20261202T100000Z-bbbb" / "exports", {REPORT: b"newest run", TABLE: b"a\t1\n"})
+    assert run(project, "push") == 0  # the report's own exports are sealed: they win
+    assert "../exports/demo" in capsys.readouterr().out
+
+    shutil.rmtree(tmp_path / "exports" / "demo")
+    assert run(project, "push", "--to", "releases") == 0
+    assert "20261202T100000Z-bbbb" in capsys.readouterr().out
+
+    shutil.rmtree(runs)
+    assert run(project, "push", "--to", "releases") == 1
+    assert "Nothing sealed to publish" in capsys.readouterr().err
 
 
 def test_pushing_again_without_changes_writes_nothing(project, capsys):
