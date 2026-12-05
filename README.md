@@ -12,8 +12,8 @@ is available as a task too: `poetry run poe snapshot help` lists its commands.
 | Open or refresh the notebook | `poetry run poe misuse-workflow` then `poetry run poe notebook` |
 | Run the report and refresh the standard outputs | `poetry run poe execute` |
 | Run it in an isolated directory | `poetry run poe execute-isolated` |
-| Publish the sealed exports | `poetry run poe push --to official` ([details](#publishing-and-fetching-a-run)) |
-| Fetch a published run | `poetry run poe pull --from official --to ../pulled/novi` |
+| Publish the sealed exports | `poetry run poe publications push --to official` ([details](#publishing-and-fetching-a-run)) |
+| Fetch a published run | `poetry run poe publications pull --from official --to ../pulled/novi` |
 | Check lint, types, and unit tests | `poetry run poe check` |
 | Capture and accept a first snapshot | `poetry run poe snapshot capture`, then `poetry run poe snapshot accept` |
 | Compare a new run with the accepted snapshot | `poetry run poe snapshot repeat --open` |
@@ -148,8 +148,8 @@ The manifest code is the template's run-manifest feature
 
 ## Publishing and fetching a run
 
-`poe push` publishes the sealed exports folder (`../exports/novi-analysis`, or `--from DIR`) to a
-location, and `poe pull` fetches a published folder back. Locations are named in
+`poe publications push` publishes the sealed exports folder (`../exports/novi-analysis`, or `--from DIR`)
+to a location, and `poe publications pull` fetches a published folder back. Locations are named in
 `config/reports.toml`: a folder (or a Google Drive folder; other hosts are planned) and a mode.
 
 ```toml
@@ -167,15 +167,15 @@ mode = "new"                         # every push creates <report id>-<time>/ un
 
 `config/reports.local.toml` (not tracked) adds or overrides locations, so personal paths and
 folder ids stay out of the repository. A run makes one version of the report, so publish each
-version to its own location: `poe execute` then `poe push --to official`, and
-`poe execute --commentary off` then `poe push --to official-plain`.
+version to its own location: `poe execute` then `poe publications push --to official`, and
+`poe execute --commentary off` then `poe publications push --to official-plain`.
 
 ```bash
-poetry run poe push                          # the default location
-poetry run poe push --to official --versions # list its publications
-poetry run poe push --to official --verify   # check it against its publication.json
-poetry run poe push --to official --rollback v1
-poetry run poe pull --from official --to ../pulled/novi
+poetry run poe publications push                        # the default location
+poetry run poe publications list --at official          # its publications, newest first
+poetry run poe publications verify --at official        # check it against its publication.json
+poetry run poe publications rollback v1 --at official
+poetry run poe publications pull --from official --to ../pulled/novi
 ```
 
 A push publishes only the files the folder's `manifest.json` lists, and the manifest itself,
@@ -190,11 +190,11 @@ and creating nothing at the location) if:
 Publishing the same content again creates no new versions; an update writes only what changed and
 keeps the same ids, so links stay stable. `publication.json` is written last and records each file's
 version and hash. A rollback restores an earlier publication from the location's version history as
-new versions, never by rewriting history, and changes nothing if a needed version is gone. `poe pull`
+new versions, never by rewriting history, and changes nothing if a needed version is gone. `publications pull`
 checks every file against the publication before writing any of them, into a new or empty folder.
 
 **Google Drive.** A location whose `url` is `gdrive:<folder id>` (or a `drive.google.com/.../folders/<id>`
-link) works like a local folder for `poe push`, `poe pull`, `--versions`, `--verify` and `--rollback`.
+link) works like a local folder for every `poe publications` command.
 Put it in `config/reports.local.toml` so the folder id stays out of the repository. Once, with
 `poetry install --with storage`, save your own OAuth client (type "Desktop app") as
 `~/.config/FlockData/google_client.json` and run `poetry run poe gdrive-login`, which opens a browser to
@@ -231,7 +231,7 @@ Someone who pulls a published run can rerun it from the code and lockfile it nam
 themselves that the outputs are the same, with three commands:
 
 ```bash
-poetry run poe pull --from official --to ../pulled/novi   # the published run
+poetry run poe publications pull --from official --to ../pulled/novi   # the published run
 poetry run poe checkout-run ../pulled/novi                # the commit and lockfile its manifest names
 poetry run poe reproduce ../pulled/novi                   # rerun with its settings, then compare
 ```

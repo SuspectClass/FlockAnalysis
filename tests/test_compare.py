@@ -43,7 +43,7 @@ def docx(created: str, body: str = "same") -> bytes:
 def test_identical_folders_are_identical_and_pulled_extras_are_ignored(tmp_path, adapter):
     one = make_folder(tmp_path / "one")
     two = make_folder(tmp_path / "two", run_id="r2")  # a different run id and time are not a difference
-    (one / "publication.json").write_text("{}")  # what `poe pull` adds
+    (one / "publication.json").write_text("{}")  # what `poe publications pull` adds
     comparison = compare_exports(one, two, adapter=adapter)
     assert comparison.identical and comparison.differences == []
     assert comparison.compared == 3  # report.md, tables/a.tsv, manifest.json

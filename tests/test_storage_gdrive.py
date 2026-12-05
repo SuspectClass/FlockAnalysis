@@ -344,9 +344,9 @@ def test_poe_push_versions_verify_and_rollback_work_on_a_drive_location(project,
     assert "to Google Drive folder" in capsys.readouterr().out
     assert run(project, "push", "--to", target) == 0
     assert "0 written" in capsys.readouterr().out
-    assert run(project, "push", "--to", target, "--verify") == 0
-    assert run(project, "push", "--to", target, "--versions") == 0
-    assert run(project, "push", "--to", target, "--rollback", "r1") == 0
+    assert run(project, "verify", "--at", target) == 0
+    assert run(project, "list", "--at", target) == 0
+    assert run(project, "rollback", "r1", "--at", target) == 0
     assert asked == [True, True, False, False, True]  # only push and rollback ask for write access
 
 

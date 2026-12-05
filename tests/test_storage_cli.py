@@ -1,4 +1,4 @@
-"""The push and pull commands: named locations, history, rollback, errors."""
+"""The publications commands: named locations, history, rollback, errors."""
 
 import pytest
 
@@ -52,7 +52,7 @@ def test_push_to_the_default_location_then_pull_it_back(project, capsys, tmp_pat
     assert run(project, "pull", "--to", str(tmp_path / "pulled")) == 0
     assert "every file matched its published hash" in capsys.readouterr().out
     assert (tmp_path / "pulled" / REPORT).read_bytes() == (tmp_path / "exports" / "demo" / REPORT).read_bytes()
-    assert run(project, "push", "--verify") == 0
+    assert run(project, "verify") == 0
 
 
 def test_pushing_again_without_changes_writes_nothing(project, capsys):
@@ -67,16 +67,18 @@ def test_versions_and_rollback(project, capsys, tmp_path):
     make_folder(tmp_path / "exports" / "demo", {REPORT: b"report v2", TABLE: b"a\t1\n"})
     run(project, "push")
     capsys.readouterr()
-    assert run(project, "push", "--versions") == 0
+    assert run(project, "list") == 0
     listing = capsys.readouterr().out.splitlines()
     assert [line.split()[0] for line in listing] == ["v2", "v1"]
+    assert run(project) == 0  # no subcommand lists too
+    assert capsys.readouterr().out.splitlines() == listing
 
-    assert run(project, "push", "--rollback", "v1") == 0
+    assert run(project, "rollback", "v1") == 0
     assert "back to v1" in capsys.readouterr().out
     assert (tmp_path / "published" / "official" / REPORT).read_bytes() == b"report"
-    assert run(project, "push", "--versions") == 0
+    assert run(project, "list") == 0
     assert "restored from v1" in capsys.readouterr().out
-    assert run(project, "push", "--verify") == 0
+    assert run(project, "verify") == 0
 
 
 def test_a_new_location_gets_a_fresh_folder_each_push_and_pull_takes_the_newest(project, monkeypatch, capsys, tmp_path):
