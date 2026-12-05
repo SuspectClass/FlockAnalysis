@@ -11,8 +11,9 @@ from pathlib import Path
 
 import pandas as pd
 
+from .agency_sources import load_agency_names
 from .agreements import identity
-from .config import BASE_DIR, DATASET_FILES
+from .config import BASE_DIR
 
 CODE_DIR = Path(__file__).resolve().parents[1]
 ARTICLE_REVIEW_STORE = BASE_DIR / "data" / "ij_article_review_overrides.csv"
@@ -76,22 +77,25 @@ def _known_articles(source_file=MISUSE_SOURCE_FILE):
     return urls, incidents
 
 
-def _allowed_agencies():
-    frame = pd.read_csv(DATASET_FILES["shared_networks"], encoding="utf-8-sig", dtype=str).fillna("")
-    outgoing = frame.loc[frame["Networks I'm Sharing"].str.contains("Novi MI PD", regex=False)]
-    allowed = {}
-    for name in outgoing["Organization Name"]:
+def agency_names_by_key(agency_files):
+    """Map each agency key ("STATE|normalized name") to its Flock organization name.
+
+    The names come from the agency list files (see load_agency_names). A name
+    whose state or normalized form cannot be determined is skipped.
+    """
+    names_by_key = {}
+    for name in load_agency_names(agency_files):
         state, key = identity(name)
         if state and key:
-            allowed[f"{state}|{key}"] = name.strip()
-    return allowed
+            names_by_key[f"{state}|{key}"] = name
+    return names_by_key
 
 
-def _validate(rows, *, source_file=MISUSE_SOURCE_FILE):
+def _validate(rows, *, agency_files, source_file=MISUSE_SOURCE_FILE):
     if not rows:
         raise ValueError("Review CSV contains no rows.")
     known_urls, incidents = _known_articles(source_file)
-    allowed = _allowed_agencies()
+    agency_names = agency_names_by_key(agency_files)
     seen = set()
     rows_by_url: dict[str, list[dict[str, str]]] = {}
     for line, source in enumerate(rows, start=2):
@@ -123,17 +127,17 @@ def _validate(rows, *, source_file=MISUSE_SOURCE_FILE):
                 raise ValueError(f"Row {line}: association_id is required.")
             if decision not in DECISIONS:
                 raise ValueError(f"Row {line}: unsupported decision {decision!r}.")
-            if agency_key and agency_key not in allowed:
-                raise ValueError(f"Row {line}: agency key is not in Novi's outward-sharing list: {agency_key}.")
+            if agency_key and agency_key not in agency_names:
+                raise ValueError(f"Row {line}: agency key is not in the agency list: {agency_key}.")
             if decision == "unmatched" and agency_key:
                 raise ValueError(f"Row {line}: unmatched rows must not select an agency key.")
             if decision == "accepted":
                 if not agency_key:
-                    raise ValueError(f"Row {line}: accepted associations require an allowed agency key.")
+                    raise ValueError(f"Row {line}: accepted associations require an agency key from the agency list.")
                 if not row["human_reviewer"].strip():
                     raise ValueError(f"Row {line}: accepted associations require a reviewer.")
             if agency_key:
-                row["agency_label"] = allowed[agency_key]
+                row["agency_label"] = agency_names[agency_key]
         elif kind == "article_correction":
             corrected_url = row["correction_source_url"].strip()
             if corrected_url and not corrected_url.startswith(("https://", "http://")):
@@ -164,10 +168,10 @@ def _validate(rows, *, source_file=MISUSE_SOURCE_FILE):
     return rows_by_url
 
 
-def import_review_csv(path, *, dry_run=False, store_path=ARTICLE_REVIEW_STORE, source_file=MISUSE_SOURCE_FILE):
+def import_review_csv(path, *, agency_files, dry_run=False, store_path=ARTICLE_REVIEW_STORE, source_file=MISUSE_SOURCE_FILE):
     """Validate and merge one exported review CSV into the durable store."""
     incoming = _read_csv(path)
-    by_url = _validate(incoming, source_file=source_file)
+    by_url = _validate(incoming, agency_files=agency_files, source_file=source_file)
     store_path = Path(store_path)
     existing = _read_csv(store_path) if store_path.is_file() else []
     incoming_urls = set(by_url)
@@ -198,10 +202,10 @@ def import_review_csv(path, *, dry_run=False, store_path=ARTICLE_REVIEW_STORE, s
     return {"imported": changed, "unchanged": unchanged, "articles": len(by_url), "path": store_path}
 
 
-def merge_review_into_input(review_csv, source_file, *, backup_dir=None):
+def merge_review_into_input(review_csv, source_file, *, agency_files, backup_dir=None):
     """Merge validated association decisions into an IJ-compatible non-IJ input TSV."""
     source_file = Path(source_file).expanduser().resolve()
-    by_url = _validate(_read_csv(review_csv), source_file=source_file)
+    by_url = _validate(_read_csv(review_csv), agency_files=agency_files, source_file=source_file)
     delimiter = "\t" if source_file.suffix.lower() in {".tsv", ".tab"} else ","
     with source_file.open(encoding="utf-8-sig", newline="") as stream:
         reader = csv.DictReader(stream, delimiter=delimiter)
@@ -268,16 +272,16 @@ def load_review_overrides(store_path=ARTICLE_REVIEW_STORE):
     return grouped
 
 
-def apply_association_overrides(frame, store_path=ARTICLE_REVIEW_STORE):
+def apply_association_overrides(frame, agency_files, store_path=ARTICLE_REVIEW_STORE):
     """Apply explicit URL-level association snapshots to incident rows.
 
     Unreviewed URLs retain the legacy workflow result. URLs present in the durable
-    review store use only accepted, allowed association keys.
+    review store use only accepted association keys found in the agency list.
     """
     grouped = load_review_overrides(store_path)
     if not grouped:
         return frame
-    allowed = _allowed_agencies()
+    agency_names = agency_names_by_key(agency_files)
     output = []
     for url, source_group in frame.groupby("original_source_url", sort=False, dropna=False):
         url = str(url)
@@ -292,8 +296,8 @@ def apply_association_overrides(frame, store_path=ARTICLE_REVIEW_STORE):
             if decision != "accepted":
                 continue
             key = row.get("agency_key", "")
-            if key in allowed:
-                accepted.append((key, allowed[key], row))
+            if key in agency_names:
+                accepted.append((key, agency_names[key], row))
         for incident in source_group.to_dict("records"):
             if not accepted:
                 updated = dict(incident)

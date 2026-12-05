@@ -543,7 +543,7 @@ def apply_article_reviews(results_path=ARTICLE_RESULTS_FILE, match_path=MISUSE_M
     return matches
 
 
-def prepare_analysis_exports(con, output_dir=EXPORTS_DIR, import_agent_reviews=True,
+def prepare_analysis_exports(con, agency_files, output_dir=EXPORTS_DIR, import_agent_reviews=True,
                              min_agent_confidence=0.90):
     """Compute misuse tables outside the notebook and export each as TSV."""
     from .agreements import load_roster
@@ -564,7 +564,7 @@ def prepare_analysis_exports(con, output_dir=EXPORTS_DIR, import_agent_reviews=T
     tables['sharing_snapshot'] = snapshot
     analyze_misuse(con, tables)
     from .article_review import apply_article_corrections, apply_association_overrides
-    joined = apply_association_overrides(tables['misuse_reports_joined'])
+    joined = apply_association_overrides(tables['misuse_reports_joined'], agency_files)
     joined = apply_article_corrections(joined)
     tables['misuse_reports_joined'] = joined
     output_dir = Path(output_dir)
