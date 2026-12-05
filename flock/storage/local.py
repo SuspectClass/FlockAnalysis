@@ -205,17 +205,30 @@ def open_for_push(ref: str, mode: str, project_root: Path, new_folder: str) -> t
     return LocalStorage(folder), str(folder)
 
 
+def snapshot_names(ref: str, project_root: Path, report_id: str) -> list[str]:
+    """The snapshot folders of a `new` location (`<report id>-<time>`, once published), newest first."""
+    folder = _folder(ref, project_root)
+    found = sorted(p.name for p in folder.glob(f"{report_id}-*") if (p / "publication.json").is_file()) \
+        if folder.is_dir() else []
+    return found[::-1]
+
+
+def open_snapshot(ref: str, project_root: Path, name: str, write: bool = False) -> tuple[Storage, str]:
+    """The snapshot folder `name` of a `new` location (one that `snapshot_names` listed)."""
+    folder = _folder(ref, project_root) / name
+    return LocalStorage(folder), str(folder)
+
+
 def open_for_pull(ref: str, mode: str, project_root: Path, report_id: str,
                   write: bool = False) -> tuple[Storage, str]:
-    """The folder to read from. A `new` location means its newest publication. `write` is unused: only Drive
+    """The folder to read from. A `new` location means its newest snapshot. `write` is unused: only Drive
     needs a different sign-in to change what it opened."""
-    folder = _folder(ref, project_root)
     if mode == "new":
-        found = sorted(p for p in folder.glob(f"{report_id}-*") if (p / "publication.json").is_file()) \
-            if folder.is_dir() else []
-        if not found:
-            raise LocationError(f"No publications of {report_id} under {folder}")
-        folder = found[-1]
+        names = snapshot_names(ref, project_root, report_id)
+        if not names:
+            raise LocationError(f"No publications of {report_id} under {_folder(ref, project_root)}")
+        return open_snapshot(ref, project_root, names[0])
+    folder = _folder(ref, project_root)
     if not (folder / "publication.json").is_file():
         raise LocationError(f"Nothing has been published at {folder}")
     return LocalStorage(folder), str(folder)

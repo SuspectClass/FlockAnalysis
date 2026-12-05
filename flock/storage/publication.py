@@ -217,6 +217,20 @@ def history(storage: Storage) -> list[dict[str, Any]]:
     return rows
 
 
+def resolve_version(storage: Storage, text: str) -> str:
+    """The publication.json version `text` names: its id, or the start of the date and time it was published."""
+    if text in {version.id for version in storage.versions(PUBLICATION)}:
+        return text
+    matches = [row for row in history(storage) if row["published_at"].startswith(text)]
+    if not matches:
+        raise PublishError(f"No publication has the version or date {text!r} (see `poe publications list`)")
+    if len(matches) > 1:
+        raise PublishError(f"{text!r} matches {len(matches)} publications; give more of the date: "
+                           + ", ".join(row["published_at"] for row in matches))
+    version: str = matches[0]["version"]
+    return version
+
+
 @dataclass
 class RollbackResult:
     restored: list[str] = field(default_factory=list)
@@ -303,3 +317,12 @@ def verify(storage: Storage) -> list[str]:
     if manifest_entry is not None and sha256_hex(storage.read(MANIFEST)) != publication["manifest_sha256"]:
         problems.append(f"{MANIFEST} does not match the publication's manifest_sha256")
     return problems
+
+
+def unlisted_files(storage: Storage) -> list[str]:
+    """Files in the location that its head publication does not list (it still holds them, but they are not published)."""
+    publication = _head_publication(storage)
+    if publication is None:
+        return []
+    listed = {record["path"] for record in publication["files"]} | {PUBLICATION}
+    return sorted(entry.path for entry in storage.entries() if entry.path not in listed)

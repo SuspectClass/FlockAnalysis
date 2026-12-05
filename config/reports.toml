@@ -32,13 +32,13 @@ tsv = "unordered"
 enabled = true
 keep_newest = 5
 
-# Where `poe push` and `poe pull` publish. Relative folders are measured from the project
+# Where `poe publications push` and `poe publications pull` publish. Relative folders are measured from the project
 # root (like ../data). Put personal locations, such as a Google Drive folder id, in
 # config/reports.local.toml, which is not tracked.
 #
 # A run makes one version of the report (commentary on or off), so each version publishes to
-# its own location: `poe execute` then `poe push --to official`, and
-# `poe execute --commentary off` then `poe push --to official-plain`.
+# its own location: `poe execute` then `poe publications push --to official`, and
+# `poe execute --commentary off` then `poe publications push --to official-plain`.
 [storage]
 default = "official"
 

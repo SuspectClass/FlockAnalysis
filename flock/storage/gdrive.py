@@ -220,9 +220,22 @@ def open_for_push(folder_id: str, mode: str, project_root: Path, new_folder: str
     return root, label
 
 
+def snapshot_names(folder_id: str, project_root: Path, report_id: str) -> list[str]:
+    """The snapshot folders of a `new` location (`<report id>-<time>`, once published), newest first."""
+    root = GDriveStorage(connect_client(), folder_id)
+    named = sorted((n for n in root.subfolders() if n.startswith(f"{report_id}-")), reverse=True)
+    return [name for name in named if root.child(name).stat("publication.json") is not None]
+
+
+def open_snapshot(folder_id: str, project_root: Path, name: str, write: bool = False) -> tuple[Storage, str]:
+    """The snapshot folder `name` of a `new` location (one that `snapshot_names` listed)."""
+    root = GDriveStorage(connect_client(write=write), folder_id)
+    return root.child(name), f"Google Drive folder {folder_id}/{name}"
+
+
 def open_for_pull(folder_id: str, mode: str, project_root: Path, report_id: str,
                   write: bool = False) -> tuple[Storage, str]:
-    """The Drive folder to read from. A `new` location means its newest publication.
+    """The Drive folder to read from. A `new` location means its newest snapshot.
 
     `write` is for a rollback, which changes what it opened: it then needs a write sign-in.
     """

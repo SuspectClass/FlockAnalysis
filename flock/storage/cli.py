@@ -1,10 +1,13 @@
-"""`poe push` and `poe pull`: publish a sealed export folder, and fetch one back.
+"""`poe publications`: publish a sealed export folder, fetch one back, and look after a location.
 
-    poe push                          # the default location, from the report's exports
-    poe push --to official            # a named location (see config/reports.toml)
-    poe push --to official --versions # show the location's history
-    poe push --to official --rollback v2
-    poe pull --from official --to ../pulled/novi-analysis
+    poe publications push                          # the default location, from the report's exports
+    poe publications push --to official           # a named location (see config/reports.toml)
+    poe publications pull --from official --to ../pulled/novi-analysis
+    poe publications list --at official            # its publications, newest first (also the default)
+    poe publications snapshots --at releases       # the snapshot folders of a "new" location, newest first
+    poe publications verify --at official          # check it against its publication.json (and note extra files)
+    poe publications verify --at releases --snapshot novi-analysis-20261205T170205Z
+    poe publications rollback v2 --at official     # a version from `list`, or the start of its date and time
 """
 
 from __future__ import annotations
@@ -17,9 +20,10 @@ import tomllib
 from pathlib import Path
 
 from ..config import CODE_DIR, PROJECT_ROOT
-from .base import StorageError
-from .locations import load_locations, open_for_pull, open_for_push, resolve
-from .publication import history, plan_folder, publish, rollback, verify
+from .base import LocationError, StorageError
+from .locations import load_locations, open_for_pull, open_for_push, resolve, snapshot_names
+from .publication import (MANIFEST, PublishError, history, plan_folder, publish, resolve_version, rollback,
+                          unlisted_files, verify)
 from .pull import pull
 
 
@@ -44,18 +48,28 @@ def report_settings(config: Path, report: str | None) -> tuple[str, str]:
     return chosen[0]["id"], chosen[0]["parameters"]["OUTPUT_DIR"]
 
 
+def default_source(exports: Path) -> Path:
+    """The report's exports folder if it is sealed, else the sealed exports of the newest run beside it."""
+    if (exports / MANIFEST).is_file():
+        return exports
+    runs = exports.parent / "novi-runs"
+    sealed = sorted(runs.glob(f"*/exports/{MANIFEST}"))
+    if not sealed:
+        raise PublishError(f"Nothing sealed to publish: no {MANIFEST} in {exports} or in a run under {runs}; "
+                           "run `poe execute` first")
+    return sealed[-1].parent
+
+
 def parser() -> argparse.ArgumentParser:
-    root = argparse.ArgumentParser(prog="storage", description=__doc__,
+    root = argparse.ArgumentParser(prog="publications", description=__doc__,
                                    formatter_class=argparse.RawDescriptionHelpFormatter)
     root.add_argument("--config", type=Path, help="Report config (default: config/reports.toml)")
     root.add_argument("--report", help="Report id (default: the first report)")
-    commands = root.add_subparsers(dest="command", required=True)
-    push = commands.add_parser("push", help="Publish the exports folder, or show or change a location's history")
-    push.add_argument("--from", dest="source", type=Path, help="Sealed export folder (default: the report's OUTPUT_DIR)")
+    commands = root.add_subparsers(dest="command")
+    push = commands.add_parser("push", help="Publish the sealed exports folder to a location")
+    push.add_argument("--from", dest="source", type=Path,
+                      help="Sealed export folder (default: the report's OUTPUT_DIR if sealed, else the newest run)")
     push.add_argument("--to", help="Location name, or a folder (default: [storage] default)")
-    push.add_argument("--versions", action="store_true", help="List the location's publications instead of publishing")
-    push.add_argument("--rollback", metavar="VERSION", help="Make the location match an earlier publication")
-    push.add_argument("--verify", action="store_true", help="Check the location against its publication.json")
     push.add_argument("--allow-dirty", action="store_true", help="Publish a run made from an unclean Git tree")
     push.add_argument("--strict", action="store_true", help="Refuse if the folder holds files its manifest does not list")
     push.add_argument("--pin", action=argparse.BooleanOptionalAction, default=True,
@@ -63,7 +77,21 @@ def parser() -> argparse.ArgumentParser:
     pulled = commands.add_parser("pull", help="Fetch a published folder, checked against its publication")
     pulled.add_argument("--from", dest="source", help="Location name, or a folder (default: [storage] default)")
     pulled.add_argument("--to", dest="destination", type=Path, required=True, help="New or empty folder to fill")
-    pulled.add_argument("--version", help="An earlier publication.json version (see push --versions)")
+    pulled.add_argument("--snapshot", help="A snapshot folder of a `new` location (default: the newest; see `snapshots`)")
+    pulled.add_argument("--version", help="An earlier publication: its version, or its date and time (see `list`)")
+    listed = commands.add_parser("list", help="List a location's publications, newest first")
+    listed.add_argument("--at", help="Location name, or a folder (default: [storage] default)")
+    listed.add_argument("--snapshot", help="A snapshot folder of a `new` location (default: the newest)")
+    snapshots = commands.add_parser("snapshots", help="List the snapshot folders of a `new` location, newest first")
+    snapshots.add_argument("--at", help="Location name, or a folder (default: [storage] default)")
+    verified = commands.add_parser("verify", help="Check a location against its publication.json")
+    verified.add_argument("--at", help="Location name, or a folder (default: [storage] default)")
+    verified.add_argument("--snapshot", help="A snapshot folder of a `new` location (default: the newest)")
+    rolled = commands.add_parser("rollback", help="Make a location match an earlier publication")
+    rolled.add_argument("version", help="The publication to restore: its version, or its date and time (see `list`)")
+    rolled.add_argument("--at", help="Location name, or a folder (default: [storage] default)")
+    rolled.add_argument("--pin", action=argparse.BooleanOptionalAction, default=True,
+                        help="Keep every restored version from being expired by the host (default: on)")
     return root
 
 
@@ -73,36 +101,27 @@ def main(argv: list[str] | None = None, *, code_dir: Path = CODE_DIR, project_ro
     try:
         report_id, output_dir = report_settings(config, args.report)
         locations, default = load_locations(config)
-        if args.command == "pull":
-            return run_pull(args, locations, default, project_root, report_id)
-        return run_push(args, locations, default, project_root, report_id, output_dir, code_dir)
+        command = args.command or "list"  # no subcommand: list the default location
+        if command == "push":
+            return run_push(args, resolve(args.to, locations, default), project_root, report_id, output_dir, code_dir)
+        if command == "pull":
+            return run_pull(args, resolve(args.source, locations, default), project_root, report_id)
+        location = resolve(getattr(args, "at", None), locations, default)
+        if command == "rollback":
+            return run_rollback(args, location, project_root, report_id)
+        if command == "snapshots":
+            return run_snapshots(location, project_root, report_id)
+        snapshot = getattr(args, "snapshot", None)
+        if command == "verify":
+            return run_verify(location, project_root, report_id, snapshot)
+        return run_list(location, project_root, report_id, snapshot)
     except StorageError as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
 
 
-def run_push(args, locations, default, project_root, report_id, output_dir, code_dir) -> int:
-    location = resolve(args.to, locations, default)
-    if args.versions or args.rollback or args.verify:
-        storage, label = open_for_pull(location, project_root, report_id,  # an existing publication
-                                       write=bool(args.rollback))
-        if args.rollback:
-            undone = rollback(storage, args.rollback, pin=args.pin)
-            print(f"Rolled {label} back to {args.rollback}: restored {len(undone.restored)} file(s), "
-                  f"{len(undone.unchanged)} already matched.")
-            if undone.orphaned:
-                print(f"  left in place but no longer published: {', '.join(undone.orphaned)}")
-        if args.verify:
-            problems = verify(storage)
-            print("OK: the location matches its publication." if not problems else "\n".join(problems))
-            return 1 if problems else 0
-        if args.versions:
-            for row in history(storage):
-                note = f"  (restored from {row['restored_from']['version']})" if row["restored_from"] else ""
-                print(f"{row['version']:>5}  {row['published_at']}  {row['files']} files  "
-                      f"manifest {row['manifest_sha256'][:10]}{note}")
-        return 0
-    source = args.source or (project_root / output_dir)
+def run_push(args, location, project_root, report_id, output_dir, code_dir) -> int:
+    source = args.source or default_source(project_root / output_dir)
     plan_folder(source, allow_dirty=args.allow_dirty, strict=args.strict)  # refuse before creating anything
     storage, label = open_for_push(location, project_root, report_id)
     result = publish(source, storage, git_remote=git_remote(code_dir), pin=args.pin,
@@ -115,11 +134,50 @@ def run_push(args, locations, default, project_root, report_id, output_dir, code
     return 0
 
 
-def run_pull(args, locations, default, project_root, report_id) -> int:
-    storage, label = open_for_pull(resolve(args.source, locations, default), project_root, report_id)
-    result = pull(storage, args.destination, version=args.version)
+def run_pull(args, location, project_root, report_id) -> int:
+    storage, label = open_for_pull(location, project_root, report_id, snapshot=args.snapshot)
+    version = resolve_version(storage, args.version) if args.version else None
+    result = pull(storage, args.destination, version=version)
     print(f"Pulled {result.files} file(s) ({result.bytes:,} bytes) from {label} into {args.destination}; "
           f"every file matched its published hash.")
+    return 0
+
+
+def run_snapshots(location, project_root, report_id) -> int:
+    names = snapshot_names(location, project_root, report_id)
+    print("\n".join(names) if names else f"No snapshots of {report_id} at {location.name or location.url}.")
+    return 0
+
+
+def run_list(location, project_root, report_id, snapshot) -> int:
+    storage, _ = open_for_pull(location, project_root, report_id, snapshot=snapshot)
+    for row in history(storage):
+        note = f"  (restored from {row['restored_from']['version']})" if row["restored_from"] else ""
+        print(f"{row['published_at']}  {row['files']} files  manifest {row['manifest_sha256'][:10]}  "
+              f"{row['version']}{note}")
+    return 0
+
+
+def run_verify(location, project_root, report_id, snapshot) -> int:
+    storage, _ = open_for_pull(location, project_root, report_id, snapshot=snapshot)
+    problems = verify(storage)
+    print("OK: the location matches its publication." if not problems else "\n".join(problems))
+    if extra := unlisted_files(storage):
+        print(f"  in the location but not in its publication: {', '.join(extra)}")
+    return 1 if problems else 0
+
+
+def run_rollback(args, location, project_root, report_id) -> int:
+    if location.mode == "new":
+        raise LocationError(f"{location.name or location.url} holds snapshots, which are never changed; "
+                            "roll back a location that is updated in place")
+    storage, label = open_for_pull(location, project_root, report_id, write=True)
+    version = resolve_version(storage, args.version)
+    undone = rollback(storage, version, pin=args.pin)
+    print(f"Rolled {label} back to {version}: restored {len(undone.restored)} file(s), "
+          f"{len(undone.unchanged)} already matched.")
+    if undone.orphaned:
+        print(f"  left in place but no longer published: {', '.join(undone.orphaned)}")
     return 0
 
 

@@ -1,8 +1,8 @@
 """Check that a published run can be reproduced: rerun it from the code and lockfile it names and compare.
 
-    poe pull --from official --to ../pulled/novi     # the published run
-    poe checkout-run ../pulled/novi                  # the commit and lockfile its manifest names
-    poe reproduce ../pulled/novi                     # rerun with its settings, then compare
+    poe publications pull --from official --to ../pulled/novi   # the published run
+    poe checkout-run ../pulled/novi                             # the commit and lockfile its manifest names
+    poe reproduce ../pulled/novi                                # rerun with its settings, then compare
 
 `reproduce` first checks that this checkout is what the manifest says made the run (commit, clean
 tree, lockfile, environment built from it, inputs), because a rerun from anything else proves

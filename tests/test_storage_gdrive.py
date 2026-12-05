@@ -11,7 +11,7 @@ from flock.storage import LocalStorage, NotFound, StorageError, publish
 from flock.storage.base import md5_hex, sha256_hex
 from flock.storage import local
 from flock.storage.gdrive import FOLDER_CONTENT_TYPE, GDriveStorage, parse_url
-from flock.storage.locations import Location, LocationError, open_for_pull, open_for_push
+from flock.storage.locations import Location, LocationError, open_for_pull, open_for_push, snapshot_names
 from flock.storage.publication import history, publish as publish_to, read_publication, rollback, verify
 from flock.storage.pull import pull
 from tests.test_storage_cli import run
@@ -313,6 +313,24 @@ def test_drive_locations(monkeypatch, tmp_path, drive):
     assert label.endswith("/demo-20261201T083000Z") and "demo-20261201T083000Z" in GDriveStorage(drive, top).subfolders()
 
 
+def test_drive_snapshots_are_listed_newest_first_and_opened_by_name(monkeypatch, tmp_path, drive):
+    top = drive.folder("", "releases")
+    monkeypatch.setattr("flock.storage.gdrive.connect_client", lambda write=False: drive)
+    for stamp in ("20261128T120000Z", "20261129T120000Z", "20261130T120000Z"):
+        folder = drive.folder(top, f"demo-{stamp}")
+        if stamp != "20261130T120000Z":  # the newest one is not finished: no publication.json
+            drive.file(folder, "publication.json", json.dumps({"stamp": stamp}).encode())
+    new = Location("gdrive:" + top, "new")
+    assert snapshot_names(new, tmp_path, "demo") == ["demo-20261129T120000Z", "demo-20261128T120000Z"]
+    storage, label = open_for_pull(new, tmp_path, "demo", snapshot="demo-20261128T120000Z")
+    assert label.endswith("/demo-20261128T120000Z") and json.loads(storage.read("publication.json")) == {
+        "stamp": "20261128T120000Z"}
+    with pytest.raises(LocationError, match="No snapshot 'demo-20261130T120000Z'"):
+        open_for_pull(new, tmp_path, "demo", snapshot="demo-20261130T120000Z")
+    with pytest.raises(LocationError, match="not snapshots"):
+        snapshot_names(Location("gdrive:" + top, "update"), tmp_path, "demo")
+
+
 def test_each_host_parses_only_its_own_urls():
     assert parse_url("gdrive:1AbC_d-9") == "1AbC_d-9"
     assert parse_url("https://drive.google.com/drive/folders/1AbC_d-9?usp=sharing") == "1AbC_d-9"
@@ -344,9 +362,9 @@ def test_poe_push_versions_verify_and_rollback_work_on_a_drive_location(project,
     assert "to Google Drive folder" in capsys.readouterr().out
     assert run(project, "push", "--to", target) == 0
     assert "0 written" in capsys.readouterr().out
-    assert run(project, "push", "--to", target, "--verify") == 0
-    assert run(project, "push", "--to", target, "--versions") == 0
-    assert run(project, "push", "--to", target, "--rollback", "r1") == 0
+    assert run(project, "verify", "--at", target) == 0
+    assert run(project, "list", "--at", target) == 0
+    assert run(project, "rollback", "r1", "--at", target) == 0
     assert asked == [True, True, False, False, True]  # only push and rollback ask for write access
 
 

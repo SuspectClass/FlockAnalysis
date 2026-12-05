@@ -3,7 +3,7 @@
     poe compare-exports ../pulled/novi                      # against the newest run under ../exports/novi-runs
     poe compare-exports ../pulled/novi ../exports/novi-runs/<run>/exports --review review.html
 
-Both arguments are sealed exports folders: one a `poe pull` fetched, the other a run's own
+Both arguments are sealed exports folders: one a `poe publications pull` fetched, the other a run's own
 (`poe execute-isolated` leaves one under `exports/` in its run folder). A snapshot compares
 captures, and a sealed folder is one mode's exports, so each is wrapped as a one-mode capture (a
 copy, in a temporary folder) and compared with the same engine: Word and PowerPoint packages by
@@ -32,7 +32,7 @@ from .runner import REPORT_ID, mode_label
 from .template_snapshot.baseline_runner import BaselineRunner
 from .template_snapshot.snapshot_adapter import SnapshotAdapter
 
-NOT_COMPARED = {"publication.json"}  # what `poe pull` adds: it describes a publication, not the run
+NOT_COMPARED = {"publication.json"}  # what `poe publications pull` adds: it describes a publication, not the run
 DEFAULT_RUNS = BASE_DIR / "exports" / "novi-runs"
 
 
