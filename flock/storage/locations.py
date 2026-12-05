@@ -4,7 +4,7 @@
     default = "official"            # used when --to / --from is not given
 
     [locations.official]
-    url = "../published/official"   # a folder, or gdrive:<folder id> (read-only for now)
+    url = "../published/official"   # a folder, or gdrive:<folder id> (a Google Drive folder)
     mode = "update"                 # publish in place, keeping version history
 
     [locations.releases]
@@ -98,8 +98,12 @@ def open_for_push(location: Location, project_root: Path, report_id: str,
     return storage, label
 
 
-def open_for_pull(location: Location, project_root: Path, report_id: str) -> tuple[Storage, str]:
-    """The storage to read from. A `new` location means its newest publication."""
+def open_for_pull(location: Location, project_root: Path, report_id: str, *,
+                  write: bool = False) -> tuple[Storage, str]:
+    """The storage to read from. A `new` location means its newest publication.
+
+    `write` is for a rollback, which changes what it opened: a Drive location then needs a write sign-in.
+    """
     backend, ref = _backend(location.url)
-    storage, label = backend.open_for_pull(ref, location.mode, project_root, report_id)
+    storage, label = backend.open_for_pull(ref, location.mode, project_root, report_id, write)
     return storage, label

@@ -150,7 +150,7 @@ The manifest code is the template's run-manifest feature
 
 `poe push` publishes the sealed exports folder (`../exports/novi-analysis`, or `--from DIR`) to a
 location, and `poe pull` fetches a published folder back. Locations are named in
-`config/reports.toml`: a folder (or a Google Drive folder, to read from; other hosts are planned) and a mode.
+`config/reports.toml`: a folder (or a Google Drive folder; other hosts are planned) and a mode.
 
 ```toml
 [storage]
@@ -193,15 +193,18 @@ version and hash. A rollback restores an earlier publication from the location's
 new versions, never by rewriting history, and changes nothing if a needed version is gone. `poe pull`
 checks every file against the publication before writing any of them, into a new or empty folder.
 
-**Reading from Google Drive.** A location whose `url` is `gdrive:<folder id>` (or a
-`drive.google.com/.../folders/<id>` link) can be pulled from; pushing to Drive is not available yet.
+**Google Drive.** A location whose `url` is `gdrive:<folder id>` (or a `drive.google.com/.../folders/<id>`
+link) works like a local folder for `poe push`, `poe pull`, `--versions`, `--verify` and `--rollback`.
 Put it in `config/reports.local.toml` so the folder id stays out of the repository. Once, with
 `poetry install --with storage`, save your own OAuth client (type "Desktop app") as
 `~/.config/FlockData/google_client.json` and run `poetry run poe gdrive-login`, which opens a browser to
-approve read-only access to Drive and saves a token beside the client file. Then
-`poetry run poe pull --from <location> --to <folder>` works as for a local folder, with the same
-hash checks. A Google Docs file in the folder is listed but cannot be read; Drive can hold two items
-with one name in a folder, and that is an error here.
+approve read-only access and saves a token beside the client file. Publishing needs
+`poetry run poe gdrive-login --write` instead (full Drive access: Google has no narrower permission that
+can update existing files). A push to Drive updates files in place, so each keeps its id and link and gains a
+Drive revision; unchanged files are not uploaded again, and every version is marked keep-forever (Drive
+otherwise expires old revisions after about 30 days; `--no-pin` leaves that to Drive). A Google Docs file
+in the folder is listed but cannot be read or replaced; Drive can hold two items with one name in a
+folder, and that is an error here.
 
 ## Comparing two runs
 

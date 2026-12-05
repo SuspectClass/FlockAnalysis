@@ -84,7 +84,8 @@ def main(argv: list[str] | None = None, *, code_dir: Path = CODE_DIR, project_ro
 def run_push(args, locations, default, project_root, report_id, output_dir, code_dir) -> int:
     location = resolve(args.to, locations, default)
     if args.versions or args.rollback or args.verify:
-        storage, label = open_for_pull(location, project_root, report_id)  # an existing publication
+        storage, label = open_for_pull(location, project_root, report_id,  # an existing publication
+                                       write=bool(args.rollback))
         if args.rollback:
             undone = rollback(storage, args.rollback, pin=args.pin)
             print(f"Rolled {label} back to {args.rollback}: restored {len(undone.restored)} file(s), "

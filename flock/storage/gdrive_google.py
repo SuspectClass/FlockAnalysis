@@ -1,6 +1,7 @@
 """Sign in to Google and connect `GDriveStorage` to the real Drive API.
 
     poe gdrive-login          # once: opens a browser to approve read access to Drive
+    poe gdrive-login --write  # to publish to Drive too (needs full Drive access; sign in again)
 
 Each person supplies their own OAuth client (a "Desktop app" client, downloaded as JSON) at
 `~/.config/FlockData/google_client.json`; the sign-in token is kept beside it in
@@ -11,6 +12,7 @@ Each person supplies their own OAuth client (a "Desktop app" client, downloaded 
 from __future__ import annotations
 
 import argparse
+import mimetypes
 import os
 import re
 import sys
@@ -18,11 +20,14 @@ from pathlib import Path
 from typing import Any
 
 from .base import NotFound, StorageAuthError, StorageError
+from .gdrive import FOLDER_CONTENT_TYPE
 
 CONFIG_DIR = Path("~/.config/FlockData").expanduser()
 CLIENT_FILE = CONFIG_DIR / "google_client.json"
 TOKEN_FILE = CONFIG_DIR / "google_token.json"
 READ_SCOPES = ["https://www.googleapis.com/auth/drive.readonly"]
+WRITE_SCOPE = "https://www.googleapis.com/auth/drive"  # Drive has no narrower scope that can update existing files
+WRITE_SCOPES = [WRITE_SCOPE]
 
 _ID = re.compile(r"[A-Za-z0-9_-]+")
 FILE_FIELDS = "id,name,mimeType,size,md5Checksum,sha256Checksum,headRevisionId"
@@ -57,8 +62,8 @@ def _save(token_file: Path, text: str) -> None:
         stream.write(text)
 
 
-def credentials(token_file: Path = TOKEN_FILE, scopes: list[str] = READ_SCOPES) -> Any:
-    """The saved sign-in, refreshed if it has expired."""
+def credentials(token_file: Path = TOKEN_FILE, write: bool = False) -> Any:
+    """The saved sign-in, refreshed if it has expired. `write` needs the sign-in made with `--write`."""
     _libraries()
     if not token_file.is_file():
         raise StorageAuthError("Not signed in to Google Drive: run `poetry run poe gdrive-login`")
@@ -66,7 +71,9 @@ def credentials(token_file: Path = TOKEN_FILE, scopes: list[str] = READ_SCOPES) 
     from google.auth.transport.requests import Request
     from google.oauth2.credentials import Credentials
 
-    creds = Credentials.from_authorized_user_file(str(token_file), scopes)
+    creds = Credentials.from_authorized_user_file(str(token_file))  # with the scopes it was granted
+    if write and WRITE_SCOPE not in (creds.scopes or []):
+        raise StorageAuthError("This Google sign-in is read-only: run `poetry run poe gdrive-login --write`")
     if not creds.valid:
         try:
             creds.refresh(Request())
@@ -136,10 +143,48 @@ class GDriveClient:
         return bytes(self._execute(self.service.revisions().get_media(
             fileId=file_id, revisionId=revision_id), f"revision {revision_id} of {file_id}"))
 
+    # -- writing -----------------------------------------------------------------
 
-def connect(token_file: Path = TOKEN_FILE, scopes: list[str] = READ_SCOPES) -> GDriveClient:
-    """A Drive API client for the saved sign-in."""
-    creds = credentials(token_file, scopes)
+    def create_folder(self, parent_id: str, name: str) -> dict[str, Any]:
+        body = {"name": name, "mimeType": FOLDER_CONTENT_TYPE, "parents": [self._valid(parent_id)]}
+        item: dict[str, Any] = self._execute(self.service.files().create(
+            body=body, fields=FILE_FIELDS, supportsAllDrives=True), f"folder {name}")
+        return item
+
+    def create_file(self, parent_id: str, name: str, data: bytes, *, keep: bool = False) -> dict[str, Any]:
+        """A new file. With `keep`, its first revision never expires."""
+        item: dict[str, Any] = self._execute(self.service.files().create(
+            body={"name": name, "parents": [self._valid(parent_id)]}, media_body=_media(name, data),
+            fields=FILE_FIELDS, keepRevisionForever=keep, supportsAllDrives=True), f"file {name}")
+        return item
+
+    def update_file(self, file_id: str, name: str, data: bytes, *, keep: bool = False) -> dict[str, Any]:
+        """New content for the file `name`: a new revision, the same id."""
+        item: dict[str, Any] = self._execute(self.service.files().update(
+            fileId=file_id, media_body=_media(name, data), fields=FILE_FIELDS, keepRevisionForever=keep,
+            supportsAllDrives=True), f"file {file_id}")
+        return item
+
+    def keep_revision(self, file_id: str, revision_id: str) -> None:
+        self._execute(self.service.revisions().update(
+            fileId=file_id, revisionId=revision_id, body={"keepForever": True}), f"revision {revision_id} of {file_id}")
+
+    def trash(self, file_id: str) -> None:
+        self._execute(self.service.files().update(
+            fileId=file_id, body={"trashed": True}, supportsAllDrives=True), f"file {file_id}")
+
+
+def _media(name: str, data: bytes) -> Any:
+    """An upload of `data`, typed by the file name's extension."""
+    from googleapiclient.http import MediaInMemoryUpload
+
+    kind = mimetypes.guess_type(name)[0] or "application/octet-stream"
+    return MediaInMemoryUpload(data, mimetype=kind, resumable=False)
+
+
+def connect(token_file: Path = TOKEN_FILE, write: bool = False) -> GDriveClient:
+    """A Drive client for the saved sign-in."""
+    creds = credentials(token_file, write)
     from googleapiclient.discovery import build
 
     return GDriveClient(build("drive", "v3", credentials=creds, cache_discovery=False))
@@ -148,13 +193,16 @@ def connect(token_file: Path = TOKEN_FILE, scopes: list[str] = READ_SCOPES) -> G
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="gdrive-login", description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.parse_args(argv)
+    parser.add_argument("--write", action="store_true",
+                        help="Also allow publishing to Drive (full Drive access instead of read-only)")
+    args = parser.parse_args(argv)
     try:
-        token = login()
+        token = login(scopes=WRITE_SCOPES if args.write else READ_SCOPES)
     except StorageError as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
-    print(f"Signed in. The token is saved at {token}; read access to Drive only.")
+    print(f"Signed in. The token is saved at {token}; "
+          + ("read and write access to Drive." if args.write else "read access to Drive only."))
     return 0
 
 
