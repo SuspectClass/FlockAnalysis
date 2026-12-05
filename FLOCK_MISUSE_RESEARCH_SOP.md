@@ -43,7 +43,7 @@ Relative to that workspace:
 
 - `data/flock-report-pilot/`: first 50 agencies, seed 42.
 - `data/flock-report-batch-100/`: next 100 agencies, seed 43, excluding the first 50.
-- `data/ij-alpr-abuse/ij_alpr_abuse_all.csv`: original local IJ extraction used in the first comparison.
+- `data/ij-alpr-abuse/ij_alpr_abuse_all.csv`: original local IJ extraction used in the first comparison (no longer the live input; see `data/novi/ij/ij_alpr_abuse.csv`). To refresh the IJ data, save the IJ page as HTML and run `scripts/ij_database_to_csv.py --html FILE --out CSV`; see `MISUSE_ARTICLE_REVIEW.md`, "Refreshing the IJ source CSV".
 - `data/agent-article-review/`: original 50-URL export and subsequent narrower review files.
 
 Treat source files and prior research as read-only. Write new work into a new batch directory in an authorized writable location. Do not run the existing IJ importer against agent-discovered articles: it writes IJ overrides and notebook inputs. A separate review-page variation must keep its decisions separate.

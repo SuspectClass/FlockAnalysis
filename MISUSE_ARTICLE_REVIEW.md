@@ -134,6 +134,37 @@ regenerate the matches and corrections files, then rerun the standard report
 workflow to update the report. The review page stamps each decision and correction
 with the reviewer name typed at the top of the page and the time.
 
+## Refreshing the IJ source CSV
+
+IJ publishes no CSV or API, and the page cannot be fetched by script (the
+original `curl` and in-app browser requests returned HTTP 403). The incidents
+are in the page's HTML, so the procedure is manual-then-scripted:
+
+1. Open <https://ij.org/the-ij-database-of-alpr-abuse/> in a browser and save
+   the page as HTML (for example to `~/Downloads/`).
+2. From `code/`, parse it:
+
+   ```bash
+   python scripts/ij_database_to_csv.py \
+     --html "$HOME/Downloads/The IJ Database of ALPR Abuse - Institute for Justice.html" \
+     --out ../data/<project>/ij/ij_alpr_abuse.csv
+   ```
+
+   The script checks the parsed count against the page's own count, requires
+   unique incident IDs, and flags rows whose title date differs from the
+   displayed date or whose date is in the future (`quality_flags`). Source values
+   are not corrected.
+3. Record the capture date in the project's README and keep the previous capture
+   in Google Drive's version history (see "A project's IJ data directory").
+   Compare against the previous file before rerunning the review; new incident
+   IDs are new articles to review.
+
+The raw CSV has no agency-name column, only `location`, `state`, `summary`,
+`source_title`, and the article URL, so agency matching depends on the location
+candidates and the article review below. The Oct 27, 2026 capture (297
+incidents) was produced this way by an earlier Codex-written script that is no
+longer on disk; `scripts/ij_database_to_csv.py` is its replacement.
+
 ## Scope and inputs
 
 - Start with the unique article URLs in
@@ -275,8 +306,8 @@ and evidence. The same threshold decides which agent recommendations `export` ac
 ## The IJ export file
 
 `ij_alpr_abuse.csv` is our own capture of the Institute for Justice's
-database of ALPR abuse, made by scraping https://ij.org/the-ij-database-of-alpr-abuse/
-on the capture date given in the README. It is not an IJ download, and we do not change it:
+database of ALPR abuse, made by parsing a saved copy of https://ij.org/the-ij-database-of-alpr-abuse/
+(see "Refreshing the IJ source CSV") on the capture date given in the README. It is not an IJ download, and we do not change it:
 corrections go in `ij_corrections.csv`. One row per incident.
 
 | Column | Meaning |
