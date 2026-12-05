@@ -182,7 +182,8 @@ poetry run poe publications pull --from releases --snapshot <name> --to ../pulle
 
 `list`, `verify` and `pull` also take `--snapshot <name>` for a `new` location (without it, the newest
 snapshot). `snapshots` and `--snapshot` refuse a location that is updated in place, and `rollback`
-refuses a `new` location, since a snapshot is never changed.
+refuses a `new` location, since a snapshot is never changed. `verify` also names files in the location
+that the publication does not list; they do not make it fail.
 
 A push publishes only the files the folder's `manifest.json` lists, and the manifest itself,
 unchanged, at the same paths. It reads the folder again first and refuses (publishing nothing,

@@ -82,6 +82,18 @@ def test_versions_and_rollback(project, capsys, tmp_path):
     assert run(project, "verify") == 0
 
 
+def test_verify_notes_files_the_publication_does_not_list_without_failing(project, capsys, tmp_path):
+    run(project, "push")
+    capsys.readouterr()
+    assert run(project, "verify") == 0
+    assert "in the location" not in capsys.readouterr().out
+    (tmp_path / "published" / "official" / "notes.txt").write_text("someone's note")
+    assert run(project, "verify") == 0
+    out = capsys.readouterr().out
+    assert out.startswith("OK: the location matches its publication.")
+    assert "in the location but not in its publication: notes.txt" in out
+
+
 def test_a_publication_can_be_named_by_its_date_and_time(project, capsys, tmp_path):
     run(project, "push")
     make_folder(tmp_path / "exports" / "demo", {REPORT: b"report v2", TABLE: b"a\t1\n"})

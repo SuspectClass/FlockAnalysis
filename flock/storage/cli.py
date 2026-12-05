@@ -5,7 +5,7 @@
     poe publications pull --from official --to ../pulled/novi-analysis
     poe publications list --at official            # its publications, newest first (also the default)
     poe publications snapshots --at releases       # the snapshot folders of a "new" location, newest first
-    poe publications verify --at official          # check it against its publication.json
+    poe publications verify --at official          # check it against its publication.json (and note extra files)
     poe publications verify --at releases --snapshot novi-analysis-20261205T170205Z
     poe publications rollback v2 --at official     # a version from `list`, or the start of its date and time
 """
@@ -22,7 +22,7 @@ from pathlib import Path
 from ..config import CODE_DIR, PROJECT_ROOT
 from .base import LocationError, StorageError
 from .locations import load_locations, open_for_pull, open_for_push, resolve, snapshot_names
-from .publication import history, plan_folder, publish, resolve_version, rollback, verify
+from .publication import history, plan_folder, publish, resolve_version, rollback, unlisted_files, verify
 from .pull import pull
 
 
@@ -148,6 +148,8 @@ def run_verify(location, project_root, report_id, snapshot) -> int:
     storage, _ = open_for_pull(location, project_root, report_id, snapshot=snapshot)
     problems = verify(storage)
     print("OK: the location matches its publication." if not problems else "\n".join(problems))
+    if extra := unlisted_files(storage):
+        print(f"  in the location but not in its publication: {', '.join(extra)}")
     return 1 if problems else 0
 
 
