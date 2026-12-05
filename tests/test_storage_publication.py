@@ -11,6 +11,7 @@ from flock.storage import (
     InvalidPath,
     LocalStorage,
     PublishError,
+    Version,
     history,
     publish,
     read_publication,
@@ -291,6 +292,31 @@ def test_a_rollback_that_cannot_complete_changes_nothing(tmp_path):
         rollback(store, "v1", now=Clock())
     assert {e.path: e.version for e in store.entries()} == before
     assert [r["version"] for r in history(store)] == ["v2", "v1"]
+
+
+class Md5Only(LocalStorage):
+    """A location whose old versions report no sha256, like Drive revisions."""
+
+    def versions(self, path):
+        return [Version(v.id, v.created, v.size, {"md5": "not-sha256"}, v.pinned) for v in super().versions(path)]
+
+
+def test_a_rollback_checks_the_content_of_versions_that_report_no_sha256(tmp_path):
+    store = Md5Only(tmp_path / "loc", clock=Clock())
+    first, _ = two_publications(tmp_path, store)
+    rollback(store, "v1", now=Clock())
+    assert store.read(REPORT) == b"report" and store.read(MANIFEST) == (first / MANIFEST).read_bytes()
+    assert verify(store) == []
+
+
+def test_a_rollback_refuses_a_version_whose_content_changed_even_if_it_reports_no_sha256(tmp_path):
+    store = Md5Only(tmp_path / "loc", clock=Clock())
+    two_publications(tmp_path, store)
+    (tmp_path / "loc" / ".versions" / REPORT / "v1").write_bytes(b"changed behind our back")
+    before = {e.path: e.version for e in store.entries()}
+    with pytest.raises(PublishError, match="nothing was changed.*report.md version v1 no longer has the published content"):
+        rollback(store, "v1", now=Clock())
+    assert {e.path: e.version for e in store.entries()} == before
 
 
 def test_verify_reports_drift_from_an_interrupted_publish(folder, store):
