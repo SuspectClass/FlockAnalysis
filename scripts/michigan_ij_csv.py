@@ -5,7 +5,7 @@ One row per (incident, candidate Flock organization). Candidates are the names
 in the agency list file(s): one Flock organization name per line, no header (read
 as TSV, so commas need no quoting). Filter or combine lists
 outside this script, for example with process substitution. The 287(g) roster
-and the Novi audit exports are not used. Existing human decisions from
+and the audit exports are not used. Existing human decisions from
 data/ij_article_review_overrides.csv are attached by article URL and agency key.
 
   poetry run python scripts/michigan_ij_csv.py \\

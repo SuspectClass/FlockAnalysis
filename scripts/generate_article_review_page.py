@@ -13,7 +13,6 @@ CODE = Path(__file__).resolve().parents[1]
 EXPORTS = CODE.parent / "exports/novi-analysis"
 SOURCE = EXPORTS / "misuse_article_review.tsv"
 DETAIL = EXPORTS / "misuse_shared_agency_detail.tsv"
-OUT_DIR = EXPORTS / "reviews"
 TEMPLATE = Path(__file__).with_name("article_review_page.html")
 FIELDS = [
     "schema_version", "original_source_url", "source_title", "incident_ids",
@@ -44,7 +43,8 @@ def main():
     parser.add_argument("--review-name", help="Explicit batch name; defaults to the input filename stem.")
     parser.add_argument("--agencies", type=Path, action="append", required=True, metavar="FILE",
                         help="Agency list: one Flock organization name per line, no header. Repeat for several files.")
-    parser.add_argument("--output-dir", type=Path, default=OUT_DIR)
+    parser.add_argument("--review-dir", type=Path, required=True,
+                        help="Directory for the review page, queue CSV and (for non-IJ batches) the batch store.")
     parser.add_argument("--store", type=Path, help="Optional durable review store to preload.")
     parser.add_argument("--no-store", action="store_true", help="Do not preload a durable store; use the input file only.")
     args = parser.parse_args()
@@ -52,10 +52,10 @@ def main():
     name = args.review_name or source.stem
     if not name or any(ch not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_" for ch in name):
         parser.error("review name may contain only letters, numbers, hyphens, and underscores")
-    output_dir = args.output_dir.resolve()
-    output_dir.mkdir(parents=True, exist_ok=True)
-    out_csv, out_html = output_dir / f"{name}-review-queue.csv", output_dir / f"{name}.html"
-    manifest_path = output_dir / ".review-batches.json"
+    review_dir = args.review_dir.resolve()
+    review_dir.mkdir(parents=True, exist_ok=True)
+    out_csv, out_html = review_dir / f"{name}-review-queue.csv", review_dir / f"{name}.html"
+    manifest_path = review_dir / ".review-batches.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.exists() else {}
     prior_source = manifest.get(name)
     if prior_source and Path(prior_source).resolve() != source:
@@ -82,7 +82,7 @@ def main():
     allow = agency_names_by_key(args.agencies)
 
     store = args.store or (CODE.parent / "data" / "ij_article_review_overrides.csv" if source == SOURCE.resolve()
-                           else CODE.parent / "data" / "article_review_batches" / f"{name}-overrides.csv")
+                           else review_dir / f"{name}-overrides.csv")
     overrides = {} if args.no_store else load_review_overrides(store)
     human_json = {}
     human_corrections = {}

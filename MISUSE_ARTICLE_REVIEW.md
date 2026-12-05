@@ -1,20 +1,20 @@
 # IJ misuse article review procedure
 
 This is the repeatable workflow for deciding whether an IJ ALPR misuse article
-can be linked to an agency in Novi's outward-sharing network. The allowed-agency
-set is the organizations Novi was sharing networks with in
-`../data/novi/SharedNetworks_2026_October_5.csv` (`networks_i_m_sharing`), as
-represented in the derived `misuse_shared_agency_detail.tsv`. Each allowed
-agency is identified by the composite key `(snapshot_state_code,
-snapshot_agency_key)`; its name is a display label, not the identifier. It is not the full
-Flock customer universe, the ICE/287(g) roster, or every agency with a similar
-location. A location-based candidate is a lead, not evidence that the agency was
-involved. The article must support the incident-to-agency link, and that agency
-must be in Novi's outward-sharing set. Otherwise record the article as unmatched
-for this comparison; do not substitute a different allowed agency merely
-because it serves the same location. The current agent recommendations and
-acceptance rules predate this clarified rule and must be audited before they are
-treated as valid links.
+can be linked to an agency on the agency list. The agency list is one or more
+files passed with `--agencies`, each holding one Flock organization name per
+line with no header (read as TSV, first column only). Build it outside this
+workflow, for example by filtering a Flock sharing export to the organizations
+that share with the city being studied. Each allowed agency is identified by the
+composite key `STATE|normalized name`; its name is a display label, not the
+identifier. The agency list is not the full Flock customer universe, the
+ICE/287(g) roster, or every agency with a similar location. A location-based
+candidate is a lead, not evidence that the agency was involved. The article must
+support the incident-to-agency link, and that agency must be on the agency list.
+Otherwise record the article as unmatched for this comparison; do not substitute
+a different allowed agency merely because it serves the same location. The
+current agent recommendations and acceptance rules predate this clarified rule
+and must be audited before they are treated as valid links.
 
 The script `scripts/misuse_workflow.py` owns candidate generation, review-result
 validation/import, analysis-table preparation, and misuse exports. It produces
@@ -25,11 +25,14 @@ history remain outside the notebook. See `EXPORTS.md` for output purposes.
 From `code/`, use these two commands for the article-review phase:
 
 ```bash
-poetry run poe prepare-article-review
-poetry run poe import-article-review "$HOME/Downloads/misuse_article_review-changes.csv"
+poetry run poe prepare-article-review --agencies path/to/agencies.txt --review-dir path/to/review
+poetry run poe import-article-review --agencies path/to/agencies.txt --review-dir path/to/review \\
+  "$HOME/Downloads/misuse_article_review-changes.csv"
 ```
 
-The first refreshes the IJ review data and generates the local page. The second
+`--review-dir` is required: the page, the queue CSV and any non-IJ batch store
+are written there. The first command refreshes the IJ review data and generates
+the local page. The second
 validates the downloaded CSV, applies its decisions and corrections, and
 refreshes the review data and page. The report notebook is not run as part of
 these review commands; run the standard report workflow when you are ready to
@@ -41,7 +44,7 @@ Use the same review interface for article lists from another agent or source.
 The input contract is a tab-separated file with one row per unique article URL,
 using the `misuse_article_review.tsv` column names. Put proposed agencies in
 `reviewed_department`, separated by ` | ` when there is more than one. Each
-proposed agency must resolve to an agency in Novi's outward-sharing roster;
+proposed agency must resolve to an agency on the agency list;
 the generator reports an error if a proposed name does not resolve. Do not add
 `human_review_json` to the input before review.
 
@@ -49,12 +52,13 @@ the generator reports an error if a proposed name does not resolve. Do not add
    modify IJ data:
 
    ```bash
-   poetry run poe prepare-article-review --input "$HOME/path/to/non_ij_misuse_article_review.tsv"
+   poetry run poe prepare-article-review --agencies path/to/agencies.txt --review-dir path/to/review \
+     --input "$HOME/path/to/non_ij_misuse_article_review.tsv"
    ```
 
    The command prints one instruction and then the generated page URL as its
    last line. The page and review queue are written to
-   `../exports/novi-analysis/reviews/`, named from the input basename. Open the
+   `--review-dir`, named from the input basename. Open the
    `.html` page in a browser. If another batch already uses that basename,
    supply a unique `--review-name ...` and use it on both prepare and import.
 
@@ -65,7 +69,8 @@ the generator reports an error if a proposed name does not resolve. Do not add
 3. Import the downloaded CSV against the same input file:
 
    ```bash
-   poetry run poe import-article-review --input "$HOME/path/to/non_ij_misuse_article_review.tsv" \
+   poetry run poe import-article-review --agencies path/to/agencies.txt --review-dir path/to/review \
+     --input "$HOME/path/to/non_ij_misuse_article_review.tsv" \
      "$HOME/Downloads/non_ij_misuse_article_review-changes.csv"
    ```
 
@@ -74,15 +79,16 @@ the generator reports an error if a proposed name does not resolve. Do not add
    its page. Importing one batch does not replace another batch's review data.
 
 4. If the reviewed decisions should replace the agent's original input, add
-   `MERGE_--input 1` to the import command. This is optional and only for non-IJ
+   `--merge-input` to the import command. This is optional and only for non-IJ
    inputs. It backs up the TSV, then atomically adds importer-owned
    `human_review_json` and `human_corrections_json` columns while preserving
    agent fields. The page is regenerated from the merged input. Never use this
    option with the IJ input; the workflow refuses it. For example:
 
    ```bash
-   poetry run poe import-article-review --input "$HOME/path/to/non_ij_misuse_article_review.tsv" \
-     "$HOME/Downloads/non_ij_misuse_article_review-changes.csv" MERGE_--input 1
+   poetry run poe import-article-review --agencies path/to/agencies.txt --review-dir path/to/review \
+     --input "$HOME/path/to/non_ij_misuse_article_review.tsv" \
+     "$HOME/Downloads/non_ij_misuse_article_review-changes.csv" --merge-input
    ```
 
 5. Use the imported decisions or merged file in a later notebook-integration
@@ -91,13 +97,12 @@ the generator reports an error if a proposed name does not resolve. Do not add
 
 ## Local multi-agency review page
 
-Open `../exports/novi-analysis/reviews/misuse_article_review.html` in a
-browser. The default queue is limited to articles with at least one agency in
-Novi's outward-sharing set. Choose **All articles** or **No eligible Novi
-agency** to inspect other articles. Previously saved rows do not change an
+Open `misuse_article_review.html` in the `--review-dir` in a browser. The default
+queue is limited to articles with at least one agency on the agency list. Choose
+**All articles** or **No agency-list candidate** to inspect other articles. Previously saved rows do not change an
 article's allowlist eligibility.
 
-Review one association per supported Novi agency. The agency key is the
+Review one association per supported agency. The agency key is the
 relationship identifier; the label is for display. Mark an article unmatched
 when it does not support a link to an allowed agency. Use the separate
 **Article corrections** form for optional article title/URL corrections and
@@ -141,8 +146,8 @@ For every URL, start a **fresh `gpt-6-luna` agent with low reasoning**. Process
 one article per agent; do not give an agent multiple articles or reuse an
 agent's prior article context.
 
-1. Give the agent the incident summary and metadata, the Novi outward-sharing
-   agencies from the October 5, 2026 snapshot, location-derived candidates, and
+1. Give the agent the incident summary and metadata, the allowed
+   agencies from the agency list, location-derived candidates, and
    source URL. Ask whether the evidence links the incident to one of those
    allowed agencies. It may return more than one supported agency. Return each
    match as a separate agency composite key with its own confidence and concise
@@ -156,8 +161,8 @@ agent's prior article context.
    the article text. If the article cannot be accessed, record that and do not
    imply that the article was reviewed.
 3. Ask for a proposed incident-summary rewrite that names a Flock agency only
-   when the evidence supports linking the incident to an agency in Novi's
-   outward-sharing set. If the article names another agency, record it in
+   when the evidence supports linking the incident to an agency on the
+   agency list. If the article names another agency, record it in
    evidence/context if useful, but classify it as unmatched for this comparison.
    Do not substitute a location candidate.
 4. Save the result before moving to the next URL. This makes each article an
@@ -187,7 +192,7 @@ The lower-level `apply-reviews` command applies agent recommendations using
 the agent-confidence threshold. For current human decisions, use the browser
 page and `poetry run poe import-article-review`. Imported article association snapshots
 override agent acceptance for those URLs: an accepted row enters the notebook
-input when it has a key in Novi's outward-sharing set and a reviewer name.
+input when it has a key on the agency list and a reviewer name.
 Confidence is not required for a human decision. Pending, rejected, and
 unmatched rows do not fall through to automatic agent acceptance.
 
@@ -197,8 +202,8 @@ The review CSV has one row per article–agency association. Repeat article
 context and incident IDs on each row. An article may have multiple association
 rows; an unmatched article has one row with a blank agency key.
 
-- `agency_key`: the exact composite key for one agency in Novi's outward-sharing
-  set. Blank only on an unmatched or unreviewed article row. The agency name is
+- `agency_key`: the exact composite key for one agency on the agency list.
+  Blank only on an unmatched or unreviewed article row. The agency name is
   a display label derived from the key, never a join identifier.
 - `human_decision`: the categorical decision for this article–agency
   association (`pending`, `accepted`, `rejected`, or `unmatched`).
@@ -216,7 +221,7 @@ The agent recommendation file and its TSV summary carry separate fields:
   supported by the review.
 - `agent_model`: record `gpt-6-luna (low)` for traceability.
 - `review_candidate_check`: whether the agency key is a location candidate or
-  another key in Novi's outward-sharing set. An agency outside location
+  another key on the agency list. An agency outside location
   candidates may be considered only when the article supports it.
 - `review_scope_note`: any incident-specific limitation, such as an article
   supporting only one of several records grouped under the same URL.
@@ -229,13 +234,11 @@ contains one.
 
 - Preserve raw incident fields and candidate lists. Store recommendations
   separately; do not overwrite source summaries.
-- Validate every proposed match against Novi's outward-sharing set in the dated
-  snapshot above. A high confidence score cannot make an agency outside that set
-  matchable. A recommendation for an outside agency is unmatched for this
+- Validate every proposed match against the agency list. A high confidence score
+  cannot make an agency outside that list matchable. A recommendation for an outside agency is unmatched for this
   comparison, even if the article names it clearly or it serves the same location.
 - A match outside the location-derived candidate list is permitted only if the
-  agency appears in Novi's outward-sharing set and the article supports the
-  link. Keep it flagged for review; never substitute a different candidate.
+  agency is on the agency list and the article supports the link. Keep it flagged for review; never substitute a different candidate.
 - Inspect ambiguous, low-confidence, inaccessible, and out-of-candidate results
   manually. Only a validated Flock agency match may populate `matched_department`
   and enter the notebook's agency-level joins. Otherwise leave it unmatched.
@@ -255,8 +258,8 @@ contains one.
 > location-derived candidate department names, and
 > (if needed) the linked article. First assess whether the summary supports one
 > candidate. If it does not, fetch and read the article, then reassess. Return
-> a match only to an agency in the supplied Novi outward-sharing set. If the
-> article names an agency outside that set, report the article as
+> a match only to an agency in the supplied agency list. If the
+> article names an agency outside that list, report the article as
 > unmatched; never substitute a location candidate. Do not infer a department
 > from location alone or force a match. Return structured fields:
 > `reviewed_agency_matches` (list of `{agency_key, confidence, evidence}` records; empty means unmatched),
