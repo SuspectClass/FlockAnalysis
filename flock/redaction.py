@@ -143,7 +143,7 @@ REASON_NON_PII_PHRASES = {
     "police investigation", "general search", "ongoing criminal investigation",
     "ongoing investigation", "investigation", "criminal interdiction",
     "interdiction investigation", "traffic investigation", "crash investigation",
-    "traffic stop", "commercial vehicle violation", "suspicious vehicle",
+    "traffic stop", "commercial vehicle violation", "suspicious", "suspicious vehicle",
     "suspect vehicle", "identify suspect vehicle", "identify vehicle",
     "property crime", "property crimes", "crimes against property",
     "crime against person", "crimes against person", "wanted person", "wanted subject",
