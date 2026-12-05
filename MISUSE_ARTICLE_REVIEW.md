@@ -18,9 +18,9 @@ and must be audited before they are treated as valid links.
 
 The script `scripts/novi_misuse_inputs.py` owns candidate generation, review-result
 validation/import, analysis-table preparation, and misuse exports for the Novi
-report. It produces
-`../data/derived/misuse_notebook_input.csv`, the one misuse-specific
-file consumed by the notebook. Candidate lists, recommendations, and review
+report. The notebook reads the IJ export, `ij_flock_matches.csv` and
+`ij_corrections.csv` from `../data/novi/ij/` (see "Shared files" below for how
+the last two are written). Candidate lists, recommendations, and review
 history remain outside the notebook. See `EXPORTS.md` for output purposes.
 The script `scripts/misuse_workflow.py` reviews any other article batch (see
 below) and does not read the Novi logs.
@@ -130,8 +130,9 @@ rows CSV for a portable copy. The single CSV contains `association`,
 `article_correction`, `incident_correction`, and `supplementary_source` row
 types; its Import review CSV button restores those rows into the page. The
 import command above validates the complete file, merges it into
-`../data/novi/ij/ij_article_review_overrides.csv`, and rebuilds the review exports and
-`../data/derived/misuse_notebook_input.csv`. The overrides file is the durable source of truth;
+`../data/novi/ij/ij_article_review_overrides.csv`, and rebuilds the review exports.
+Regenerate the notebook's matches and corrections files afterward (see "Shared
+files"). The overrides file is the durable source of truth;
 imports create a backup under `code/tmp/article-review-backups/`. The notebook
 is not executed automatically. Rerun the standard report workflow after import
 to update the report.
@@ -367,6 +368,21 @@ the incident's state, which avoids this across states.
 | `corrected_value` | Our value. For `supplementary_source` it is the extra source's URL; for `note` it is the note text. |
 | `note` | The reason or supporting source recorded with the correction; for `supplementary_source`, the source's display text. |
 | `reviewer`, `reviewed_at` | Who made the correction and when. The review page does not store these for corrections, so the export stamps every row with `--correction-reviewer` and the time the export ran; it is not the time the correction was made. |
+
+The Novi report reads its copies from `../data/novi/ij/`. The agency list is every
+organization in the sharing snapshot that shares outward, and the agent results file
+is kept beside the other IJ files. Regenerate both files after review decisions
+change (move the previous ones aside first, since existing outputs are not
+overwritten):
+
+```bash
+poetry run python scripts/ij_flock_export.py --data-dir ../data/novi \
+  --agencies <(python3 -c "import csv,sys; [print(r['Organization Name']) for r in csv.DictReader(open(sys.argv[1], encoding='utf-8-sig')) if r[\"Networks I'm Sharing\"].strip()]" ../data/novi/SharedNetworks_2026_October_5.csv) \
+  --agent-results ../data/novi/ij/ij_alpr_abuse_article_review_results.csv \
+  --correction-reviewer reviewer@example.com \
+  --matches-output ../data/novi/ij/ij_flock_matches.csv \
+  --corrections-output ../data/novi/ij/ij_corrections.csv
+```
 
 ## Per-article prompt template
 

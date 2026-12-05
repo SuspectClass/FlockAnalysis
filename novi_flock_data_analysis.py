@@ -110,7 +110,10 @@ AUDIT_SOURCES = {
 }
 SUPPLEMENTAL_AGENCY_SOURCE = INPUT_ROOT / SUPPLEMENTAL_AGENCY_DATA.relative_to(DEFAULT_DATA_DIR)
 ICE_ROSTER_SOURCE = INPUT_ROOT / DEFAULT_ROSTER.relative_to(DEFAULT_DATA_DIR)
-IJ_REVIEW_SOURCE = INPUT_ROOT / 'derived' / 'misuse_notebook_input.csv'
+IJ_DIR = INPUT_ROOT / 'novi' / 'ij'
+IJ_SOURCE = IJ_DIR / 'ij_alpr_abuse_all_2026_10_27.csv'
+IJ_MATCHES_SOURCE = IJ_DIR / 'ij_flock_matches.csv'
+IJ_CORRECTIONS_SOURCE = IJ_DIR / 'ij_corrections.csv'
 FOIA_RECORD_FILES = tuple(sorted((INPUT_ROOT / 'novi' / 'foia').glob('N*.md')))
 if not FOIA_RECORD_FILES:
     raise FileNotFoundError(f'No FOIA records found in {INPUT_ROOT / "novi" / "foia"}')
@@ -172,8 +175,8 @@ from flock.story import (classify_agencies, novi_reason_summary as summarize_nov
                          article_records, misuse_direction_summary,
                          misuse_detail_from_csv, notebook_markdown_template,
                          reconstruct_access)
+from flock.ij_matches import load_ij_matches
 from flock.misuse import load_misuse
-MISUSE_NOTEBOOK_FILE = IJ_REVIEW_SOURCE
 
 logging.basicConfig(level=logging.INFO, format='%(levelname)s: %(message)s')
 logger = logging.getLogger('novi_analysis')
@@ -268,15 +271,16 @@ ice_287g_roster, ice_287g_provenance = load_roster(ICE_ROSTER_SOURCE)
 # The {GUIDE_IJ_CAPTURE} extract of the [Institute for Justice Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/) contains one row per reported incident. We use the incident ID, date, and type to summarize the database and the summaries and linked articles to understand individual incidents.
 
 # %%
-ij_all_incidents, ij_all_incident_provenance = load_misuse(INPUT_ROOT / 'novi' / 'ij' / 'ij_alpr_abuse_all_2026_10_27.csv')
+ij_all_incidents, ij_all_incident_provenance = load_misuse(IJ_SOURCE)
 
 # %% [markdown] tags=["data-methods-guide", "data-methods-source", "report_internal"]
 # **Preparation for agency matching.** We used AI tools to suggest matches between agencies in the linked articles and agencies on {LOCALITY_NAME}’s {GUIDE_SHARING_DATE} outward-sharing list. We accepted suggestions that met a confidence cutoff of 90%. Where we recorded a manual decision, it took precedence. We also recorded corrections where the source article clarified or contradicted the database entry. Appendix B lists the substantive edits in the manual corrections.
 
 # %%
-if not IJ_REVIEW_SOURCE.is_file():
-    raise FileNotFoundError(f'Missing {IJ_REVIEW_SOURCE}. Run `python scripts/novi_misuse_inputs.py prepare --agencies <agency list>` from code/ first.')
-misuse_articles = pd.read_csv(IJ_REVIEW_SOURCE, encoding='utf-8-sig')
+for ij_path in (IJ_MATCHES_SOURCE, IJ_CORRECTIONS_SOURCE):
+    if not ij_path.is_file():
+        raise FileNotFoundError(f'Missing {ij_path}. Run `python scripts/ij_flock_export.py --data-dir ../data/novi --agencies <agency list> ...` from code/ first (see MISUSE_ARTICLE_REVIEW.md).')
+misuse_articles, _ = load_ij_matches(IJ_SOURCE, IJ_MATCHES_SOURCE, IJ_CORRECTIONS_SOURCE)
 
 # %% [markdown] tags=["report_internal"]
 # ## Data Quality Check

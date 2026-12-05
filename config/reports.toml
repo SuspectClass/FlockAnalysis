@@ -7,7 +7,6 @@ input_root = "../data"
 inputs = [
     "novi/**/*",
     "supplemental_agency_data.csv",
-    "derived/misuse_notebook_input.csv",
 ]
 
 [reports.parameters]

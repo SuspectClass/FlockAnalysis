@@ -14,8 +14,9 @@ def synthetic_inputs(root):
     required = [root / path.relative_to(runner.BASE_DIR / 'data') for path in (
         *runner.DATASET_FILES.values(), runner.ROSTER, runner.SUPPLEMENTAL_AGENCY_DATA
     )]
-    required += [root / 'derived' / 'misuse_notebook_input.csv',
-                 root / 'novi' / 'ij' / 'ij_alpr_abuse_all_2026_10_27.csv', root / 'novi' / 'foia' / 'N-example.md']
+    required += [root / 'novi' / 'ij' / name for name in (
+        'ij_alpr_abuse_all_2026_10_27.csv', 'ij_flock_matches.csv', 'ij_corrections.csv')]
+    required += [root / 'novi' / 'foia' / 'N-example.md']
     for path in required:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text('synthetic input')
