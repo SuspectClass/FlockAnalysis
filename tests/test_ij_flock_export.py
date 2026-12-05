@@ -159,3 +159,12 @@ def test_a_notes_only_article_correction_becomes_a_note_row(tmp_path):
     _, corrections = module.build_exports(_reports(), [agencies], [store])
     row = corrections.iloc[0]
     assert (row.scope, row.field, row.corrected_value) == ('article', 'note', 'Search began in 2024.')
+
+
+def test_several_supplementary_sources_for_one_article_keep_their_store_order(tmp_path):
+    agencies = _agencies(tmp_path, 'Adrian MI PD\n')
+    store = _store(tmp_path / 'store.csv', [
+        dict(record_type='supplementary_source', original_source_url='https://a', supplementary_url=f'https://{name}',
+             supplementary_text=name) for name in ('z', 'a', 'm')])
+    _, corrections = module.build_exports(_reports(), [agencies], [store])
+    assert list(corrections.corrected_value) == ['https://z', 'https://a', 'https://m']

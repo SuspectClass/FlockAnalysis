@@ -169,7 +169,7 @@ def build_corrections(reports, by_url, reviewer='', reviewed_at=''):
                 if value:
                     add('incident', incident_id, url, field, incidents[incident_id][original_field], value, note)
     return pd.DataFrame(rows, columns=CORRECTION_COLUMNS).sort_values(
-        ['scope', 'original_source_url', 'incident_id', 'field']).reset_index(drop=True)
+        ['scope', 'original_source_url', 'incident_id', 'field'], kind='stable').reset_index(drop=True)
 
 
 def build_exports(reports, agency_files, store_paths, agent_results=None, min_agent_confidence=0.90,
