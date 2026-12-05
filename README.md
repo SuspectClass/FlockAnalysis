@@ -176,7 +176,13 @@ poetry run poe publications list --at official          # its publications, newe
 poetry run poe publications verify --at official        # check it against its publication.json
 poetry run poe publications rollback v1 --at official    # a version from list, or the start of its date
 poetry run poe publications pull --from official --to ../pulled/novi
+poetry run poe publications snapshots --at releases     # a "new" location's snapshot folders, newest first
+poetry run poe publications pull --from releases --snapshot <name> --to ../pulled/novi
 ```
+
+`list`, `verify` and `pull` also take `--snapshot <name>` for a `new` location (without it, the newest
+snapshot). `snapshots` and `--snapshot` refuse a location that is updated in place, and `rollback`
+refuses a `new` location, since a snapshot is never changed.
 
 A push publishes only the files the folder's `manifest.json` lists, and the manifest itself,
 unchanged, at the same paths. It reads the folder again first and refuses (publishing nothing,

@@ -98,12 +98,32 @@ def open_for_push(location: Location, project_root: Path, report_id: str,
     return storage, label
 
 
+def _require_snapshots(location: Location) -> None:
+    if location.mode != "new":
+        raise LocationError(f"{location.name or location.url} keeps one publication, updated in place, "
+                            "not snapshots (its mode is update)")
+
+
+def snapshot_names(location: Location, project_root: Path, report_id: str) -> list[str]:
+    """The snapshots of a `new` location, newest first."""
+    _require_snapshots(location)
+    backend, ref = _backend(location.url)
+    names: list[str] = backend.snapshot_names(ref, project_root, report_id)
+    return names
+
+
 def open_for_pull(location: Location, project_root: Path, report_id: str, *,
-                  write: bool = False) -> tuple[Storage, str]:
-    """The storage to read from. A `new` location means its newest publication.
+                  write: bool = False, snapshot: str | None = None) -> tuple[Storage, str]:
+    """The storage to read from. A `new` location means its newest snapshot, or `snapshot` by name.
 
     `write` is for a rollback, which changes what it opened: a Drive location then needs a write sign-in.
     """
     backend, ref = _backend(location.url)
-    storage, label = backend.open_for_pull(ref, location.mode, project_root, report_id, write)
+    if snapshot is None:
+        storage, label = backend.open_for_pull(ref, location.mode, project_root, report_id, write)
+    else:
+        if snapshot not in snapshot_names(location, project_root, report_id):
+            raise LocationError(f"No snapshot {snapshot!r} at {location.name or location.url} "
+                                "(see `poe publications snapshots`)")
+        storage, label = backend.open_snapshot(ref, project_root, snapshot, write)
     return storage, label

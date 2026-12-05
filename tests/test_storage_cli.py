@@ -101,6 +101,51 @@ def test_a_publication_can_be_named_by_its_date_and_time(project, capsys, tmp_pa
     assert "No publication has the version or date '1999-01-01'" in capsys.readouterr().err
 
 
+def test_snapshots_are_listed_newest_first_and_can_be_pulled_listed_and_verified_by_name(
+        project, monkeypatch, capsys, tmp_path):
+    names = iter(["demo-20261129T100000Z", "demo-20261129T110000Z"])
+    monkeypatch.setattr(locations, "new_name", lambda report_id, now=None: next(names))
+    run(project, "push", "--to", "releases")
+    make_folder(tmp_path / "exports" / "demo", {REPORT: b"report v2", TABLE: b"a\t1\n"})
+    run(project, "push", "--to", "releases")
+    capsys.readouterr()
+
+    assert run(project, "snapshots", "--at", "releases") == 0
+    assert capsys.readouterr().out.split() == ["demo-20261129T110000Z", "demo-20261129T100000Z"]
+    older = "demo-20261129T100000Z"
+    assert run(project, "pull", "--from", "releases", "--snapshot", older, "--to", str(tmp_path / "older")) == 0
+    assert (tmp_path / "older" / REPORT).read_bytes() == b"report"
+    assert run(project, "pull", "--from", "releases", "--to", str(tmp_path / "newest")) == 0
+    assert (tmp_path / "newest" / REPORT).read_bytes() == b"report v2"
+    capsys.readouterr()
+    assert run(project, "list", "--at", "releases", "--snapshot", older) == 0
+    assert len(capsys.readouterr().out.splitlines()) == 1  # a snapshot holds one publication
+    assert run(project, "verify", "--at", "releases", "--snapshot", older) == 0
+
+
+def test_snapshot_commands_refuse_what_does_not_make_sense(project, monkeypatch, capsys, tmp_path):
+    monkeypatch.setattr(locations, "new_name", lambda report_id, now=None: "demo-20261129T100000Z")
+    run(project, "push", "--to", "releases")
+    run(project, "push")
+    capsys.readouterr()
+
+    assert run(project, "snapshots", "--at", "official") == 1  # updated in place: no snapshots
+    assert "not snapshots" in capsys.readouterr().err
+    assert run(project, "list", "--at", "official", "--snapshot", "demo-20261129T100000Z") == 1
+    assert "not snapshots" in capsys.readouterr().err
+    assert run(project, "verify", "--at", "releases", "--snapshot", "demo-1999") == 1
+    assert "No snapshot 'demo-1999' at releases" in capsys.readouterr().err
+    assert run(project, "rollback", "v1", "--at", "releases") == 1  # a snapshot is never changed
+    assert "never changed" in capsys.readouterr().err
+    assert run(project, "snapshots", "--at", str(tmp_path / "published" / "empty")) == 1  # a folder: updated in place
+    capsys.readouterr()
+
+
+def test_a_new_location_with_no_snapshots_says_so(project, capsys, tmp_path):
+    assert run(project, "snapshots", "--at", "releases") == 0
+    assert "No snapshots of demo at releases" in capsys.readouterr().out
+
+
 def test_a_new_location_gets_a_fresh_folder_each_push_and_pull_takes_the_newest(project, monkeypatch, capsys, tmp_path):
     names = iter(["demo-20261129T100000Z", "demo-20261129T110000Z"])
     monkeypatch.setattr(locations, "new_name", lambda report_id, now=None: next(names))
