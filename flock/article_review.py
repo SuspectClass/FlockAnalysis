@@ -304,7 +304,7 @@ def apply_association_overrides(frame, agency_files, store_path=ARTICLE_REVIEW_S
                 updated["matched_department"] = ""
                 updated["matched_state_code"] = ""
                 updated["matched_agency_key"] = ""
-                updated["review_status"] = "Human-reviewed; no accepted Novi agency association"
+                updated["review_status"] = "Human-reviewed; no accepted agency association"
                 output.append(updated)
             else:
                 for key, label, association in accepted:

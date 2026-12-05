@@ -17,7 +17,7 @@ OUT_DIR = EXPORTS / "reviews"
 TEMPLATE = Path(__file__).with_name("article_review_page.html")
 FIELDS = [
     "schema_version", "original_source_url", "source_title", "incident_ids",
-    "incident_details", "locations", "candidate_names", "has_allowed_novi_agency",
+    "incident_details", "locations", "candidate_names", "in_agency_list",
     "summaries", "association_id", "agency_key", "agency_label",
     "article_named_agency", "association_status", "agent_confidence",
     "agent_evidence", "human_decision", "human_confidence", "human_evidence",
@@ -164,7 +164,7 @@ def main():
                 "incident_details": json.dumps(details, ensure_ascii=False),
                 "locations": article.get("locations", ""),
                 "candidate_names": article.get("candidate_names", ""),
-                "has_allowed_novi_agency": str(has_allowed).lower(),
+                "in_agency_list": str(has_allowed).lower(),
                 "summaries": article.get("summaries", ""),
                 "agent_confidence": article.get("review_confidence", ""),
                 "agent_evidence": article.get("review_evidence", "") or article.get("review_note", ""),
