@@ -430,6 +430,11 @@ michigan_agency_ranking = (
     .sort_values('rows', ascending=False).rename(columns={'rows': 'search_rows'})
 )
 outside_searches_per_novi_search = outside_agency_search_count / novi_search_count
+# Outside agencies that searched Novi's data more often than Novi PD did, same study period.
+outside_agency_label_count = len(outside_agencies)
+agencies_outsearching_novi_count = int((outside_agencies.rows > novi_search_count).sum())
+print(f'{agencies_outsearching_novi_count:,} of {outside_agency_label_count:,} outside agencies searched more than Novi PD '
+      f'({novi_search_count:,} searches)')
 
 # State and county shares use outside-agency searches with an identified state.
 # TODO: Manual review found no Michigan agencies among these unresolved labels.
