@@ -17,6 +17,12 @@ def redactor():
         pytest.skip(f"spaCy model not installed: {exc}")
 
 
+def test_create_replaces_tldextract_with_an_offline_extractor(redactor):
+    import tldextract
+
+    assert isinstance(tldextract.extract, tldextract.TLDExtract)
+
+
 def test_event_reason_masks_dates_and_pii_but_non_reason_dates_are_scoped(redactor):
     text = (
         "DOB: 02/03/1980; John Smith contact john.doe@example.org, "

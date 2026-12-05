@@ -266,7 +266,8 @@ class Redactor:
         # Prevent Presidio's email recognizer from fetching a public suffix list.
         # tldextract exposes a wrapped function here; Presidio accepts the callable
         # extractor instance too. Preserve this offline-only replacement.
-        tldextract.extract = tldextract.TLDExtract(suffix_list_urls=(), cache_dir=None)  # type: ignore[assignment]
+        # setattr, not assignment, so mypy needs no ignore whether or not tldextract is installed.
+        setattr(tldextract, "extract", tldextract.TLDExtract(suffix_list_urls=(), cache_dir=None))
         nlp_engine = NlpEngineProvider(
             nlp_configuration={
                 "nlp_engine_name": "spacy",
