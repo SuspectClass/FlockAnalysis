@@ -29,7 +29,7 @@ from typing import Any
 from ..run_manifest import COMPLETE
 from ..seal import FolderDifferences, absolute_paths, compare_folder
 from ..unredacted import MARKER
-from .base import Entry, Storage, StorageError, normalize_path, sha256_hex
+from .base import Entry, Storage, StorageError, Version, normalize_path, sha256_hex
 
 MANIFEST = "manifest.json"
 PUBLICATION = "publication.json"
@@ -244,7 +244,7 @@ def rollback(storage: Storage, version: str, *, pin: bool = True,
         available = {v.id: v for v in storage.versions(record["path"])} if entry is not None else {}
         if record["version"] not in available:
             problems.append(f"{record['path']} version {record['version']} is no longer available")
-        elif available[record["version"]].hashes.get("sha256", record["sha256"]) != record["sha256"]:
+        elif _version_sha256(storage, record["path"], available[record["version"]]) != record["sha256"]:
             problems.append(f"{record['path']} version {record['version']} no longer has the published content")
         else:
             plan.append(record)
@@ -271,6 +271,11 @@ def rollback(storage: Storage, version: str, *, pin: bool = True,
     keep = {f["path"] for f in files} | {PUBLICATION}
     result.orphaned = sorted(e.path for e in storage.entries() if e.path not in keep)
     return result
+
+
+def _version_sha256(storage: Storage, path: str, version: Version) -> str:
+    """A version's sha256: as reported by the backend, else computed from its content (Drive revisions report md5)."""
+    return version.hashes.get("sha256") or sha256_hex(storage.read(path, version.id))
 
 
 def _head_sha256(storage: Storage, entry: Entry) -> str:
