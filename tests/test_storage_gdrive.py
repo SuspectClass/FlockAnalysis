@@ -1,7 +1,8 @@
-"""Reading a Drive folder as storage, against an in-memory stand-in for the Drive API."""
+"""A Drive folder as storage (read and write), against an in-memory stand-in for the Drive API."""
 
 import hashlib
 import json
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -11,6 +12,7 @@ from flock.storage.base import md5_hex, sha256_hex
 from flock.storage import local
 from flock.storage.gdrive import FOLDER_CONTENT_TYPE, GDriveStorage, parse_url
 from flock.storage.locations import Location, LocationError, open_for_pull, open_for_push
+from flock.storage.publication import history, publish as publish_to, read_publication, rollback, verify
 from flock.storage.pull import pull
 from tests.test_storage_cli import run
 from tests.test_storage_cli import project  # noqa: F401  (a fixture)
@@ -25,9 +27,11 @@ class FakeDrive:
         self.parents: dict[str, str] = {}
         self.revisions: dict[str, list[tuple[dict, bytes]]] = {}
         self.calls = 0
+        self.issued = 0
 
     def _new_id(self) -> str:
-        return f"id{len(self.items) + 1}"
+        self.issued += 1
+        return f"id{self.issued}"
 
     def folder(self, parent: str, name: str) -> str:
         identifier = self._new_id()
@@ -35,12 +39,13 @@ class FakeDrive:
         self.parents[identifier] = parent
         return identifier
 
-    def file(self, parent: str, name: str, data: bytes, mime: str = "application/octet-stream") -> str:
+    def file(self, parent: str, name: str, data: bytes, mime: str = "application/octet-stream",
+             keep: bool = False) -> str:
         identifier = self._new_id()
         self.items[identifier] = {"id": identifier, "name": name, "mimeType": mime}
         self.parents[identifier] = parent
         self.revisions[identifier] = []
-        self.update(identifier, data)
+        self.update(identifier, data, keep=keep)
         return identifier
 
     def update(self, identifier: str, data: bytes, *, keep: bool = False) -> None:
@@ -70,6 +75,24 @@ class FakeDrive:
             if revision["id"] == revision_id:
                 return data
         raise NotFound(f"no revision {revision_id}")
+
+    def create_folder(self, parent_id, name):
+        return dict(self.items[self.folder(parent_id, name)])
+
+    def create_file(self, parent_id, name, data, *, keep=False):
+        return dict(self.items[self.file(parent_id, name, data, keep=keep)])
+
+    def update_file(self, file_id, name, data, *, keep=False):
+        self.update(file_id, data, keep=keep)
+        return dict(self.items[file_id])
+
+    def keep_revision(self, file_id, revision_id):
+        for revision, _ in self.revisions[file_id]:
+            if revision["id"] == revision_id:
+                revision["keepForever"] = True
+
+    def trash(self, file_id):
+        del self.items[file_id], self.parents[file_id]
 
 
 @pytest.fixture
@@ -142,13 +165,100 @@ def test_names_that_cannot_be_paths_are_ignored(drive, root):
     assert [e.path for e in GDriveStorage(drive, root).entries()] == ["notes", "report.md", "tables/a.tsv"]
 
 
-def test_writing_is_not_available_yet(drive, root):
+def test_writing_makes_folders_and_files_and_updates_in_place(drive, root):
     storage = GDriveStorage(drive, root)
-    for action in (lambda: storage.write("x", b"1"), lambda: storage.delete("report.md"),
-                   lambda: storage.pin("report.md", "r1")):
-        with pytest.raises(StorageError, match="read-only"):
-            action()
+    created = storage.write("deep/er/x.txt", b"one")
+    assert created.size == 3 and created.version == "r1" and created.hashes == {"sha256": sha256_hex(b"one"), "md5": md5_hex(b"one")}
+    assert storage.read("deep/er/x.txt") == b"one"
+    updated = storage.write("deep/er/x.txt", b"two", pin=True)
+    assert updated.id == created.id and updated.version == "r2"
+    assert [(v.id, v.pinned) for v in storage.versions("deep/er/x.txt")] == [("r1", False), ("r2", True)]
+    storage.write("deep/er/y.txt", b"y")
+    assert sum(1 for item in drive.items.values() if item["name"] == "deep") == 1  # the folder is reused
+    assert [e.path for e in storage.entries("deep")] == ["deep/er/x.txt", "deep/er/y.txt"]
+
+
+def test_writing_what_cannot_be_written_is_refused(drive, root):
+    storage = GDriveStorage(drive, root)
+    for path, message in (("tables", "is a folder"), ("report.md/inside", "not a folder"),
+                          ("notes", "Google document"), ("a/b/../c", "Invalid storage path")):
+        with pytest.raises(StorageError, match=message):
+            storage.write(path, b"x")
+    drive.file(root, "dup", b"1")
+    drive.file(root, "dup", b"2")
+    with pytest.raises(StorageError, match="2 items named 'dup'"):
+        storage.write("dup", b"3")
     assert storage.read("report.md") == b"v1"
+
+
+def test_pin_keeps_an_old_revision_and_names_a_missing_one(drive, root):
+    storage = GDriveStorage(drive, root)
+    storage.write("report.md", b"v2")
+    storage.pin("report.md", "r1")
+    assert [v.pinned for v in storage.versions("report.md")] == [True, False]
+    with pytest.raises(NotFound):
+        storage.pin("report.md", "r9")
+    with pytest.raises(NotFound):
+        storage.pin("tables", "r1")
+
+
+def test_restore_writes_the_old_content_as_a_new_pinned_head(drive, root):
+    storage = GDriveStorage(drive, root)
+    storage.write("report.md", b"v2")
+    restored = storage.restore("report.md", "r1")
+    assert storage.read("report.md") == b"v1" and restored.version == "r3"
+    assert [v.pinned for v in storage.versions("report.md")] == [False, False, True]
+
+
+def test_delete_removes_a_file_and_refuses_a_folder_or_a_missing_one(drive, root):
+    storage = GDriveStorage(drive, root)
+    storage.delete("report.md")
+    assert storage.stat("report.md") is None
+    with pytest.raises(NotFound):
+        storage.delete("report.md")
+    with pytest.raises(StorageError, match="is a folder"):
+        storage.delete("tables")
+    assert storage.stat("tables/a.tsv") is not None
+
+
+def test_a_new_folder_is_made_once(drive, root):
+    storage = GDriveStorage(drive, root)
+    child = storage.make_child("demo-1")
+    child.write("x", b"1")
+    assert storage.subfolders() == ["demo-1", "tables"] and storage.read("demo-1/x") == b"1"
+    with pytest.raises(StorageError, match="already there"):
+        storage.make_child("demo-1")
+
+
+def revision_counts(drive: FakeDrive) -> dict[str, int]:
+    return {drive.items[i]["name"]: len(history) for i, history in drive.revisions.items()}
+
+
+def test_publishing_to_drive_creates_no_revisions_for_unchanged_files_and_can_roll_back(tmp_path, drive):
+    top = drive.folder("", "official")
+    storage = GDriveStorage(drive, top)
+    source = tmp_path / "source"
+    make_folder(source)
+    first = publish_to(source, storage, now=Clock())
+    assert sorted(first.written) == ["manifest.json", REPORT, TABLE] and first.changed
+    assert set(revision_counts(drive).values()) == {1}
+    assert all(v.pinned for path in (REPORT, TABLE, "publication.json") for v in storage.versions(path))
+
+    again = publish_to(source, storage, now=Clock())
+    assert again.written == [] and not again.changed
+    assert set(revision_counts(drive).values()) == {1}  # nothing was re-uploaded
+
+    make_folder(source, {REPORT: b"report 2", TABLE: b"a\t1\n"})
+    second = publish_to(source, storage, now=Clock())
+    assert sorted(second.written) == ["manifest.json", REPORT] and second.unchanged == [TABLE]
+    assert [row["files"] for row in history(storage)] == [3, 3]
+    assert verify(storage) == []
+
+    undone = rollback(storage, "r1", now=Clock())
+    assert undone.restored == ["manifest.json", REPORT] and storage.read(REPORT) == b"report"
+    assert read_publication(storage)["restored_from"]["version"] == "r1" and verify(storage) == []
+    pull(storage, tmp_path / "pulled")
+    assert (tmp_path / "pulled" / REPORT).read_bytes() == b"report"
 
 
 def mirror(source: Path, drive: FakeDrive, parent: str) -> None:
@@ -182,7 +292,7 @@ def test_a_publication_pulls_from_drive_and_is_checked_against_its_sha256(tmp_pa
 
 def test_drive_locations(monkeypatch, tmp_path, drive):
     top = drive.folder("", "releases")
-    monkeypatch.setattr("flock.storage.gdrive.connect_client", lambda: drive)
+    monkeypatch.setattr("flock.storage.gdrive.connect_client", lambda write=False: drive)
     update = Location("gdrive:" + top, "update")
     with pytest.raises(LocationError, match="Nothing has been published"):
         open_for_pull(update, tmp_path, "demo")
@@ -197,8 +307,10 @@ def test_drive_locations(monkeypatch, tmp_path, drive):
     storage, label = open_for_pull(new, tmp_path, "demo")
     assert label.endswith("/demo-20261129T120000Z") and json.loads(storage.read("publication.json")) == {
         "stamp": "20261129T120000Z"}
-    with pytest.raises(LocationError, match="not available yet"):
-        open_for_push(update, tmp_path, "demo")
+    storage, label = open_for_push(update, tmp_path, "demo")
+    assert label == f"Google Drive folder {top}" and storage.folder_id == top
+    storage, label = open_for_push(new, tmp_path, "demo", datetime(2026, 12, 1, 8, 30, tzinfo=timezone.utc))
+    assert label.endswith("/demo-20261201T083000Z") and "demo-20261201T083000Z" in GDriveStorage(drive, top).subfolders()
 
 
 def test_each_host_parses_only_its_own_urls():
@@ -215,14 +327,27 @@ def test_poe_pull_reads_a_drive_location(project, monkeypatch, capsys, tmp_path,
     run(project, "push")  # a local publication to mirror into the fake Drive
     top = drive.folder("", "official")
     mirror(tmp_path / "published" / "official", drive, top)
-    monkeypatch.setattr("flock.storage.gdrive.connect_client", lambda: drive)
+    monkeypatch.setattr("flock.storage.gdrive.connect_client", lambda write=False: drive)
     capsys.readouterr()
     assert run(project, "pull", "--from", f"gdrive:{top}", "--to", str(tmp_path / "pulled")) == 0
     out = capsys.readouterr().out
     assert "Google Drive folder" in out and "every file matched its published hash" in out
     assert (tmp_path / "pulled" / TABLE).is_file()
-    assert run(project, "push", "--to", f"gdrive:{top}") == 1
-    assert "not available yet" in capsys.readouterr().err
+
+
+def test_poe_push_versions_verify_and_rollback_work_on_a_drive_location(project, monkeypatch, capsys, drive):  # noqa: F811
+    asked = []
+    monkeypatch.setattr("flock.storage.gdrive.connect_client", lambda write=False: asked.append(write) or drive)
+    top = drive.folder("", "official")
+    target = f"gdrive:{top}"
+    assert run(project, "push", "--to", target) == 0
+    assert "to Google Drive folder" in capsys.readouterr().out
+    assert run(project, "push", "--to", target) == 0
+    assert "0 written" in capsys.readouterr().out
+    assert run(project, "push", "--to", target, "--verify") == 0
+    assert run(project, "push", "--to", target, "--versions") == 0
+    assert run(project, "push", "--to", target, "--rollback", "r1") == 0
+    assert asked == [True, True, False, False, True]  # only push and rollback ask for write access
 
 
 class Request:
@@ -302,3 +427,57 @@ def test_not_being_signed_in_says_how_to_sign_in(tmp_path):
         credentials(tmp_path / "no_token.json")
     with pytest.raises(StorageAuthError, match="Desktop app"):
         login(tmp_path / "no_client.json", tmp_path / "token.json")
+
+
+def test_the_google_adapter_uploads_updates_pins_and_trashes():
+    pytest.importorskip("googleapiclient")
+    from flock.storage.gdrive_google import GDriveClient
+
+    class Writer(FakeService):
+        def create(self, **kwargs):
+            self.calls.append(("create", kwargs))
+            return Request({"id": "new", "name": kwargs["body"]["name"]})
+
+        def update(self, **kwargs):
+            self.calls.append(("update", kwargs))
+            return Request({"id": kwargs["fileId"]})
+
+    service = Writer()
+    api = GDriveClient(service)
+    assert api.create_folder("parent_1", "tables")["id"] == "new"
+    assert api.create_file("parent_1", "a.tsv", b"a\t1\n", keep=True)["name"] == "a.tsv"
+    assert api.update_file("file9", "a.tsv", b"new", keep=False)["id"] == "file9"
+    api.keep_revision("file9", "r2")
+    api.trash("file9")
+    (_, folder), (_, created), (_, updated), (_, kept), (_, trashed) = service.calls
+    assert folder["body"] == {"name": "tables", "mimeType": FOLDER_CONTENT_TYPE, "parents": ["parent_1"]}
+    assert created["body"] == {"name": "a.tsv", "parents": ["parent_1"]} and created["keepRevisionForever"] is True
+    assert created["media_body"].getbytes(0, 99) == b"a\t1\n"
+    assert updated["fileId"] == "file9" and updated["keepRevisionForever"] is False
+    assert updated["media_body"].mimetype() == created["media_body"].mimetype() == "text/tab-separated-values"
+    assert kept["body"] == {"keepForever": True} and kept["revisionId"] == "r2"
+    assert trashed["body"] == {"trashed": True}
+    for call in (folder, created, updated, trashed):
+        assert call["supportsAllDrives"] is True
+    with pytest.raises(StorageError, match="Not a Drive folder id"):
+        api.create_file("x' or '", "a", b"")
+
+
+def test_publishing_needs_a_sign_in_made_with_write_access(tmp_path):
+    pytest.importorskip("googleapiclient")
+    from google.oauth2.credentials import Credentials
+
+    from flock.storage.base import StorageAuthError
+    from flock.storage.gdrive_google import READ_SCOPES, WRITE_SCOPES, credentials
+
+    def sign_in(scopes):
+        token = tmp_path / "token.json"
+        token.write_text(Credentials(token="t", refresh_token="r", client_id="c", client_secret="s",
+                                     token_uri="https://example.org/token", scopes=scopes,
+                                     expiry=datetime(2099, 1, 1)).to_json())
+        return token
+
+    assert credentials(sign_in(WRITE_SCOPES), write=True).scopes == WRITE_SCOPES
+    assert credentials(sign_in(READ_SCOPES)).scopes == READ_SCOPES
+    with pytest.raises(StorageAuthError, match="gdrive-login --write"):
+        credentials(sign_in(READ_SCOPES), write=True)

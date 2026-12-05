@@ -50,16 +50,25 @@ def _entry(path: str, item: dict[str, Any]) -> Entry:
 class GDriveStorage(Storage):
     """The files under one Drive folder."""
 
-    capabilities = frozenset({"versioning", "stable_ids"})
+    capabilities = frozenset({"versioning", "stable_ids", "write"})
 
     def __init__(self, client: GDriveClient, folder_id: str):
         self.client = client
         self.folder_id = folder_id
+        self._folders: dict[str, str] = {}  # folder ids found or made by `write`, by path
 
     # -- finding things ----------------------------------------------------------
 
     def _children(self, folder_id: str) -> list[dict[str, Any]]:
         return [item for item in self.client.list_children(folder_id) if _usable(item["name"])]
+
+    def _child_named(self, folder_id: str, name: str, where: str) -> dict[str, Any] | None:
+        """The item called `name` in the folder; None if there is none. Drive allows several, which is an error."""
+        matches = [child for child in self._children(folder_id) if child["name"] == name]
+        if len(matches) > 1:
+            raise StorageError(f"Drive has {len(matches)} items named {name!r} in one folder (in {where}); "
+                               "rename or remove the extra ones")
+        return matches[0] if matches else None
 
     def _item_at_path(self, path: str) -> dict[str, Any]:
         """The Drive item at `path`; NotFound if there is none, StorageError if the name is ambiguous."""
@@ -67,13 +76,10 @@ class GDriveStorage(Storage):
         for name in normalize_path(path).split("/"):
             if item["mimeType"] != FOLDER_CONTENT_TYPE:
                 raise NotFound(f"Not found in Drive: {path}")
-            matches = [child for child in self._children(folder_id) if child["name"] == name]
-            if not matches:
+            child = self._child_named(folder_id, name, path)
+            if child is None:
                 raise NotFound(f"Not found in Drive: {path}")
-            if len(matches) > 1:
-                raise StorageError(f"Drive has {len(matches)} items named {name!r} in one folder (in {path}); "
-                                   "rename or remove the extra ones")
-            item = matches[0]
+            item = child
             folder_id = item["id"]
         return item
 
@@ -122,20 +128,64 @@ class GDriveStorage(Storage):
                         {"md5": r["md5Checksum"]} if r.get("md5Checksum") else {}, bool(r.get("keepForever")))
                 for r in revisions]
 
+    def _find_or_create_folder(self, directory: str) -> str:
+        """The id of the folder at `directory` ("" is the root), making any that are missing."""
+        if not directory:
+            return self.folder_id
+        if directory not in self._folders:
+            parent, _, name = directory.rpartition("/")
+            parent_id = self._find_or_create_folder(parent)
+            existing = self._child_named(parent_id, name, directory)
+            if existing is not None and existing["mimeType"] != FOLDER_CONTENT_TYPE:
+                raise StorageError(f"Cannot write under {directory}: it is a file in Drive, not a folder")
+            made = existing if existing is not None else self.client.create_folder(parent_id, name)
+            self._folders[directory] = str(made["id"])
+        return self._folders[directory]
+
     def write(self, path: str, data: bytes, *, pin: bool = False) -> Entry:
-        raise StorageError("Writing to Google Drive is not available yet; Drive locations are read-only")
+        """Create the file (and any folders above it), or update it in place: same id, a new revision."""
+        path = normalize_path(path)
+        directory, _, name = path.rpartition("/")
+        if not _usable(name):
+            raise StorageError(f"Cannot use {name!r} as a Drive file name")
+        try:
+            item = self._item_at_path(path)
+        except NotFound:
+            created = self.client.create_file(self._find_or_create_folder(directory), name, data, keep=pin)
+            return _entry(path, created)
+        if item["mimeType"] == FOLDER_CONTENT_TYPE:
+            raise StorageError(f"{path} is a folder in Drive, not a file")
+        if item["mimeType"].startswith(GOOGLE_NATIVE_APP_PREFIX):
+            raise StorageError(f"{path} is a Google document, which cannot be overwritten with file content")
+        return _entry(path, self.client.update_file(item["id"], name, data, keep=pin))
 
     def delete(self, path: str) -> None:
-        raise StorageError("Deleting from Google Drive is not available yet; Drive locations are read-only")
+        """Move the file to Drive's trash, where its owner can still recover it."""
+        item = self._item_at_path(path)
+        if item["mimeType"] == FOLDER_CONTENT_TYPE:
+            raise StorageError(f"{path} is a folder; only files can be deleted")
+        self.client.trash(item["id"])
 
     def pin(self, path: str, version: str) -> None:
-        raise StorageError("Pinning a Drive revision is not available yet; Drive locations are read-only")
+        """Keep a revision forever; Drive otherwise expires old revisions after about 30 days."""
+        item = self._item_at_path(path)
+        if item["mimeType"] == FOLDER_CONTENT_TYPE:
+            raise NotFound(f"A folder, not a file: {path}")
+        if version not in {r["id"] for r in self.client.list_revisions(item["id"])}:
+            raise NotFound(f"{path} version {version}")
+        self.client.keep_revision(item["id"], version)
 
     # -- folders (for a location that makes a new folder per publication) --------
 
     def subfolders(self) -> list[str]:
         """Names of the folders directly inside this one."""
         return sorted(item["name"] for item in self._children(self.folder_id) if item["mimeType"] == FOLDER_CONTENT_TYPE)
+
+    def make_child(self, name: str) -> GDriveStorage:
+        """A new folder `name` inside this one, and the storage rooted at it."""
+        if not _usable(name) or self._child_named(self.folder_id, name, name) is not None:
+            raise StorageError(f"Cannot make a new Drive folder named {name!r} (invalid, or already there)")
+        return GDriveStorage(self.client, str(self.client.create_folder(self.folder_id, name)["id"]))
 
     def child(self, name: str) -> GDriveStorage:
         """The storage rooted at the folder `name` inside this one."""
@@ -154,20 +204,29 @@ def parse_url(url: str) -> str | None:
     return (match.group("id") or match.group("web")) if match else None
 
 
-def connect_client() -> GDriveClient:
-    """A Drive client for the saved sign-in (replaced in tests)."""
+def connect_client(write: bool = False) -> GDriveClient:
+    """A Drive client for the saved sign-in (replaced in tests). Publishing needs `write`."""
     from .gdrive_google import connect
 
-    return connect()
+    return connect(write=write)
 
 
 def open_for_push(folder_id: str, mode: str, project_root: Path, new_folder: str) -> tuple[Storage, str]:
-    raise LocationError("Publishing to Google Drive is not available yet; Drive locations can be pulled from")
+    """The Drive folder to publish into. A `new` location gets a fresh folder, `new_folder`, inside it."""
+    root = GDriveStorage(connect_client(write=True), folder_id)
+    label = f"Google Drive folder {folder_id}"
+    if mode == "new":
+        return root.make_child(new_folder), f"{label}/{new_folder}"
+    return root, label
 
 
-def open_for_pull(folder_id: str, mode: str, project_root: Path, report_id: str) -> tuple[Storage, str]:
-    """The Drive folder to read from. A `new` location means its newest publication."""
-    root = GDriveStorage(connect_client(), folder_id)
+def open_for_pull(folder_id: str, mode: str, project_root: Path, report_id: str,
+                  write: bool = False) -> tuple[Storage, str]:
+    """The Drive folder to read from. A `new` location means its newest publication.
+
+    `write` is for a rollback, which changes what it opened: it then needs a write sign-in.
+    """
+    root = GDriveStorage(connect_client(write=write), folder_id)
     label = f"Google Drive folder {folder_id}"
     if mode == "new":
         for name in sorted((n for n in root.subfolders() if n.startswith(f"{report_id}-")), reverse=True):

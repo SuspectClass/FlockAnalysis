@@ -119,7 +119,7 @@ def test_resolving_a_location(project):
 
 
 def test_a_host_that_is_not_available_yet_is_an_error(project, capsys):
-    assert run(project, "push", "--to", "gdrive:abc123") == 1
+    assert run(project, "push", "--to", "s3:abc123") == 1
     assert "not available yet" in capsys.readouterr().err
 
 

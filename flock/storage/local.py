@@ -205,8 +205,10 @@ def open_for_push(ref: str, mode: str, project_root: Path, new_folder: str) -> t
     return LocalStorage(folder), str(folder)
 
 
-def open_for_pull(ref: str, mode: str, project_root: Path, report_id: str) -> tuple[Storage, str]:
-    """The folder to read from. A `new` location means its newest publication."""
+def open_for_pull(ref: str, mode: str, project_root: Path, report_id: str,
+                  write: bool = False) -> tuple[Storage, str]:
+    """The folder to read from. A `new` location means its newest publication. `write` is unused: only Drive
+    needs a different sign-in to change what it opened."""
     folder = _folder(ref, project_root)
     if mode == "new":
         found = sorted(p for p in folder.glob(f"{report_id}-*") if (p / "publication.json").is_file()) \
