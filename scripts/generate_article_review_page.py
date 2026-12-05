@@ -7,12 +7,11 @@ import json
 from pathlib import Path
 
 from flock.agreements import identity
-from flock.article_review import load_review_overrides, normalize_decision
+from flock.article_review import agency_names_by_key, load_review_overrides, normalize_decision
 
 CODE = Path(__file__).resolve().parents[1]
 EXPORTS = CODE.parent / "exports/novi-analysis"
 SOURCE = EXPORTS / "misuse_article_review.tsv"
-SNAPSHOT = CODE.parent / "data/novi/SharedNetworks_2026_October_5.csv"
 DETAIL = EXPORTS / "misuse_shared_agency_detail.tsv"
 OUT_DIR = EXPORTS / "reviews"
 TEMPLATE = Path(__file__).with_name("article_review_page.html")
@@ -43,6 +42,8 @@ def main():
     parser = argparse.ArgumentParser(description="Generate an article review page from an IJ-compatible TSV.")
     parser.add_argument("--input", type=Path, default=SOURCE, help="TSV with one row per article URL (default: IJ review input).")
     parser.add_argument("--review-name", help="Explicit batch name; defaults to the input filename stem.")
+    parser.add_argument("--agencies", type=Path, action="append", required=True, metavar="FILE",
+                        help="Agency list: one Flock organization name per line, no header. Repeat for several files.")
     parser.add_argument("--output-dir", type=Path, default=OUT_DIR)
     parser.add_argument("--store", type=Path, help="Optional durable review store to preload.")
     parser.add_argument("--no-store", action="store_true", help="Do not preload a durable store; use the input file only.")
@@ -78,12 +79,7 @@ def main():
             "incident_type": item.get("incident_type", ""),
             "summary": item.get("summary", ""),
         })
-    allow = {}
-    for row in read_rows(SNAPSHOT, ","):
-        if "Novi MI PD" in row.get("Networks I'm Sharing", ""):
-            state, agency = identity(row.get("Organization Name", ""))
-            if state and agency:
-                allow[f"{state}|{agency}"] = row["Organization Name"].strip()
+    allow = agency_names_by_key(args.agencies)
 
     store = args.store or (CODE.parent / "data" / "ij_article_review_overrides.csv" if source == SOURCE.resolve()
                            else CODE.parent / "data" / "article_review_batches" / f"{name}-overrides.csv")
@@ -122,7 +118,7 @@ def main():
 
         invalid_recs = [name for name in recs if not allowed_name(name)]
         if invalid_recs:
-            raise ValueError(f"{url}: proposed agency name(s) are not in Novi's outward-sharing roster: {', '.join(invalid_recs)}")
+            raise ValueError(f"{url}: proposed agency name(s) are not in the agency list: {', '.join(invalid_recs)}")
         has_allowed = any(allowed_name(name) for name in candidates + recs)
         saved = overrides.get(url, {})
         if not saved and (human_json.get(url) or human_corrections.get(url)):

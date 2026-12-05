@@ -75,8 +75,10 @@ def _batch_store(source_file, review_name=None):
     return CODE_DIR.parent / 'data' / 'article_review_batches' / f'{name}-overrides.csv'
 
 
-def _generate_page(source_file=None, review_name=None, store=None, no_store=False):
+def _generate_page(agency_files, source_file=None, review_name=None, store=None, no_store=False):
     command = [sys.executable, str(CODE_DIR / 'scripts' / 'generate_article_review_page.py')]
+    for agency_file in agency_files:
+        command += ['--agencies', str(Path(agency_file).expanduser().resolve())]
     if source_file:
         command += ['--input', str(Path(source_file).expanduser().resolve())]
     if review_name:
@@ -99,7 +101,7 @@ def prepare_article_review(agency_files, min_agent_confidence=0.90, source_file=
         if not source_file.is_file():
             raise FileNotFoundError(source_file)
         store = _batch_store(source_file, review_name)
-    _generate_page(source_file, review_name, store)
+    _generate_page(agency_files, source_file, review_name, store)
     output_name = review_name or Path(source_file).stem
     review_page = EXPORTS_DIR / 'reviews' / f'{output_name}.html'
     print('Next: open this page in your browser, review the articles, then export your changes as a CSV.',
@@ -116,7 +118,7 @@ def import_article_review(path, agency_files, source_file=None, review_name=None
     if merge_input:
         merged = merge_review_into_input(path, source_file, agency_files=agency_files)
         logging.getLogger(__name__).info('Merged review decisions into %s (backup: %s)', merged['path'], merged['backup'])
-        _generate_page(source_file, review_name, no_store=True)
+        _generate_page(agency_files, source_file, review_name, no_store=True)
         return
     result = import_review_csv(path, agency_files=agency_files, store_path=store, source_file=source_file)
     logging.getLogger(__name__).info(
@@ -124,11 +126,11 @@ def import_article_review(path, agency_files, source_file=None, review_name=None
         result['imported'], result['unchanged'], result['articles'])
     logging.getLogger(__name__).info('Merged review decisions and corrections into %s', store)
     if not is_ij:
-        _generate_page(source_file, review_name, store)
+        _generate_page(agency_files, source_file, review_name, store)
         return
     try:
         prepare_exports(agency_files)
-        subprocess.run([sys.executable, str(CODE_DIR / 'scripts' / 'generate_article_review_page.py')], check=True)
+        _generate_page(agency_files)
     except Exception:
         logging.getLogger(__name__).exception(
             'The durable review store is safe at %s, but derived exports need regeneration. Retry with `make prepare-article-review`.',
@@ -160,9 +162,8 @@ def main():
     all_parser.add_argument('--min-agent-confidence', type=float, default=0.90,
                             help='Minimum agent confidence from 0 to 1 accepted without human review (default: 0.90).')
     review_parser = subparsers.add_parser('prepare-article-review', help='Refresh the IJ review data by default, or generate a page for an alternate TSV.')
-    review_parser.add_argument('--agencies', type=Path, action='append', metavar='FILE',
-                               help='Agency list: one Flock organization name per line, no header. Repeat for several files. '
-                                    'Required unless --input is given.')
+    review_parser.add_argument('--agencies', type=Path, action='append', required=True, metavar='FILE',
+                               help='Agency list: one Flock organization name per line, no header. Repeat for several files.')
     review_parser.add_argument('--min-agent-confidence', type=float, default=0.90,
                                help='Minimum agent confidence from 0 to 1 accepted without human review (default: 0.90).')
     review_parser.add_argument('--input', type=Path, help='Alternate IJ-compatible TSV; skips all IJ refresh steps.')
@@ -187,8 +188,6 @@ def main():
     elif args.command == 'prepare':
         prepare_exports(args.agencies, min_agent_confidence=args.min_agent_confidence)
     elif args.command == 'prepare-article-review':
-        if args.input is None and not args.agencies:
-            parser.error('prepare-article-review requires --agencies unless --input is given.')
         prepare_article_review(args.agencies, min_agent_confidence=args.min_agent_confidence, source_file=args.input, review_name=args.review_name)
     elif args.command == 'import-article-review':
         import_article_review(args.file, args.agencies, source_file=args.input, review_name=args.review_name, merge_input=args.merge_input)
