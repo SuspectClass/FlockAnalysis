@@ -22,7 +22,7 @@ CODE_DIR = Path(__file__).resolve().parents[1]
 
 # Article checks are explicit, source-linked decisions. All other candidate
 # articles remain pending review; this is not a training or fuzzy-match rule.
-VERIFIED_ARTICLE_REVIEWS = {
+ARTICLE_CONFIRMED_AGENCIES = {
     'https://www.tampabay28.com/news/region-pinellas/pinellas-sheriff-acknowledges-gaps-in-flock-style-camera-oversight-after-deputys-arrest': (
         'Pinellas County Sheriff\'s Office',
         'Article identifies the Pinellas County Sheriff\'s Office (PCSO) and says a PCSO deputy used its ALPR system.',
@@ -445,7 +445,7 @@ def build_match_file(output_path=MISUSE_MATCH_FILE):
         result[col] = ''
     for col in HUMAN_REVIEW_FIELDS:
         result[col] = ''
-    for url, (agency, note) in VERIFIED_ARTICLE_REVIEWS.items():
+    for url, (agency, note) in ARTICLE_CONFIRMED_AGENCIES.items():
         mask = result.original_source_url.eq(url)
         result.loc[mask, ['matched_department', 'review_status', 'review_note']] = [agency, 'Confirmed from article', note]
     if output_path.is_file():
