@@ -255,6 +255,63 @@ contains one.
   before reporting counts. Distinguish agent recommendations from human
   decisions in any findings.
 
+## Shared files: matches and corrections
+
+`scripts/ij_flock_export.py` writes two CSV files for sharing the reviewed result.
+Neither copies IJ's incident data: a recipient starts from the IJ CSV and joins on
+`incident_id`, which is unique per IJ incident. An article has no ID of its own;
+it is identified by `original_source_url`, and one URL can cover several incidents.
+Incidents with no accepted agency have no row in the matches file, so an inner join
+skips them. Run it from `code/`:
+
+```bash
+poetry run python scripts/ij_flock_export.py --incidents path/to/ij_incidents.csv \
+  --agencies path/to/agencies.txt --overrides path/to/review-store.csv \
+  [--overrides path/to/another-store.csv] [--agent-results path/to/article_review_results.csv] \
+  --correction-reviewer reviewer@example.com \
+  --matches-output ij_flock_matches.csv --corrections-output ij_corrections.csv
+```
+
+`--overrides` is a review store (`ij_article_review_overrides.csv` or a batch's
+`<name>-overrides.csv`); repeat it for several, and the last store wins for a URL
+that more than one holds. Output files are never overwritten.
+
+**Matches file**, one row per accepted incident and Flock agency:
+
+| Column | Meaning |
+| --- | --- |
+| `incident_id` | IJ's incident ID; joins to the IJ CSV. |
+| `flock_agency_name` | The Flock organization name, as on the agency list. |
+| `agency_state`, `agency_key` | The agency's normalized key (state code and normalized name), for joining across spellings. |
+| `decision_source` | `human` (a reviewer accepted it on the review page), `agent` (an agent recommendation at or above `--min-agent-confidence`, default 0.90) or `article` (the agency is named in `ARTICLE_CONFIRMED_AGENCIES` in `flock/misuse.py`). |
+| `agent_confidence` | The agent's score for `agent` rows; blank otherwise. It is a triage score, not a calibrated probability. |
+| `reviewer`, `reviewed_at` | The reviewer name and time recorded on the review page, for `human` rows; blank otherwise. |
+| `notes` | The reviewer's notes for `human` rows, the agent's evidence for `agent` rows, or the article note for `article` rows. |
+
+A human decision on a URL replaces any agent or article match for that URL. Only
+agencies on the agency list are written. Agent matches have not been audited
+against the agency-list rule above, so filter on `decision_source` to keep only
+reviewed rows. The reviewer is whatever identifier was typed on the review page;
+check it before sharing.
+
+An article decision applies to every incident under that URL, so an article that
+covers incidents with different agencies in the same state can produce a pairing
+that no reviewer chose. Agent and article matches are resolved per incident using
+the incident's state, which avoids this across states.
+
+**Corrections file**, one row per corrected field, in long form:
+
+| Column | Meaning |
+| --- | --- |
+| `scope` | `incident` for a correction to one incident, `article` for a correction to the article. |
+| `incident_id` | The incident corrected (`incident` scope; blank for `article`). |
+| `original_source_url` | The article URL, as in the IJ CSV. |
+| `field` | `incident_type`, `date_display` or `summary` (incident scope); `source_title`, `source_url`, `note` or `supplementary_source` (article scope). |
+| `original_value` | IJ's value for that field, for comparison; blank for `note` and `supplementary_source`. |
+| `corrected_value` | Our value. For `supplementary_source` it is the extra source's URL; for `note` it is the note text. |
+| `note` | The reason or supporting source recorded with the correction; for `supplementary_source`, the source's display text. |
+| `reviewer`, `reviewed_at` | Who made the correction and when. The review page does not store these for corrections, so the export stamps every row with `--correction-reviewer` and the time the export ran; it is not the time the correction was made. |
+
 ## Per-article prompt template
 
 > You are reviewing one article about a reported ALPR misuse incident. Use only
