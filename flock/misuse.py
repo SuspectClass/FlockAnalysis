@@ -13,7 +13,7 @@ from .rigor import fingerprint
 from .run_manifest import mark_mixed
 
 
-MISUSE_FILE = BASE_DIR / 'data' / 'ij_alpr_abuse_all_2026_10_27.csv'
+MISUSE_FILE = BASE_DIR / 'data' / 'novi' / 'ij' / 'ij_alpr_abuse_all_2026_10_27.csv'  # the Novi report's IJ export
 MISUSE_MATCH_FILE = EXPORTS_DIR / 'ij_alpr_abuse_agency_matches.csv'
 MISUSE_NOTEBOOK_FILE = DERIVED_DATA_DIR / 'misuse_notebook_input.csv'
 MISUSE_SEARCH_COUNT_WINDOW = 'August 1–27, 2026 (America/Detroit)'

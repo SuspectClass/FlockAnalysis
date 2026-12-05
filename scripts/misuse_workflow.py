@@ -47,13 +47,13 @@ def generate_page(agency_files, review_dir, source_file=None, review_name=None, 
     subprocess.run(command, check=True)
 
 
-def prepare_article_review(agency_files, review_dir, source_file, review_name=None):
-    """Generate the review page for one article batch."""
+def prepare_article_review(agency_files, review_dir, source_file, review_name=None, store=None):
+    """Generate the review page for one article batch; decisions go to store, by default the batch store."""
     source_file = Path(source_file).expanduser().resolve()
     if not source_file.is_file():
         raise FileNotFoundError(source_file)
     generate_page(agency_files, review_dir, source_file, review_name,
-                  _batch_store(review_dir, source_file, review_name))
+                  store or _batch_store(review_dir, source_file, review_name))
     output_name = review_name or source_file.stem
     review_page = Path(review_dir).expanduser().resolve() / f'{output_name}.html'
     print('Next: open this page in your browser, review the articles, then export your changes as a CSV.',
@@ -61,7 +61,7 @@ def prepare_article_review(agency_files, review_dir, source_file, review_name=No
     print(review_page.as_uri(), file=sys.stderr, flush=True)
 
 
-def import_article_review(path, agency_files, review_dir, source_file, review_name=None, merge_input=False):
+def import_article_review(path, agency_files, review_dir, source_file, review_name=None, merge_input=False, store=None):
     """Validate and import an exported review CSV for one article batch."""
     source_file = Path(source_file).expanduser().resolve()
     if merge_input:
@@ -69,7 +69,7 @@ def import_article_review(path, agency_files, review_dir, source_file, review_na
         logging.getLogger(__name__).info('Merged review decisions into %s (backup: %s)', merged['path'], merged['backup'])
         generate_page(agency_files, review_dir, source_file, review_name, no_store=True)
         return
-    store = _batch_store(review_dir, source_file, review_name)
+    store = store or _batch_store(review_dir, source_file, review_name)
     result = import_review_csv(path, agency_files=agency_files, store_path=store, source_file=source_file)
     logging.getLogger(__name__).info(
         'Review CSV: %s changed records, %s unchanged, across %s articles.',
@@ -94,14 +94,17 @@ def main():
         sub.add_argument('--review-dir', type=Path, required=True, metavar='DIR',
                          help='Directory for the review page, queue CSV and batch store.')
         sub.add_argument('--input', type=Path, required=True, help='IJ-compatible TSV with one row per article URL.')
+        sub.add_argument('--store', type=Path, metavar='FILE',
+                         help='Review store CSV to hold the decisions (default: <review-dir>/<name>-overrides.csv). '
+                              'Use a project\'s ij/ij_article_review_overrides.csv for IJ articles; never for agent-found ones.')
         sub.add_argument('--review-name', help='Batch name when input basenames collide (letters, numbers, - and _).')
     import_parser.add_argument('--merge-input', action='store_true', help='Merge human decisions into the input TSV.')
     args = parser.parse_args()
     if args.command == 'prepare-article-review':
-        prepare_article_review(args.agencies, args.review_dir, args.input, args.review_name)
+        prepare_article_review(args.agencies, args.review_dir, args.input, args.review_name, args.store)
     else:
         import_article_review(args.file, args.agencies, args.review_dir, args.input,
-                              review_name=args.review_name, merge_input=args.merge_input)
+                              review_name=args.review_name, merge_input=args.merge_input, store=args.store)
 
 
 if __name__ == '__main__':

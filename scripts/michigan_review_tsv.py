@@ -9,12 +9,14 @@ one candidate is "<location> PD", only that one is proposed: a city location
 usually means the city police department, not the county sheriff or a campus,
 airport or specialty unit that shares its name.
 
-  poetry run python scripts/michigan_review_tsv.py \\
-      --candidates ../data/michigan/ij_agency_candidates.csv \\
-      --output ../data/michigan/ij_ambiguous_review.tsv
+  poetry run python scripts/michigan_review_tsv.py --data-dir ../data/michigan \\
+      --candidates ../data/michigan/ij/ij_agency_candidates.csv \\
+      --output ../data/michigan/ij/ij_ambiguous_review.tsv
   poetry run poe prepare-article-review --agencies ../data/michigan/agencies.txt \\
-      --input ../data/michigan/ij_ambiguous_review.tsv --review-name michigan \\
-      --review-dir ../data/michigan/review
+      --input ../data/michigan/ij/ij_ambiguous_review.tsv --review-name michigan \\
+      --review-dir ../data/michigan/ij/review \\
+      --store ../data/michigan/ij/ij_article_review_overrides.csv
+  (use the same --store with import-article-review)
 """
 from pathlib import Path
 import argparse
@@ -27,7 +29,8 @@ CODE_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(CODE_DIR))
 
 from flock.agreements import identity
-from flock.misuse import MISUSE_FILE, load_misuse
+from flock.ij_data import ij_incidents_file
+from flock.misuse import load_misuse
 
 DEFAULT_STATUSES = ['Ambiguous location candidates']
 COLUMNS = [
@@ -68,6 +71,8 @@ def build_review_rows(candidates, summaries_by_incident, statuses):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('--data-dir', type=Path, required=True, metavar='DIR',
+                        help='Project data directory holding ij/ij_alpr_abuse_all_<date>.csv.')
     parser.add_argument('--candidates', type=Path, required=True, help='CSV from michigan_ij_csv.py.')
     parser.add_argument('--output', type=Path, required=True, help='TSV to write; an existing file is not overwritten.')
     parser.add_argument('--status', action='append', dest='statuses',
@@ -76,7 +81,7 @@ def main():
     if args.output.exists():
         parser.error(f'{args.output} already exists; choose a new path.')
     candidates = pd.read_csv(args.candidates, encoding='utf-8-sig', dtype=str, keep_default_na=False)
-    reports, _ = load_misuse(MISUSE_FILE)
+    reports, _ = load_misuse(ij_incidents_file(args.data_dir))
     summaries = dict(zip(reports.incident_id.astype(str), reports.summary.fillna('')))
     result = build_review_rows(candidates, summaries, args.statuses or DEFAULT_STATUSES)
     args.output.parent.mkdir(parents=True, exist_ok=True)

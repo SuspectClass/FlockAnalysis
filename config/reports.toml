@@ -7,7 +7,6 @@ input_root = "../data"
 inputs = [
     "novi/**/*",
     "supplemental_agency_data.csv",
-    "ij_alpr_abuse_all_2026_10_27.csv",
     "derived/misuse_notebook_input.csv",
 ]
 

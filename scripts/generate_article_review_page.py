@@ -7,10 +7,11 @@ import json
 from pathlib import Path
 
 from flock.agreements import identity
-from flock.article_review import agency_names_by_key, load_review_overrides, normalize_decision
+from flock.config import EXPORTS_DIR
+from flock.article_review import ARTICLE_REVIEW_STORE, agency_names_by_key, load_review_overrides, normalize_decision
 
 CODE = Path(__file__).resolve().parents[1]
-EXPORTS = CODE.parent / "exports/novi-analysis"
+EXPORTS = EXPORTS_DIR  # honors NOTEBOOK_PROJECT_ROOT, so a worktree finds the main checkout's exports
 SOURCE = EXPORTS / "misuse_article_review.tsv"
 DETAIL = EXPORTS / "misuse_shared_agency_detail.tsv"
 TEMPLATE = Path(__file__).with_name("article_review_page.html")
@@ -81,7 +82,7 @@ def main():
         })
     allow = agency_names_by_key(args.agencies)
 
-    store = args.store or (CODE.parent / "data" / "ij_article_review_overrides.csv" if source == SOURCE.resolve()
+    store = args.store or (ARTICLE_REVIEW_STORE if source == SOURCE.resolve()
                            else review_dir / f"{name}-overrides.csv")
     overrides = {} if args.no_store else load_review_overrides(store)
     human_json = {}

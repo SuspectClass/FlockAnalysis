@@ -58,7 +58,7 @@ def preflight(inputs: Path, commentary: bool | None, kernel_name: str | None, ti
         *DATASET_FILES.values(), ROSTER, SUPPLEMENTAL_AGENCY_DATA,
     )]
     required += [inputs / 'derived' / 'misuse_notebook_input.csv',
-                 inputs / 'ij_alpr_abuse_all_2026_10_27.csv']
+                 inputs / 'novi' / 'ij' / 'ij_alpr_abuse_all_2026_10_27.csv']
     foia = sorted((inputs / 'novi' / 'foia').glob('N*.md'))
     missing = [str(path) for path in required if not path.is_file()]
     if missing or not foia:

@@ -5,8 +5,8 @@ The matches file maps an IJ incident_id to a Flock agency: one row per accepted
 (incident, agency). decision_source says where the match came from: a human
 review store, an agent recommendation at or above the confidence threshold
 (--agent-results), or an article-confirmed agency. A URL with a human decision
-takes it over the others; a URL reviewed in more than one store takes the store
-given last.
+takes it over the others. The IJ export and the review store are read from the
+project's data directory (--data-dir), in its ij/ subdirectory.
 
 The corrections file lists our corrections to IJ's data in long form, one row per
 corrected field, with IJ's original value beside the corrected one. The review page
@@ -17,15 +17,12 @@ Neither file copies IJ's incident data, so a recipient joins them to the IJ CSV 
 incident_id. Nothing from the Novi audit logs is used. See MISUSE_ARTICLE_REVIEW.md
 for the column definitions.
 
-  poetry run python scripts/ij_flock_export.py \\
-      --incidents ../data/ij_alpr_abuse_all_2026_10_27.csv \\
+  poetry run python scripts/ij_flock_export.py --data-dir ../data/michigan \\
       --agencies ../data/michigan/agencies.txt \\
-      --overrides ../data/ij_article_review_overrides.csv \\
-      --overrides ../data/michigan/review/michigan-overrides.csv \\
       --agent-results path/to/ij_alpr_abuse_article_review_results.csv \\
       --correction-reviewer reviewer@example.com \\
-      --matches-output ../data/michigan/ij_flock_matches.csv \\
-      --corrections-output ../data/michigan/ij_corrections.csv
+      --matches-output ../data/michigan/ij/ij_flock_matches.csv \\
+      --corrections-output ../data/michigan/ij/ij_corrections.csv
 """
 from pathlib import Path
 import argparse
@@ -41,6 +38,7 @@ sys.path.insert(0, str(CODE_DIR))
 
 from flock.agreements import identity
 from flock.article_review import FIELDS, agency_names_by_key, apply_association_overrides, load_review_overrides
+from flock.ij_data import ij_incidents_file, ij_review_store
 from flock.misuse import ARTICLE_CONFIRMED_AGENCIES, load_misuse
 
 MATCH_COLUMNS = ['incident_id', 'flock_agency_name', 'agency_state', 'agency_key', 'decision_source',
@@ -186,11 +184,10 @@ def build_exports(reports, agency_files, store_paths, agent_results=None, min_ag
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('--incidents', type=Path, required=True, help='IJ ALPR-abuse incident CSV.')
+    parser.add_argument('--data-dir', type=Path, required=True, metavar='DIR',
+                        help='Project data directory holding ij/ij_alpr_abuse_all_<date>.csv and ij/ij_article_review_overrides.csv.')
     parser.add_argument('--agencies', type=Path, action='append', required=True, metavar='FILE',
                         help='Agency list: one Flock organization name per line, no header. Repeat for several files.')
-    parser.add_argument('--overrides', type=Path, action='append', required=True, metavar='FILE',
-                        help='Review store CSV; repeat for several. Later stores win for a URL they both hold.')
     parser.add_argument('--agent-results', type=Path, help='Agent review results CSV; recommendations at or above '
                         '--min-agent-confidence are included unless a human decided that URL.')
     parser.add_argument('--min-agent-confidence', type=float, default=0.90,
@@ -203,9 +200,9 @@ def main():
     for output in (args.matches_output, args.corrections_output):
         if output.exists():
             parser.error(f'{output} already exists; choose a new path.')
-    reports, _ = load_misuse(args.incidents)
+    reports, _ = load_misuse(ij_incidents_file(args.data_dir))
     reviewed_at = datetime.now(timezone.utc).isoformat(timespec='seconds').replace('+00:00', 'Z')
-    matches, corrections = build_exports(reports, args.agencies, args.overrides, args.agent_results,
+    matches, corrections = build_exports(reports, args.agencies, [ij_review_store(args.data_dir)], args.agent_results,
                                          args.min_agent_confidence, args.correction_reviewer, reviewed_at)
     for frame, output in ((matches, args.matches_output), (corrections, args.corrections_output)):
         output.parent.mkdir(parents=True, exist_ok=True)

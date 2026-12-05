@@ -268,7 +268,7 @@ ice_287g_roster, ice_287g_provenance = load_roster(ICE_ROSTER_SOURCE)
 # The {GUIDE_IJ_CAPTURE} extract of the [Institute for Justice Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/) contains one row per reported incident. We use the incident ID, date, and type to summarize the database and the summaries and linked articles to understand individual incidents.
 
 # %%
-ij_all_incidents, ij_all_incident_provenance = load_misuse(INPUT_ROOT / 'ij_alpr_abuse_all_2026_10_27.csv')
+ij_all_incidents, ij_all_incident_provenance = load_misuse(INPUT_ROOT / 'novi' / 'ij' / 'ij_alpr_abuse_all_2026_10_27.csv')
 
 # %% [markdown] tags=["data-methods-guide", "data-methods-source", "report_internal"]
 # **Preparation for agency matching.** We used AI tools to suggest matches between agencies in the linked articles and agencies on {LOCALITY_NAME}’s {GUIDE_SHARING_DATE} outward-sharing list. We accepted suggestions that met a confidence cutoff of 90%. Where we recorded a manual decision, it took precedence. We also recorded corrections where the source article clarified or contradicted the database entry. Appendix B lists the substantive edits in the manual corrections.

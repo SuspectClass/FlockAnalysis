@@ -381,7 +381,7 @@ That CSV is a maintained input: once it exists, `poetry run poe misuse-workflow`
 `prepare`, and `import-ij-review` never overwrite it. They write the regenerated
 result beside it as `../data/derived/misuse_notebook_input.generated.csv` (replacing
 any earlier candidate). Review decisions still live in
-`../data/ij_article_review_overrides.csv`. To adopt a regenerated file, `diff` it
+`../data/novi/ij/ij_article_review_overrides.csv`. To adopt a regenerated file, `diff` it
 against the maintained one and `cp` it over.
 
 ## Review IJ articles and record corrections
@@ -422,7 +422,7 @@ poetry run poe import-ij-review --agencies path/to/agencies.txt --review-dir pat
 ```
 
 Import validates the whole CSV before writing, merges it into the durable
-`../data/ij_article_review_overrides.csv`, backs up the previous store under
+`../data/novi/ij/ij_article_review_overrides.csv`, backs up the previous store under
 `code/tmp/article-review-backups/`, and rebuilds the review exports. The
 notebook is not rerun automatically; run it after importing to use the updated
 agency associations and article corrections. `poetry run poe misuse-workflow` also

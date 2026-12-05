@@ -65,6 +65,10 @@ the generator reports an error if a proposed name does not resolve. Do not add
    `--review-dir`, named from the input basename. Open the
    `.html` page in a browser. If another batch already uses that basename,
    supply a unique `--review-name ...` and use it on both prepare and import.
+   Decisions are saved to a batch store, `<review-dir>/<name>-overrides.csv`. For a
+   batch of IJ articles whose decisions belong in a project's own IJ review store, add
+   `--store path/to/project-data/ij/ij_article_review_overrides.csv` to both prepare
+   and import. Never do that for articles found by agents outside IJ.
 
 2. Review articles in the page. Drafts are saved in browser Local Storage under
    that page's identity. **Export changed rows CSV** downloads
@@ -126,7 +130,7 @@ rows CSV for a portable copy. The single CSV contains `association`,
 `article_correction`, `incident_correction`, and `supplementary_source` row
 types; its Import review CSV button restores those rows into the page. The
 import command above validates the complete file, merges it into
-`../data/ij_article_review_overrides.csv`, and rebuilds the review exports and
+`../data/novi/ij/ij_article_review_overrides.csv`, and rebuilds the review exports and
 `../data/derived/misuse_notebook_input.csv`. The overrides file is the durable source of truth;
 imports create a backup under `code/tmp/article-review-backups/`. The notebook
 is not executed automatically. Rerun the standard report workflow after import
@@ -255,6 +259,57 @@ contains one.
   before reporting counts. Distinguish agent recommendations from human
   decisions in any findings.
 
+## Building a project's IJ data directory
+
+Each project keeps all of its IJ work in `<data-dir>/ij/` (for example `../data/michigan/ij/`),
+so the data directory is standalone. The scripts take the directory as `--data-dir`.
+
+| File in `<data-dir>/ij/` | What it is |
+| --- | --- |
+| `ij_alpr_abuse_all_<date>.csv` | The IJ database export; exactly one per directory. It is screen-scraped from https://ij.org/the-ij-database-of-alpr-abuse/, and the date in the name is the capture date. |
+| `ij_article_review_overrides.csv` | The review store: every decision and correction, by article URL. It is the durable source for everything below. |
+| `ij_alpr_abuse_article_review_results.csv` | Agent recommendations, one row per article URL (optional; see "One fresh agent per article"). |
+| `ij_agency_candidates.csv`, `ij_ambiguous_review.tsv` | Staging files from steps 3 and 4. |
+| `review/` | The review page, its queue, and any batch store the page wrote. |
+| `ij_flock_matches.csv`, `ij_corrections.csv` | The shareable output (see "Shared files" below). |
+| `README.md` | For people who receive the data: where it came from and the schema of each file. It is not generated, so update its counts when the files are regenerated. |
+
+To build it, from `code/` (shown for `../data/michigan`):
+
+1. Save the IJ export as `ij/ij_alpr_abuse_all_<date>.csv`. Start the review store by copying another
+   project's `ij_article_review_overrides.csv` to reuse its decisions, or leave it out to start empty.
+2. Write the agency list: one Flock organization name per line, no header. For Michigan it is every
+   organization that shares outward in the two sharing exports.
+3. Find candidate agencies by location (existing outputs are not overwritten):
+
+   ```bash
+   poetry run python scripts/michigan_ij_csv.py --data-dir ../data/michigan \
+     --agencies ../data/michigan/agencies.txt --output ../data/michigan/ij/ij_agency_candidates.csv
+   ```
+
+4. Queue the articles that need a person. By default these are the articles whose incidents have
+   several candidate agencies:
+
+   ```bash
+   poetry run python scripts/michigan_review_tsv.py --data-dir ../data/michigan \
+     --candidates ../data/michigan/ij/ij_agency_candidates.csv \
+     --output ../data/michigan/ij/ij_ambiguous_review.tsv
+   ```
+
+5. Review them on the page, saving decisions to the project's review store. Use the same `--store` on
+   `import-article-review` after exporting the page's CSV:
+
+   ```bash
+   poetry run poe prepare-article-review --agencies ../data/michigan/agencies.txt \
+     --input ../data/michigan/ij/ij_ambiguous_review.tsv --review-name michigan \
+     --review-dir ../data/michigan/ij/review \
+     --store ../data/michigan/ij/ij_article_review_overrides.csv
+   ```
+
+6. Optionally add agent recommendations for the remaining articles, saved as
+   `ij/ij_alpr_abuse_article_review_results.csv`. The export takes them with `--agent-results`.
+7. Write the shareable files with `scripts/ij_flock_export.py` (next section), into `ij/`.
+
 ## Shared files: matches and corrections
 
 `scripts/ij_flock_export.py` writes two CSV files for sharing the reviewed result.
@@ -265,16 +320,17 @@ Incidents with no accepted agency have no row in the matches file, so an inner j
 skips them. Run it from `code/`:
 
 ```bash
-poetry run python scripts/ij_flock_export.py --incidents path/to/ij_incidents.csv \
-  --agencies path/to/agencies.txt --overrides path/to/review-store.csv \
-  [--overrides path/to/another-store.csv] [--agent-results path/to/article_review_results.csv] \
+poetry run python scripts/ij_flock_export.py --data-dir path/to/project-data \
+  --agencies path/to/agencies.txt [--agent-results path/to/article_review_results.csv] \
   --correction-reviewer reviewer@example.com \
   --matches-output ij_flock_matches.csv --corrections-output ij_corrections.csv
 ```
 
-`--overrides` is a review store (`ij_article_review_overrides.csv` or a batch's
-`<name>-overrides.csv`); repeat it for several, and the last store wins for a URL
-that more than one holds. Output files are never overwritten.
+`--data-dir` is the project's data directory. Each project keeps its own copy of the
+IJ files in its `ij/` subdirectory: the saved export `ij/ij_alpr_abuse_all_<date>.csv`
+(exactly one) and the review store `ij/ij_article_review_overrides.csv`. The same
+flag locates them for `michigan_ij_csv.py` and `michigan_review_tsv.py`. Output
+files are never overwritten.
 
 **Matches file**, one row per accepted incident and Flock agency:
 
