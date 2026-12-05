@@ -68,8 +68,9 @@ def test_run_preflight_and_failed_execution_retention(tmp_path, monkeypatch):
     required = [inputs / path.relative_to(runner.BASE_DIR / 'data') for path in (
         *runner.DATASET_FILES.values(), runner.ROSTER, runner.SUPPLEMENTAL_AGENCY_DATA
     )]
-    required += [inputs / 'derived' / 'misuse_notebook_input.csv',
-                 inputs / 'ij_alpr_abuse_all_2026_10_27.csv', inputs / 'novi' / 'foia' / 'N-example.md']
+    required += [inputs / 'novi' / 'ij' / name for name in (
+        'ij_alpr_abuse.csv', 'ij_flock_matches.csv', 'ij_corrections.csv')]
+    required += [inputs / 'novi' / 'foia' / 'N-example.md']
     for path in required:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text('synthetic placeholder')
@@ -119,8 +120,9 @@ def test_isolated_run_seals_with_the_inputs_it_read(tmp_path, monkeypatch):
     required = [inputs / path.relative_to(runner.BASE_DIR / 'data') for path in (
         *runner.DATASET_FILES.values(), runner.ROSTER, runner.SUPPLEMENTAL_AGENCY_DATA
     )]
-    required += [inputs / 'derived' / 'misuse_notebook_input.csv',
-                 inputs / 'ij_alpr_abuse_all_2026_10_27.csv', inputs / 'novi' / 'foia' / 'N-example.md']
+    required += [inputs / 'novi' / 'ij' / name for name in (
+        'ij_alpr_abuse.csv', 'ij_flock_matches.csv', 'ij_corrections.csv')]
+    required += [inputs / 'novi' / 'foia' / 'N-example.md']
     for path in required:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text('placeholder from a non-default input directory')

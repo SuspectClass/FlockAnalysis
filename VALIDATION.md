@@ -76,7 +76,7 @@ Validated on October 29, 2026 against the supplied audit exports, October 5 shar
 - The supplied policy file is included at `../data/novi/Novi_PD_Directive_581_Flock_Safety_Camera_System_2026-01-14.pdf`; its size and SHA-256 are exported in `policy_provenance.tsv`.
 - `git diff --check` passed. Source limits remain as described in the notebook: these logs do not show whether a search returned a result, identify the particular camera image/person/vehicle searched, or connect searches to incidents in the IJ database.
 
-To reproduce the prepared misuse tables, run `make misuse-workflow` from `code/`, then execute `novi_flock_data_analysis.ipynb` (created by `make notebook` if needed). This refreshes candidates, imports review fields when present, and rebuilds the notebook inputs and supporting exports. Change the parameter cell or set `FLOCK_INCLUDE_COMMENTARY=false` for data-only output in the same notebook. The environment command is documented in `README.md`.
+To reproduce the prepared misuse tables, run `poetry run poe ij export --data-dir ../data/novi` from `code/`, then execute `novi_flock_data_analysis.ipynb` (created by `make notebook` if needed). This rewrites the matches and corrections files the notebook reads from the review file and agent results. Change the parameter cell or set `FLOCK_INCLUDE_COMMENTARY=false` for data-only output in the same notebook. The environment command is documented in `README.md`.
 
 ## Python-source notebook workflow (November 1, 2026)
 
