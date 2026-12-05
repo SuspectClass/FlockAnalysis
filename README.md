@@ -150,7 +150,7 @@ The manifest code is the template's run-manifest feature
 
 `poe push` publishes the sealed exports folder (`../exports/novi-analysis`, or `--from DIR`) to a
 location, and `poe pull` fetches a published folder back. Locations are named in
-`config/reports.toml`: a folder (Google Drive and others are planned) and a mode.
+`config/reports.toml`: a folder (or a Google Drive folder, to read from; other hosts are planned) and a mode.
 
 ```toml
 [storage]
@@ -192,6 +192,16 @@ keeps the same ids, so links stay stable. `publication.json` is written last and
 version and hash. A rollback restores an earlier publication from the location's version history as
 new versions, never by rewriting history, and changes nothing if a needed version is gone. `poe pull`
 checks every file against the publication before writing any of them, into a new or empty folder.
+
+**Reading from Google Drive.** A location whose `url` is `gdrive:<folder id>` (or a
+`drive.google.com/.../folders/<id>` link) can be pulled from; pushing to Drive is not available yet.
+Put it in `config/reports.local.toml` so the folder id stays out of the repository. Once, with
+`poetry install --with storage`, save your own OAuth client (type "Desktop app") as
+`~/.config/FlockData/google_client.json` and run `poetry run poe gdrive-login`, which opens a browser to
+approve read-only access to Drive and saves a token beside the client file. Then
+`poetry run poe pull --from <location> --to <folder>` works as for a local folder, with the same
+hash checks. A Google Docs file in the folder is listed but cannot be read; Drive can hold two items
+with one name in a folder, and that is an error here.
 
 ## Comparing two runs
 

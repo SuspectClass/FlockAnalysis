@@ -42,6 +42,13 @@ mypy = ">=1.13,<2"
 poethepoet = ">=0.37,<1"
 pre-commit = ">=3.2,<5"
 
+[tool.poetry.group.storage]
+optional = true
+
+[tool.poetry.group.storage.dependencies]
+google-api-python-client = ">=2,<3"
+google-auth-oauthlib = ">=1,<2"
+
 [build-system]
 requires = ["poetry-core>=2.0.0,<3.0.0"]
 build-backend = "poetry.core.masonry.api"
@@ -95,6 +102,7 @@ prepare-article-review = { cmd = "python scripts/misuse_workflow.py prepare-arti
 import-article-review = { cmd = "python scripts/misuse_workflow.py import-article-review", help = "Import reviewed article decisions" }
 push = { cmd = "python -m flock.storage.cli push", help = "Publish the sealed exports folder to a location (--to NAME, --versions, --rollback VERSION, --verify)" }
 pull = { cmd = "python -m flock.storage.cli pull", help = "Fetch a published exports folder (--from NAME --to DIR)" }
+gdrive-login = { cmd = "python -m flock.storage.gdrive_google", help = "Sign in to Google Drive (once; read access; needs `poetry install --with storage`)" }
 snapshot = { cmd = "python -m flock.template_snapshot.snapshot_cli", help = "Capture, compare, verify, accept, or clean snapshots (poe snapshot help)" }
 research-batch = { cmd = "python scripts/flock_research_pipeline.py run", help = "Run the Flock research batch pipeline" }
 research-status = { cmd = "python scripts/flock_research_batch.py status", help = "Show Flock research batch status" }
