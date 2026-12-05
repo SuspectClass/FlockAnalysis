@@ -67,23 +67,23 @@ def _comparable(publication: dict[str, Any]) -> tuple[Any, ...]:
     return tuple((f["path"], f["id"], f["version"], f["sha256"]) for f in publication["files"])
 
 
-def read_data_publication(storage: Storage) -> dict[str, Any]:
+def read_data_publication(storage: Storage, version: str | None = None) -> dict[str, Any]:
     if storage.stat(DATA_PUBLICATION) is None:
         raise PublishError(f"No data has been published here ({DATA_PUBLICATION} is missing)")
-    publication: dict[str, Any] = json.loads(storage.read(DATA_PUBLICATION))
+    publication: dict[str, Any] = json.loads(storage.read(DATA_PUBLICATION, version))
     if publication.get("schema") != SCHEMA:
         raise PublishError(f"Unsupported {DATA_PUBLICATION} schema: {publication.get('schema')!r}")
     return publication
 
 
-def publish_data(files: list[DataFile], storage: Storage, *, pin: bool = True,
+def publish_data(files: list[DataFile], storage: Storage, *, report: str, pin: bool = True,
                  now: Callable[[], datetime] = _now) -> DataPublishResult:
     """Publish the files, then the record of them. A file the location already holds is not uploaded again."""
     existing = read_data_publication(storage) if storage.stat(DATA_PUBLICATION) is not None else None
     result = DataPublishResult()
     result.written, result.unchanged, records = write_files(
         storage, [(f.path, f.source.read_bytes, f.sha256) for f in files], pin=pin)
-    publication = {"schema": SCHEMA, "published_at": now().isoformat(),
+    publication = {"schema": SCHEMA, "report": report, "published_at": now().isoformat(),
                    "files": sorted(records, key=lambda r: r["path"])}
     if existing is not None and _comparable(existing) == _comparable(publication):
         result.publication = existing
@@ -102,29 +102,43 @@ class DataPullResult:
     bytes: int
 
 
-def pull_data(storage: Storage, destination: Path) -> DataPullResult:
-    """Fetch the published data into a new or empty folder, every file checked against its sha256.
+def version_matching(storage: Storage, inputs: dict[str, str]) -> str:
+    """The newest version of the data publication that holds every input at the sha256 a run's manifest names."""
+    newest_problems: list[str] = []
+    for version in reversed(storage.versions(DATA_PUBLICATION)):
+        held = {f["path"]: f["sha256"] for f in read_data_publication(storage, version.id)["files"]}
+        differ = sorted(name for name, digest in inputs.items() if held.get(name) != digest)
+        if not differ:
+            return version.id
+        newest_problems = newest_problems or differ
+    shown = ", ".join(newest_problems[:6]) + (f" (+{len(newest_problems) - 6} more)" if len(newest_problems) > 6 else "")
+    raise PublishError(f"No version of the published data matches the inputs of that publication; "
+                       f"the newest version differs in: {shown}")
+
+
+def pull_data(storage: Storage, destination: Path, *, version: str | None = None) -> DataPullResult:
+    """Fetch the published data (or an earlier `version` of it) into a new or empty folder, every file checked.
 
     The files are collected beside the destination and moved into place only when all of them
     check out, so a failure leaves nothing behind.
     """
     if destination.exists() and (not destination.is_dir() or any(destination.iterdir())):
         raise PublishError(f"Destination must be new or empty: {destination}")
-    publication = read_data_publication(storage)
+    publication = read_data_publication(storage, version)
     destination.parent.mkdir(parents=True, exist_ok=True)
     partial = Path(tempfile.mkdtemp(prefix=f".{destination.name}-partial-", dir=destination.parent))
     try:
         total = 0
         for record in publication["files"]:
             path = normalize_path(record["path"])
-            data = storage.read(path)
-            if sha256_hex(data) != record["sha256"]:
+            data = storage.read(path, record["version"] if version is not None else None)  # an earlier publication
+            if sha256_hex(data) != record["sha256"]:                                       # names each file's version
                 raise PublishError(f"Cannot pull; nothing was kept: {path} differs from the data publication")
             target = partial / path
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
             total += len(data)
-        (partial / DATA_PUBLICATION).write_bytes(storage.read(DATA_PUBLICATION))
+        (partial / DATA_PUBLICATION).write_bytes(storage.read(DATA_PUBLICATION, version))
         if destination.exists():
             destination.rmdir()
         os.replace(partial, destination)

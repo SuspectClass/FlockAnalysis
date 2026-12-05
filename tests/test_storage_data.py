@@ -42,6 +42,7 @@ def test_push_publishes_only_the_inputs_and_pull_restores_them_checked(project, 
     published = tmp_path / "published" / "source-data"
     assert sorted(p.name for p in published.iterdir() if p.is_file()) == ["a.csv", "b.csv", DATA_PUBLICATION]
     record = json.loads((published / DATA_PUBLICATION).read_text())
+    assert record["report"] == "demo"
     assert {f["path"]: f["sha256"] for f in record["files"]} == {
         "a.csv": sha256_hex(b"a,1\n"), "b.csv": sha256_hex(b"b,2\n")}
 
@@ -130,8 +131,55 @@ def test_a_publication_that_is_unchanged_keeps_its_record(tmp_path):
     (data / "a.csv").write_text("a,1\n")
     store = LocalStorage(tmp_path / "loc")
     files = plan_data(data, [data / "a.csv"])
-    first = publish_data(files, store)
-    second = publish_data(files, store)
+    first = publish_data(files, store, report="demo")
+    second = publish_data(files, store, report="demo")
     assert first.changed and not second.changed and second.unchanged == ["a.csv"]
     assert [v.id for v in store.versions(DATA_PUBLICATION)] == ["v1"]
     assert pull_data(store, tmp_path / "out").files == 1
+
+
+def corrected_data(project, tmp_path):
+    """Two data publications: b.csv as it was, then corrected."""
+    run(project, "push", "--yes")
+    (tmp_path / "data" / "b.csv").write_text("b,CORRECTED\n")
+    run(project, "push", "--yes")
+
+
+def manifest_naming(tmp_path, folder, inputs):
+    (tmp_path / folder).mkdir()
+    (tmp_path / folder / "manifest.json").write_text(json.dumps({"inputs": {
+        name: sha256_hex(data) for name, data in inputs.items()}}))
+    return tmp_path / folder
+
+
+def test_an_earlier_version_of_the_data_can_be_pulled_by_version_or_by_date(project, capsys, tmp_path):
+    corrected_data(project, tmp_path)
+    assert run(project, "pull", "--to", str(tmp_path / "now")) == 0
+    assert (tmp_path / "now" / "b.csv").read_bytes() == b"b,CORRECTED\n"
+
+    assert run(project, "pull", "--version", "v1", "--to", str(tmp_path / "then")) == 0
+    assert (tmp_path / "then" / "b.csv").read_bytes() == b"b,2\n"
+    published = json.loads((tmp_path / "then" / DATA_PUBLICATION).read_text())["published_at"]
+    assert run(project, "pull", "--version", published, "--to", str(tmp_path / "by-date")) == 0
+    assert (tmp_path / "by-date" / "b.csv").read_bytes() == b"b,2\n"
+    capsys.readouterr()
+    assert run(project, "pull", "--version", "1999", "--to", str(tmp_path / "none")) == 1
+    assert "No publication has the version or date '1999'" in capsys.readouterr().err
+
+
+def test_pulling_for_a_publication_finds_the_data_its_manifest_names(project, capsys, tmp_path):
+    corrected_data(project, tmp_path)
+    old = manifest_naming(tmp_path, "old-run", {"a.csv": b"a,1\n", "b.csv": b"b,2\n"})
+    assert run(project, "pull", "--for-publication", str(old), "--to", str(tmp_path / "for-old")) == 0
+    assert (tmp_path / "for-old" / "b.csv").read_bytes() == b"b,2\n"  # the version it was made from, not the head
+    new = manifest_naming(tmp_path, "new-run", {"a.csv": b"a,1\n", "b.csv": b"b,CORRECTED\n"})
+    assert run(project, "pull", "--for-publication", str(new), "--to", str(tmp_path / "for-new")) == 0
+    assert (tmp_path / "for-new" / "b.csv").read_bytes() == b"b,CORRECTED\n"
+
+    capsys.readouterr()
+    other = manifest_naming(tmp_path, "other-run", {"a.csv": b"a,1\n", "b.csv": b"something else\n"})
+    assert run(project, "pull", "--for-publication", str(other), "--to", str(tmp_path / "for-other")) == 1
+    assert "No version of the published data matches" in capsys.readouterr().err
+    assert not (tmp_path / "for-other").exists()
+    assert run(project, "pull", "--for-publication", str(tmp_path / "data"), "--to", str(tmp_path / "x")) == 1
+    assert "Not a pulled publication" in capsys.readouterr().err

@@ -222,6 +222,12 @@ folder marked `.unredacted` is never published, and a push shows the file count 
 skips the question). Republishing uploads only the files that changed, and the location must be updated in place
 (`mode = "update"`).
 
+If an input has been corrected since a run was published, the current data no longer matches that run's
+manifest. `poe data pull --for-publication ../pulled/novi` fetches the version of the data that the pulled
+publication's manifest names (the newest version that holds every input at the hash the manifest records, or an
+error naming the inputs that differ); `--version` takes an earlier version or the start of its date, as
+`poe publications pull --version` does.
+
 ## Comparing two runs
 
 `poe compare-exports BASELINE [CANDIDATE]` compares two sealed exports folders, for example a

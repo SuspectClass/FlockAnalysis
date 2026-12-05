@@ -2,6 +2,7 @@
 
     poe data push --to source-data            # the files the report's inputs match, with a confirmation
     poe data pull --from source-data          # into ../data (a new or empty folder), every file checked
+    poe data pull --for-publication ../pulled/novi   # the data that pulled publication was made from
 
 `[storage] data_default` in config/reports.toml (or reports.local.toml) names the location used when
 --to / --from is not given.
@@ -14,10 +15,12 @@ import sys
 from pathlib import Path
 
 from ..config import CODE_DIR, PROJECT_ROOT
+from ..run_manifest import read_manifest
 from .base import StorageError
 from .cli import report_settings
-from .data import DATA_PUBLICATION, plan_data, publish_data, pull_data
+from .data import DATA_PUBLICATION, plan_data, publish_data, pull_data, version_matching
 from .locations import Location, LocationError, load_locations, open_for_pull, open_for_push, resolve, storage_setting
+from .publication import MANIFEST, PublishError, resolve_version
 
 
 def parser() -> argparse.ArgumentParser:
@@ -35,6 +38,10 @@ def parser() -> argparse.ArgumentParser:
     pull.add_argument("--from", dest="source", help="Location name, or a folder (default: [storage] data_default)")
     pull.add_argument("--to", dest="destination", type=Path,
                       help="New or empty folder to fill (default: the report's data folder)")
+    which = pull.add_mutually_exclusive_group()
+    which.add_argument("--version", help="An earlier data publication: its version, or its date and time")
+    which.add_argument("--for-publication", dest="publication", type=Path, metavar="FOLDER",
+                       help="A pulled publication: fetch the version of the data its manifest's inputs match")
     return root
 
 
@@ -74,7 +81,7 @@ def main(argv: list[str] | None = None, *, code_dir: Path = CODE_DIR, project_ro
                 print("Nothing was published.")
                 return 1
             storage, label = open_for_push(location, project_root, report_id)
-            result = publish_data(files, storage, pin=args.pin)
+            result = publish_data(files, storage, report=report_id, pin=args.pin)
             print(f"Published {len(files)} data file(s) ({megabytes:,.1f} MB) to {label}: "
                   f"{len(result.written)} written, {len(result.unchanged)} unchanged.")
             if result.orphaned:
@@ -82,7 +89,13 @@ def main(argv: list[str] | None = None, *, code_dir: Path = CODE_DIR, project_ro
             return 0
         storage, label = open_for_pull(location, project_root, report_id, record=DATA_PUBLICATION)
         destination = args.destination or adapter.data_dir
-        pulled = pull_data(storage, destination)
+        version = resolve_version(storage, args.version, record=DATA_PUBLICATION) if args.version else None
+        if args.publication:
+            manifest = read_manifest(args.publication)
+            if manifest is None:
+                raise PublishError(f"Not a pulled publication (no {MANIFEST}): {args.publication}")
+            version = version_matching(storage, manifest["inputs"])
+        pulled = pull_data(storage, destination, version=version)
         print(f"Pulled {pulled.files} data file(s) ({pulled.bytes:,} bytes) from {label} into {destination}; "
               "every file matched its published hash.")
         return 0

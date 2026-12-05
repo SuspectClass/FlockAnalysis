@@ -230,18 +230,20 @@ def history(storage: Storage) -> list[dict[str, Any]]:
     return rows
 
 
-def resolve_version(storage: Storage, text: str) -> str:
-    """The publication.json version `text` names: its id, or the start of the date and time it was published."""
-    if text in {version.id for version in storage.versions(PUBLICATION)}:
+def resolve_version(storage: Storage, text: str, *, record: str = PUBLICATION) -> str:
+    """The version of `record` (publication.json unless told otherwise) that `text` names: its id, or the start
+    of the date and time it was published."""
+    versions = [version.id for version in storage.versions(record)]
+    if text in versions:
         return text
-    matches = [row for row in history(storage) if row["published_at"].startswith(text)]
+    published = [(version, json.loads(storage.read(record, version))["published_at"]) for version in versions]
+    matches = [(version, when) for version, when in published if when.startswith(text)]
     if not matches:
         raise PublishError(f"No publication has the version or date {text!r} (see `poe publications list`)")
     if len(matches) > 1:
         raise PublishError(f"{text!r} matches {len(matches)} publications; give more of the date: "
-                           + ", ".join(row["published_at"] for row in matches))
-    version: str = matches[0]["version"]
-    return version
+                           + ", ".join(when for _, when in matches))
+    return matches[0][0]
 
 
 @dataclass
