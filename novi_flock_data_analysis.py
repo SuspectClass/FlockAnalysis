@@ -676,6 +676,72 @@ report_display.preview_table(
 #
 # We flagged records whose `Reason` contained “immigration,” ignoring case. We used the study window rows for outside agencies. The {LOCALITY_NAME} immigration check scanned the supplied [Flock Organization Audit Log](#flock-organization-audit-log). For the civil and criminal breakdown, we looked for the specific recorded labels “Immigration (civil/administrative)” and “Immigration (criminal).” A row can match both labels, and a row containing “immigration” can match neither. These counts measure what users recorded as their reason.
 
+# %% [markdown] tags=["report_internal"]
+# ### Immigration-related rows (CSV extract)
+#
+# This extract is a subset of the Flock audit logs, not an analysis. `immigration_related_rows.csv` holds the original log rows unchanged, with the same columns, header, and order as the Flock Network Audit Log, so tools written for that log read it as is. It covers both network exports (August 1 to September 29) and includes Novi's own searches as they appear in the network log. It does not use the Novi user log. Searches that appear in both exports are listed once, in source order. A row is included if either (1) its `Reason` records one of the immigration categories, or (2) the reason text contains an immigration-related term. `immigration_related_rows_matches.csv` explains each inclusion, keyed by `id`, `source_file` and `source_record`: `match_basis` says which test matched; `matched_terms` lists the terms; `match_tier` is `1` for terms that are nearly always immigration-related and `2` for terms that need review (for example `HSI`, `CBP`, `DHS`, and lowercase "ice", which is also drug slang). Tier 3 terms in our research notes (`alien`, bare `bp`, "removal", "federal") are too ambiguous to use alone and are left out. Smuggling and trafficking terms are left out because they mostly match ordinary trafficking investigations. Patterns are case-insensitive unless noted.
+
+# %%
+from flock.immigration import read_log_header, sql_condition, tag_rows, write_log_subset, TAG_COLUMNS
+
+IMMIGRATION_CATEGORY_LABELS = ['Immigration (civil/administrative)', 'Immigration (criminal)']
+# name: (tier, regex). Regexes must work in both Python re and DuckDB RE2.
+IMMIGRATION_TERMS = {
+    # Tier 1: nearly always immigration-related
+    'ICE': ('1', r'(?-i:\bICE\b)|\bI\.\s?C\.\s?E\b'),
+    'immigration': ('1', r'\bimm?ig\w*|\bimmagr\w*'),
+    '287(g)': ('1', r'\b287\s*[./(\-]?\s*\(?g\)?'),
+    'Immigration and Customs Enforcement': ('1', r'\bimmigration\s*(and|&)\s*customs'),
+    'Homeland Security Investigations': ('1', r'\bhomeland\s+security\s+investigat\w*'),
+    'ERO': ('1', r'\bERO\b|\benforcement\s+(and|&)\s+removal'),
+    'Border Patrol': ('1', r'\bborder\s+patrol\b|\bUSBP\b|\bBORTAC\b'),
+    'USCIS': ('1', r'\bUSCIS\b|\bcitizenship\s+(and|&)\s+immigration'),
+    'Customs and Border Protection': ('1', r'\bcustoms\s+(and|&)\s+border'),
+    'ICE form': ('1', r'\bI-?(200|205|213|247A?|286)\b'),
+    'ICE hold/detainer': ('1', r'\bICE\s+(hold|detainer|agent|warrant)\b|\bdetainer\b'),
+    'deportation': ('1', r'\bdeport\w*|\bremoval\s+(order|proceeding)'),
+    'illegal alien': ('1', r'\billegal\s+(alien|immigrant|entry|re-?entry)\b|\bundocumented\b|\bcriminal\s+alien\b'),
+    'immigration statute': ('1', r'\b8\s?(usc|u\.s\.c\.?)\s?(1324|1325|1326)\b'),
+    # Tier 2: review before relying on
+    'ice (not uppercase)': ('2', r'(?-i:\b(?:Ice|ice)\b)'),
+    'HSI': ('2', r'\bHSI\b'),
+    'CBP': ('2', r'\bCBP\b'),
+    'DHS': ('2', r'\bDHS\b'),
+    'Homeland Security': ('2', r'\bhomeland\b'),
+    'EOIR': ('2', r'\bEOIR\b'),
+    'administrative warrant': ('2', r'\badministrative\s+warrant\b'),
+    'assault on federal agent': ('2', r'\b18\s?usc\s?111\b|\bassault\s+on\s+(ice|federal|border|hsi)'),
+    # Human smuggling/trafficking terms are deliberately left out: in this data they match
+    # thousands of ordinary trafficking and bulk-cash-smuggling reasons.
+}
+
+immigration_header, immigration_log_columns = read_log_header(AUDIT_SOURCES['network_august'])
+assert read_log_header(AUDIT_SOURCES['network_september']) == (immigration_header, immigration_log_columns), \
+    'The two network audit exports no longer share one layout'
+immigration_condition = sql_condition('reason', IMMIGRATION_TERMS, IMMIGRATION_CATEGORY_LABELS)
+_log_fields = ', '.join(f'"{column}"' for column in immigration_log_columns)
+_origin = "CASE agency_group WHEN 'Local' THEN 'Novi' WHEN 'Outside' THEN 'Outside agency' ELSE 'Unknown' END"
+# The two exports overlap, so a search can appear in both; keep its first appearance (August export first).
+immigration_candidates = query(f'''SELECT * EXCLUDE (file_rank) FROM (
+      SELECT {_log_fields}, source_file, source_record, {_origin} AS search_origin, 1 AS file_rank
+      FROM network_august_typed WHERE {immigration_condition}
+      UNION ALL SELECT {_log_fields}, source_file, source_record, {_origin}, 2
+      FROM network_september_typed WHERE {immigration_condition})
+      QUALIFY row_number() OVER (PARTITION BY id ORDER BY file_rank, source_record) = 1
+      ORDER BY file_rank, source_record''', audit_db_con)
+immigration_rows = tag_rows(immigration_candidates, IMMIGRATION_TERMS, IMMIGRATION_CATEGORY_LABELS)
+# The extract keeps the Flock log's own layout. Our matching columns go in a companion file.
+write_log_subset(immigration_rows, immigration_header, immigration_log_columns,
+                 EXPORTS_DIR / 'immigration_related_rows.csv')
+immigration_rows[['id', 'source_file', 'source_record', 'search_origin', *TAG_COLUMNS]].to_csv(
+    EXPORTS_DIR / 'immigration_related_rows_matches.csv', index=False)
+
+display(immigration_rows.groupby(['search_origin', 'match_basis']).size().rename('rows').reset_index())
+immigration_term_counts = (immigration_rows.matched_terms.str.split('; ').explode().loc[lambda terms: terms != '']
+                           .value_counts().rename_axis('term').rename('rows').reset_index())
+immigration_term_counts.insert(0, 'tier', immigration_term_counts.term.map(lambda term: IMMIGRATION_TERMS[term][0]))
+display(immigration_term_counts.sort_values(['tier', 'rows'], ascending=[True, False]))
+
 # %% [markdown] tags=["markdown-template:ij-risks-summary"]
 # # How has Flock Data Been Misused?
 #
