@@ -13,3 +13,4 @@ tmp/
 .snapshots/
 plans/
 config/reports.local.toml
+.claude
