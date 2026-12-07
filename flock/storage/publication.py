@@ -20,7 +20,7 @@ made from a dirty Git tree, or read inputs from a directory marked `.unredacted`
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -147,6 +147,37 @@ def _comparable(publication: dict[str, Any]) -> tuple[Any, ...]:
             tuple((f["path"], f["id"], f["version"], f["sha256"]) for f in publication["files"]))
 
 
+def holds(entry: Entry | None, read: Callable[[], bytes], digest: str) -> Entry | None:
+    """`entry` (what the location has at a path) if it already has this content, else None. Reads the file only if
+    the location cannot report a sha256."""
+    if entry is not None and (entry.hashes.get("sha256") == digest
+                              or ("sha256" not in entry.hashes and entry.matches(read()))):
+        return entry
+    return None
+
+
+def write_files(storage: Storage, sources: Iterable[tuple[str, Callable[[], bytes], str]], *,
+                pin: bool) -> tuple[list[str], list[str], list[dict[str, Any]]]:
+    """Write each file the location does not already hold; return what was written, what was unchanged, and a record of each.
+
+    A source is a path, a function that reads the file's bytes, and the file's sha256. A file the
+    location already reports that sha256 for is not read or written, so it gets no new version.
+    """
+    written: list[str] = []
+    unchanged: list[str] = []
+    records: list[dict[str, Any]] = []
+    present = {e.path: e for e in storage.entries()}  # one listing, not one lookup per file
+    for path, read, digest in sources:
+        entry = holds(present.get(path), read, digest)
+        if entry is not None:
+            unchanged.append(path)  # identical content: do not create a version
+        else:
+            entry = storage.write(path, read(), pin=pin)
+            written.append(path)
+        records.append(_record(path, entry, digest))
+    return written, unchanged, records
+
+
 def publish(folder: Path, storage: Storage, *, git_remote: str | None = None, pin: bool = True,
             allow_dirty: bool = False, strict: bool = False, allow_unversioned: bool = False,
             now: Callable[[], datetime] = _now) -> PublishResult:
@@ -158,19 +189,10 @@ def publish(folder: Path, storage: Storage, *, git_remote: str | None = None, pi
                            "rolled back. Pass allow_unversioned to update it anyway.")
 
     result = PublishResult(strays=list(plan.strays))
-    sources: list[tuple[str, bytes, str]] = [
-        (MANIFEST, plan.manifest_bytes, sha256_hex(plan.manifest_bytes)),
-        *((f.path, f.source.read_bytes(), f.sha256) for f in plan.files),
-    ]
-    records: list[dict[str, Any]] = []
-    for path, data, digest in sources:
-        entry = storage.stat(path)
-        if entry is not None and entry.matches(data):
-            result.unchanged.append(path)  # identical content: do not create a version
-        else:
-            entry = storage.write(path, data, pin=pin)
-            result.written.append(path)
-        records.append(_record(path, entry, digest))
+    result.written, result.unchanged, records = write_files(storage, [
+        (MANIFEST, lambda: plan.manifest_bytes, sha256_hex(plan.manifest_bytes)),
+        *((f.path, f.source.read_bytes, f.sha256) for f in plan.files),
+    ], pin=pin)
 
     publication: dict[str, Any] = {
         "schema": SCHEMA, "generator": GENERATOR, "git_remote": git_remote,
@@ -217,18 +239,20 @@ def history(storage: Storage) -> list[dict[str, Any]]:
     return rows
 
 
-def resolve_version(storage: Storage, text: str) -> str:
-    """The publication.json version `text` names: its id, or the start of the date and time it was published."""
-    if text in {version.id for version in storage.versions(PUBLICATION)}:
+def resolve_version(storage: Storage, text: str, *, record: str = PUBLICATION) -> str:
+    """The version of `record` (publication.json unless told otherwise) that `text` names: its id, or the start
+    of the date and time it was published."""
+    versions = [version.id for version in storage.versions(record)]
+    if text in versions:
         return text
-    matches = [row for row in history(storage) if row["published_at"].startswith(text)]
+    published = [(version, json.loads(storage.read(record, version))["published_at"]) for version in versions]
+    matches = [(version, when) for version, when in published if when.startswith(text)]
     if not matches:
         raise PublishError(f"No publication has the version or date {text!r} (see `poe publications list`)")
     if len(matches) > 1:
         raise PublishError(f"{text!r} matches {len(matches)} publications; give more of the date: "
-                           + ", ".join(row["published_at"] for row in matches))
-    version: str = matches[0]["version"]
-    return version
+                           + ", ".join(when for _, when in matches))
+    return matches[0][0]
 
 
 @dataclass
