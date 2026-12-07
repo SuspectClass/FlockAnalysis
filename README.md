@@ -291,7 +291,19 @@ runs `poetry sync`, downloads the input files the manifest lists (from the data 
 `data = "source-data"`, each checked against the manifest's hash), and runs `poe reproduce`. Add
 `-s -- --into ~/flock-check --no-run` after `sh` to choose the folder (default `./NoviFlockData`) and stop after the
 setup. If the published data has been corrected since the run, it says so: the earlier version needs a Google sign-in
-(`poe data pull --for-publication`). A folder that is not shared publicly cannot be used this way.
+(`poe data pull --for-publication`).
+
+A folder that is not shared publicly can be read with an access token for a Google account that can read it, which
+`poe gdrive-token` prints (after `poe gdrive-login`). Set `GOOGLE_ACCESS_TOKEN` and download the script through the
+Drive API with the id from the printed line:
+
+```bash
+export GOOGLE_ACCESS_TOKEN=$(poetry run poe gdrive-token)
+curl -fsSL -H "Authorization: Bearer $GOOGLE_ACCESS_TOKEN" \
+  'https://www.googleapis.com/drive/v3/files/<id>?alt=media' | sh
+```
+
+The token lasts an hour; the script uses it for every download and never prints it.
 
 ## Inputs and setup
 

@@ -7,6 +7,13 @@ with the two constants below filled in, and prints the one line that runs it:
     curl -fsSL '<download url of bootstrap.sh>' | sh
     curl -fsSL '<...>' | sh -s -- --into ~/flock-check --no-run
 
+A folder that is not shared publicly can be read with an access token for a Google account that can read it
+(`poe gdrive-token` prints one): put it in GOOGLE_ACCESS_TOKEN, and download this script the same way:
+
+    export GOOGLE_ACCESS_TOKEN=$(poetry run poe gdrive-token)
+    curl -fsSL -H "Authorization: Bearer $GOOGLE_ACCESS_TOKEN" \\
+        'https://www.googleapis.com/drive/v3/files/<id of bootstrap.sh>?alt=media' | sh
+
 It downloads the publication (every file checked against the sha256 in `publication.json`), clones
 the repository at the commit the run's manifest names, installs from that commit's lockfile, downloads
 the input files the manifest lists (each checked against the manifest's hash), and runs
@@ -18,17 +25,22 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import sys
 import urllib.error
 import urllib.request
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, BinaryIO
 
 PUBLICATION_ID = "@@PUBLICATION_ID@@"  # the Drive id of publication.json; filled in when the script is written
 DOWNLOAD_URL = "@@DOWNLOAD_URL@@"  # where a file is downloaded without signing in; {id} is its id
+
+API_URL = "https://www.googleapis.com/drive/v3/files/{id}?alt=media&supportsAllDrives=true"  # with a token
+TOKEN_VARIABLE = "GOOGLE_ACCESS_TOKEN"
 
 TOOLS = {
     "git": "https://git-scm.com/downloads",
@@ -37,7 +49,7 @@ TOOLS = {
 }
 CHUNK = 1 << 20
 
-Opener = Callable[[str], BinaryIO]
+Opener = Callable[[str, "str | None"], BinaryIO]  # url, access token
 
 
 class Failure(Exception):
@@ -48,8 +60,9 @@ class NotPublic(Failure):
     """A file cannot be downloaded without signing in."""
 
 
-def open_url(url: str) -> BinaryIO:
-    request = urllib.request.Request(url, headers={"User-Agent": "flock-bootstrap"})
+def open_url(url: str, token: str | None = None) -> BinaryIO:
+    headers = {"User-Agent": "flock-bootstrap", **({"Authorization": f"Bearer {token}"} if token else {})}
+    request = urllib.request.Request(url, headers=headers)
     return urllib.request.urlopen(request, timeout=60)  # type: ignore[no-any-return]
 
 
@@ -64,45 +77,60 @@ def safe_path(path: str) -> str:
     return path
 
 
-def download(file_id: str, destination: Path | None, sha256: str | None, *, url: str = DOWNLOAD_URL,
-             opener: Opener = open_url) -> bytes:
-    """Download a file. It goes to `destination` (nothing is kept in memory but its hash and, if there is no
-    destination, its content), and is checked against `sha256` when given."""
-    hasher, kept = hashlib.sha256(), []
-    part = destination.with_name(destination.name + ".part") if destination else None
-    try:
-        with opener(url.format(id=file_id)) as source:
-            if part:
-                part.parent.mkdir(parents=True, exist_ok=True)
-            out = part.open("wb") if part else None
-            try:
-                while chunk := source.read(CHUNK):
-                    hasher.update(chunk)
+@dataclass(frozen=True)
+class Source:
+    """Where files are downloaded from: anonymously by id, or through the Drive API with an access token."""
+
+    url: str = DOWNLOAD_URL
+    opener: Opener = open_url
+    token: str | None = None
+
+    def download(self, file_id: str, destination: Path | None, sha256: str | None) -> bytes:
+        """Download a file. It goes to `destination` (nothing is kept in memory but its hash and, if there is no
+        destination, its content), and is checked against `sha256` when given."""
+        hasher, kept = hashlib.sha256(), []
+        part = destination.with_name(destination.name + ".part") if destination else None
+        try:
+            with self.opener(self.url.format(id=file_id), self.token) as source:
+                if part:
+                    part.parent.mkdir(parents=True, exist_ok=True)
+                out = part.open("wb") if part else None
+                try:
+                    while chunk := source.read(CHUNK):
+                        hasher.update(chunk)
+                        if out:
+                            out.write(chunk)
+                        else:
+                            kept.append(chunk)
+                finally:
                     if out:
-                        out.write(chunk)
-                    else:
-                        kept.append(chunk)
-            finally:
-                if out:
-                    out.close()
-    except urllib.error.HTTPError as error:
-        if part:
-            part.unlink(missing_ok=True)
-        if error.code in (401, 403, 404):
-            raise NotPublic(f"Google would not let me download file {file_id} (HTTP {error.code})") from error
-        raise Failure(f"Downloading file {file_id} failed: HTTP {error.code}") from error
-    except OSError as error:
-        if part:
-            part.unlink(missing_ok=True)
-        raise Failure(f"Downloading file {file_id} failed: {error}") from error
-    if sha256 is not None and hasher.hexdigest() != sha256:
-        if part:
-            part.unlink(missing_ok=True)
-        raise Failure(f"File {file_id} did not download correctly (its sha256 is not the published one). "
-                      "Google limits downloads of popular files; try again in a while.")
-    if part and destination:
-        part.replace(destination)
-    return b"".join(kept)
+                        out.close()
+        except urllib.error.HTTPError as error:
+            if part:
+                part.unlink(missing_ok=True)
+            raise self.refused(file_id, error.code) from error
+        except OSError as error:
+            if part:
+                part.unlink(missing_ok=True)
+            raise Failure(f"Downloading file {file_id} failed: {error}") from error
+        if sha256 is not None and hasher.hexdigest() != sha256:
+            if part:
+                part.unlink(missing_ok=True)
+            raise Failure(f"File {file_id} did not download correctly (its sha256 is not the published one). "
+                          "Google limits downloads of popular files; try again in a while.")
+        if part and destination:
+            part.replace(destination)
+        return b"".join(kept)
+
+    def refused(self, file_id: str, code: int) -> Failure:
+        if self.token and code == 401:
+            return Failure(f"Google did not accept the access token in {TOKEN_VARIABLE} (they last an hour); "
+                           "get a new one.")
+        if self.token and code in (403, 404):
+            return Failure(f"The Google account that token is for cannot read file {file_id} (HTTP {code}).")
+        if code in (401, 403, 404):
+            return NotPublic(f"Google would not let me download file {file_id} (HTTP {code})")
+        return Failure(f"Downloading file {file_id} failed: HTTP {code}")
 
 
 def parse_json(data: bytes, file_id: str) -> Any:
@@ -128,12 +156,12 @@ def check_tools(which: Callable[[str], str | None] = shutil.which) -> None:
 
 
 def pull_publication(publication: dict[str, Any], destination: Path, *, publication_bytes: bytes,
-                     url: str = DOWNLOAD_URL, opener: Opener = open_url) -> dict[str, Any]:
+                     source: Source) -> dict[str, Any]:
     """The published files, each checked against `publication.json`, in `destination`; returns the run's manifest."""
     files = publication["files"]
     print(f"Downloading the published run: {len(files)} file(s), {megabytes(sum(f['size'] for f in files))}")
     for record in files:
-        download(record["id"], destination / safe_path(record["path"]), record["sha256"], url=url, opener=opener)
+        source.download(record["id"], destination / safe_path(record["path"]), record["sha256"])
     (destination / "publication.json").write_bytes(publication_bytes)
     manifest_file = destination / "manifest.json"
     if not manifest_file.is_file():
@@ -144,14 +172,13 @@ def pull_publication(publication: dict[str, Any], destination: Path, *, publicat
     return manifest
 
 
-def pull_data(publication: dict[str, Any], manifest: dict[str, Any], destination: Path, *,
-              url: str = DOWNLOAD_URL, opener: Opener = open_url) -> None:
+def pull_data(publication: dict[str, Any], manifest: dict[str, Any], destination: Path, *, source: Source) -> None:
     """The input files the run's manifest lists, each checked against the manifest's sha256, in `destination`."""
     pointer = publication.get("data")
     if not pointer:
         raise Failure("This publication does not say where its input data is, so it cannot be fetched here. "
                       "Put the run's input files in a `data` folder and run `poetry run poe reproduce` yourself.")
-    record = parse_json(download(pointer["record_id"], None, None, url=url, opener=opener), pointer["record_id"])
+    record = parse_json(source.download(pointer["record_id"], None, None), pointer["record_id"])
     held = {f["path"]: f for f in record["files"]}
     inputs: dict[str, str] = manifest["inputs"]
     if missing := sorted(name for name in inputs if name not in held):
@@ -163,7 +190,7 @@ def pull_data(publication: dict[str, Any], manifest: dict[str, Any], destination
     print(f"Downloading the input data: {len(inputs)} file(s), "
           f"{megabytes(sum(held[name]['size'] for name in inputs))}")
     for name, digest in sorted(inputs.items()):
-        download(held[name]["id"], destination / safe_path(name), digest, url=url, opener=opener)
+        source.download(held[name]["id"], destination / safe_path(name), digest)
 
 
 def listed(names: list[str]) -> str:
@@ -192,19 +219,21 @@ def parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None, *, publication_id: str = PUBLICATION_ID, url: str = DOWNLOAD_URL,
-         opener: Opener = open_url, run: Callable[..., Any] = subprocess.run,
-         which: Callable[[str], str | None] = shutil.which) -> int:
+         api_url: str = API_URL, opener: Opener = open_url, run: Callable[..., Any] = subprocess.run,
+         which: Callable[[str], str | None] = shutil.which, environment: Mapping[str, str] = os.environ) -> int:
     args = parser().parse_args(argv)
     into: Path = args.into.expanduser().resolve()
     try:
         check_tools(which)
         if into.exists() and (not into.is_dir() or any(into.iterdir())):
             raise Failure(f"{into} exists and is not empty; choose another folder with --into")
-        publication_bytes = download(publication_id, None, None, url=url, opener=opener)
+        token = environment.get(TOKEN_VARIABLE) or None
+        source = Source(api_url if token else url, opener, token)
+        publication_bytes = source.download(publication_id, None, None)
         publication = parse_json(publication_bytes, publication_id)
         published, data, code = into / "published", into / "data", into / "code"
-        manifest = pull_publication(publication, published, publication_bytes=publication_bytes, url=url, opener=opener)
-        pull_data(publication, manifest, data, url=url, opener=opener)
+        manifest = pull_publication(publication, published, publication_bytes=publication_bytes, source=source)
+        pull_data(publication, manifest, data, source=source)
         clone_at(publication.get("git_remote"), manifest["git"]["commit"], code, run)
         print("Installing the run's locked environment (poetry sync)")
         if run(["poetry", "sync"], cwd=code).returncode:
