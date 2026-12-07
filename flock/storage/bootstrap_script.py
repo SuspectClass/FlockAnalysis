@@ -85,9 +85,10 @@ class Source:
     opener: Opener = open_url
     token: str | None = None
 
-    def download(self, file_id: str, destination: Path | None, sha256: str | None) -> bytes:
+    def download(self, file_id: str, destination: Path | None, sha256: str | None,
+                 on_bytes: Callable[[int], None] | None = None) -> bytes:
         """Download a file. It goes to `destination` (nothing is kept in memory but its hash and, if there is no
-        destination, its content), and is checked against `sha256` when given."""
+        destination, its content), and is checked against `sha256` when given. `on_bytes` hears each chunk's size."""
         hasher, kept = hashlib.sha256(), []
         part = destination.with_name(destination.name + ".part") if destination else None
         try:
@@ -98,6 +99,8 @@ class Source:
                 try:
                     while chunk := source.read(CHUNK):
                         hasher.update(chunk)
+                        if on_bytes:
+                            on_bytes(len(chunk))
                         if out:
                             out.write(chunk)
                         else:
@@ -133,6 +136,28 @@ class Source:
         return Failure(f"Downloading file {file_id} failed: HTTP {code}")
 
 
+class Bar:
+    """A progress bar for a stage that downloads `total` bytes: redrawn on a terminal when the percentage moves,
+    and a single line when output is not a terminal (a log)."""
+
+    WIDTH = 24
+
+    def __init__(self, label: str, total: int, *, tty: bool | None = None):
+        self.label, self.total, self.done, self.shown = label, max(total, 1), 0, -1
+        self.tty = sys.stdout.isatty() if tty is None else tty
+
+    def advance(self, size: int) -> None:
+        self.done += size
+        percent = min(100, self.done * 100 // self.total)
+        if self.tty and percent != self.shown:
+            self.shown = percent
+            filled = percent * self.WIDTH // 100
+            print(f"\r{self.label} [{'#' * filled}{'.' * (self.WIDTH - filled)}] {percent:3d}%", end="", flush=True)
+
+    def finish(self) -> None:
+        print(("\r" if self.tty else "") + f"{self.label} {megabytes(self.done)}, done" + (" " * 30 if self.tty else ""))
+
+
 def parse_json(data: bytes, file_id: str) -> Any:
     """A small file's JSON. Google answers a file that is not shared with a web page, not an error, so a reply
     that is not JSON is taken to mean the file cannot be read."""
@@ -159,9 +184,10 @@ def pull_publication(publication: dict[str, Any], destination: Path, *, publicat
                      source: Source) -> dict[str, Any]:
     """The published files, each checked against `publication.json`, in `destination`; returns the run's manifest."""
     files = publication["files"]
-    print(f"Downloading the published run: {len(files)} file(s), {megabytes(sum(f['size'] for f in files))}")
+    bar = Bar(f"Downloading the published run ({len(files)} files)", sum(f["size"] for f in files))
     for record in files:
-        source.download(record["id"], destination / safe_path(record["path"]), record["sha256"])
+        source.download(record["id"], destination / safe_path(record["path"]), record["sha256"], bar.advance)
+    bar.finish()
     (destination / "publication.json").write_bytes(publication_bytes)
     manifest_file = destination / "manifest.json"
     if not manifest_file.is_file():
@@ -187,14 +213,21 @@ def pull_data(publication: dict[str, Any], manifest: dict[str, Any], destination
         raise Failure(f"The published data was corrected after this run was made ({listed(differ)} differ). "
                       "`poetry run poe data pull --for-publication` fetches the earlier version if you sign in "
                       "to Google.")
-    print(f"Downloading the input data: {len(inputs)} file(s), "
-          f"{megabytes(sum(held[name]['size'] for name in inputs))}")
+    bar = Bar(f"Downloading the input data ({len(inputs)} files)", sum(held[name]["size"] for name in inputs))
     for name, digest in sorted(inputs.items()):
-        source.download(held[name]["id"], destination / safe_path(name), digest)
+        source.download(held[name]["id"], destination / safe_path(name), digest, bar.advance)
+    bar.finish()
 
 
 def listed(names: list[str]) -> str:
     return ", ".join(names[:6]) + (f" (+{len(names) - 6} more)" if len(names) > 6 else "")
+
+
+def rerun_folder(runs: Path) -> Path:
+    """The exports of the rerun `poe reproduce` wrote under `runs`: its newest run folder (they are named from
+    the UTC time), or `runs` itself if it made none."""
+    found = sorted(path for path in runs.glob("*") if (path / "exports").is_dir()) if runs.is_dir() else []
+    return found[-1] / "exports" if found else runs
 
 
 def clone_at(remote: str | None, commit: str, code_dir: Path, run: Callable[..., Any]) -> None:
@@ -253,7 +286,17 @@ def main(argv: list[str] | None = None, *, publication_id: str = PUBLICATION_ID,
               "rerun the report from there yourself.", file=sys.stderr)
         return 2
     print("Rerunning the report and comparing it with the published run (this takes a while)")
-    return int(run(command, cwd=code).returncode)
+    status = int(run(command, cwd=code).returncode)
+    rerun = rerun_folder(into / "exports" / "novi-runs")
+    if status == 0:
+        print(f"\nReproduced: the report ran again from the published code and data, and its outputs are "
+              f"identical to the published run's.\n  published run: {published}\n  the rerun:     {rerun}")
+    elif status == 1:
+        print(f"\nThe report ran again, but its outputs differ from the published run's (see the comparison above)."
+              f"\n  published run: {published}\n  the rerun:     {rerun}")
+    else:
+        print(f"\nThe rerun could not be done or compared (see above). Everything is set up in {into}.")
+    return status
 
 
 if __name__ == "__main__":

@@ -4,6 +4,7 @@ import io
 import json
 import subprocess
 import urllib.error
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -50,7 +51,8 @@ def world(tmp_path):
                            data_store=data_store, calls=[], requested=[], tokens=[])
 
 
-def run_script(world, *argv, tools=("git", "poetry", "pandoc"), drive=None, environment=None, private=None):
+def run_script(world, *argv, tools=("git", "poetry", "pandoc"), drive=None, environment=None, private=None,
+               reproduce_status=0, runs=()):
     """`private` is the access token that unlocks the fake Drive's files; without it they are not shared."""
     drive = world.drive if drive is None else drive
 
@@ -67,6 +69,10 @@ def run_script(world, *argv, tools=("git", "poetry", "pandoc"), drive=None, envi
         world.calls.append(command)
         if command[0] == "git":
             return subprocess.run(command, cwd=cwd, capture_output=True, text=True)
+        if command[:3] == ["poetry", "run", "poe"]:
+            for name in runs:  # the run folders `poe reproduce` writes
+                (Path(cwd).parent / "exports" / "novi-runs" / name / "exports").mkdir(parents=True)
+            return subprocess.CompletedProcess(command, reproduce_status)
         return subprocess.CompletedProcess(command, 0)
 
     return main(list(argv), publication_id="publication.json", url=URL, api_url="api:{id}", opener=opener, run=run,
@@ -196,3 +202,38 @@ def test_a_token_that_is_wrong_or_cannot_read_the_folder_says_so_without_advice_
                       environment={"GOOGLE_ACCESS_TOKEN": "stale"}) == 1
     err = capsys.readouterr().err
     assert "cannot read file" in err and "anyone with the link" not in err
+
+
+def test_it_ends_with_what_happened(world, capsys):
+    into = world.tmp / "work"
+    assert run_script(world, "--into", str(into)) == 0
+    out = capsys.readouterr().out
+    assert "Reproduced:" in out and f"published run: {into / 'published'}" in out and "Downloading the input data (1 files)" in out
+    assert run_script(world, "--into", str(world.tmp / "again"), reproduce_status=1) == 1
+    assert "outputs differ from the published run's" in capsys.readouterr().out
+
+
+def test_the_progress_bar_redraws_on_a_terminal_and_is_one_line_otherwise(capsys):
+    from flock.storage.bootstrap_script import Bar
+
+    bar = Bar("Downloading", 200, tty=True)
+    bar.advance(100)
+    bar.advance(100)
+    bar.finish()
+    out = capsys.readouterr().out
+    assert "[############............]  50%" in out and "[########################] 100%" in out and out.endswith("\n")
+
+    quiet = Bar("Downloading", 200, tty=False)
+    quiet.advance(200)
+    quiet.finish()
+    assert capsys.readouterr().out == "Downloading 0.0 MB, done\n"
+
+
+def test_the_summary_names_the_newest_rerun_folder_or_the_folder_that_should_hold_it(world, capsys):
+    into = world.tmp / "work"
+    assert run_script(world, "--into", str(into), runs=("20261213T025529Z-aa", "20261214T010000Z-bb")) == 0
+    out = capsys.readouterr().out
+    assert f"the rerun:     {into / 'exports' / 'novi-runs' / '20261214T010000Z-bb' / 'exports'}\n" in out
+    assert "<run>" not in out
+    assert run_script(world, "--into", str(world.tmp / "none"), reproduce_status=1) == 1
+    assert f"the rerun:     {world.tmp / 'none' / 'exports' / 'novi-runs'}\n" in capsys.readouterr().out
