@@ -447,6 +447,26 @@ def test_not_being_signed_in_says_how_to_sign_in(tmp_path):
         login(tmp_path / "no_client.json", tmp_path / "token.json")
 
 
+def test_print_token_prints_only_the_access_token_or_says_to_sign_in(monkeypatch, capsys):
+    pytest.importorskip("googleapiclient")
+    from types import SimpleNamespace
+
+    from flock.storage import gdrive_google
+    from flock.storage.base import StorageAuthError
+
+    monkeypatch.setattr(gdrive_google, "credentials", lambda *args, **kwargs: SimpleNamespace(token="ya29.test"))
+    assert gdrive_google.main(["--print-token"]) == 0
+    assert capsys.readouterr().out == "ya29.test\n"
+
+    def not_signed_in(*args, **kwargs):
+        raise StorageAuthError("Not signed in to Google Drive: run `poetry run poe gdrive-login`")
+
+    monkeypatch.setattr(gdrive_google, "credentials", not_signed_in)
+    assert gdrive_google.main(["--print-token"]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == "" and "gdrive-login" in captured.err
+
+
 def test_the_google_adapter_uploads_updates_pins_and_trashes():
     pytest.importorskip("googleapiclient")
     from flock.storage.gdrive_google import GDriveClient

@@ -102,6 +102,7 @@ prepare-article-review = { cmd = "python scripts/misuse_workflow.py prepare-arti
 import-article-review = { cmd = "python scripts/misuse_workflow.py import-article-review", help = "Import reviewed decisions for an article batch (--agencies FILE --review-dir DIR --input TSV)" }
 publications = { cmd = "python -m flock.storage.cli", help = "Publish, fetch and manage published runs: publications push|pull|list|verify|rollback (--help)" }
 data = { cmd = "python -m flock.storage.data_cli", help = "Publish or fetch the report's input data: data push|pull (--help)" }
+gdrive-token = { cmd = "python -m flock.storage.gdrive_google --print-token", help = "Print a short-lived Google access token for the saved sign-in (needs `poe gdrive-login`)" }
 gdrive-login = { cmd = "python -m flock.storage.gdrive_google", help = "Sign in to Google Drive (once; --write to publish; needs `poetry install --with storage`)" }
 snapshot = { cmd = "python -m flock.template_snapshot.snapshot_cli", help = "Capture, compare, verify, accept, or clean snapshots (poe snapshot help)" }
 research-batch = { cmd = "python scripts/flock_research_pipeline.py run", help = "Run the Flock research batch pipeline" }
