@@ -11,6 +11,9 @@
     url = "../published/releases"
     mode = "new"                    # every push creates <report id>-<UTC time>/ under url
 
+    [locations.official]
+    data = "source-data"            # the location of the input data these runs were made from (see `poe data`)
+
 `config/reports.local.toml` (not tracked) overrides or adds locations key by key, so
 folder ids and personal paths stay out of the repository. A relative folder is measured
 from the project root, like the report's `../data`.
@@ -38,6 +41,7 @@ class Location:
     url: str
     mode: str = "update"
     name: str | None = None  # None: given directly on the command line
+    data: str | None = None  # the name of the location that holds the input data of what is published here
 
 
 def _read(path: Path) -> dict[str, Any]:
@@ -59,7 +63,11 @@ def load_locations(config: Path) -> tuple[dict[str, Location], str | None]:
         mode = table.get("mode", "update")
         if "url" not in table or mode not in MODES:
             raise LocationError(f"Location {name!r} needs a url and a mode of {' or '.join(MODES)}")
-        locations[name] = Location(table["url"], mode, name)
+        locations[name] = Location(table["url"], mode, name, table.get("data"))
+    for location in locations.values():
+        if location.data is not None and location.data not in locations:
+            raise LocationError(f"Location {location.name!r} names {location.data!r} as its data, "
+                                "which is not defined under [locations]")
     default = (local.get("storage") or {}).get("default") or (base.get("storage") or {}).get("default")
     if default is not None and default not in locations:
         raise LocationError(f"The default location {default!r} is not defined under [locations]")
@@ -82,6 +90,17 @@ def resolve(choice: str | None, locations: dict[str, Location], default: str | N
     if choice in locations:
         return locations[choice]
     return Location(choice, "update")
+
+
+def data_location(choice: str | None, locations: dict[str, Location], data_default: str | None) -> Location:
+    """The location of the input data: `choice`, else `[storage] data_default`. It is updated in place."""
+    if choice is None and data_default is None:
+        raise LocationError("No location given and no [storage] data_default is configured")
+    location = resolve(choice or data_default, locations, None)
+    if location.mode == "new":
+        raise LocationError(f"{location.name or location.url} makes a new folder per push; "
+                            "data is kept in one folder that is updated in place")
+    return location
 
 
 def new_name(report_id: str, now: datetime | None = None) -> str:

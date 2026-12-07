@@ -143,7 +143,7 @@ def _record(path: str, entry: Entry, sha256: str) -> dict[str, Any]:
 
 
 def _comparable(publication: dict[str, Any]) -> tuple[Any, ...]:
-    return (publication.get("manifest_sha256"), publication.get("git_remote"),
+    return (publication.get("manifest_sha256"), publication.get("git_remote"), publication.get("data"),
             tuple((f["path"], f["id"], f["version"], f["sha256"]) for f in publication["files"]))
 
 
@@ -178,10 +178,13 @@ def write_files(storage: Storage, sources: Iterable[tuple[str, Callable[[], byte
     return written, unchanged, records
 
 
-def publish(folder: Path, storage: Storage, *, git_remote: str | None = None, pin: bool = True,
-            allow_dirty: bool = False, strict: bool = False, allow_unversioned: bool = False,
+def publish(folder: Path, storage: Storage, *, git_remote: str | None = None, data: dict[str, str] | None = None,
+            pin: bool = True, allow_dirty: bool = False, strict: bool = False, allow_unversioned: bool = False,
             now: Callable[[], datetime] = _now) -> PublishResult:
-    """Publish a sealed folder's artifacts and manifest; update a location in place if it has one."""
+    """Publish a sealed folder's artifacts and manifest; update a location in place if it has one.
+
+    `data` says where the input data is published (`{"url": ..., "record_id": ...}`: the data location and the id of
+    its data-publication.json), so someone with only this publication can find it."""
     plan = plan_folder(folder, allow_dirty=allow_dirty, strict=strict)
     existing = _head_publication(storage)
     if existing is not None and "versioning" not in storage.capabilities and not allow_unversioned:
@@ -200,6 +203,8 @@ def publish(folder: Path, storage: Storage, *, git_remote: str | None = None, pi
         "published_at": now().isoformat(),
         "files": sorted(records, key=lambda r: r["path"]),
     }
+    if data is not None:
+        publication["data"] = data
     if existing is not None and _comparable(existing) == _comparable(publication):
         result.publication = existing
     else:
