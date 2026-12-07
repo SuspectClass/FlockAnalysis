@@ -2,6 +2,7 @@
 
     poe gdrive-login          # once: opens a browser to approve read access to Drive
     poe gdrive-login --write  # to publish to Drive too (needs full Drive access; sign in again)
+    python -m flock.storage.gdrive_google --print-token   # a short-lived access token for the saved sign-in
 
 Each person supplies their own OAuth client (a "Desktop app" client, downloaded as JSON) at
 `~/.config/FlockData/google_client.json`; the sign-in token is kept beside it in
@@ -195,8 +196,14 @@ def main(argv: list[str] | None = None) -> int:
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--write", action="store_true",
                         help="Also allow publishing to Drive (full Drive access instead of read-only)")
+    parser.add_argument("--print-token", action="store_true",
+                        help="Print a short-lived access token for the saved sign-in instead of signing in "
+                             "(for `GOOGLE_ACCESS_TOKEN` with a bootstrap.sh in a private folder)")
     args = parser.parse_args(argv)
     try:
+        if args.print_token:
+            print(credentials().token)
+            return 0
         token = login(scopes=WRITE_SCOPES if args.write else READ_SCOPES)
     except StorageError as error:
         print(f"error: {error}", file=sys.stderr)
