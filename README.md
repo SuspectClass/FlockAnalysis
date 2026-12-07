@@ -220,7 +220,9 @@ them against a published run's manifest. Name the location in `[storage] data_de
 `[locations]`, in `config/reports.local.toml` if it is a Drive folder), or pass `--to` / `--from`. Data under a
 folder marked `.unredacted` is never published, and a push shows the file count and size and asks first (`--yes`
 skips the question; `--dry-run` lists what would be uploaded and writes nothing). Republishing uploads only the files that changed, and the location must be updated in place
-(`mode = "update"`).
+(`mode = "update"`). A location of runs can name where their data is with `data = "source-data"`; `poe publications
+push` then records that location and its data record in `publication.json`, and refuses if nothing has been published
+there.
 
 If an input has been corrected since a run was published, the current data no longer matches that run's
 manifest. `poe data pull --for-publication ../pulled/novi` fetches the version of the data that the pulled

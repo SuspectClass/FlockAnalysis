@@ -44,6 +44,7 @@ default = "official"
 [locations.official]
 url = "../published/official"   # one folder, updated in place, with version history
 mode = "update"
+# data = "source-data"          # where the input data of these runs is published (see `poe data`)
 
 [locations.official-plain]
 url = "../published/official-plain"

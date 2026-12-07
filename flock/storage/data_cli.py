@@ -20,7 +20,7 @@ from ..run_manifest import read_manifest
 from .base import StorageError
 from .cli import report_settings
 from .data import DATA_PUBLICATION, plan_data, preview_data, publish_data, pull_data, version_matching
-from .locations import Location, LocationError, load_locations, open_for_pull, open_for_push, resolve, storage_setting
+from .locations import data_location, load_locations, open_for_pull, open_for_push, storage_setting
 from .publication import MANIFEST, PublishError, resolve_version
 
 
@@ -46,16 +46,6 @@ def parser() -> argparse.ArgumentParser:
     which.add_argument("--for-publication", dest="publication", type=Path, metavar="FOLDER",
                        help="A pulled publication: fetch the version of the data its manifest's inputs match")
     return root
-
-
-def data_location(choice: str | None, locations: dict[str, Location], data_default: str | None) -> Location:
-    if choice is None and data_default is None:
-        raise LocationError("No location given and no [storage] data_default is configured")
-    location = resolve(choice or data_default, locations, None)
-    if location.mode == "new":
-        raise LocationError(f"{location.name or location.url} makes a new folder per push; "
-                            "data is kept in one folder that is updated in place")
-    return location
 
 
 def confirmed(question: str) -> bool:
