@@ -2849,6 +2849,115 @@ FLYER_HTML_PATH, FLYER_CSS_PATH = write_html_flyer(
 logger.info('Two-page HTML flyer written to %s and %s', FLYER_HTML_PATH, FLYER_CSS_PATH)
 
 # %% [markdown] tags=["report_internal"]
+# ## West Bloomfield Handout Flyer
+#
+# A front-and-back handout to accompany remarks at the West Bloomfield meeting. It
+# reports what Novi's Flock data shows and makes no request of West Bloomfield. It
+# reuses the Novi flyer's calculations, wording, styles, and charts.
+
+# %% tags=["report_internal"]
+WB_FLYER_TITLE = 'What Novi’s Flock Data Shows'
+WB_FLYER_DATE = 'Dec 7, 2026'
+WB_FLYER_OUTPUT_DIR = OUTPUT_ROOT / 'Novi_Flock_Flyer_West_Bloomfield_HTML'
+
+# TEMPORARY: the count presented to Novi was 46; the current data gives 48.
+WB_FLYER_IJ_AGENCY_COUNT = outward_agency_with_accepted_ij_incident_count - 2
+
+# August searches of Novi's data by the agencies named in the misuse examples.
+_wb_agency_searches = (
+    agency_article_appendix.drop_duplicates('flock_agency')
+    .set_index('flock_agency').novi_searches_august
+)
+WB_OAKLAND_SEARCHES = int(_wb_agency_searches['Oakland County MI SO'])
+WB_PINELLAS_SEARCHES = int(_wb_agency_searches['Pinellas County FL SO'])
+WB_LOUISVILLE_SEARCHES = int(_wb_agency_searches['Louisville Metro KY PD'])
+
+WB_FLYER_PAGE_ONE_HTML = f'''<header class="opening">
+  <aside class="qr-block qr-opening">
+    <img class="qr" src="assets/article-qr.png" alt="QR code linking to the article">
+    <p class="qr-caption">{FLYER_QR_INSTRUCTION}</p>
+  </aside>
+  <h1>{WB_FLYER_TITLE}</h1>
+  <p class="date">{WB_FLYER_DATE}</p>
+  <p class="intro">In October, I requested Novi’s Flock logs under the Freedom of Information Act. The logs were from {FLYER_LOG_PERIOD}, and contained Flock searches by the Novi Police Department, as well as other agencies Novi has approved to search our Flock camera data. I’d like to thank Chief Zinser and the Novi Police Department for being friendly, helpful, and responsive to my questions.</p>
+</header>
+
+<section>
+  <h2>How Much Are Outside Agencies Using Novi’s Flock Data?</h2>
+  <div class="feature feature-searches">
+    <figure><img src="assets/search-volume.png" alt="Comparison of Novi and outside-agency searches"></figure>
+    <div>
+      <p>Novi has approved {outward_sharing_agency_count:,} other agencies to search our Flock camera data, and these agencies have performed {outside_agency_search_count:,} searches, {outside_searches_per_novi_search:,.0f} times more than the {novi_search_count:,} searches Novi itself performed.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Who Are These Other Agencies?</h2>
+  <div class="geo-pair">
+    <figure><img src="assets/outside-oakland-county.png" alt="{outside_oakland_county_identified_search_share_pct:.0%} of identified-state searches were associated with agencies outside Oakland County."></figure>
+    <figure><img src="assets/outside-michigan.png" alt="{outside_michigan_identified_search_share_pct:.0%} of identified-state searches were associated with agencies outside Michigan."></figure>
+  </div>
+  <p>I found that over {BLOG_OUTSIDE_NOVI_SEARCH_SHARE_FLOOR_PERCENT}% of searches of our Flock data were from outside of Novi, {outside_oakland_county_identified_search_share_pct:.0%} were from outside of Oakland County, and {outside_michigan_identified_search_share_pct:.0%} were from outside of Michigan.</p>
+  <p>In fact, {HOME_STATE} wasn’t even the top state searching our Flock cameras. Why did {top_search_state} need to search our Flock cameras {top_search_count:,} times in {BLOG_STUDY_MONTH}? Your guess is as good as mine.</p>
+</section>'''
+
+WB_FLYER_PAGE_TWO_HTML = f'''<section>
+  <h2>What Could Possibly Go Wrong?</h2>
+  <p>Novi’s Flock automatically approves any agency within {BLOG_AUTO_APPROVAL_RADIUS_MILES:,} miles or within {HOME_STATE}, with {auto_approved_share_creation_pct:.0%} of agencies auto-approved.</p>
+  <p>The Institute for Justice maintains a database of public reports of Flock or other license-plate reader misuse that show up in the news, including stalking, misidentification, and non-law-enforcement use.  So far their database has collected {ij_all_incident_count:,} of these reports nationwide.  I cross-referenced these agencies against those who have access to Novi’s Flock data, and found that we have allowed {WB_FLYER_IJ_AGENCY_COUNT:,} of these agencies to search our Flock data, and these agencies performed {ij_matched_agency_search_count:,} searches just during the month of {BLOG_STUDY_MONTH}.</p>
+  <figure class="misuse-wide"><img src="assets/misuse-reports.png" alt="Types of Flock misuse by agencies with access to Novi Flock data"></figure>
+  <p>A few of these agencies, and how many times each searched Novi’s Flock cameras in {BLOG_STUDY_MONTH}:</p>
+  <ul class="cases">
+    <li><strong>Oakland County Sheriff’s Office, MI</strong> — {WB_OAKLAND_SEARCHES:,} searches. A former deputy allegedly kept searching Flock after leaving the department.</li>
+    <li><strong>Pinellas County Sheriff’s Office, FL</strong> — {WB_PINELLAS_SEARCHES:,} searches. A deputy was arrested for allegedly searching Flock 300 times for a woman he wanted to date.</li>
+    <li><strong>Louisville Metro Police, KY</strong> — {WB_LOUISVILLE_SEARCHES:,} searches. An officer was charged with felonies for allegedly tracking his ex-partner and her friends hundreds of times over two months.</li>
+  </ul>
+</section>
+
+<section class="asks">
+  <h2>What should Novi do about it?</h2>
+  <p>Novi’s Flock data shows a city treating its residents’ license plate data as available to nearly any agency for the asking, with the liability left to Novi: Flock’s Terms assign Novi responsibility for approving access and limit Flock’s liability to what Novi paid it in the previous twelve months. I’ve asked the Novi City Council to adopt an ordinance governing Flock and similar technologies, and the Novi Police Department to suspend external sharing of Flock data until it is in place, especially for agencies with evidence of possible ALPR misuse or 287(g) ICE agreements. I’ve also asked Novi to investigate whether reported Flock misuse from other agencies involved Novi’s data.</p>
+</section>
+
+<section class="learn-more">
+  <aside class="qr-block qr-learn">
+    <img class="qr" src="assets/article-qr.png" alt="QR code linking to the article">
+  </aside>
+  <h2>Where Can I Learn More</h2>
+  <p>You can see a longer version of this post and a link to the full report on my Web site by scanning this QR code to or navigating to:<br><a href="{FLYER_ARTICLE_URL}">{FLYER_ARTICLE_URL}</a></p>
+  <p>If you are interested in the underlying data or methodology, please contact me at <a href="mailto:sgifford@suspectclass.com">sgifford@suspectclass.com</a>.</p>
+</section>'''
+
+WB_FLYER_CSS = FLYER_CSS + r'''
+.geo-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0.18in; margin-bottom: 0.11in; }
+.geo-pair figure { margin: 0; min-width: 0; }
+.geo-pair img { display: block; width: 100%; height: auto; }
+.misuse-wide { margin: 0.1in auto 0.14in; width: 4.8in; }
+.cases { margin: 0 0 0 0.26in; padding-left: 0.22in; }
+.cases li { margin-bottom: 0.08in; }
+.misuse-wide img { display: block; width: 100%; height: auto; }'''
+
+WB_FLYER_HTML_ASSETS = {
+    'article-qr.png': PRESENTATION_QR_OUTPUT,
+    'search-volume.png': FLYER_SEARCH_FIGURE_SOURCE,
+    'outside-oakland-county.png': presentation_figure('agency_searches_outside_oakland_county'),
+    'outside-michigan.png': presentation_figure('agency_searches_outside_michigan'),
+    'misuse-reports.png': presentation_figure('ij_novi_access_report_types'),
+}
+WB_FLYER_HTML_PATH, WB_FLYER_CSS_PATH = write_html_flyer(
+    WB_FLYER_OUTPUT_DIR,
+    title=WB_FLYER_TITLE,
+    pages=(WB_FLYER_PAGE_ONE_HTML, WB_FLYER_PAGE_TWO_HTML),
+    stylesheet=WB_FLYER_CSS,
+    assets=WB_FLYER_HTML_ASSETS,
+)
+logger.info(
+    'West Bloomfield HTML flyer written to %s and %s',
+    WB_FLYER_HTML_PATH, WB_FLYER_CSS_PATH,
+)
+
+# %% [markdown] tags=["report_internal"]
 # ## Presentation Cheat Sheet
 #
 # Export the presentation headings and speaker remarks as a quick reference.
