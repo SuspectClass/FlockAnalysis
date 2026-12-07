@@ -10,7 +10,7 @@ novi_flock_data_analysis.ipynb
 *.log
 tmp/
 .notebook-baselines/
-.snapshots/
+.snapshots
 plans/
 config/reports.local.toml
 .claude

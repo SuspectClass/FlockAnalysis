@@ -40,7 +40,8 @@ class SnapshotAdapter(SnapshotBase):
     def __init__(self, root: Path, config="config/reports.toml", report=None, mode=None):
         self.root = root.resolve()
         # Where relative report paths (input_root = "../data") are measured from; the
-        # checkout itself, unless NOTEBOOK_PROJECT_ROOT says this is a worktree of another.
+        # checkout itself, unless NOTEBOOK_PROJECT_ROOT says this is a worktree of another. The
+        # snapshots are kept there too, so a worktree compares against the accepted snapshot.
         self.anchor = Path(os.environ.get("NOTEBOOK_PROJECT_ROOT") or self.root).expanduser().resolve()
         self.config = str(config)
         self.config_path = (self.root / self.config).resolve()
@@ -99,7 +100,7 @@ class SnapshotAdapter(SnapshotBase):
 
     @property
     def baseline_root(self):
-        return self.root / ".snapshots"
+        return self.anchor / ".snapshots"
 
     @property
     def source_inputs(self):
