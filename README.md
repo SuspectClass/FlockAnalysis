@@ -276,6 +276,23 @@ The inputs are not part of what is published, so they have to be in place first,
 contents (`reproduce` says which differ). The commands exist at the published commit only if that
 commit is recent enough to contain them.
 
+### From nothing, with one command
+
+`poe publications push` to a Google Drive folder also writes `bootstrap.sh` beside the publication and prints the
+line that runs it:
+
+```bash
+curl -fsSL 'https://drive.usercontent.google.com/download?id=<id>&export=download&confirm=t' | sh
+```
+
+It needs `python3`, `git`, `poetry` and `pandoc`, and a folder shared with "anyone with the link". It downloads the
+publication (every file checked against `publication.json`), clones the repository at the commit the manifest names,
+runs `poetry sync`, downloads the input files the manifest lists (from the data location the publication names with
+`data = "source-data"`, each checked against the manifest's hash), and runs `poe reproduce`. Add
+`-s -- --into ~/flock-check --no-run` after `sh` to choose the folder (default `./NoviFlockData`) and stop after the
+setup. If the published data has been corrected since the run, it says so: the earlier version needs a Google sign-in
+(`poe data pull --for-publication`). A folder that is not shared publicly cannot be used this way.
+
 ## Inputs and setup
 
 The repository expects the complete audit CSVs and supporting data in `../data/novi/`. Split copies of the oversized files are not used. Directive 581 is linked from its official [PowerDMS document page](https://public.powerdms.com/NOVI/tree/documents/3182088), so no local PDF is required. The analysis also uses the ICE 287(g) roster and the prepared misuse workflow input described in `MISUSE_ARTICLE_REVIEW.md`.

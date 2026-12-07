@@ -57,6 +57,10 @@ class GDriveStorage(Storage):
         self.folder_id = folder_id
         self._folders: dict[str, str] = {}  # folder ids found or made by `write`, by path
 
+    def download_url(self, file_id: str) -> str:
+        """Public files download from here without an API key; plain `uc?export=download` fails for large ones."""
+        return f"https://drive.usercontent.google.com/download?id={file_id}&export=download&confirm=t"
+
     # -- finding things ----------------------------------------------------------
 
     def _children(self, folder_id: str) -> list[dict[str, Any]]:

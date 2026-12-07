@@ -21,6 +21,7 @@ from pathlib import Path
 
 from ..config import CODE_DIR, PROJECT_ROOT
 from .base import LocationError, StorageError
+from .bootstrap import write_bootstrap
 from .data import DATA_PUBLICATION
 from .locations import (Location, data_location, load_locations, open_for_pull, open_for_push, resolve,
                         snapshot_names)
@@ -147,6 +148,9 @@ def run_push(args, location, locations, project_root, report_id, output_dir, cod
         print(f"  not published (not in the manifest): {', '.join(result.strays)}")
     if result.orphaned:
         print(f"  in the location but no longer published: {', '.join(result.orphaned)}")
+    if script := write_bootstrap(storage):
+        print("Anyone who can read the folder can reproduce this run from nothing with:\n"
+              f"  curl -fsSL '{script}' | sh")
     return 0
 
 
