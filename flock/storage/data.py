@@ -99,8 +99,9 @@ def publish_data(files: list[DataFile], storage: Storage, *, report: str, pin: b
 def preview_data(files: list[DataFile], storage: Storage) -> DataPublishResult:
     """What `publish_data` would do, without writing anything."""
     result = DataPublishResult()
+    present = {e.path: e for e in storage.entries()}
     for f in files:
-        (result.unchanged if holds(storage, f.path, f.source.read_bytes, f.sha256) else result.written).append(f.path)
+        (result.unchanged if holds(present.get(f.path), f.source.read_bytes, f.sha256) else result.written).append(f.path)
     listed = {f.path for f in files} | {DATA_PUBLICATION}
     result.orphaned = sorted(e.path for e in storage.entries() if e.path not in listed)
     return result

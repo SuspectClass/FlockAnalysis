@@ -149,6 +149,25 @@ def test_no_matching_inputs_is_an_error(tmp_path):
         plan_data(tmp_path, [])
 
 
+def test_a_push_lists_the_location_once_instead_of_looking_up_each_file(tmp_path):
+    class Counting(LocalStorage):
+        looked_up: list[str] = []
+
+        def stat(self, path):
+            self.looked_up.append(path)
+            return super().stat(path)
+
+    data = tmp_path / "data"
+    data.mkdir()
+    for name in "abcde":
+        (data / f"{name}.csv").write_text(f"{name}\n")
+    store = Counting(tmp_path / "loc")
+    files = plan_data(data, sorted(data.glob("*.csv")))
+    publish_data(files, store, report="demo")
+    publish_data(files, store, report="demo")
+    assert set(Counting.looked_up) <= {DATA_PUBLICATION}  # each lookup is a request to the location
+
+
 def test_a_publication_that_is_unchanged_keeps_its_record(tmp_path):
     data = tmp_path / "data"
     data.mkdir()

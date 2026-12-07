@@ -147,10 +147,9 @@ def _comparable(publication: dict[str, Any]) -> tuple[Any, ...]:
             tuple((f["path"], f["id"], f["version"], f["sha256"]) for f in publication["files"]))
 
 
-def holds(storage: Storage, path: str, read: Callable[[], bytes], digest: str) -> Entry | None:
-    """The location's entry for `path` if it already has this content, else None. Reads the file only if the
-    location cannot report a sha256."""
-    entry = storage.stat(path)
+def holds(entry: Entry | None, read: Callable[[], bytes], digest: str) -> Entry | None:
+    """`entry` (what the location has at a path) if it already has this content, else None. Reads the file only if
+    the location cannot report a sha256."""
     if entry is not None and (entry.hashes.get("sha256") == digest
                               or ("sha256" not in entry.hashes and entry.matches(read()))):
         return entry
@@ -167,8 +166,9 @@ def write_files(storage: Storage, sources: Iterable[tuple[str, Callable[[], byte
     written: list[str] = []
     unchanged: list[str] = []
     records: list[dict[str, Any]] = []
+    present = {e.path: e for e in storage.entries()}  # one listing, not one lookup per file
     for path, read, digest in sources:
-        entry = holds(storage, path, read, digest)
+        entry = holds(present.get(path), read, digest)
         if entry is not None:
             unchanged.append(path)  # identical content: do not create a version
         else:
