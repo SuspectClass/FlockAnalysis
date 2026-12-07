@@ -68,10 +68,10 @@ choose a different parent directory for isolated outputs:
 
 ```bash
 poetry run poe execute-isolated --input-dir ../redacted-data \
-  --output-root ../exports/novi-redacted-runs --commentary off
+  --output-dir ../exports/novi-redacted-runs --commentary off
 ```
 
-Relative paths are resolved from `code/`. `--output-root` selects a parent;
+Relative paths are resolved from `code/`. `--output-dir` selects a parent;
 each run gets a fresh child directory. Outputs inside the input tree are refused.
 `--timeout` sets the per-cell timeout (default 300 seconds). `--kernel-name`
 overrides `FLOCK_PAPERMILL_KERNEL`, whose default is `flockdata`; the selected
