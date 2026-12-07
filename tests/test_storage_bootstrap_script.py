@@ -47,17 +47,20 @@ def world(tmp_path):
     drive = {e.path: store.read(e.path) for e in store.entries()}
     drive.update({e.path: data_store.read(e.path) for e in data_store.entries()})  # ids are paths here
     return SimpleNamespace(repo=repo, commit=commit, drive=drive, tmp=tmp_path, store=store,
-                           data_store=data_store, calls=[], requested=[])
+                           data_store=data_store, calls=[], requested=[], tokens=[])
 
 
-def run_script(world, *argv, tools=("git", "poetry", "pandoc"), drive=None):
+def run_script(world, *argv, tools=("git", "poetry", "pandoc"), drive=None, environment=None, private=None):
+    """`private` is the access token that unlocks the fake Drive's files; without it they are not shared."""
     drive = world.drive if drive is None else drive
 
-    def opener(url):
-        file_id = url.removeprefix("fake:")
+    def opener(url, token):
+        world.tokens.append(token)
+        file_id = url.removeprefix("fake:").removeprefix("api:")
         world.requested.append(file_id)
-        if file_id not in drive:
-            raise urllib.error.HTTPError(url, 404, "Not Found", None, None)  # type: ignore[arg-type]
+        shared = private is None or (token == private and url.startswith("api:"))
+        if file_id not in drive or not shared:
+            raise urllib.error.HTTPError(url, 403 if file_id in drive else 404, "no", None, None)  # type: ignore[arg-type]
         return io.BytesIO(drive[file_id])
 
     def run(command, cwd=None):
@@ -66,8 +69,8 @@ def run_script(world, *argv, tools=("git", "poetry", "pandoc"), drive=None):
             return subprocess.run(command, cwd=cwd, capture_output=True, text=True)
         return subprocess.CompletedProcess(command, 0)
 
-    return main(list(argv), publication_id="publication.json", url=URL, opener=opener, run=run,
-                which=lambda name: f"/bin/{name}" if name in tools else None)
+    return main(list(argv), publication_id="publication.json", url=URL, api_url="api:{id}", opener=opener, run=run,
+                which=lambda name: f"/bin/{name}" if name in tools else None, environment=environment or {})
 
 
 def test_it_fetches_the_run_its_code_and_its_data_then_reruns_it(world, capsys):
@@ -176,3 +179,20 @@ def test_a_web_page_instead_of_a_file_is_taken_to_mean_it_is_not_shared(world, c
         err = capsys.readouterr().err
         assert f"Google did not return file {name}" in err and "anyone with the link" in err
         assert "Traceback" not in err
+
+
+def test_a_private_folder_is_read_with_an_access_token(world, capsys):
+    into = str(world.tmp / "work")
+    assert run_script(world, "--into", into, private="tok") == 1  # not shared, and no token
+    assert "anyone with the link" in capsys.readouterr().err
+
+    assert run_script(world, "--into", into, "--no-run", private="tok", environment={"GOOGLE_ACCESS_TOKEN": "tok"}) == 0
+    assert (world.tmp / "work" / "data" / "a.csv").read_bytes() == b"a,1\n"
+    assert set(world.tokens[1:]) == {"tok"}  # every download after the first failed attempt used it
+
+
+def test_a_token_that_is_wrong_or_cannot_read_the_folder_says_so_without_advice_about_sharing(world, capsys):
+    assert run_script(world, "--into", str(world.tmp / "work"), private="tok",
+                      environment={"GOOGLE_ACCESS_TOKEN": "stale"}) == 1
+    err = capsys.readouterr().err
+    assert "cannot read file" in err and "anyone with the link" not in err
