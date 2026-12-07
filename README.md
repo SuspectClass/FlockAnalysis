@@ -384,7 +384,8 @@ export NOTEBOOK_PROJECT_ROOT=/path/to/FlockData/code
 poetry run poe snapshot capture
 ```
 
-Code, `config/`, and `.snapshots/` stay in the worktree. The variable is unset by
+Code and `config/` stay in the worktree; `.snapshots/` is the named checkout's, so
+the worktree compares against its accepted snapshot. The variable is unset by
 default, which means the checkout is its own project root.
 
 ## Project layout

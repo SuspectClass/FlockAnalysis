@@ -174,8 +174,8 @@ def test_project_root_override_lets_a_worktree_use_the_main_checkouts_data(tmp_p
 
     adapter = SnapshotAdapter(worktree)
     adapter.skip_git = True
-    assert adapter.root == worktree.resolve()  # code, config and .snapshots stay in the worktree
-    assert adapter.baseline_root == worktree.resolve() / ".snapshots"
+    assert adapter.root == worktree.resolve()  # code and config stay in the worktree
+    assert adapter.baseline_root == (main / "code").resolve() / ".snapshots"  # the snapshots are shared
     assert adapter.base_dir == main.resolve()
     assert adapter.data_dir == (main / "data").resolve()
     assert [path.relative_to(main.resolve()).as_posix() for path in adapter.source_inputs] == [
