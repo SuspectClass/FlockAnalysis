@@ -110,6 +110,10 @@ class Storage(ABC):
     def entries(self, prefix: str = "") -> list[Entry]:
         """Entries at or below `prefix` (a path or directory); empty means all."""
 
+    def download_url(self, file_id: str) -> str | None:
+        """Where the file with this id can be downloaded without signing in (once it is shared), if there is such a place."""
+        return None
+
     def stat(self, path: str) -> Entry | None:
         path = normalize_path(path)
         return next((entry for entry in self.entries(path) if entry.path == path), None)

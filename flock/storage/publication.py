@@ -33,6 +33,7 @@ from .base import Entry, Storage, StorageError, Version, normalize_path, sha256_
 
 MANIFEST = "manifest.json"
 PUBLICATION = "publication.json"
+BOOTSTRAP = "bootstrap.sh"  # written beside a publication on push; it is the tool's, not part of what is published
 SCHEMA = 1
 GENERATOR = "flock.storage/1"
 
@@ -210,7 +211,7 @@ def publish(folder: Path, storage: Storage, *, git_remote: str | None = None, da
     else:
         storage.write(PUBLICATION, _dump(publication), pin=pin)
         result.publication, result.changed = publication, True
-    published = {r["path"] for r in records} | {PUBLICATION}
+    published = {r["path"] for r in records} | {PUBLICATION, BOOTSTRAP}
     result.orphaned = sorted(e.path for e in storage.entries() if e.path not in published)
     return result
 
@@ -311,7 +312,7 @@ def rollback(storage: Storage, version: str, *, pin: bool = True,
                    "restored_from": {"version": version, "published_at": target["published_at"]}}
     storage.write(PUBLICATION, _dump(publication), pin=pin)
     result.publication = publication
-    keep = {f["path"] for f in files} | {PUBLICATION}
+    keep = {f["path"] for f in files} | {PUBLICATION, BOOTSTRAP}
     result.orphaned = sorted(e.path for e in storage.entries() if e.path not in keep)
     return result
 
@@ -353,5 +354,5 @@ def unlisted_files(storage: Storage) -> list[str]:
     publication = _head_publication(storage)
     if publication is None:
         return []
-    listed = {record["path"] for record in publication["files"]} | {PUBLICATION}
+    listed = {record["path"] for record in publication["files"]} | {PUBLICATION, BOOTSTRAP}
     return sorted(entry.path for entry in storage.entries() if entry.path not in listed)

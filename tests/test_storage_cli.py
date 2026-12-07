@@ -264,3 +264,24 @@ def test_a_data_location_must_be_defined_and_updated_in_place(project, tmp_path)
     with_config(project, OFFICIAL + 'data = "releases"\n')
     assert run(project, "push") == 1  # releases makes a new folder per push
     assert not (tmp_path / "published" / "official").exists()
+
+
+def test_a_push_to_a_place_that_can_be_downloaded_from_writes_the_script_and_prints_its_one_line(
+        project, capsys, tmp_path, monkeypatch):
+    monkeypatch.setattr("flock.storage.LocalStorage.download_url", lambda self, file_id: f"https://x.test/get?id={file_id}")
+    assert run(project, "push") == 0
+    out = capsys.readouterr().out
+    assert "curl -fsSL 'https://x.test/get?id=bootstrap.sh' | sh" in out
+    assert (tmp_path / "published" / "official" / "bootstrap.sh").is_file()
+    assert run(project, "push") == 0
+    assert "0 written, 3 unchanged" in capsys.readouterr().out
+    assert run(project, "verify") == 0
+    assert "not in its publication" not in capsys.readouterr().out  # the script is not an extra file
+    assert run(project, "pull", "--to", str(tmp_path / "pulled")) == 0
+    assert not (tmp_path / "pulled" / "bootstrap.sh").exists()
+
+
+def test_a_push_to_a_local_folder_writes_no_script(project, capsys, tmp_path):
+    assert run(project, "push") == 0
+    assert "curl" not in capsys.readouterr().out
+    assert not (tmp_path / "published" / "official" / "bootstrap.sh").exists()
