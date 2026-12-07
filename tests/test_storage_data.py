@@ -64,6 +64,23 @@ def test_pushing_again_uploads_only_what_changed(project, capsys, tmp_path):
     assert [v.id for v in store.versions("b.csv")] == ["v1", "v2"] and [v.id for v in store.versions("a.csv")] == ["v1"]
 
 
+def test_a_dry_run_says_what_would_be_uploaded_and_writes_nothing(project, capsys, tmp_path):
+    published = tmp_path / "published" / "source-data"
+    assert run(project, "push", "--dry-run") == 0
+    out = capsys.readouterr().out
+    assert "2 would be written, 0 unchanged" in out and "would write: a.csv" in out
+    assert f"from {(tmp_path / 'data').resolve()} to " in out
+    assert not published.exists() or not any(published.iterdir())
+
+    run(project, "push", "--yes")
+    (tmp_path / "data" / "b.csv").write_text("b,22\n")
+    capsys.readouterr()
+    assert run(project, "push", "--dry-run") == 0
+    out = capsys.readouterr().out
+    assert "1 would be written, 1 unchanged" in out and "would write: b.csv" in out
+    assert [v.id for v in LocalStorage(published).versions("b.csv")] == ["v1"]
+
+
 def test_data_under_an_unredacted_folder_is_refused_and_nothing_is_written(project, capsys, tmp_path):
     (tmp_path / "data" / ".unredacted").write_text("raw data")
     assert run(project, "push", "--yes") == 1
@@ -79,8 +96,15 @@ def test_without_a_terminal_or_yes_nothing_is_published(project, capsys, tmp_pat
 
 def test_a_confirmation_can_be_given_or_refused(project, monkeypatch, capsys, tmp_path):
     monkeypatch.setattr("sys.stdin.isatty", lambda: True, raising=False)
-    monkeypatch.setattr("builtins.input", lambda prompt: "n")
+    asked: list[str] = []
+
+    def decline(prompt):
+        asked.append(prompt)
+        return "n"
+
+    monkeypatch.setattr("builtins.input", decline)
     assert run(project, "push") == 1
+    assert f"from {(tmp_path / 'data').resolve()} to source-data? " in asked[0]
     assert "Nothing was published." in capsys.readouterr().out
     monkeypatch.setattr("builtins.input", lambda prompt: "y")
     assert run(project, "push") == 0

@@ -147,6 +147,16 @@ def _comparable(publication: dict[str, Any]) -> tuple[Any, ...]:
             tuple((f["path"], f["id"], f["version"], f["sha256"]) for f in publication["files"]))
 
 
+def holds(storage: Storage, path: str, read: Callable[[], bytes], digest: str) -> Entry | None:
+    """The location's entry for `path` if it already has this content, else None. Reads the file only if the
+    location cannot report a sha256."""
+    entry = storage.stat(path)
+    if entry is not None and (entry.hashes.get("sha256") == digest
+                              or ("sha256" not in entry.hashes and entry.matches(read()))):
+        return entry
+    return None
+
+
 def write_files(storage: Storage, sources: Iterable[tuple[str, Callable[[], bytes], str]], *,
                 pin: bool) -> tuple[list[str], list[str], list[dict[str, Any]]]:
     """Write each file the location does not already hold; return what was written, what was unchanged, and a record of each.
@@ -158,9 +168,8 @@ def write_files(storage: Storage, sources: Iterable[tuple[str, Callable[[], byte
     unchanged: list[str] = []
     records: list[dict[str, Any]] = []
     for path, read, digest in sources:
-        entry = storage.stat(path)
-        if entry is not None and (entry.hashes.get("sha256") == digest
-                                  or ("sha256" not in entry.hashes and entry.matches(read()))):
+        entry = holds(storage, path, read, digest)
+        if entry is not None:
             unchanged.append(path)  # identical content: do not create a version
         else:
             entry = storage.write(path, read(), pin=pin)

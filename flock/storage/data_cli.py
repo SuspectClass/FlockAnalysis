@@ -1,6 +1,7 @@
 """`poe data`: publish the report's input data to a location, and fetch it back.
 
     poe data push --to source-data            # the files the report's inputs match, with a confirmation
+    poe data push --dry-run                   # what would be uploaded; nothing is written
     poe data pull --from source-data          # into ../data (a new or empty folder), every file checked
     poe data pull --for-publication ../pulled/novi   # the data that pulled publication was made from
 
@@ -18,7 +19,7 @@ from ..config import CODE_DIR, PROJECT_ROOT
 from ..run_manifest import read_manifest
 from .base import StorageError
 from .cli import report_settings
-from .data import DATA_PUBLICATION, plan_data, publish_data, pull_data, version_matching
+from .data import DATA_PUBLICATION, plan_data, preview_data, publish_data, pull_data, version_matching
 from .locations import Location, LocationError, load_locations, open_for_pull, open_for_push, resolve, storage_setting
 from .publication import MANIFEST, PublishError, resolve_version
 
@@ -32,6 +33,8 @@ def parser() -> argparse.ArgumentParser:
     push = commands.add_parser("push", help="Publish the report's input files")
     push.add_argument("--to", help="Location name, or a folder (default: [storage] data_default)")
     push.add_argument("--yes", action="store_true", help="Do not ask for confirmation")
+    push.add_argument("--dry-run", action="store_true",
+                      help="List what would be uploaded and what is unchanged; write nothing")
     push.add_argument("--pin", action=argparse.BooleanOptionalAction, default=True,
                       help="Keep every published version from being expired by the host (default: on)")
     pull = commands.add_parser("pull", help="Fetch published input data, checked against its sha256")
@@ -76,8 +79,18 @@ def main(argv: list[str] | None = None, *, code_dir: Path = CODE_DIR, project_ro
         if args.command == "push":
             files = plan_data(adapter.data_dir, adapter.inputs_in(adapter.data_dir))
             megabytes = sum(f.size for f in files) / 1_000_000
+            if args.dry_run:
+                storage, label = open_for_push(location, project_root, report_id)
+                result = preview_data(files, storage)
+                print(f"Dry run: {len(files)} data file(s) ({megabytes:,.1f} MB) from {adapter.data_dir.resolve()} to {label}: "
+                      f"{len(result.written)} would be written, {len(result.unchanged)} unchanged.")
+                for path in result.written:
+                    print(f"  would write: {path}")
+                if result.orphaned:
+                    print(f"  in the location but not in this data: {', '.join(result.orphaned)}")
+                return 0
             if not args.yes and not confirmed(f"Publish {len(files)} data file(s) ({megabytes:,.1f} MB) from "
-                                              f"{adapter.data_dir} to {location.name or location.url}?"):
+                                              f"{adapter.data_dir.resolve()} to {location.name or location.url}?"):
                 print("Nothing was published.")
                 return 1
             storage, label = open_for_push(location, project_root, report_id)

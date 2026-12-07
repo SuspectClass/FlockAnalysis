@@ -23,7 +23,7 @@ from typing import Any
 from ..run_manifest import file_digest
 from ..unredacted import MARKER, unredacted_inputs
 from .base import Storage, normalize_path, sha256_hex
-from .publication import PublishError, write_files
+from .publication import PublishError, holds, write_files
 
 DATA_PUBLICATION = "data-publication.json"
 SCHEMA = 1
@@ -92,6 +92,16 @@ def publish_data(files: list[DataFile], storage: Storage, *, report: str, pin: b
                       pin=pin)
         result.publication, result.changed = publication, True
     listed = {r["path"] for r in records} | {DATA_PUBLICATION}
+    result.orphaned = sorted(e.path for e in storage.entries() if e.path not in listed)
+    return result
+
+
+def preview_data(files: list[DataFile], storage: Storage) -> DataPublishResult:
+    """What `publish_data` would do, without writing anything."""
+    result = DataPublishResult()
+    for f in files:
+        (result.unchanged if holds(storage, f.path, f.source.read_bytes, f.sha256) else result.written).append(f.path)
+    listed = {f.path for f in files} | {DATA_PUBLICATION}
     result.orphaned = sorted(e.path for e in storage.entries() if e.path not in listed)
     return result
 
