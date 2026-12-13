@@ -299,7 +299,9 @@ publication (every file checked against `publication.json`), clones the reposito
 runs `poetry sync`, downloads the input files the manifest lists (from the data location the publication names with
 `data = "source-data"`, each checked against the manifest's hash), and runs `poe reproduce`. Add
 `-s -- --into ~/flock-check --no-run` after `sh` to choose the folder (default `./NoviFlockData`) and stop after the
-setup. If the published data has been corrected since the run, it says so: the earlier version needs a Google sign-in
+setup. Poetry's virtualenv (`code/.venv`) and its download cache (`.cache/poetry`) go inside that folder too, so it holds
+everything the script made (set `POETRY_VIRTUALENVS_IN_PROJECT` or `POETRY_CACHE_DIR` yourself to put them elsewhere).
+If the published data has been corrected since the run, it says so: the earlier version needs a Google sign-in
 (`poe data pull --for-publication`).
 
 `poe publications push` checks, after it prints the line, whether the line will work for someone else, and ends with
