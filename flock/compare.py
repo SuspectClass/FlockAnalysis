@@ -26,6 +26,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from . import labels
 from .config import BASE_DIR, CODE_DIR
 from .run_manifest import MANIFEST_FILE, read_manifest
 from .runner import REPORT_ID, mode_label
@@ -136,12 +137,12 @@ def compare_exports(baseline: Path, candidate: Path, *, adapter: SnapshotAdapter
 def describe(folder: Path) -> str:
     manifest = sealed_manifest(folder)
     settings = ", ".join(f"{k}={v}" for k, v in manifest["parameters"].items())
-    return f"{folder}  ({manifest['status']}, {settings}, commit {manifest['git']['commit'][:8]}, {manifest['run_id']})"
+    return f"{manifest['status']}, {settings}, commit {manifest['git']['commit'][:8]}, {manifest['run_id']}"
 
 
-def report(comparison: ExportComparison, *, review: Path | None) -> str:
-    lines = [f"Baseline:  {describe(comparison.baseline)}", f"Candidate: {describe(comparison.candidate)}", "",
-             "What they were made from"]
+def report(comparison: ExportComparison, *, review: Path | None, names: tuple[str, str] = ("baseline", "candidate")) -> str:
+    lines = [labels.lines((names[0].capitalize(), describe(comparison.baseline)),
+                          (names[1].capitalize(), describe(comparison.candidate))), "", "What they were made from"]
     for row in comparison.provenance:
         lines.append(f"  {'same     ' if row.same else 'DIFFERENT'}  {row.name}"
                      + ("" if row.same else f": {row.baseline} vs {row.candidate}"))
@@ -156,10 +157,9 @@ def report(comparison: ExportComparison, *, review: Path | None) -> str:
     lines.extend(f"  - {difference}" for difference in comparison.differences[:20])
     if different > 20:
         lines.append(f"  (+{different - 20} more)")
-    if review is not None:
-        lines.append(f"  review: {review}")
-    lines += ["", "Result: " + ("the outputs are identical." if comparison.identical
-                               else "the outputs differ.")]
+    lines += ["", labels.lines((f"Exports ({names[0]})", comparison.baseline), (f"Exports ({names[1]})", comparison.candidate),
+                             ("HTML review", review),
+                             ("Result", "identical" if comparison.identical else f"{different} different"))]
     return "\n".join(lines)
 
 

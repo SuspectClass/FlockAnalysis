@@ -19,6 +19,7 @@ import sys
 import tomllib
 from pathlib import Path
 
+from .. import labels
 from ..config import CODE_DIR, PROJECT_ROOT
 from .base import LocationError, StorageError
 from .bootstrap import write_bootstrap
@@ -143,14 +144,16 @@ def run_push(args, location, locations, project_root, report_id, output_dir, cod
     storage, label = open_for_push(location, project_root, report_id)
     result = publish(source, storage, git_remote=git_remote(code_dir), data=data, pin=args.pin,
                      allow_dirty=args.allow_dirty, strict=args.strict)
-    print(f"Published {source} to {label}: {len(result.written)} written, {len(result.unchanged)} unchanged.")
-    if result.strays:
-        print(f"  not published (not in the manifest): {', '.join(result.strays)}")
-    if result.orphaned:
-        print(f"  in the location but no longer published: {', '.join(result.orphaned)}")
-    if script := write_bootstrap(storage):
-        print("Anyone who can read the folder can reproduce this run from nothing with:\n"
-              f"  curl -fsSL '{script}' | sh")
+    script = write_bootstrap(storage)
+    labels.show(
+        ("Exports", source),
+        ("Location", f"{location.name} ({label})" if location.name else label),
+        ("Files", f"{len(result.written) + len(result.unchanged)} ({len(result.written)} written, "
+                  f"{len(result.unchanged)} unchanged)"),
+        ("Not published", ", ".join(result.strays) + " (not in the manifest)" if result.strays else None),
+        ("No longer published", ", ".join(result.orphaned) if result.orphaned else None))
+    if script:
+        print(f"Reproduce from nothing:\n  curl -fsSL '{script}' | sh")
     return 0
 
 
@@ -158,8 +161,8 @@ def run_pull(args, location, project_root, report_id) -> int:
     storage, label = open_for_pull(location, project_root, report_id, snapshot=args.snapshot)
     version = resolve_version(storage, args.version) if args.version else None
     result = pull(storage, args.destination, version=version)
-    print(f"Pulled {result.files} file(s) ({result.bytes:,} bytes) from {label} into {args.destination}; "
-          f"every file matched its published hash.")
+    labels.show(("Location", f"{location.name} ({label})" if location.name else label), ("Exports", args.destination),
+                ("Files", f"{result.files} ({result.bytes:,} bytes), every file matched its published hash"))
     return 0
 
 
