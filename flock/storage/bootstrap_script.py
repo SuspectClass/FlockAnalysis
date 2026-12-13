@@ -40,6 +40,8 @@ PUBLICATION_ID = "@@PUBLICATION_ID@@"  # the Drive id of publication.json; fille
 DOWNLOAD_URL = "@@DOWNLOAD_URL@@"  # where a file is downloaded without signing in; {id} is its id
 
 API_URL = "https://www.googleapis.com/drive/v3/files/{id}?alt=media&supportsAllDrives=true"  # with a token
+SIGN_IN = "Can't read the published data: Google asked for a sign-in."
+HELP_URL = "https://github.com/SuspectClass/FlockAnalysis/blob/main/README.md#a-folder-that-is-not-shared-publicly"
 TOKEN_VARIABLE = "GOOGLE_ACCESS_TOKEN"
 
 TOOLS = {
@@ -132,7 +134,7 @@ class Source:
         if self.token and code in (403, 404):
             return Failure(f"The Google account that token is for cannot read file {file_id} (HTTP {code}).")
         if code in (401, 403, 404):
-            return NotPublic(f"Google would not let me download file {file_id} (HTTP {code})")
+            return NotPublic(SIGN_IN)
         return Failure(f"Downloading file {file_id} failed: HTTP {code}")
 
 
@@ -164,14 +166,11 @@ def parse_json(data: bytes, file_id: str) -> Any:
     try:
         return json.loads(data)
     except ValueError as error:
-        raise NotPublic(f"Google did not return file {file_id} (it sent a web page, not the file)") from error
+        raise NotPublic(SIGN_IN) from error
 
 
 def not_public_help() -> str:
-    return ("This folder cannot be read without signing in to Google. Ask its owner to share it with \"anyone with "
-            "the link\". If you have access with your own account, clone the repository, run "
-            "`poetry install --with storage` and `poetry run poe gdrive-login`, then follow \"Checking that a "
-            "published run reproduces\" in its README (`poe publications pull`).")
+    return f"How to read a folder that is not shared publicly: {HELP_URL}"
 
 
 def check_tools(which: Callable[[str], str | None] = shutil.which) -> None:
@@ -198,21 +197,34 @@ def pull_publication(publication: dict[str, Any], destination: Path, *, publicat
     return manifest
 
 
-def pull_data(publication: dict[str, Any], manifest: dict[str, Any], destination: Path, *, source: Source) -> None:
-    """The input files the run's manifest lists, each checked against the manifest's sha256, in `destination`."""
+def check_data(publication: dict[str, Any], source: Source) -> tuple[dict[str, str], dict[str, dict[str, Any]]]:
+    """Before anything large is downloaded: read the run's manifest and the data record (both small), and check
+    that the published data has every input the run used, unchanged. Returns the manifest's inputs and the
+    published data's files by path."""
     pointer = publication.get("data")
     if not pointer:
         raise Failure("This publication does not say where its input data is, so it cannot be fetched here. "
                       "Put the run's input files in a `data` folder and run `poetry run poe reproduce` yourself.")
+    entry = next((f for f in publication["files"] if f["path"] == "manifest.json"), None)
+    if entry is None:
+        raise Failure("The publication does not include manifest.json")
+    manifest_bytes = source.download(entry["id"], None, entry["sha256"])
+    if hashlib.sha256(manifest_bytes).hexdigest() != publication["manifest_sha256"]:
+        raise Failure("manifest.json is not the one the publication describes")
+    inputs: dict[str, str] = parse_json(manifest_bytes, entry["id"])["inputs"]
     record = parse_json(source.download(pointer["record_id"], None, None), pointer["record_id"])
     held = {f["path"]: f for f in record["files"]}
-    inputs: dict[str, str] = manifest["inputs"]
     if missing := sorted(name for name in inputs if name not in held):
         raise Failure(f"The published data is incomplete, this notebook can't be executed: it has no {listed(missing)}.")
     if differ := sorted(name for name, digest in inputs.items() if held[name].get("sha256") != digest):
         raise Failure(f"The published data was corrected after this run was made ({listed(differ)} differ). "
                       "`poetry run poe data pull --for-publication` fetches the earlier version if you sign in "
                       "to Google.")
+    return inputs, held
+
+
+def pull_data(inputs: dict[str, str], held: dict[str, dict[str, Any]], destination: Path, *, source: Source) -> None:
+    """The input files, each checked against the manifest's sha256, in `destination`."""
     bar = Bar(f"Downloading the input data ({len(inputs)} files)", sum(held[name]["size"] for name in inputs))
     for name, digest in sorted(inputs.items()):
         source.download(held[name]["id"], destination / safe_path(name), digest, bar.advance)
@@ -265,8 +277,9 @@ def main(argv: list[str] | None = None, *, publication_id: str = PUBLICATION_ID,
         publication_bytes = source.download(publication_id, None, None)
         publication = parse_json(publication_bytes, publication_id)
         published, data, code = into / "published", into / "data", into / "code"
+        inputs, held = check_data(publication, source)
         manifest = pull_publication(publication, published, publication_bytes=publication_bytes, source=source)
-        pull_data(publication, manifest, data, source=source)
+        pull_data(inputs, held, data, source=source)
         clone_at(publication.get("git_remote"), manifest["git"]["commit"], code, run)
         print("Installing the run's locked environment (poetry sync)")
         if run(["poetry", "sync"], cwd=code).returncode:
