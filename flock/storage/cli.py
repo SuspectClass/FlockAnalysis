@@ -21,9 +21,11 @@ from pathlib import Path
 
 from .. import labels
 from ..config import CODE_DIR, PROJECT_ROOT
-from .base import LocationError, StorageError
+from ..run_manifest import read_manifest
+from .base import Entry, LocationError, Storage, StorageError
 from .bootstrap import write_bootstrap
 from .data import DATA_PUBLICATION
+from .preflight import Opener, commit_not_pushed, data_differences, not_readable_anonymously, record_of
 from .locations import (Location, data_location, load_locations, open_for_pull, open_for_push, resolve,
                         snapshot_names)
 from .publication import (MANIFEST, PublishError, history, plan_folder, publish, resolve_version, rollback,
@@ -125,8 +127,9 @@ def main(argv: list[str] | None = None, *, code_dir: Path = CODE_DIR, project_ro
         return 1
 
 
-def data_pointer(location: Location, locations: dict[str, Location], project_root: Path, report_id: str) -> dict[str, str] | None:
-    """Where the input data of what is published at `location` is, if the location names a data location."""
+def published_data(location: Location, locations: dict[str, Location], project_root: Path, report_id: str
+                   ) -> tuple[Location, Storage, Entry] | None:
+    """The data location `location` names, its storage and its `data-publication.json`, if it names one."""
     if location.data is None:
         return None
     where = data_location(location.data, locations, None)
@@ -134,13 +137,30 @@ def data_pointer(location: Location, locations: dict[str, Location], project_roo
     record = storage.stat(DATA_PUBLICATION)
     if record is None:
         raise LocationError(f"{location.data} has no published data; run `poe data push --to {location.data}` first")
-    return {"url": where.url, "record_id": record.id}
+    return where, storage, record
+
+
+def reproduce_warnings(source: Path, script: str, data: tuple[Location, Storage, Entry] | None, code_dir: Path,
+                       opener: Opener | None = None) -> list[str]:
+    """What would stop the line that reproduces `source` from nothing working for someone else."""
+    manifest = read_manifest(source) or {}
+    notes = []
+    if unpushed := commit_not_pushed(code_dir, manifest.get("git", {}).get("commit", "")):
+        notes.append(unpushed)
+    urls = {"The script": script}
+    if data is not None:
+        _, storage, record = data
+        notes += data_differences(manifest.get("inputs", {}), record_of(storage.read(DATA_PUBLICATION)))
+        if (data_url := storage.download_url(record.id)) is not None:
+            urls["The published data"] = data_url
+    return [note[0].upper() + note[1:] for note in notes] + not_readable_anonymously(urls, opener)
 
 
 def run_push(args, location, locations, project_root, report_id, output_dir, code_dir) -> int:
     source = args.source or default_source(project_root / output_dir)
     plan_folder(source, allow_dirty=args.allow_dirty, strict=args.strict)  # refuse before creating anything
-    data = data_pointer(location, locations, project_root, report_id)
+    found = published_data(location, locations, project_root, report_id)  # refuses before anything is written
+    data = {"url": found[0].url, "record_id": found[2].id} if found else None
     storage, label = open_for_push(location, project_root, report_id)
     result = publish(source, storage, git_remote=git_remote(code_dir), data=data, pin=args.pin,
                      allow_dirty=args.allow_dirty, strict=args.strict)
@@ -154,6 +174,8 @@ def run_push(args, location, locations, project_root, report_id, output_dir, cod
         ("No longer published", ", ".join(result.orphaned) if result.orphaned else None))
     if script:
         print(f"Reproduce from nothing:\n  curl -fsSL '{script}' | sh")
+        if warnings := reproduce_warnings(source, script, found, code_dir):
+            print(labels.lines(*[("Warning", note) for note in warnings]))
     return 0
 
 
