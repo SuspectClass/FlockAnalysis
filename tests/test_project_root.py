@@ -48,3 +48,18 @@ def test_a_relative_input_folder_is_measured_from_the_project_root(monkeypatch, 
 
     monkeypatch.setattr(runner, "PROJECT_ROOT", tmp_path / "main" / "code")
     assert runner.resolve_path(Path("../redacted-data")) == (tmp_path / "main" / "redacted-data").resolve()
+
+
+def test_an_untracked_file_a_worktree_lacks_is_the_main_checkouts_and_its_own_copy_wins(tmp_path):
+    from flock.project_root import shared_file
+
+    main, worktree = checkout(tmp_path)
+    (main / "config").mkdir()
+    (worktree / "config").mkdir()
+    wanted = worktree / "config" / "reports.local.toml"
+    assert shared_file(wanted) == wanted  # neither has it
+    (main / "config" / "reports.local.toml").write_text("main")
+    assert shared_file(wanted) == (main / "config" / "reports.local.toml").resolve()
+    wanted.write_text("own")
+    assert shared_file(wanted) == wanted
+    assert shared_file(main / "config" / "reports.local.toml") == main / "config" / "reports.local.toml"
