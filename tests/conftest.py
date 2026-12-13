@@ -23,9 +23,9 @@ def _no_inherited_git_environment(monkeypatch):
 def _no_inherited_project_root(monkeypatch):
     """Keep tests from reading the data of the checkout that is running them.
 
-    A Git worktree sets NOTEBOOK_PROJECT_ROOT to the main checkout so it can use that checkout's
-    data and exports. Left set, it points tests that build their own project at the real data. A
-    test that needs it sets it itself.
+    Left set, it points tests that build their own project at the real data. A test that needs it
+    sets it itself. (A worktree finds its main checkout from Git; tests build their own projects,
+    which are not worktrees.)
     """
     monkeypatch.delenv("NOTEBOOK_PROJECT_ROOT", raising=False)
 

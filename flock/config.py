@@ -1,12 +1,14 @@
 """Explicit source manifest; split copies are deliberately excluded."""
-import os
 from pathlib import Path
+
+from .project_root import find
+
 CODE_DIR = Path(__file__).resolve().parents[1]
 # Relative project paths (../data, ../exports) are measured from PROJECT_ROOT, and the
-# data and exports folders are its siblings. That is this checkout unless
-# NOTEBOOK_PROJECT_ROOT names another directory: a Git worktree has its own code but
-# shares the main checkout's data, so it sets this to the main checkout's code folder.
-PROJECT_ROOT = Path(os.environ.get('NOTEBOOK_PROJECT_ROOT') or CODE_DIR).expanduser().resolve()
+# data and exports folders are its siblings. That is this checkout unless it is a Git
+# worktree, which has its own code but shares the main checkout's data (found from Git;
+# NOTEBOOK_PROJECT_ROOT overrides).
+PROJECT_ROOT = find(CODE_DIR)
 BASE_DIR = PROJECT_ROOT.parent
 DATA_DIR = BASE_DIR / 'data' / 'novi'
 FOIA_RECORDS_DIR = DATA_DIR / 'foia'

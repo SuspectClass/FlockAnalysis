@@ -23,7 +23,7 @@ from jupyter_client.kernelspec import KernelSpecManager
 
 from . import labels
 from .agreements import ROSTER
-from .config import BASE_DIR, CODE_DIR, DATASET_FILES, SUPPLEMENTAL_AGENCY_DATA
+from .config import BASE_DIR, CODE_DIR, DATASET_FILES, PROJECT_ROOT, SUPPLEMENTAL_AGENCY_DATA
 from .report_contract import validate_artifacts
 from .run_manifest import FAILED_DIR, MANIFEST_FILE, MIXED, publish_files, read_manifest, write_manifest
 from .seal import (FolderDifferences, PublishNotFinished, compare_folder, output_folder, record_failure,
@@ -34,7 +34,8 @@ REPORT_ID = 'novi-analysis'
 
 
 def resolve_path(path: Path) -> Path:
-    return (CODE_DIR / path.expanduser()).resolve()
+    """A relative path is measured from the project root (the code folder; the main checkout's in a worktree)."""
+    return (PROJECT_ROOT / path.expanduser()).resolve()
 
 
 def mode_label(adapter: SnapshotAdapter, commentary: bool) -> str:
