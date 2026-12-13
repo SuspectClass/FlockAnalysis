@@ -93,11 +93,15 @@ def test_it_fetches_the_run_its_code_and_its_data_then_reruns_it(world, capsys):
     assert "data-publication.json" in world.requested and "publication.json" in world.requested
 
 
-def test_no_run_sets_everything_up_and_says_what_to_run(world, capsys):
+def test_no_run_sets_everything_up_and_says_where_it_is(world, capsys):
     into = world.tmp / "work"
     assert run_script(world, "--into", str(into), "--no-run") == 0
     assert ["poetry", "sync"] in world.calls and world.calls[-1] != ["poetry", "run", "poe", "reproduce", str(into / "published")]
-    assert f"cd {into / 'code'} && poetry run poe reproduce {into / 'published'}" in capsys.readouterr().out
+    out = capsys.readouterr().out.rstrip()
+    assert out.endswith("\n".join((f"Setup successful\nFolder:               {into.resolve()}",
+                                    f"Code:                 {(into / 'code').resolve()}",
+                                    f"Data:                 {(into / 'data').resolve()}",
+                                    f"Exports (published):  {(into / 'published').resolve()}")))
 
 
 def test_a_folder_that_is_not_empty_or_missing_tools_stop_before_any_download(world, capsys):
@@ -218,9 +222,11 @@ def test_it_ends_with_what_happened(world, capsys):
     into = world.tmp / "work"
     assert run_script(world, "--into", str(into)) == 0
     out = capsys.readouterr().out
-    assert "Reproduced:" in out and f"published run: {into / 'published'}" in out and "Downloading the input data (1 files)" in out
+    assert "Downloading the input data (1 files)" in out and "Run log:" in out
+    assert out.rstrip().endswith(f"Exports (published):  {(into / 'published').resolve()}\nExports (rerun):      "
+                                 f"{(into / 'exports' / 'novi-runs').resolve()}\nResult:               identical")
     assert run_script(world, "--into", str(world.tmp / "again"), reproduce_status=1) == 1
-    assert "outputs differ from the published run's" in capsys.readouterr().out
+    assert "Result:               different (see the comparison above)" in capsys.readouterr().out
 
 
 def test_the_progress_bar_redraws_on_a_terminal_and_is_one_line_otherwise(capsys):
@@ -243,7 +249,7 @@ def test_the_summary_names_the_newest_rerun_folder_or_the_folder_that_should_hol
     into = world.tmp / "work"
     assert run_script(world, "--into", str(into), runs=("20261213T025529Z-aa", "20261214T010000Z-bb")) == 0
     out = capsys.readouterr().out
-    assert f"the rerun:     {into / 'exports' / 'novi-runs' / '20261214T010000Z-bb' / 'exports'}\n" in out
+    assert f"Exports (rerun):      {(into / 'exports' / 'novi-runs' / '20261214T010000Z-bb' / 'exports').resolve()}\n" in out
     assert "<run>" not in out
     assert run_script(world, "--into", str(world.tmp / "none"), reproduce_status=1) == 1
-    assert f"the rerun:     {world.tmp / 'none' / 'exports' / 'novi-runs'}\n" in capsys.readouterr().out
+    assert f"Exports (rerun):      {(world.tmp / 'none' / 'exports' / 'novi-runs').resolve()}\n" in capsys.readouterr().out

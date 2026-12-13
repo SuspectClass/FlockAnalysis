@@ -68,6 +68,14 @@ def open_url(url: str, token: str | None = None) -> BinaryIO:
     return urllib.request.urlopen(request, timeout=60)  # type: ignore[no-any-return]
 
 
+def lines(*rows: tuple[str, str | Path | None]) -> str:
+    """`Label: value` lines, aligned, folders absolute (the same closing lines as the repository's own commands)."""
+    shown = [(label + ":", str(value.resolve()) if isinstance(value, Path) else value)
+             for label, value in rows if value is not None]
+    width = max(len(label) for label, _ in shown)
+    return "\n".join(f"{label.ljust(width)}  {value}" for label, value in shown)
+
+
 def megabytes(size: int) -> str:
     return f"{size / 1_000_000:,.1f} MB"
 
@@ -291,24 +299,22 @@ def main(argv: list[str] | None = None, *, publication_id: str = PUBLICATION_ID,
         print(f"error: {error}", file=sys.stderr)
         return 1
     command = ["poetry", "run", "poe", "reproduce", str(published)]
+    setup = (("Folder", into), ("Code", code), ("Data", data), ("Exports (published)", published))
     if args.no_run:
-        print(f"Set up in {into}. To rerun and compare:\n  cd {code} && {' '.join(command)}")
+        print("\nSetup successful")
+        print(lines(*setup))
         return 0
     if "reproduce" not in (code / "pyproject.toml").read_text(encoding="utf-8"):
-        print(f"This run was made before `poe reproduce` existed. Everything is set up in {into}; "
-              "rerun the report from there yourself.", file=sys.stderr)
+        print("\nThis run was made before `poe reproduce` existed, so it was not rerun", file=sys.stderr)
+        print(lines(*setup), file=sys.stderr)
         return 2
-    print("Rerunning the report and comparing it with the published run (this takes a while)")
+    print("\nSetup successful; rerunning the report and comparing it with the published run (this takes a while)")
+    print("\nRun log:", flush=True)
     status = int(run(command, cwd=code).returncode)
-    rerun = rerun_folder(into / "exports" / "novi-runs")
-    if status == 0:
-        print(f"\nReproduced: the report ran again from the published code and data, and its outputs are "
-              f"identical to the published run's.\n  published run: {published}\n  the rerun:     {rerun}")
-    elif status == 1:
-        print(f"\nThe report ran again, but its outputs differ from the published run's (see the comparison above)."
-              f"\n  published run: {published}\n  the rerun:     {rerun}")
-    else:
-        print(f"\nThe rerun could not be done or compared (see above). Everything is set up in {into}.")
+    outcome = {0: "identical", 1: "different (see the comparison above)"}.get(status, "not compared (see above)")
+    print("\n" + lines(("Exports (published)", published),
+                       ("Exports (rerun)", rerun_folder(into / "exports" / "novi-runs") if status in (0, 1) else None),
+                       ("Result", outcome)))
     return status
 
 
