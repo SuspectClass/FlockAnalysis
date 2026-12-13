@@ -260,6 +260,12 @@ def clone_at(remote: str | None, commit: str, code_dir: Path, run: Callable[...,
                       f"{commit}.")
     if run(["git", "checkout", "--quiet", "--detach", commit], cwd=code_dir).returncode:
         raise Failure(f"The repository does not have commit {commit}.")
+    # Not part of the code: macOS writes `._name` companions of files on a FAT or exFAT drive (`._.venv`), which
+    # would make the clone look modified, and `poe reproduce` refuses to rerun from a modified tree.
+    exclude = code_dir / ".git" / "info" / "exclude"
+    exclude.parent.mkdir(parents=True, exist_ok=True)
+    with exclude.open("a", encoding="utf-8") as stream:
+        stream.write("\n._*\n.DS_Store\n.cache/\n")
 
 
 def tool_environment(into: Path, environment: Mapping[str, str]) -> dict[str, str]:
