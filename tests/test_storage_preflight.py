@@ -1,0 +1,77 @@
+"""What a publisher is told about whether the line that reproduces a run from nothing will work for others."""
+
+import io
+import subprocess
+import urllib.error
+from email.message import Message
+
+from flock.storage.cli import reproduce_warnings
+from flock.storage.preflight import commit_not_pushed, data_differences, not_readable_anonymously
+
+
+def git(cwd, *args):
+    done = subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args], cwd=cwd, check=True,
+                          capture_output=True, text=True)
+    return done.stdout.strip()
+
+
+def test_a_commit_is_pushed_once_a_remote_branch_contains_it(tmp_path):
+    origin = tmp_path / "origin.git"
+    git(tmp_path, "init", "-q", "--bare", str(origin))
+    clone = tmp_path / "clone"
+    git(tmp_path, "clone", "-q", str(origin), str(clone))
+    (clone / "a.txt").write_text("a")
+    git(clone, "add", ".")
+    git(clone, "commit", "-q", "-m", "one")
+    commit = git(clone, "rev-parse", "HEAD")
+    assert "is not on a remote branch you have fetched" in commit_not_pushed(clone, commit)
+    git(clone, "push", "-q", "origin", "HEAD")
+    assert commit_not_pushed(clone, commit) is None
+    assert commit_not_pushed(clone, "") is None  # no commit named: nothing to say
+
+
+def test_inputs_the_published_data_lacks_or_holds_in_another_version_are_named():
+    record = {"files": [{"path": "a.csv", "sha256": "1"}, {"path": "b.csv", "sha256": "2"}]}
+    assert data_differences({"a.csv": "1", "b.csv": "2"}, record) == []
+    assert data_differences({"a.csv": "1", "b.csv": "9", "c.csv": "3"}, record) == [
+        "the published data has no c.csv", "the published data holds another version of b.csv"]
+
+
+class Page(io.BytesIO):
+    def __init__(self, body, kind):
+        super().__init__(body)
+        self.headers = Message()
+        self.headers["Content-Type"] = kind
+
+
+def test_a_file_that_comes_back_as_a_web_page_or_an_error_is_not_readable_anonymously():
+    answers = {"https://x/file": Page(b"data", "application/octet-stream"),
+               "https://x/page": Page(b"<html>sign in</html>", "text/html"),
+               "https://x/hidden": urllib.error.HTTPError("https://x/hidden", 404, "no", None, None),  # type: ignore[arg-type]
+               "https://x/down": urllib.error.URLError("no route")}
+
+    def opener(request):
+        answer = answers[request.full_url]
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    notes = not_readable_anonymously({"The script": "https://x/file", "The data": "https://x/page",
+                                      "The record": "https://x/hidden", "The run": "https://x/down"}, opener)
+    assert notes == ["The data cannot be fetched without a Google sign-in",
+                     "The record cannot be fetched without a Google sign-in (HTTP 404)",
+                     "The run could not be checked (no connection?)"]
+
+
+def test_the_warnings_for_a_run_say_which_of_its_inputs_the_published_data_lacks(tmp_path):
+    from flock.run_manifest import MANIFEST_FILE
+    from flock.storage import LocalStorage
+    from flock.storage.data import DATA_PUBLICATION
+    from flock.storage.locations import Location
+
+    (tmp_path / MANIFEST_FILE).write_text('{"git": {"commit": ""}, "inputs": {"a.csv": "1", "b.csv": "2"}}')
+    store = LocalStorage(tmp_path / "data")
+    store.write(DATA_PUBLICATION, b'{"files": [{"path": "a.csv", "sha256": "1"}]}')
+    notes = reproduce_warnings(tmp_path, "https://x/script", (Location(url="x"), store, store.stat(DATA_PUBLICATION)),
+                               tmp_path, opener=lambda request: Page(b"ok", "text/plain"))
+    assert notes == ["The published data has no b.csv"]

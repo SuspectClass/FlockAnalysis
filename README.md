@@ -302,6 +302,12 @@ runs `poetry sync`, downloads the input files the manifest lists (from the data 
 setup. If the published data has been corrected since the run, it says so: the earlier version needs a Google sign-in
 (`poe data pull --for-publication`).
 
+`poe publications push` checks, after it prints the line, whether the line will work for someone else, and ends with
+a `Warning:` for each thing that would stop it: the script or the published data cannot be fetched without a Google
+sign-in (their folder is not shared with "anyone with the link"), the commit the run was made from is not on a
+remote branch you have fetched (so the clone cannot check it out), or the published data lacks an input the run
+used or holds another version of it. None of them stops the push.
+
 ### A folder that is not shared publicly
 
 If the script says "Google asked for a sign-in", the folder is not shared with "anyone with the link". Its owner can
