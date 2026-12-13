@@ -269,3 +269,11 @@ def test_poetry_keeps_its_environment_and_downloads_inside_the_folder_unless_tol
                       environment={"POETRY_CACHE_DIR": "/elsewhere", "POETRY_VIRTUALENVS_IN_PROJECT": "false"}) == 0
     assert all(env["POETRY_CACHE_DIR"] == "/elsewhere" and env["POETRY_VIRTUALENVS_IN_PROJECT"] == "false"
                for _, env in world.envs)
+
+
+def test_files_a_drive_or_the_finder_adds_do_not_make_the_clone_look_modified(world):
+    into = world.tmp / "work"
+    assert run_script(world, "--into", str(into), "--no-run") == 0
+    for name in ("._.venv", ".DS_Store"):
+        (into / "code" / name).write_text("x")
+    assert git(into / "code", "status", "--porcelain") == ""
