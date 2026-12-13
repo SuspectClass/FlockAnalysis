@@ -1,5 +1,6 @@
 """Comparing two sealed exports folders with the snapshot comparison engine."""
 
+import re
 import json
 import zipfile
 from pathlib import Path
@@ -85,7 +86,7 @@ def test_what_the_runs_were_made_from_is_reported_without_deciding_the_files(tmp
     assert not rows["pandoc"].same and rows["lockfile"].same and rows["settings"].same
     assert rows["inputs"].detail == ["changed: b.csv", "only in candidate: c.csv"]
     text = report(comparison, review=None)
-    assert "DIFFERENT  code commit: aaaaaaaa vs bbbbbbbb" in text and "the outputs are identical" in text
+    assert "DIFFERENT  code commit: aaaaaaaa vs bbbbbbbb" in text and text.rstrip().endswith("Result:               identical")
 
 
 def test_a_long_list_says_how_many_more_there_are(tmp_path, adapter):
@@ -132,9 +133,9 @@ def test_the_command_exits_zero_when_identical_and_one_when_not(tmp_path, capsys
     monkeypatch.setattr("flock.compare.SnapshotAdapter", lambda *a, **k: _demo_adapter(tmp_path))
     monkeypatch.setattr("flock.compare.mode_label", lambda adapter, commentary: "demo/commentary-on")
     assert main([str(one), str(two)]) == 0
-    assert "the outputs are identical" in capsys.readouterr().out
+    assert capsys.readouterr().out.rstrip().endswith("Result:               identical")
     assert main([str(one), str(other), "--review", str(tmp_path / "review.html")]) == 1
-    assert "the outputs differ" in capsys.readouterr().out
+    assert re.search(r"Result: +1 different\s*$", capsys.readouterr().out)
     assert (tmp_path / "review.html").is_file()
     assert main([str(one), str(tmp_path / "nothing")]) == 2
     assert "Not a sealed exports folder" in capsys.readouterr().err

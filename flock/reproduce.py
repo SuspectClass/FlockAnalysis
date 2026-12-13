@@ -113,7 +113,7 @@ def reproduce(baseline: Path, *, review: Path | None = None, force: bool = False
     rerun = run(commentary=commentary) / "exports"
     print()
     comparison = compare_exports(baseline, rerun, adapter=adapter, review=review)
-    print(report(comparison, review=review))
+    print(report(comparison, review=review, names=("published", "rerun")))
     return 0 if comparison.identical else 1
 
 

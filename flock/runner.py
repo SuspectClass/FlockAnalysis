@@ -21,6 +21,7 @@ from uuid import uuid4
 
 from jupyter_client.kernelspec import KernelSpecManager
 
+from . import labels
 from .agreements import ROSTER
 from .config import BASE_DIR, CODE_DIR, DATASET_FILES, SUPPLEMENTAL_AGENCY_DATA
 from .report_contract import validate_artifacts
@@ -102,7 +103,8 @@ def execute(*, input_dir: Path = BASE_DIR / 'data',
     kernel = named or adapter.default_kernel_name
     run = parent / (datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ') + '-' + uuid4().hex[:10])
     run.mkdir(parents=True, exist_ok=False)
-    print(f'Run directory: {run}', flush=True)
+    labels.show(('Run', run))
+    print('\nRun log:', flush=True)
     record: dict[str, object] = {'status': 'running', 'mode': label, 'kernel': kernel, 'timeout': timeout}
     status = run / 'execution.json'
     status.write_text(json.dumps(record, indent=2) + '\n')
@@ -125,10 +127,22 @@ def execute(*, input_dir: Path = BASE_DIR / 'data',
                 if found.is_file():
                     shutil.copyfile(found, run / kept)
             shutil.rmtree(run / 'exports', ignore_errors=True)
+            print('\nRun failed', file=sys.stderr)
+            print(labels.lines(('Run', run), ('Executed notebook', run / 'executed.ipynb'
+                                                if (run / 'executed.ipynb').is_file() else None)), file=sys.stderr)
             raise
         finally:
             status.write_text(json.dumps(record, indent=2) + '\n')
+    print('\nRun successful')
+    labels.show(('Run', run), ('Commit', commit_summary(run / 'exports')), ('Exports', run / 'exports'))
     return run
+
+
+def commit_summary(exports: Path) -> str | None:
+    """The commit a sealed exports folder was made from, and whether the tree was clean, for the closing lines."""
+    git = (read_manifest(exports) or {}).get('git') or {}
+    commit = git.get('commit')
+    return f"{str(commit)[:7]} ({'clean' if git.get('clean') else 'unclean'})" if commit else None
 
 
 def refresh_exports(*, input_dir: Path = BASE_DIR / 'data', commentary: bool | None = None,
@@ -154,6 +168,7 @@ def refresh_exports(*, input_dir: Path = BASE_DIR / 'data', commentary: bool | N
     previous = read_manifest(destination)
     (notebook_name,) = [name for _, name in adapter.notebooks_for_mode(label)]
     publishing = False
+    print('Run log:', flush=True)
     with tempfile.TemporaryDirectory(prefix='flock-run-') as scratch_name:
         scratch = Path(scratch_name)
         try:
@@ -192,4 +207,6 @@ def refresh_exports(*, input_dir: Path = BASE_DIR / 'data', commentary: bool | N
                 print(f'Run failed; the earlier exports are unchanged. Details in {destination / FAILED_DIR}',
                       file=sys.stderr)
             raise
+    print('\nRun successful')
+    labels.show(('Commit', commit_summary(destination)), ('Exports', destination))
     return destination

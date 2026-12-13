@@ -359,7 +359,7 @@ def test_poe_push_versions_verify_and_rollback_work_on_a_drive_location(project,
     top = drive.folder("", "official")
     target = f"gdrive:{top}"
     assert run(project, "push", "--to", target) == 0
-    assert "to Google Drive folder" in capsys.readouterr().out
+    assert "Location:  Google Drive folder" in capsys.readouterr().out
     assert run(project, "push", "--to", target) == 0
     assert "0 written" in capsys.readouterr().out
     assert run(project, "verify", "--at", target) == 0

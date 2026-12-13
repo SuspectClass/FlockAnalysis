@@ -38,7 +38,7 @@ def run(project, *argv):
 def test_push_publishes_only_the_inputs_and_pull_restores_them_checked(project, capsys, tmp_path):
     assert run(project, "push", "--yes") == 0
     out = capsys.readouterr().out
-    assert "Published 2 data file(s)" in out and "2 written, 0 unchanged" in out
+    assert "Files:     2 (0.0 MB; 2 written, 0 unchanged)" in out and "Location:  source-data" in out
     published = tmp_path / "published" / "source-data"
     assert sorted(p.name for p in published.iterdir() if p.is_file()) == ["a.csv", "b.csv", DATA_PUBLICATION]
     record = json.loads((published / DATA_PUBLICATION).read_text())
@@ -69,7 +69,7 @@ def test_a_dry_run_says_what_would_be_uploaded_and_writes_nothing(project, capsy
     assert run(project, "push", "--dry-run") == 0
     out = capsys.readouterr().out
     assert "2 would be written, 0 unchanged" in out and "would write: a.csv" in out
-    assert f"from {(tmp_path / 'data').resolve()} to " in out
+    assert f"Data:      {(tmp_path / 'data').resolve()}" in out and "Dry run: nothing was published" in out
     assert not published.exists() or not any(published.iterdir())
 
     run(project, "push", "--yes")

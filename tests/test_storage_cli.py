@@ -63,7 +63,8 @@ def test_push_without_a_folder_uses_the_exports_if_sealed_else_the_newest_run(pr
     make_folder(runs / "20261201T100000Z-aaaa" / "exports", {REPORT: b"older run", TABLE: b"a\t1\n"})
     make_folder(runs / "20261202T100000Z-bbbb" / "exports", {REPORT: b"newest run", TABLE: b"a\t1\n"})
     assert run(project, "push") == 0  # the report's own exports are sealed: they win
-    assert "../exports/demo" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "/exports/demo" in out and "../" not in out
 
     shutil.rmtree(tmp_path / "exports" / "demo")
     assert run(project, "push", "--to", "releases") == 0
