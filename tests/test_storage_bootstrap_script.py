@@ -51,7 +51,7 @@ def world(tmp_path):
     drive = {e.path: store.read(e.path) for e in store.entries()}
     drive.update({e.path: data_store.read(e.path) for e in data_store.entries()})  # ids are paths here
     return SimpleNamespace(repo=repo, commit=commit, drive=drive, tmp=tmp_path, store=store,
-                           data_store=data_store, calls=[], requested=[], tokens=[])
+                           data_store=data_store, calls=[], envs=[], requested=[], tokens=[])
 
 
 def run_script(world, *argv, tools=("git", "poetry", "pandoc"), drive=None, environment=None, private=None,
@@ -68,8 +68,10 @@ def run_script(world, *argv, tools=("git", "poetry", "pandoc"), drive=None, envi
             raise urllib.error.HTTPError(url, 403 if file_id in drive else 404, "no", None, None)  # type: ignore[arg-type]
         return io.BytesIO(drive[file_id])
 
-    def run(command, cwd=None):
+    def run(command, cwd=None, env=None):
         world.calls.append(command)
+        if env is not None:
+            world.envs.append((command[:2], env))
         if command[0] == "git":
             return subprocess.run(command, cwd=cwd, capture_output=True, text=True)
         if command[:3] == ["poetry", "run", "poe"]:
@@ -253,3 +255,17 @@ def test_the_summary_names_the_newest_rerun_folder_or_the_folder_that_should_hol
     assert "<run>" not in out
     assert run_script(world, "--into", str(world.tmp / "none"), reproduce_status=1) == 1
     assert f"Exports (rerun):      {(world.tmp / 'none' / 'exports' / 'novi-runs').resolve()}\n" in capsys.readouterr().out
+
+
+def test_poetry_keeps_its_environment_and_downloads_inside_the_folder_unless_told_otherwise(world):
+    into = world.tmp / "work"
+    assert run_script(world, "--into", str(into)) == 0
+    assert [command for command, _ in world.envs] == [["poetry", "sync"], ["poetry", "run"]]
+    for _, env in world.envs:
+        assert env["POETRY_VIRTUALENVS_IN_PROJECT"] == "true"
+        assert env["POETRY_CACHE_DIR"] == str(into.resolve() / ".cache" / "poetry")
+    world.envs.clear()
+    assert run_script(world, "--into", str(world.tmp / "again"),
+                      environment={"POETRY_CACHE_DIR": "/elsewhere", "POETRY_VIRTUALENVS_IN_PROJECT": "false"}) == 0
+    assert all(env["POETRY_CACHE_DIR"] == "/elsewhere" and env["POETRY_VIRTUALENVS_IN_PROJECT"] == "false"
+               for _, env in world.envs)

@@ -262,6 +262,13 @@ def clone_at(remote: str | None, commit: str, code_dir: Path, run: Callable[...,
         raise Failure(f"The repository does not have commit {commit}.")
 
 
+def tool_environment(into: Path, environment: Mapping[str, str]) -> dict[str, str]:
+    """The environment for poetry: its virtualenv and downloads go under `into`, so the folder holds everything
+    it made (and a full home disk, or a folder on another drive, does not matter). Settings already made win."""
+    return {"POETRY_VIRTUALENVS_IN_PROJECT": "true", "POETRY_CACHE_DIR": str(into / ".cache" / "poetry"),
+            **environment}
+
+
 def parser() -> argparse.ArgumentParser:
     root = argparse.ArgumentParser(prog="bootstrap.sh", description=__doc__,
                                    formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -290,7 +297,7 @@ def main(argv: list[str] | None = None, *, publication_id: str = PUBLICATION_ID,
         pull_data(inputs, held, data, source=source)
         clone_at(publication.get("git_remote"), manifest["git"]["commit"], code, run)
         print("Installing the run's locked environment (poetry sync)")
-        if run(["poetry", "sync"], cwd=code).returncode:
+        if run(["poetry", "sync"], cwd=code, env=tool_environment(into, environment)).returncode:
             raise Failure("poetry sync failed; see its output above.")
     except NotPublic as error:
         print(f"error: {error}\n{not_public_help()}", file=sys.stderr)
@@ -310,7 +317,7 @@ def main(argv: list[str] | None = None, *, publication_id: str = PUBLICATION_ID,
         return 2
     print("\nSetup successful; rerunning the report and comparing it with the published run (this takes a while)")
     print("\nRun log:", flush=True)
-    status = int(run(command, cwd=code).returncode)
+    status = int(run(command, cwd=code, env=tool_environment(into, environment)).returncode)
     outcome = {0: "identical", 1: "different (see the comparison above)"}.get(status, "not compared (see above)")
     print("\n" + lines(("Exports (published)", published),
                        ("Exports (rerun)", rerun_folder(into / "exports" / "novi-runs") if status in (0, 1) else None),
