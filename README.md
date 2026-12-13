@@ -293,9 +293,13 @@ runs `poetry sync`, downloads the input files the manifest lists (from the data 
 setup. If the published data has been corrected since the run, it says so: the earlier version needs a Google sign-in
 (`poe data pull --for-publication`).
 
-A folder that is not shared publicly can be read with an access token for a Google account that can read it, which
-`poe gdrive-token` prints (after `poe gdrive-login`). Set `GOOGLE_ACCESS_TOKEN` and download the script through the
-Drive API with the id from the printed line:
+### A folder that is not shared publicly
+
+If the script says "Google asked for a sign-in", the folder is not shared with "anyone with the link". Its owner can
+share it that way, or you can read it with your own Google account if it can open the folder. In a clone of the
+repository, run `poetry install --with storage` and `poetry run poe gdrive-login` once. Then `poe gdrive-token` prints
+an access token for that account. Set `GOOGLE_ACCESS_TOKEN` and download the script through the Drive API with the id
+from the printed line (the script uses the token for every download and never prints it):
 
 ```bash
 export GOOGLE_ACCESS_TOKEN=$(poetry run poe gdrive-token)
@@ -303,7 +307,8 @@ curl -fsSL -H "Authorization: Bearer $GOOGLE_ACCESS_TOKEN" \
   'https://www.googleapis.com/drive/v3/files/<id>?alt=media' | sh
 ```
 
-The token lasts an hour; the script uses it for every download and never prints it.
+The token lasts an hour; run `poe gdrive-token` again for a new one. The sign-in saved by `poe gdrive-login` is used by
+`poe publications pull` and `poe data pull`, but not by the script, which reads only `GOOGLE_ACCESS_TOKEN`.
 
 ## Inputs and setup
 

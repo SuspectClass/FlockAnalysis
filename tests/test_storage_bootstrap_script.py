@@ -25,6 +25,9 @@ def git(repo, *args):
     return done.stdout.strip()
 
 
+HELP = "https://github.com/SuspectClass/FlockAnalysis/blob/main/README.md#a-folder-that-is-not-shared-publicly"
+
+
 @pytest.fixture
 def world(tmp_path):
     repo = tmp_path / "repo"
@@ -111,8 +114,15 @@ def test_a_folder_that_is_not_empty_or_missing_tools_stop_before_any_download(wo
 def test_a_folder_that_needs_signing_in_says_so(world, capsys):
     assert run_script(world, "--into", str(world.tmp / "work"), drive={}) == 1
     err = capsys.readouterr().err
-    assert "anyone with the link" in err and "poe gdrive-login" in err
+    assert "error: Can't read the published data: Google asked for a sign-in." in err and HELP in err
     assert not (world.tmp / "work" / "code").exists()
+
+
+def test_a_private_data_folder_is_found_before_the_published_run_is_downloaded(world, capsys):
+    drive = {name: content for name, content in world.drive.items() if name != "data-publication.json"}
+    assert run_script(world, "--into", str(world.tmp / "work"), drive=drive) == 1
+    assert HELP in capsys.readouterr().err
+    assert "tables/a.tsv" not in world.requested and not (world.tmp / "work" / "published").exists()
 
 
 def test_a_download_that_is_not_the_published_file_is_refused_and_leaves_nothing(world, capsys):
@@ -157,7 +167,7 @@ def test_a_publication_that_does_not_name_its_data_cannot_be_fetched_whole(world
 
 def test_an_unsafe_path_in_a_publication_is_refused(world, capsys):
     record = json.loads(world.drive["publication.json"])
-    record["files"][0]["path"] = "../escape.txt"
+    next(f for f in record["files"] if f["path"] != "manifest.json")["path"] = "../escape.txt"
     drive = {**world.drive, "publication.json": json.dumps(record).encode()}
     assert run_script(world, "--into", str(world.tmp / "work"), drive=drive) == 1
     assert "unsafe path" in capsys.readouterr().err
@@ -183,14 +193,14 @@ def test_a_web_page_instead_of_a_file_is_taken_to_mean_it_is_not_shared(world, c
     for name in ("publication.json", "data-publication.json"):
         assert run_script(world, "--into", str(world.tmp / name), drive={**world.drive, name: page}) == 1
         err = capsys.readouterr().err
-        assert f"Google did not return file {name}" in err and "anyone with the link" in err
+        assert "Google asked for a sign-in" in err and HELP in err
         assert "Traceback" not in err
 
 
 def test_a_private_folder_is_read_with_an_access_token(world, capsys):
     into = str(world.tmp / "work")
     assert run_script(world, "--into", into, private="tok") == 1  # not shared, and no token
-    assert "anyone with the link" in capsys.readouterr().err
+    assert HELP in capsys.readouterr().err
 
     assert run_script(world, "--into", into, "--no-run", private="tok", environment={"GOOGLE_ACCESS_TOKEN": "tok"}) == 0
     assert (world.tmp / "work" / "data" / "a.csv").read_bytes() == b"a,1\n"
@@ -201,7 +211,7 @@ def test_a_token_that_is_wrong_or_cannot_read_the_folder_says_so_without_advice_
     assert run_script(world, "--into", str(world.tmp / "work"), private="tok",
                       environment={"GOOGLE_ACCESS_TOKEN": "stale"}) == 1
     err = capsys.readouterr().err
-    assert "cannot read file" in err and "anyone with the link" not in err
+    assert "cannot read file" in err and HELP not in err
 
 
 def test_it_ends_with_what_happened(world, capsys):
