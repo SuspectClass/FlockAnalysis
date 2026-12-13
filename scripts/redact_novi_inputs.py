@@ -20,6 +20,7 @@ TREE_SCRIPT = Path(__file__).with_name("redact_data_tree.py")
 
 COPY_FILES = (
     "novi/ParticipatingAgencies10202026pm.xlsx",
+    "novi/ice_287g_sources.csv",
     "novi/ij/ij_alpr_abuse.csv",
     "novi/ij/ij_flock_matches.csv",
     "novi/ij/ij_corrections.csv",
