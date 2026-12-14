@@ -55,7 +55,7 @@ def world(tmp_path):
 
 
 def run_script(world, *argv, tools=("git", "poetry", "pandoc"), drive=None, environment=None, private=None,
-               reproduce_status=0, runs=()):
+               reproduce_status=0, runs=(), labelled=False):
     """`private` is the access token that unlocks the fake Drive's files; without it they are not shared."""
     drive = world.drive if drive is None else drive
 
@@ -75,6 +75,9 @@ def run_script(world, *argv, tools=("git", "poetry", "pandoc"), drive=None, envi
         if command[0] == "git":
             return subprocess.run(command, cwd=cwd, capture_output=True, text=True)
         if command[:3] == ["poetry", "run", "poe"]:
+            if labelled:  # code new enough that its own `poe reproduce` prints the closing lines
+                (Path(cwd) / "flock").mkdir(exist_ok=True)
+                (Path(cwd) / "flock" / "labels.py").write_text("")
             for name in runs:  # the run folders `poe reproduce` writes
                 (Path(cwd).parent / "exports" / "novi-runs" / name / "exports").mkdir(parents=True)
             return subprocess.CompletedProcess(command, reproduce_status)
@@ -277,3 +280,10 @@ def test_files_a_drive_or_the_finder_adds_do_not_make_the_clone_look_modified(wo
     for name in ("._.venv", ".DS_Store"):
         (into / "code" / name).write_text("x")
     assert git(into / "code", "status", "--porcelain") == ""
+
+
+def test_the_closing_lines_are_not_printed_twice_when_the_code_prints_them(world, capsys):
+    assert run_script(world, "--into", str(world.tmp / "old")) == 0
+    assert capsys.readouterr().out.count("Exports (published):") == 1  # the cloned code does not print them
+    assert run_script(world, "--into", str(world.tmp / "new"), labelled=True) == 0
+    assert "Exports (published):" not in capsys.readouterr().out  # the fake `poe reproduce` printed none; the script left it

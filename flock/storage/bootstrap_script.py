@@ -324,6 +324,8 @@ def main(argv: list[str] | None = None, *, publication_id: str = PUBLICATION_ID,
     print("\nSetup successful; rerunning the report and comparing it with the published run (this takes a while)")
     print("\nRun log:", flush=True)
     status = int(run(command, cwd=code, env=tool_environment(into, environment)).returncode)
+    if status in (0, 1) and (code / "flock" / "labels.py").is_file():
+        return status  # this code's `poe reproduce` has just ended with the same lines
     outcome = {0: "identical", 1: "different (see the comparison above)"}.get(status, "not compared (see above)")
     print("\n" + lines(("Exports (published)", published),
                        ("Exports (rerun)", rerun_folder(into / "exports" / "novi-runs") if status in (0, 1) else None),
