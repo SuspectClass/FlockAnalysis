@@ -183,6 +183,7 @@ version to its own location: `poe execute` then `poe publications push --to offi
 poetry run poe publications push                        # the default location
 poetry run poe publications list --at official          # its publications, newest first
 poetry run poe publications verify --at official        # check it against its publication.json
+poetry run poe publications reserve --to drive            # create the empty publication a guide's link can name
 poetry run poe publications rollback v1 --at official    # a version from list, or the start of its date
 poetry run poe publications pull --from official --to ../pulled/novi
 poetry run poe publications snapshots --at releases     # a "new" location's snapshot folders, newest first
@@ -326,6 +327,34 @@ commit is not pushed), the published data cannot be fetched without a Google sig
 "anyone with the link"), the commit the run was made from is not on a remote branch you have fetched (so the clone
 cannot check it out), or the published data lacks an input the run used or holds another version of it. None of them
 stops the push.
+
+### The line in the Data and Methods guide
+
+The guide can carry the one-line reproduce command for the live publication, so a reader of the report has it
+in hand. In `config/reports.local.toml`, name the location whose publication the guide points at (one that is
+updated in place, mode `update`):
+
+```toml
+[storage]
+guide_location = "drive"
+```
+
+A run then looks up that location's `publication.json` address before it starts, passes it to the notebook as
+`REPRODUCE_PUBLICATION` (recorded in the manifest, so `poe reproduce` rebuilds the same guide), and the guide gains a
+"Reproducing this report" section. Without `guide_location` the section is left out. The line names the script
+by the tag `reproduce-v1`, so the guide's text does not change when the code does.
+
+On Google Drive a file's address exists only once the file does, so reserve it once, before the first run:
+
+```bash
+poetry run poe publications reserve --to drive
+```
+
+That creates an empty `publication.json` in the folder and prints its address; the first `poe publications push`
+fills it in under the same address. Reserving again, or after publishing, changes nothing. A folder on this computer
+needs no reserving (its address is known in advance), so `reserve` there only says so. If the location has nothing
+published or reserved, the run stops before it starts and says to reserve it. A push warns if the guide names a
+different publication from the one it just wrote.
 
 ### A folder that is not shared publicly
 

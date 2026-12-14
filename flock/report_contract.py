@@ -7,7 +7,7 @@ REPORT_ID = 'novi-analysis'
 REPORT_STEM = 'Novi_Flock_Analysis'
 PRESENTATION_FILENAME = 'flock_council_highlights.pptx'
 OUTPUT_KEY = 'flock_report_v1'
-PARAMETERS = ('INCLUDE_COMMENTARY', 'INPUT_DIR', 'OUTPUT_DIR', 'TEMPLATE_NOTEBOOK_PATH')
+PARAMETERS = ('INCLUDE_COMMENTARY', 'REPRODUCE_PUBLICATION', 'INPUT_DIR', 'OUTPUT_DIR', 'TEMPLATE_NOTEBOOK_PATH')
 TEMPLATES = (
     'executive-summary', 'novi-flock-usage-intro', 'comparison-share-note',
     'agency-geography-summary', 'agency-state-summary',

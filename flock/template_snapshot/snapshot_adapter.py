@@ -180,6 +180,13 @@ class SnapshotAdapter(SnapshotBase):
         # what made them. A capture's per-mode folder is then a sealed run folder too.
         seal_exports(self, label, exports)
 
+    def override_parameter(self, name, value):
+        """Give a declared report parameter another value for every mode of this run (the guide's link is one)."""
+        for entry, effective, _ in self.members.values():
+            if name not in entry.parameters:
+                raise ValueError(f"{name!r} is not a declared parameter of {entry.id}")
+            effective[name] = value
+
     def mode_parameters(self, label):
         params = self.members[label][1]
         return {name: value for name, value in params.items()

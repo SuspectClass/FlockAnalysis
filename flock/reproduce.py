@@ -110,7 +110,7 @@ def reproduce(baseline: Path, *, review: Path | None = None, force: bool = False
             print(f"  - {problem}", file=sys.stderr)
     commentary = bool(manifest["parameters"].get("INCLUDE_COMMENTARY"))
     print(f"Rerunning with the run's settings: {manifest['parameters']}", flush=True)
-    rerun = run(commentary=commentary) / "exports"
+    rerun = run(commentary=commentary, publication=str(manifest["parameters"].get("REPRODUCE_PUBLICATION", ""))) / "exports"
     print()
     comparison = compare_exports(baseline, rerun, adapter=adapter, review=review)
     print(report(comparison, review=review, names=("published", "rerun")))

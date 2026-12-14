@@ -11,6 +11,7 @@ inputs = [
 
 [reports.parameters]
 INCLUDE_COMMENTARY = true
+REPRODUCE_PUBLICATION = ""   # what the guide tells readers to reproduce; set for each run (see guide_location in README)
 INPUT_DIR = "../data"
 OUTPUT_DIR = "../exports/novi-analysis"
 

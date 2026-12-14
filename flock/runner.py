@@ -26,6 +26,7 @@ from .agreements import ROSTER
 from .config import BASE_DIR, CODE_DIR, DATASET_FILES, PROJECT_ROOT, SUPPLEMENTAL_AGENCY_DATA
 from .report_contract import validate_artifacts
 from .run_manifest import FAILED_DIR, MANIFEST_FILE, MIXED, publish_files, read_manifest, write_manifest
+from .storage.guide import guide_publication
 from .seal import (FolderDifferences, PublishNotFinished, compare_folder, output_folder, record_failure,
                    require_locked_environment)
 from .template_snapshot.snapshot_adapter import SnapshotAdapter
@@ -80,8 +81,18 @@ def preflight(inputs: Path, commentary: bool | None, kernel_name: str | None, ti
     return commentary, named or ''
 
 
-def make_adapter(inputs: Path, timeout: int) -> SnapshotAdapter:
+def publication_for(publication: str | None) -> str:
+    """The publication the report's guide tells readers to reproduce: `publication` if the caller knows it (a
+    rerun uses the one its original run recorded), else the publication of `[storage] guide_location` in the config ("" if nothing).
+    Refuses here, before the run is started, if the address does not exist yet."""
+    if publication is not None:
+        return publication
+    return guide_publication(CODE_DIR / 'config' / 'reports.toml', PROJECT_ROOT, REPORT_ID)
+
+
+def make_adapter(inputs: Path, timeout: int, publication: str = '') -> SnapshotAdapter:
     adapter = SnapshotAdapter(CODE_DIR, report=REPORT_ID)
+    adapter.override_parameter('REPRODUCE_PUBLICATION', publication)
     adapter.configure_input_dir(inputs)
     adapter.execution_timeout = timeout
     adapter.log_output = False  # as before: a single run reports progress, not the notebook's printed output
@@ -92,14 +103,16 @@ def make_adapter(inputs: Path, timeout: int) -> SnapshotAdapter:
 def execute(*, input_dir: Path = BASE_DIR / 'data',
             output_root: Path = BASE_DIR / 'exports' / 'novi-runs',
             commentary: bool | None = None, kernel_name: str | None = None,
-            timeout: int = 300) -> Path:
-    """Run one mode in isolation; keep its exports, sealed, and its notebooks for diagnosis."""
+            timeout: int = 300, publication: str | None = None) -> Path:
+    """Run one mode in isolation; keep its exports, sealed, and its notebooks for diagnosis.
+
+    `publication` is what the guide tells readers to reproduce (see `publication_for`)."""
     inputs = resolve_path(input_dir)
     parent = resolve_path(output_root)
     if parent == inputs or parent.is_relative_to(inputs):
         raise ValueError('Output root must be outside the input tree')
     commentary, named = preflight(inputs, commentary, kernel_name, timeout)
-    adapter = make_adapter(inputs, timeout)
+    adapter = make_adapter(inputs, timeout, publication_for(publication))
     label = mode_label(adapter, commentary)
     kernel = named or adapter.default_kernel_name
     run = parent / (datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ') + '-' + uuid4().hex[:10])
@@ -147,7 +160,7 @@ def commit_summary(exports: Path) -> str | None:
 
 
 def refresh_exports(*, input_dir: Path = BASE_DIR / 'data', commentary: bool | None = None,
-                    kernel_name: str | None = None, timeout: int = 300) -> Path:
+                    kernel_name: str | None = None, timeout: int = 300, publication: str | None = None) -> Path:
     """Run one mode and replace the report's exports folder with the result, sealed.
 
     The run happens in a scratch area, so the exports folder is untouched until the run has
@@ -162,7 +175,7 @@ def refresh_exports(*, input_dir: Path = BASE_DIR / 'data', commentary: bool | N
     """
     inputs = resolve_path(input_dir)
     commentary, named = preflight(inputs, commentary, kernel_name, timeout)
-    adapter = make_adapter(inputs, timeout)
+    adapter = make_adapter(inputs, timeout, publication_for(publication))
     label = mode_label(adapter, commentary)
     kernel = named or adapter.default_kernel_name
     destination = output_folder(adapter)
