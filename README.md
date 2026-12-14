@@ -220,7 +220,9 @@ them against a published run's manifest. Name the location in `[storage] data_de
 `[locations]`, in `config/reports.local.toml` if it is a Drive folder), or pass `--to` / `--from`. Data under a
 folder marked `.unredacted` is never published, and a push shows the file count and size and asks first (`--yes`
 skips the question; `--dry-run` lists what would be uploaded and writes nothing). Republishing uploads only the files that changed, and the location must be updated in place
-(`mode = "update"`).
+(`mode = "update"`). A location of runs can name where their data is with `data = "source-data"`; `poe publications
+push` then records that location and its data record in `publication.json`, and refuses if nothing has been published
+there.
 
 If an input has been corrected since a run was published, the current data no longer matches that run's
 manifest. `poe data pull --for-publication ../pulled/novi` fetches the version of the data that the pulled
@@ -273,6 +275,42 @@ identical" when they match. `--review review.html` writes the HTML review of any
 The inputs are not part of what is published, so they have to be in place first, with the same
 contents (`reproduce` says which differ). The commands exist at the published commit only if that
 commit is recent enough to contain them.
+
+### From nothing, with one command
+
+`poe publications push` to a Google Drive folder also writes `bootstrap.sh` beside the publication and prints the
+line that runs it:
+
+```bash
+curl -fsSL 'https://drive.usercontent.google.com/download?id=<id>&export=download&confirm=t' | sh
+```
+
+It needs `python3`, `git`, `poetry` and `pandoc`, and a folder shared with "anyone with the link". It downloads the
+publication (every file checked against `publication.json`), clones the repository at the commit the manifest names,
+runs `poetry sync`, downloads the input files the manifest lists (from the data location the publication names with
+`data = "source-data"`, each checked against the manifest's hash), and runs `poe reproduce`. Add
+`-s -- --into ~/flock-check --no-run` after `sh` to choose the folder (default `./NoviFlockData`) and stop after the
+setup. Poetry's virtualenv (`code/.venv`) and its download cache (`.cache/poetry`) go inside that folder too, so it holds
+everything the script made (set `POETRY_VIRTUALENVS_IN_PROJECT` or `POETRY_CACHE_DIR` yourself to put them elsewhere).
+If the published data has been corrected since the run, it says so: the earlier version needs a Google sign-in
+(`poe data pull --for-publication`).
+
+### A folder that is not shared publicly
+
+If the script says "Google asked for a sign-in", the folder is not shared with "anyone with the link". Its owner can
+share it that way, or you can read it with your own Google account if it can open the folder. In a clone of the
+repository, run `poetry install --with storage` and `poetry run poe gdrive-login` once. Then `poe gdrive-token` prints
+an access token for that account. Set `GOOGLE_ACCESS_TOKEN` and download the script through the Drive API with the id
+from the printed line (the script uses the token for every download and never prints it):
+
+```bash
+export GOOGLE_ACCESS_TOKEN=$(poetry run poe gdrive-token)
+curl -fsSL -H "Authorization: Bearer $GOOGLE_ACCESS_TOKEN" \
+  'https://www.googleapis.com/drive/v3/files/<id>?alt=media' | sh
+```
+
+The token lasts an hour; run `poe gdrive-token` again for a new one. The sign-in saved by `poe gdrive-login` is used by
+`poe publications pull` and `poe data pull`, but not by the script, which reads only `GOOGLE_ACCESS_TOKEN`.
 
 ## Inputs and setup
 

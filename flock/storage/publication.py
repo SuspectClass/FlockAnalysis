@@ -33,6 +33,7 @@ from .base import Entry, Storage, StorageError, Version, normalize_path, sha256_
 
 MANIFEST = "manifest.json"
 PUBLICATION = "publication.json"
+BOOTSTRAP = "bootstrap.sh"  # written beside a publication on push; it is the tool's, not part of what is published
 SCHEMA = 1
 GENERATOR = "flock.storage/1"
 
@@ -143,7 +144,7 @@ def _record(path: str, entry: Entry, sha256: str) -> dict[str, Any]:
 
 
 def _comparable(publication: dict[str, Any]) -> tuple[Any, ...]:
-    return (publication.get("manifest_sha256"), publication.get("git_remote"),
+    return (publication.get("manifest_sha256"), publication.get("git_remote"), publication.get("data"),
             tuple((f["path"], f["id"], f["version"], f["sha256"]) for f in publication["files"]))
 
 
@@ -178,10 +179,13 @@ def write_files(storage: Storage, sources: Iterable[tuple[str, Callable[[], byte
     return written, unchanged, records
 
 
-def publish(folder: Path, storage: Storage, *, git_remote: str | None = None, pin: bool = True,
-            allow_dirty: bool = False, strict: bool = False, allow_unversioned: bool = False,
+def publish(folder: Path, storage: Storage, *, git_remote: str | None = None, data: dict[str, str] | None = None,
+            pin: bool = True, allow_dirty: bool = False, strict: bool = False, allow_unversioned: bool = False,
             now: Callable[[], datetime] = _now) -> PublishResult:
-    """Publish a sealed folder's artifacts and manifest; update a location in place if it has one."""
+    """Publish a sealed folder's artifacts and manifest; update a location in place if it has one.
+
+    `data` says where the input data is published (`{"url": ..., "record_id": ...}`: the data location and the id of
+    its data-publication.json), so someone with only this publication can find it."""
     plan = plan_folder(folder, allow_dirty=allow_dirty, strict=strict)
     existing = _head_publication(storage)
     if existing is not None and "versioning" not in storage.capabilities and not allow_unversioned:
@@ -200,12 +204,14 @@ def publish(folder: Path, storage: Storage, *, git_remote: str | None = None, pi
         "published_at": now().isoformat(),
         "files": sorted(records, key=lambda r: r["path"]),
     }
+    if data is not None:
+        publication["data"] = data
     if existing is not None and _comparable(existing) == _comparable(publication):
         result.publication = existing
     else:
         storage.write(PUBLICATION, _dump(publication), pin=pin)
         result.publication, result.changed = publication, True
-    published = {r["path"] for r in records} | {PUBLICATION}
+    published = {r["path"] for r in records} | {PUBLICATION, BOOTSTRAP}
     result.orphaned = sorted(e.path for e in storage.entries() if e.path not in published)
     return result
 
@@ -306,7 +312,7 @@ def rollback(storage: Storage, version: str, *, pin: bool = True,
                    "restored_from": {"version": version, "published_at": target["published_at"]}}
     storage.write(PUBLICATION, _dump(publication), pin=pin)
     result.publication = publication
-    keep = {f["path"] for f in files} | {PUBLICATION}
+    keep = {f["path"] for f in files} | {PUBLICATION, BOOTSTRAP}
     result.orphaned = sorted(e.path for e in storage.entries() if e.path not in keep)
     return result
 
@@ -348,5 +354,5 @@ def unlisted_files(storage: Storage) -> list[str]:
     publication = _head_publication(storage)
     if publication is None:
         return []
-    listed = {record["path"] for record in publication["files"]} | {PUBLICATION}
+    listed = {record["path"] for record in publication["files"]} | {PUBLICATION, BOOTSTRAP}
     return sorted(entry.path for entry in storage.entries() if entry.path not in listed)

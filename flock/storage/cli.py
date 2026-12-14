@@ -21,7 +21,10 @@ from pathlib import Path
 
 from ..config import CODE_DIR, PROJECT_ROOT
 from .base import LocationError, StorageError
-from .locations import load_locations, open_for_pull, open_for_push, resolve, snapshot_names
+from .bootstrap import write_bootstrap
+from .data import DATA_PUBLICATION
+from .locations import (Location, data_location, load_locations, open_for_pull, open_for_push, resolve,
+                        snapshot_names)
 from .publication import (MANIFEST, PublishError, history, plan_folder, publish, resolve_version, rollback,
                           unlisted_files, verify)
 from .pull import pull
@@ -103,7 +106,8 @@ def main(argv: list[str] | None = None, *, code_dir: Path = CODE_DIR, project_ro
         locations, default = load_locations(config)
         command = args.command or "list"  # no subcommand: list the default location
         if command == "push":
-            return run_push(args, resolve(args.to, locations, default), project_root, report_id, output_dir, code_dir)
+            return run_push(args, resolve(args.to, locations, default), locations, project_root, report_id, output_dir,
+                            code_dir)
         if command == "pull":
             return run_pull(args, resolve(args.source, locations, default), project_root, report_id)
         location = resolve(getattr(args, "at", None), locations, default)
@@ -120,17 +124,33 @@ def main(argv: list[str] | None = None, *, code_dir: Path = CODE_DIR, project_ro
         return 1
 
 
-def run_push(args, location, project_root, report_id, output_dir, code_dir) -> int:
+def data_pointer(location: Location, locations: dict[str, Location], project_root: Path, report_id: str) -> dict[str, str] | None:
+    """Where the input data of what is published at `location` is, if the location names a data location."""
+    if location.data is None:
+        return None
+    where = data_location(location.data, locations, None)
+    storage, _ = open_for_pull(where, project_root, report_id, record=DATA_PUBLICATION)  # refuses if none is published
+    record = storage.stat(DATA_PUBLICATION)
+    if record is None:
+        raise LocationError(f"{location.data} has no published data; run `poe data push --to {location.data}` first")
+    return {"url": where.url, "record_id": record.id}
+
+
+def run_push(args, location, locations, project_root, report_id, output_dir, code_dir) -> int:
     source = args.source or default_source(project_root / output_dir)
     plan_folder(source, allow_dirty=args.allow_dirty, strict=args.strict)  # refuse before creating anything
+    data = data_pointer(location, locations, project_root, report_id)
     storage, label = open_for_push(location, project_root, report_id)
-    result = publish(source, storage, git_remote=git_remote(code_dir), pin=args.pin,
+    result = publish(source, storage, git_remote=git_remote(code_dir), data=data, pin=args.pin,
                      allow_dirty=args.allow_dirty, strict=args.strict)
     print(f"Published {source} to {label}: {len(result.written)} written, {len(result.unchanged)} unchanged.")
     if result.strays:
         print(f"  not published (not in the manifest): {', '.join(result.strays)}")
     if result.orphaned:
         print(f"  in the location but no longer published: {', '.join(result.orphaned)}")
+    if script := write_bootstrap(storage):
+        print("Anyone who can read the folder can reproduce this run from nothing with:\n"
+              f"  curl -fsSL '{script}' | sh")
     return 0
 
 

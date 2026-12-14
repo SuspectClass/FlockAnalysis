@@ -95,6 +95,16 @@ def test_republishing_the_same_folder_creates_no_new_versions(folder, store):
         assert [v.id for v in store.versions(entry.path)] == ["v1"], entry.path
 
 
+def test_the_data_a_publication_names_is_part_of_what_makes_a_new_one(folder, store):
+    where = {"url": "gdrive:abc", "record_id": "r1"}
+    first = publish(folder, store, data=where, now=Clock())
+    assert first.publication["data"] == where
+    assert not publish(folder, store, data=where, now=Clock()).changed
+    moved = publish(folder, store, data={**where, "record_id": "r2"}, now=Clock())
+    assert moved.changed and read_publication(store)["data"]["record_id"] == "r2"
+    assert "data" not in publish(folder, LocalStorage(store.root.parent / "other"), now=Clock()).publication
+
+
 def test_an_update_writes_only_what_changed_and_keeps_ids(tmp_path, store):
     publish(make_folder(tmp_path / "f1"), store, now=Clock())
     ids_before = {e.path: e.id for e in store.entries()}
