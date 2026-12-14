@@ -17,6 +17,7 @@ from .snapshot_base import (
     parse_snapshot_settings,
 )
 from ..git_provenance import git_state as read_git_state, warn_if_unclean
+from ..project_root import find as find_project_root
 from ..report_contract import SEALED_ARTIFACTS
 from ..seal import seal_exports
 
@@ -40,9 +41,10 @@ class SnapshotAdapter(SnapshotBase):
     def __init__(self, root: Path, config="config/reports.toml", report=None, mode=None):
         self.root = root.resolve()
         # Where relative report paths (input_root = "../data") are measured from; the
-        # checkout itself, unless NOTEBOOK_PROJECT_ROOT says this is a worktree of another. The
-        # snapshots are kept there too, so a worktree compares against the accepted snapshot.
-        self.anchor = Path(os.environ.get("NOTEBOOK_PROJECT_ROOT") or self.root).expanduser().resolve()
+        # checkout itself, unless this is a worktree of another (found from Git, or named by
+        # NOTEBOOK_PROJECT_ROOT). The snapshots are kept there too, so a worktree compares
+        # against the accepted snapshot.
+        self.anchor = find_project_root(self.root)
         self.config = str(config)
         self.config_path = (self.root / self.config).resolve()
         if not self.config_path.is_relative_to(self.root):
@@ -138,7 +140,7 @@ class SnapshotAdapter(SnapshotBase):
         return {**super().kernel_environment,
                 "MPLBACKEND": "module://matplotlib_inline.backend_inline",
                 # Say so explicitly instead of relying on the kernel inheriting our environment.
-                **({"NOTEBOOK_PROJECT_ROOT": str(self.anchor)} if os.environ.get("NOTEBOOK_PROJECT_ROOT") else {})}
+                **({"NOTEBOOK_PROJECT_ROOT": str(self.anchor)} if self.anchor != self.root else {})}
 
     def notebook_name_for(self, report):
         return Path(report.source).with_suffix(".ipynb").name
