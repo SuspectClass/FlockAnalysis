@@ -7,6 +7,8 @@ this file at the tag or commit it is given, and passes on the rest. A push print
     curl -fsSL 'https://raw.githubusercontent.com/SuspectClass/FlockAnalysis/<ref>/scripts/bootstrap.sh' | sh -s -- <ref> '<publication>'
     ... | sh -s -- <ref> '<publication>' --into ~/flock-check --no-run
 
+Everything goes in one new folder, by default `./reproduce-<run id>` in the folder it is run from.
+
 <publication> says where the published run is: the Drive id of its `publication.json`, or the URL of the file
 (`file:///folder/publication.json` for a folder on this computer, a shared drive or a USB stick). Its other files
 are found beside it by the paths in `publication.json`.
@@ -167,7 +169,7 @@ class Bar:
             print(f"\r{self.label} [{'#' * filled}{'.' * (self.WIDTH - filled)}] {percent:3d}%", end="", flush=True)
 
     def finish(self) -> None:
-        print(("\r" if self.tty else "") + f"{self.label} {megabytes(self.done)}, done" + (" " * 30 if self.tty else ""))
+        print(("\r" if self.tty else "") + f"{self.label}, done" + (" " * 30 if self.tty else ""))
 
 
 def parse_json(data: bytes, file_id: str) -> Any:
@@ -193,7 +195,8 @@ def pull_publication(publication: dict[str, Any], destination: Path, *, publicat
                      source: Source) -> dict[str, Any]:
     """The published files, each checked against `publication.json`, in `destination`; returns the run's manifest."""
     files = publication["files"]
-    bar = Bar(f"Downloading the published run ({len(files)} files)", sum(f["size"] for f in files))
+    total = sum(f["size"] for f in files)
+    bar = Bar(f"Downloading the published run ({len(files)} files, {megabytes(total)})", total)
     for record in files:
         source.download(record["id"], destination / safe_path(record["path"]), record["sha256"], bar.advance)
     bar.finish()
@@ -208,10 +211,10 @@ def pull_publication(publication: dict[str, Any], destination: Path, *, publicat
 
 
 def check_data(publication: dict[str, Any], source: Source, token: str | None, opener: Opener
-               ) -> tuple[dict[str, str], dict[str, dict[str, Any]], Source]:
+               ) -> tuple[dict[str, Any], dict[str, dict[str, Any]], Source]:
     """Before anything large is downloaded: read the run's manifest and the data record (both small), and check
-    that the published data has every input the run used, unchanged. Returns the manifest's inputs, the
-    published data's files by path, and where the data is downloaded from."""
+    that the published data has every input the run used, unchanged. Returns the manifest, the published
+    data's files by path, and where the data is downloaded from."""
     pointer = publication.get("data")
     if not pointer:
         raise Failure("This publication does not say where its input data is, so it cannot be fetched here. "
@@ -222,7 +225,8 @@ def check_data(publication: dict[str, Any], source: Source, token: str | None, o
     manifest_bytes = source.download(entry["id"], None, entry["sha256"])
     if hashlib.sha256(manifest_bytes).hexdigest() != publication["manifest_sha256"]:
         raise Failure("manifest.json is not the one the publication describes")
-    inputs: dict[str, str] = parse_json(manifest_bytes, entry["id"])["inputs"]
+    manifest: dict[str, Any] = parse_json(manifest_bytes, entry["id"])
+    inputs: dict[str, str] = manifest["inputs"]
     where = data_source(pointer, token, opener)
     record = parse_json(where.download(pointer["record_id"], None, None), pointer["record_id"])
     held = {f["path"]: f for f in record["files"]}
@@ -232,12 +236,13 @@ def check_data(publication: dict[str, Any], source: Source, token: str | None, o
         raise Failure(f"The published data was corrected after this run was made ({listed(differ)} differ). "
                       "`poetry run poe data pull --for-publication` fetches the earlier version if you sign in "
                       "to Google.")
-    return inputs, held, where
+    return manifest, held, where
 
 
 def pull_data(inputs: dict[str, str], held: dict[str, dict[str, Any]], destination: Path, *, source: Source) -> None:
     """The input files, each checked against the manifest's sha256, in `destination`."""
-    bar = Bar(f"Downloading the input data ({len(inputs)} files)", sum(held[name]["size"] for name in inputs))
+    total = sum(held[name]["size"] for name in inputs)
+    bar = Bar(f"Downloading the input data ({len(inputs)} files, {megabytes(total)})", total)
     for name, digest in sorted(inputs.items()):
         source.download(held[name]["id"], destination / safe_path(name), digest, bar.advance)
     bar.finish()
@@ -302,21 +307,27 @@ def parser() -> argparse.ArgumentParser:
     root = argparse.ArgumentParser(prog="bootstrap.sh", description=__doc__,
                                    formatter_class=argparse.RawDescriptionHelpFormatter)
     root.add_argument("publication", help="The Drive id of publication.json, or the URL of the file")
-    root.add_argument("--into", type=Path, default=Path("NoviFlockData"),
-                      help="A new or empty folder to set everything up in (default: ./NoviFlockData)")
+    root.add_argument("--into", type=Path, default=None,
+                      help="A new or empty folder to set everything up in (default: ./reproduce-<run id>, "
+                           "named from the published run)")
     root.add_argument("--no-run", action="store_true", help="Set everything up but do not rerun the report")
     return root
+
+
+def check_empty(into: Path) -> None:
+    if into.exists() and (not into.is_dir() or any(into.iterdir())):
+        raise Failure(f"{into} exists and is not empty; choose another folder with --into")
 
 
 def main(argv: list[str] | None = None, *, repository: str = REPOSITORY, opener: Opener = open_url,
          run: Callable[..., Any] = subprocess.run,
          which: Callable[[str], str | None] = shutil.which, environment: Mapping[str, str] = os.environ) -> int:
     args = parser().parse_args(argv)
-    into: Path = args.into.expanduser().resolve()
+    into = args.into.expanduser().resolve() if args.into else Path()
     try:
         check_tools(which)
-        if into.exists() and (not into.is_dir() or any(into.iterdir())):
-            raise Failure(f"{into} exists and is not empty; choose another folder with --into")
+        if args.into:
+            check_empty(into)
         token = environment.get(TOKEN_VARIABLE) or None
         source, publication_id = publication_source(args.publication, token, opener)
         publication_bytes = source.download(publication_id, None, None)
@@ -326,8 +337,12 @@ def main(argv: list[str] | None = None, *, repository: str = REPOSITORY, opener:
         if publication.get("schema") != SCHEMA:
             raise Failure(f"This publication is in a format (schema {publication.get('schema')!r}) this script does "
                           f"not read; it understands schema {SCHEMA}. Use the script from the same release as the publication.")
+        manifest, held, data_from = check_data(publication, source, token, opener)
+        inputs = manifest["inputs"]
+        if not args.into:
+            into = Path(f"reproduce-{manifest.get('run_id', 'run')}").resolve()
+        check_empty(into)
         published, data, code = into / "published", into / "data", into / "code"
-        inputs, held, data_from = check_data(publication, source, token, opener)
         manifest = pull_publication(publication, published, publication_bytes=publication_bytes, source=source)
         pull_data(inputs, held, data, source=data_from)
         clone_at(repository, manifest["git"]["commit"], code, run)
