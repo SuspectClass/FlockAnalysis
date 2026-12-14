@@ -519,3 +519,9 @@ def test_publishing_needs_a_sign_in_made_with_write_access(tmp_path):
     assert credentials(sign_in(READ_SCOPES)).scopes == READ_SCOPES
     with pytest.raises(StorageAuthError, match="gdrive-login --write"):
         credentials(sign_in(READ_SCOPES), write=True)
+
+
+def test_the_reproduce_line_names_a_drive_file_by_its_id_alone():
+    storage = GDriveStorage(object(), "folder")  # type: ignore[arg-type]
+    assert storage.reference("1AbC") == "1AbC"
+    assert storage.download_url("{id}") == "https://drive.usercontent.google.com/download?id={id}&export=download&confirm=t"

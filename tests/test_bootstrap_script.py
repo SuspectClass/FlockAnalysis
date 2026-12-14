@@ -1,8 +1,11 @@
 """The standalone script that reproduces a published run from nothing (`bootstrap_script`)."""
 
+import importlib.util
 import io
 import json
+import re
 import subprocess
+import sys
 import urllib.error
 from pathlib import Path
 from types import SimpleNamespace
@@ -11,12 +14,18 @@ import pytest
 
 from flock.storage import LocalStorage, publish
 from flock.storage.base import sha256_hex
-from flock.storage.bootstrap_script import main
 from flock.storage.data import plan_data, publish_data
 from tests.test_storage_publication import make_folder
 
-POINTER = {"url": "gdrive:data-folder", "record_id": "data-publication.json"}
-URL = "fake:{id}"
+SCRIPT = Path(__file__).parent.parent / "scripts" / "bootstrap.py"
+spec = importlib.util.spec_from_file_location("bootstrap_script", SCRIPT)
+assert spec and spec.loader
+bootstrap_script = importlib.util.module_from_spec(spec)
+sys.modules["bootstrap_script"] = bootstrap_script
+spec.loader.exec_module(bootstrap_script)  # it is a standalone script, not part of the package
+main = bootstrap_script.main
+
+POINTER = {"url": "gdrive:data-folder", "record_id": "data-publication.json", "download_url": bootstrap_script.DRIVE_URL}
 
 
 def git(repo, *args):
@@ -47,7 +56,7 @@ def world(tmp_path):
     folder = make_folder(tmp_path / "run", manifest_extra={
         "git": {"commit": commit, "clean": True}, "inputs": {"a.csv": sha256_hex(b"a,1\n")}})
     store = LocalStorage(tmp_path / "location")
-    publish(folder, store, git_remote=str(repo), data=POINTER)
+    publish(folder, store, git_remote="https://example.invalid/elsewhere.git", data=POINTER)
     drive = {e.path: store.read(e.path) for e in store.entries()}
     drive.update({e.path: data_store.read(e.path) for e in data_store.entries()})  # ids are paths here
     return SimpleNamespace(repo=repo, commit=commit, drive=drive, tmp=tmp_path, store=store,
@@ -61,9 +70,10 @@ def run_script(world, *argv, tools=("git", "poetry", "pandoc"), drive=None, envi
 
     def opener(url, token):
         world.tokens.append(token)
-        file_id = url.removeprefix("fake:").removeprefix("api:")
+        file_id = re.search(r"[?&]id=([^&]+)|/files/([^?]+)", url)
+        file_id = file_id.group(1) or file_id.group(2)
         world.requested.append(file_id)
-        shared = private is None or (token == private and url.startswith("api:"))
+        shared = private is None or (token == private and "googleapis" in url)
         if file_id not in drive or not shared:
             raise urllib.error.HTTPError(url, 403 if file_id in drive else 404, "no", None, None)  # type: ignore[arg-type]
         return io.BytesIO(drive[file_id])
@@ -83,7 +93,7 @@ def run_script(world, *argv, tools=("git", "poetry", "pandoc"), drive=None, envi
             return subprocess.CompletedProcess(command, reproduce_status)
         return subprocess.CompletedProcess(command, 0)
 
-    return main(list(argv), publication_id="publication.json", url=URL, api_url="api:{id}", opener=opener, run=run,
+    return main(["publication.json", *argv], repository=str(world.repo), opener=opener, run=run,
                 which=lambda name: f"/bin/{name}" if name in tools else None, environment=environment or {})
 
 
@@ -235,8 +245,7 @@ def test_it_ends_with_what_happened(world, capsys):
 
 
 def test_the_progress_bar_redraws_on_a_terminal_and_is_one_line_otherwise(capsys):
-    from flock.storage.bootstrap_script import Bar
-
+    Bar = bootstrap_script.Bar
     bar = Bar("Downloading", 200, tty=True)
     bar.advance(100)
     bar.advance(100)
@@ -287,3 +296,115 @@ def test_the_closing_lines_are_not_printed_twice_when_the_code_prints_them(world
     assert capsys.readouterr().out.count("Exports (published):") == 1  # the cloned code does not print them
     assert run_script(world, "--into", str(world.tmp / "new"), labelled=True) == 0
     assert "Exports (published):" not in capsys.readouterr().out  # the fake `poe reproduce` printed none; the script left it
+
+
+def test_a_publication_in_a_local_folder_is_reproduced_from_its_file_url_without_any_credentials(world, capsys):
+    """Nothing is faked but the commands run: the real downloader reads `file://` URLs."""
+    pointer = {**POINTER, "download_url": world.data_store.download_url("{id}")}
+    publish(world.store.root / ".." / "run", world.store, git_remote="x", data=pointer)
+    into = world.tmp / "work"
+
+    def run(command, cwd=None, env=None):
+        world.calls.append(command)
+        if command[0] == "git":
+            return subprocess.run(command, cwd=cwd, capture_output=True, text=True)
+        return subprocess.CompletedProcess(command, 0)
+
+    reference = world.store.reference("publication.json")
+    assert reference.startswith("file:///") and reference.endswith("/location/publication.json")
+    assert main([reference, "--into", str(into), "--no-run"], repository=str(world.repo), run=run,
+                which=lambda name: f"/bin/{name}", environment={}) == 0
+    assert (into / "published" / "manifest.json").is_file()
+    assert (into / "data" / "a.csv").read_bytes() == b"a,1\n"
+    assert git(into / "code", "rev-parse", "HEAD") == world.commit
+
+
+def test_the_code_is_always_cloned_from_this_repository_whatever_the_publication_says(world):
+    cloned = []
+
+    def run(command, cwd=None, env=None):
+        if command[:2] == ["git", "clone"]:
+            cloned.append(command[-2])
+        return subprocess.run(["git", "--version"], capture_output=True, text=True)
+
+    run_script_args = ["publication.json", "--into", str(world.tmp / "work"), "--no-run"]
+    assert json.loads(world.drive["publication.json"])["git_remote"] == "https://example.invalid/elsewhere.git"
+    main(run_script_args, opener=lambda url, token: io.BytesIO(world.drive[re.search(r"id=([^&]+)", url).group(1)]),
+         run=run, which=lambda name: f"/bin/{name}", environment={})
+    assert cloned == [bootstrap_script.REPOSITORY] == ["https://github.com/SuspectClass/FlockAnalysis.git"]
+
+
+def test_a_publication_in_a_format_this_script_does_not_read_is_refused(world, capsys):
+    record = {**json.loads(world.drive["publication.json"]), "schema": 2}
+    drive = {**world.drive, "publication.json": json.dumps(record).encode()}
+    assert run_script(world, "--into", str(world.tmp / "work"), drive=drive) == 1
+    assert "schema 2" in capsys.readouterr().err and not (world.tmp / "work" / "published").exists()
+
+
+def test_a_publication_whose_data_has_no_download_address_says_what_to_do(world, capsys):
+    record = json.loads(world.drive["publication.json"])
+    del record["data"]["download_url"]
+    drive = {**world.drive, "publication.json": json.dumps(record).encode()}
+    assert run_script(world, "--into", str(world.tmp / "work"), drive=drive) == 1
+    assert "does not say where to download its input data from" in capsys.readouterr().err
+
+
+def test_the_script_and_the_tool_agree_about_where_the_code_lives():
+    from flock.storage.bootstrap import REPOSITORY
+    from flock.storage.publication import SCHEMA
+
+    assert bootstrap_script.REPOSITORY == f"https://github.com/{REPOSITORY}.git"
+    assert bootstrap_script.SCHEMA == SCHEMA
+
+
+# -- scripts/bootstrap.sh: the stub that checks Python and fetches the script at a ref ------------------------------
+
+STUB = SCRIPT.with_name("bootstrap.sh")
+
+
+def run_stub(tmp_path, *argv, python=True, download=True):
+    """The stub with fake `curl` (which copies a stand-in script) and, optionally, no python3 at all."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir(exist_ok=True)
+    (bin_dir / "curl").write_text("#!/bin/sh\n"
+                                  'echo "$@" >> "$FAKE_LOG"\n'
+                                  f'{"" if download else "exit 22"}\n'
+                                  'while [ "$#" -gt 1 ]; do [ "$1" = -o ] && out=$2; shift; done\n'
+                                  'printf "import sys; print(\'ran with\', sys.argv[1:])" > "$out"\n')
+    (bin_dir / "curl").chmod(0o755)
+    for tool in ("sh", "mktemp", "rm", "dirname", "cat"):
+        link = bin_dir / tool
+        if not link.exists():
+            link.symlink_to(subprocess.run(["which", tool], capture_output=True, text=True).stdout.strip())
+    if python:
+        link = bin_dir / "python3"
+        if not link.exists():
+            link.symlink_to(sys.executable)
+    log = tmp_path / "curl.log"
+    return subprocess.run([str(bin_dir / "sh"), str(STUB), *argv], capture_output=True, text=True,
+                          env={"PATH": str(bin_dir), "FAKE_LOG": str(log)}, stdin=subprocess.DEVNULL), log
+
+
+def test_the_stub_fetches_the_script_at_the_given_ref_and_runs_it_with_the_rest(tmp_path):
+    done, log = run_stub(tmp_path, "reproduce-v1", "1AbC", "--no-run")
+    assert done.returncode == 0, done.stderr
+    assert "ran with ['1AbC', '--no-run']" in done.stdout
+    assert ("https://raw.githubusercontent.com/SuspectClass/FlockAnalysis/reproduce-v1/scripts/bootstrap.py"
+            in log.read_text())
+
+
+def test_the_stub_without_python_points_to_the_instructions_instead_of_failing_obscurely(tmp_path):
+    done, log = run_stub(tmp_path, "reproduce-v1", "1AbC", python=False)
+    assert done.returncode == 1 and not log.exists()
+    assert "Python 3.9 or newer is needed" in done.stderr and "README.md#what-you-need" in done.stderr
+
+
+def test_the_stub_says_which_address_it_could_not_download(tmp_path):
+    done, _ = run_stub(tmp_path, "nonesuch", "1AbC", download=False)
+    assert done.returncode == 1
+    assert "could not download https://raw.githubusercontent.com/SuspectClass/FlockAnalysis/nonesuch/scripts/bootstrap.py" in done.stderr
+
+
+def test_the_stub_needs_a_ref_and_a_publication(tmp_path):
+    done, _ = run_stub(tmp_path, "reproduce-v1")
+    assert done.returncode == 2 and "usage:" in done.stderr

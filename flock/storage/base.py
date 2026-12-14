@@ -111,8 +111,14 @@ class Storage(ABC):
         """Entries at or below `prefix` (a path or directory); empty means all."""
 
     def download_url(self, file_id: str) -> str | None:
-        """Where the file with this id can be downloaded without signing in (once it is shared), if there is such a place."""
+        """Where the file with this id can be downloaded without signing in (once it is shared), if there is such a place.
+        Used as a template too: `{id}` stands for any file's id and is left in the answer."""
         return None
+
+    def reference(self, file_id: str) -> str | None:
+        """What the reproduce script is given to find the file with this id: its `download_url` unless a place has a
+        shorter name for it."""
+        return self.download_url(file_id)
 
     def stat(self, path: str) -> Entry | None:
         path = normalize_path(path)

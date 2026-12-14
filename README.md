@@ -285,43 +285,58 @@ The inputs are not part of what is published, so they have to be in place first,
 contents (`reproduce` says which differ). The commands exist at the published commit only if that
 commit is recent enough to contain them.
 
+### What you need
+
+`python3` (3.9 or newer), `git`, `poetry` and `pandoc`:
+
+- Python: <https://www.python.org/downloads/> (on a Mac, `brew install python`)
+- git: <https://git-scm.com/downloads>
+- Poetry: <https://python-poetry.org/docs/#installation>
+- pandoc: <https://pandoc.org/installing.html>
+
+The script that reproduces a run checks for the last three and says which are missing.
+
 ### From nothing, with one command
 
-`poe publications push` to a Google Drive folder also writes `bootstrap.sh` beside the publication and prints the
-line that runs it:
+`poe publications push` prints a line that reproduces what it just published, for a folder on Google Drive or on this
+computer, a shared drive or a USB stick:
 
 ```bash
-curl -fsSL 'https://drive.usercontent.google.com/download?id=<id>&export=download&confirm=t' | sh
+curl -fsSL 'https://raw.githubusercontent.com/SuspectClass/FlockAnalysis/<ref>/scripts/bootstrap.sh' | sh -s -- <ref> '<publication>'
 ```
 
-It needs `python3`, `git`, `poetry` and `pandoc`, and a folder shared with "anyone with the link". It downloads the
-publication (every file checked against `publication.json`), clones the repository at the commit the manifest names,
-runs `poetry sync`, downloads the input files the manifest lists (from the data location the publication names with
-`data = "source-data"`, each checked against the manifest's hash), and runs `poe reproduce`. Add
-`-s -- --into ~/flock-check --no-run` after `sh` to choose the folder (default `./NoviFlockData`) and stop after the
-setup. Poetry's virtualenv (`code/.venv`) and its download cache (`.cache/poetry`) go inside that folder too, so it holds
-everything the script made (set `POETRY_VIRTUALENVS_IN_PROJECT` or `POETRY_CACHE_DIR` yourself to put them elsewhere).
-If the published data has been corrected since the run, it says so: the earlier version needs a Google sign-in
-(`poe data pull --for-publication`).
+`<ref>` is the commit of this repository the line was printed from (the guide uses a tag), and `<publication>` is the
+Drive id of `publication.json`, or its `file:///…/publication.json` URL for a folder on a computer. Both scripts are
+in this repository, so the address names where the code comes from: `scripts/bootstrap.sh` checks Python is installed,
+then fetches `scripts/bootstrap.py` at the same ref and runs it. The code is always cloned from this repository,
+whatever the publication says. A Drive folder has to be shared with "anyone with the link" (or read with a token, below).
+
+The script downloads the publication (every file checked against `publication.json`), clones the repository at the
+commit the manifest names, runs `poetry sync`, downloads the input files the manifest lists (from the data location the
+publication names with `data = "source-data"`, each checked against the manifest's hash), and runs `poe reproduce`.
+Add `--into ~/flock-check --no-run` after the publication to choose the folder (default `./NoviFlockData`) and stop
+after the setup. Poetry's virtualenv (`code/.venv`) and its download cache (`.cache/poetry`) go inside that folder too,
+so it holds everything the script made (set `POETRY_VIRTUALENVS_IN_PROJECT` or `POETRY_CACHE_DIR` yourself to put them
+elsewhere). If the published data has been corrected since the run, it says so: the earlier version needs a Google
+sign-in (`poe data pull --for-publication`).
 
 `poe publications push` checks, after it prints the line, whether the line will work for someone else, and ends with
-a `Warning:` for each thing that would stop it: the script or the published data cannot be fetched without a Google
-sign-in (their folder is not shared with "anyone with the link"), the commit the run was made from is not on a
-remote branch you have fetched (so the clone cannot check it out), or the published data lacks an input the run
-used or holds another version of it. None of them stops the push.
+a `Warning:` for each thing that would stop it: GitHub does not serve the script (the repository is private or the
+commit is not pushed), the published data cannot be fetched without a Google sign-in (their folder is not shared with
+"anyone with the link"), the commit the run was made from is not on a remote branch you have fetched (so the clone
+cannot check it out), or the published data lacks an input the run used or holds another version of it. None of them
+stops the push.
 
 ### A folder that is not shared publicly
 
 If the script says "Google asked for a sign-in", the folder is not shared with "anyone with the link". Its owner can
 share it that way, or you can read it with your own Google account if it can open the folder. In a clone of the
 repository, run `poetry install --with storage` and `poetry run poe gdrive-login` once. Then `poe gdrive-token` prints
-an access token for that account. Set `GOOGLE_ACCESS_TOKEN` and download the script through the Drive API with the id
-from the printed line (the script uses the token for every download and never prints it):
+an access token for that account. Set `GOOGLE_ACCESS_TOKEN` and run the same line (the script uses the token for every
+download and never prints it):
 
 ```bash
 export GOOGLE_ACCESS_TOKEN=$(poetry run poe gdrive-token)
-curl -fsSL -H "Authorization: Bearer $GOOGLE_ACCESS_TOKEN" \
-  'https://www.googleapis.com/drive/v3/files/<id>?alt=media' | sh
 ```
 
 The token lasts an hour; run `poe gdrive-token` again for a new one. The sign-in saved by `poe gdrive-login` is used by

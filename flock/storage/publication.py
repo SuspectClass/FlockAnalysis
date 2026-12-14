@@ -33,7 +33,7 @@ from .base import Entry, Storage, StorageError, Version, normalize_path, sha256_
 
 MANIFEST = "manifest.json"
 PUBLICATION = "publication.json"
-BOOTSTRAP = "bootstrap.sh"  # written beside a publication on push; it is the tool's, not part of what is published
+BOOTSTRAP = "bootstrap.sh"  # older pushes wrote this beside a publication; it was the tool's, not part of what is published
 SCHEMA = 1
 GENERATOR = "flock.storage/1"
 

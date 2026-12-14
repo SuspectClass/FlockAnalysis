@@ -1,23 +1,23 @@
 """Reproduce a published run from nothing: fetch it, the code it was made from, and its data, then rerun it.
 
 This file is standalone (Python standard library only), because it runs before anything of this
-project is installed. `poe publications push` embeds it in `bootstrap.sh` beside the publication,
-with the two constants below filled in, and prints the one line that runs it:
+project is installed. It is run through `scripts/bootstrap.sh`, which checks Python is there, fetches
+this file at the tag or commit it is given, and passes on the rest. A push prints the whole line:
 
-    curl -fsSL '<download url of bootstrap.sh>' | sh
-    curl -fsSL '<...>' | sh -s -- --into ~/flock-check --no-run
+    curl -fsSL 'https://raw.githubusercontent.com/SuspectClass/FlockAnalysis/<ref>/scripts/bootstrap.sh' | sh -s -- <ref> '<publication>'
+    ... | sh -s -- <ref> '<publication>' --into ~/flock-check --no-run
 
-A folder that is not shared publicly can be read with an access token for a Google account that can read it
-(`poe gdrive-token` prints one): put it in GOOGLE_ACCESS_TOKEN, and download this script the same way:
+<publication> says where the published run is: the Drive id of its `publication.json`, or the URL of the file
+(`file:///folder/publication.json` for a folder on this computer, a shared drive or a USB stick). Its other files
+are found beside it by the paths in `publication.json`.
 
-    export GOOGLE_ACCESS_TOKEN=$(poetry run poe gdrive-token)
-    curl -fsSL -H "Authorization: Bearer $GOOGLE_ACCESS_TOKEN" \\
-        'https://www.googleapis.com/drive/v3/files/<id of bootstrap.sh>?alt=media' | sh
+A Google Drive folder that is not shared publicly can be read with an access token for a Google account that can
+read it (`poe gdrive-token` prints one): put it in GOOGLE_ACCESS_TOKEN.
 
-It downloads the publication (every file checked against the sha256 in `publication.json`), clones
-the repository at the commit the run's manifest names, installs from that commit's lockfile, downloads
-the input files the manifest lists (each checked against the manifest's hash), and runs
-`poetry run poe reproduce`, which reruns the report and compares the outputs with the published ones.
+It downloads the publication (every file checked against the sha256 in `publication.json`), clones this repository
+at the commit the run's manifest names, installs from that commit's lockfile, downloads the input files the
+manifest lists (each checked against the manifest's hash), and runs `poetry run poe reproduce`, which reruns the
+report and compares the outputs with the published ones.
 """
 
 from __future__ import annotations
@@ -30,15 +30,16 @@ import shutil
 import subprocess
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, BinaryIO
 
-PUBLICATION_ID = "@@PUBLICATION_ID@@"  # the Drive id of publication.json; filled in when the script is written
-DOWNLOAD_URL = "@@DOWNLOAD_URL@@"  # where a file is downloaded without signing in; {id} is its id
-
+REPOSITORY = "https://github.com/SuspectClass/FlockAnalysis.git"  # the only place code is cloned from
+SCHEMA = 1  # the publication.json this script understands
+DRIVE_URL = "https://drive.usercontent.google.com/download?id={id}&export=download&confirm=t"  # no sign-in
 API_URL = "https://www.googleapis.com/drive/v3/files/{id}?alt=media&supportsAllDrives=true"  # with a token
 SIGN_IN = "Can't read the published data: Google asked for a sign-in."
 HELP_URL = "https://github.com/SuspectClass/FlockAnalysis/blob/main/README.md#a-folder-that-is-not-shared-publicly"
@@ -89,9 +90,10 @@ def safe_path(path: str) -> str:
 
 @dataclass(frozen=True)
 class Source:
-    """Where files are downloaded from: anonymously by id, or through the Drive API with an access token."""
+    """Where files are downloaded from: `url` with `{id}` replaced by the file's id (a Drive id, or a path beside
+    the publication). Google Drive is read through its API when there is an access token."""
 
-    url: str = DOWNLOAD_URL
+    url: str
     opener: Opener = open_url
     token: str | None = None
 
@@ -102,7 +104,7 @@ class Source:
         hasher, kept = hashlib.sha256(), []
         part = destination.with_name(destination.name + ".part") if destination else None
         try:
-            with self.opener(self.url.format(id=file_id), self.token) as source:
+            with self.opener(self.url.replace("{id}", urllib.parse.quote(file_id)), self.token) as source:
                 if part:
                     part.parent.mkdir(parents=True, exist_ok=True)
                 out = part.open("wb") if part else None
@@ -205,10 +207,11 @@ def pull_publication(publication: dict[str, Any], destination: Path, *, publicat
     return manifest
 
 
-def check_data(publication: dict[str, Any], source: Source) -> tuple[dict[str, str], dict[str, dict[str, Any]]]:
+def check_data(publication: dict[str, Any], source: Source, token: str | None, opener: Opener
+               ) -> tuple[dict[str, str], dict[str, dict[str, Any]], Source]:
     """Before anything large is downloaded: read the run's manifest and the data record (both small), and check
-    that the published data has every input the run used, unchanged. Returns the manifest's inputs and the
-    published data's files by path."""
+    that the published data has every input the run used, unchanged. Returns the manifest's inputs, the
+    published data's files by path, and where the data is downloaded from."""
     pointer = publication.get("data")
     if not pointer:
         raise Failure("This publication does not say where its input data is, so it cannot be fetched here. "
@@ -220,7 +223,8 @@ def check_data(publication: dict[str, Any], source: Source) -> tuple[dict[str, s
     if hashlib.sha256(manifest_bytes).hexdigest() != publication["manifest_sha256"]:
         raise Failure("manifest.json is not the one the publication describes")
     inputs: dict[str, str] = parse_json(manifest_bytes, entry["id"])["inputs"]
-    record = parse_json(source.download(pointer["record_id"], None, None), pointer["record_id"])
+    where = data_source(pointer, token, opener)
+    record = parse_json(where.download(pointer["record_id"], None, None), pointer["record_id"])
     held = {f["path"]: f for f in record["files"]}
     if missing := sorted(name for name in inputs if name not in held):
         raise Failure(f"The published data is incomplete, this notebook can't be executed: it has no {listed(missing)}.")
@@ -228,7 +232,7 @@ def check_data(publication: dict[str, Any], source: Source) -> tuple[dict[str, s
         raise Failure(f"The published data was corrected after this run was made ({listed(differ)} differ). "
                       "`poetry run poe data pull --for-publication` fetches the earlier version if you sign in "
                       "to Google.")
-    return inputs, held
+    return inputs, held, where
 
 
 def pull_data(inputs: dict[str, str], held: dict[str, dict[str, Any]], destination: Path, *, source: Source) -> None:
@@ -250,10 +254,8 @@ def rerun_folder(runs: Path) -> Path:
     return found[-1] / "exports" if found else runs
 
 
-def clone_at(remote: str | None, commit: str, code_dir: Path, run: Callable[..., Any]) -> None:
-    if not remote:
-        raise Failure("The publication does not say where the code is (no git_remote). "
-                      f"Check out commit {commit} of the repository yourself.")
+def clone_at(remote: str, commit: str, code_dir: Path, run: Callable[..., Any]) -> None:
+    """Clone `remote` (always this project's repository, whatever the publication says) and check out `commit`."""
     print(f"Cloning {remote} at {commit[:8]}")
     if run(["git", "clone", "--quiet", remote, str(code_dir)]).returncode:
         raise Failure(f"Could not clone {remote}. If it is a private repository, clone it yourself and check out "
@@ -275,17 +277,39 @@ def tool_environment(into: Path, environment: Mapping[str, str]) -> dict[str, st
             **environment}
 
 
+def publication_source(reference: str, token: str | None, opener: Opener) -> tuple[Source, str]:
+    """Where the publication's files are and the id of its `publication.json` there. `reference` is a Drive id, or
+    the URL of the `publication.json` (the files are beside it)."""
+    if "://" not in reference:
+        return Source(API_URL if token else DRIVE_URL, opener, token), reference
+    folder, _, name = reference.rpartition("/")
+    if not name:
+        raise Failure(f"{reference} does not name a file; it should end with publication.json")
+    return Source(folder + "/{id}", opener), name
+
+
+def data_source(pointer: Mapping[str, Any], token: str | None, opener: Opener) -> Source:
+    """Where the input data is, from the publication's pointer to it."""
+    template = pointer.get("download_url")
+    if not template:
+        raise Failure("This publication does not say where to download its input data from (it was published "
+                      "by an older version of the tool). Put the run's input files in a `data` folder and run "
+                      "`poetry run poe reproduce` yourself.")
+    return Source(API_URL if token and template == DRIVE_URL else template, opener, token if template == DRIVE_URL else None)
+
+
 def parser() -> argparse.ArgumentParser:
     root = argparse.ArgumentParser(prog="bootstrap.sh", description=__doc__,
                                    formatter_class=argparse.RawDescriptionHelpFormatter)
+    root.add_argument("publication", help="The Drive id of publication.json, or the URL of the file")
     root.add_argument("--into", type=Path, default=Path("NoviFlockData"),
                       help="A new or empty folder to set everything up in (default: ./NoviFlockData)")
     root.add_argument("--no-run", action="store_true", help="Set everything up but do not rerun the report")
     return root
 
 
-def main(argv: list[str] | None = None, *, publication_id: str = PUBLICATION_ID, url: str = DOWNLOAD_URL,
-         api_url: str = API_URL, opener: Opener = open_url, run: Callable[..., Any] = subprocess.run,
+def main(argv: list[str] | None = None, *, repository: str = REPOSITORY, opener: Opener = open_url,
+         run: Callable[..., Any] = subprocess.run,
          which: Callable[[str], str | None] = shutil.which, environment: Mapping[str, str] = os.environ) -> int:
     args = parser().parse_args(argv)
     into: Path = args.into.expanduser().resolve()
@@ -294,14 +318,17 @@ def main(argv: list[str] | None = None, *, publication_id: str = PUBLICATION_ID,
         if into.exists() and (not into.is_dir() or any(into.iterdir())):
             raise Failure(f"{into} exists and is not empty; choose another folder with --into")
         token = environment.get(TOKEN_VARIABLE) or None
-        source = Source(api_url if token else url, opener, token)
+        source, publication_id = publication_source(args.publication, token, opener)
         publication_bytes = source.download(publication_id, None, None)
         publication = parse_json(publication_bytes, publication_id)
+        if publication.get("schema") != SCHEMA:
+            raise Failure(f"This publication is in a format (schema {publication.get('schema')!r}) this script does "
+                          f"not read; it understands schema {SCHEMA}. Use the script from the same release as the publication.")
         published, data, code = into / "published", into / "data", into / "code"
-        inputs, held = check_data(publication, source)
+        inputs, held, data_from = check_data(publication, source, token, opener)
         manifest = pull_publication(publication, published, publication_bytes=publication_bytes, source=source)
-        pull_data(inputs, held, data, source=source)
-        clone_at(publication.get("git_remote"), manifest["git"]["commit"], code, run)
+        pull_data(inputs, held, data, source=data_from)
+        clone_at(repository, manifest["git"]["commit"], code, run)
         print("Installing the run's locked environment (poetry sync)")
         if run(["poetry", "sync"], cwd=code, env=tool_environment(into, environment)).returncode:
             raise Failure("poetry sync failed; see its output above.")
