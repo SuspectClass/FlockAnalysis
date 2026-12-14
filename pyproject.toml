@@ -68,7 +68,7 @@ select = ["F"]
 
 [tool.mypy]
 python_version = "3.11"
-files = ["flock", "novi_flock_data_analysis.py", "scripts/export_report.py", "scripts/lint.py", "scripts/verify_project_setup.py", "scripts/project_tasks.py", "scripts/execute_report.py"]
+files = ["flock", "novi_flock_data_analysis.py", "scripts/export_report.py", "scripts/lint.py", "scripts/verify_project_setup.py", "scripts/project_tasks.py", "scripts/execute_report.py", "scripts/bootstrap.py"]
 ignore_missing_imports = true
 check_untyped_defs = true
 warn_return_any = true

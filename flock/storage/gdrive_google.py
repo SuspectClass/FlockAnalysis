@@ -198,7 +198,7 @@ def main(argv: list[str] | None = None) -> int:
                         help="Also allow publishing to Drive (full Drive access instead of read-only)")
     parser.add_argument("--print-token", action="store_true",
                         help="Print a short-lived access token for the saved sign-in instead of signing in "
-                             "(for `GOOGLE_ACCESS_TOKEN` with a bootstrap.sh in a private folder)")
+                             "(for `GOOGLE_ACCESS_TOKEN` to read a private folder with the reproduce script)")
     args = parser.parse_args(argv)
     try:
         if args.print_token:

@@ -3,6 +3,7 @@
 import io
 import json
 import shutil
+import urllib.error
 from email.message import Message
 
 import pytest
@@ -257,7 +258,8 @@ def test_a_publication_records_where_its_input_data_is_published(project, capsys
     (tmp_path / "published" / "source-data" / "data-publication.json").write_text("{}")
     assert run(project, "push") == 0
     record = json.loads((tmp_path / "published" / "official" / "publication.json").read_text())
-    assert record["data"] == {"url": "../published/source-data", "record_id": "data-publication.json"}
+    assert record["data"] == {"url": "../published/source-data", "record_id": "data-publication.json",
+                              "download_url": (tmp_path / "published" / "source-data").resolve().as_uri() + "/{id}"}
 
 
 def test_a_data_location_must_be_defined_and_updated_in_place(project, tmp_path):
@@ -286,37 +288,41 @@ def sign_in_page(request):
     return Page(b"<!doctype html><title>Sign in</title>", "text/html; charset=utf-8")
 
 
-def test_a_push_to_a_place_that_can_be_downloaded_from_writes_the_script_and_prints_its_one_line(
+def not_found(request):
+    raise urllib.error.HTTPError(request.full_url, 404, "Not Found", None, None)  # type: ignore[arg-type]
+
+
+def test_a_push_prints_the_one_line_that_reproduces_it_and_writes_no_script_beside_it(
         project, capsys, tmp_path, monkeypatch):
-    monkeypatch.setattr("flock.storage.LocalStorage.download_url", lambda self, file_id: f"https://x.test/get?id={file_id}")
+    monkeypatch.setattr("flock.storage.cli.head_commit", lambda code_dir: "c0ffee1")
     monkeypatch.setattr("flock.storage.preflight.open_url", readable)
     assert run(project, "push") == 0
     out = capsys.readouterr().out
-    assert "curl -fsSL 'https://x.test/get?id=bootstrap.sh' | sh" in out
-    assert (tmp_path / "published" / "official" / "bootstrap.sh").is_file()
+    published = tmp_path / "published" / "official"
+    assert (f"curl -fsSL 'https://raw.githubusercontent.com/SuspectClass/FlockAnalysis/c0ffee1/scripts/bootstrap.sh' "
+            f"| sh -s -- c0ffee1 '{published.resolve().as_uri()}/publication.json'") in out
+    assert not (published / "bootstrap.sh").exists()
     assert run(project, "push") == 0
     assert "0 written, 3 unchanged" in capsys.readouterr().out
     assert run(project, "verify") == 0
-    assert "not in its publication" not in capsys.readouterr().out  # the script is not an extra file
-    assert run(project, "pull", "--to", str(tmp_path / "pulled")) == 0
-    assert not (tmp_path / "pulled" / "bootstrap.sh").exists()
+
+
+def test_a_push_without_a_git_checkout_prints_no_line(project, capsys):
+    assert run(project, "push") == 0
+    assert "curl" not in capsys.readouterr().out
 
 
 def test_a_push_warns_last_about_what_would_stop_the_one_line_working_for_others(
         project, capsys, tmp_path, monkeypatch):
-    monkeypatch.setattr("flock.storage.LocalStorage.download_url", lambda self, file_id: f"https://x.test/get?id={file_id}")
-    monkeypatch.setattr("flock.storage.preflight.open_url", sign_in_page)
+    monkeypatch.setattr("flock.storage.cli.head_commit", lambda code_dir: "c0ffee1")
+    monkeypatch.setattr("flock.storage.preflight.open_url", not_found)
     assert run(project, "push", "--allow-dirty") == 0
     out = capsys.readouterr().out.rstrip().splitlines()
-    assert out[-1] == "Warning:  The script cannot be fetched without a Google sign-in"
+    assert out[-1] == ("Warning:  The script cannot be fetched from GitHub (HTTP 404); the repository must be public "
+                       "and the commit pushed")
     assert any(line.startswith("  curl -fsSL") for line in out[:-1])
+    assert any(line.startswith("Warning:  Commit c0ffee1") for line in out)  # not on a remote branch of this repository
     monkeypatch.setattr("flock.storage.preflight.open_url", readable)
     assert run(project, "push", "--allow-dirty") == 0
     out = capsys.readouterr().out
-    assert "sign-in" not in out and "Warning:  Commit abc123" in out  # the demo run's commit is not in this repository
-
-
-def test_a_push_to_a_local_folder_writes_no_script(project, capsys, tmp_path):
-    assert run(project, "push") == 0
-    assert "curl" not in capsys.readouterr().out
-    assert not (tmp_path / "published" / "official" / "bootstrap.sh").exists()
+    assert "(HTTP 404)" not in out and "Warning:  Commit abc123" in out  # the demo run's commit is not here either

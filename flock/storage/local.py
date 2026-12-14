@@ -18,6 +18,7 @@ from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 from .base import (
     VERSIONS_DIR,
@@ -53,6 +54,11 @@ class LocalStorage(Storage):
         self.versioned = versioned
         self._clock = clock
         self.capabilities = frozenset({"stable_ids", "write"} | ({"versioning"} if versioned else set()))
+
+    def download_url(self, file_id: str) -> str:
+        """The file's `file://` URL: curl and the reproduce script read it, from this computer, a shared drive or a
+        USB stick. A file's id here is its path."""
+        return self.root.resolve().as_uri() + "/" + quote(file_id, safe="/{}")
 
     # -- paths and index ------------------------------------------------------
 

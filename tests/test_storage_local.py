@@ -144,3 +144,14 @@ def test_an_unversioned_location_has_no_history(tmp_path):
         with pytest.raises(VersioningUnsupported):
             call()
     assert not (plain.root / ".versions").exists()
+
+
+def test_a_local_file_is_downloadable_from_its_file_url_and_the_template_keeps_its_placeholder(tmp_path):
+    from urllib.parse import unquote, urlparse
+
+    store = LocalStorage(tmp_path / "folder with spaces")
+    template = store.download_url("{id}")
+    assert template.startswith("file:///") and template.endswith("/folder%20with%20spaces/{id}")
+    url = store.download_url("sub dir/a.txt")
+    assert unquote(urlparse(url).path) == str((tmp_path / "folder with spaces").resolve() / "sub dir" / "a.txt")
+    assert store.reference("publication.json") == store.download_url("publication.json")

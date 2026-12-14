@@ -23,12 +23,13 @@ from .. import labels
 from ..config import CODE_DIR, PROJECT_ROOT
 from ..run_manifest import read_manifest
 from .base import Entry, LocationError, Storage, StorageError
-from .bootstrap import write_bootstrap
+from .bootstrap import command, script_url
 from .data import DATA_PUBLICATION
-from .preflight import Opener, commit_not_pushed, data_differences, not_readable_anonymously, record_of
+from .preflight import (Opener, commit_not_pushed, data_differences, head_commit, not_readable_anonymously, record_of,
+                        script_not_fetchable)
 from .locations import (Location, data_location, load_locations, open_for_pull, open_for_push, resolve,
                         snapshot_names)
-from .publication import (MANIFEST, PublishError, history, plan_folder, publish, resolve_version, rollback,
+from .publication import (MANIFEST, PUBLICATION, PublishError, history, plan_folder, publish, resolve_version, rollback,
                           unlisted_files, verify)
 from .pull import pull
 
@@ -140,14 +141,27 @@ def published_data(location: Location, locations: dict[str, Location], project_r
     return where, storage, record
 
 
-def reproduce_warnings(source: Path, script: str, data: tuple[Location, Storage, Entry] | None, code_dir: Path,
+def data_pointer(where: Location, storage: Storage, record: Entry) -> dict[str, str]:
+    """What a publication records so someone with only it can find its input data: the data location, its
+    `data-publication.json`, and where its files are downloaded from (`{id}` stands for a file's id)."""
+    template = storage.download_url("{id}")
+    return {"url": where.url, "record_id": record.id, **({"download_url": template} if template else {})}
+
+
+def reproduce_warnings(source: Path, ref: str, data: tuple[Location, Storage, Entry] | None, code_dir: Path,
                        opener: Opener | None = None) -> list[str]:
-    """What would stop the line that reproduces `source` from nothing working for someone else."""
+    """What would stop the line that reproduces `source` from nothing (with the script at `ref`) working for someone
+    else."""
     manifest = read_manifest(source) or {}
     notes = []
-    if unpushed := commit_not_pushed(code_dir, manifest.get("git", {}).get("commit", "")):
-        notes.append(unpushed)
-    urls = {"The script": script}
+    run_commit = manifest.get("git", {}).get("commit", "")
+    for commit, what in ((run_commit, "the run was made from"), (ref, "the script is fetched from")):
+        if commit != run_commit or what.startswith("the run"):  # one sentence when they are the same commit
+            if unpushed := commit_not_pushed(code_dir, commit, what):
+                notes.append(unpushed)
+    if missing := script_not_fetchable(script_url(ref), opener):
+        notes.append(missing)
+    urls: dict[str, str] = {}
     if data is not None:
         _, storage, record = data
         notes += data_differences(manifest.get("inputs", {}), record_of(storage.read(DATA_PUBLICATION)))
@@ -160,11 +174,12 @@ def run_push(args, location, locations, project_root, report_id, output_dir, cod
     source = args.source or default_source(project_root / output_dir)
     plan_folder(source, allow_dirty=args.allow_dirty, strict=args.strict)  # refuse before creating anything
     found = published_data(location, locations, project_root, report_id)  # refuses before anything is written
-    data = {"url": found[0].url, "record_id": found[2].id} if found else None
+    data = data_pointer(*found) if found else None
     storage, label = open_for_push(location, project_root, report_id)
     result = publish(source, storage, git_remote=git_remote(code_dir), data=data, pin=args.pin,
                      allow_dirty=args.allow_dirty, strict=args.strict)
-    script = write_bootstrap(storage)
+    publication, ref = storage.stat(PUBLICATION), head_commit(code_dir)
+    reference = storage.reference(publication.id) if publication else None
     labels.show(
         ("Exports", source),
         ("Location", f"{location.name} ({label})" if location.name else label),
@@ -172,9 +187,9 @@ def run_push(args, location, locations, project_root, report_id, output_dir, cod
                   f"{len(result.unchanged)} unchanged)"),
         ("Not published", ", ".join(result.strays) + " (not in the manifest)" if result.strays else None),
         ("No longer published", ", ".join(result.orphaned) if result.orphaned else None))
-    if script:
-        print(f"Reproduce from nothing:\n  curl -fsSL '{script}' | sh")
-        if warnings := reproduce_warnings(source, script, found, code_dir):
+    if ref and reference:
+        print(f"Reproduce from nothing:\n  {command(ref, reference)}")
+        if warnings := reproduce_warnings(source, ref, found, code_dir):
             print(labels.lines(*[("Warning", note) for note in warnings]))
     return 0
 

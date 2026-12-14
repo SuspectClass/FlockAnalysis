@@ -6,7 +6,8 @@ import urllib.error
 from email.message import Message
 
 from flock.storage.cli import reproduce_warnings
-from flock.storage.preflight import commit_not_pushed, data_differences, not_readable_anonymously
+from flock.storage.preflight import (commit_not_pushed, data_differences, head_commit, not_readable_anonymously,
+                                     script_not_fetchable)
 
 
 def git(cwd, *args):
@@ -72,6 +73,30 @@ def test_the_warnings_for_a_run_say_which_of_its_inputs_the_published_data_lacks
     (tmp_path / MANIFEST_FILE).write_text('{"git": {"commit": ""}, "inputs": {"a.csv": "1", "b.csv": "2"}}')
     store = LocalStorage(tmp_path / "data")
     store.write(DATA_PUBLICATION, b'{"files": [{"path": "a.csv", "sha256": "1"}]}')
-    notes = reproduce_warnings(tmp_path, "https://x/script", (Location(url="x"), store, store.stat(DATA_PUBLICATION)),
+    notes = reproduce_warnings(tmp_path, "", (Location(url="x"), store, store.stat(DATA_PUBLICATION)),
                                tmp_path, opener=lambda request: Page(b"ok", "text/plain"))
     assert notes == ["The published data has no b.csv"]
+
+
+def test_the_script_is_fetchable_when_github_serves_it_and_the_reason_is_given_when_it_does_not():
+    assert script_not_fetchable("https://x/s", lambda request: Page(b"#!/bin/sh", "text/plain")) is None
+
+    def missing(request):
+        raise urllib.error.HTTPError(request.full_url, 404, "no", Message(), None)
+
+    def offline(request):
+        raise urllib.error.URLError("down")
+
+    assert script_not_fetchable("https://x/s", missing) == (
+        "the script cannot be fetched from GitHub (HTTP 404); the repository must be public and the commit pushed")
+    assert script_not_fetchable("https://x/s", offline) == "the script could not be checked (no connection?)"
+
+
+def test_the_head_commit_is_the_checked_out_one_and_none_outside_a_repository(tmp_path):
+    assert head_commit(tmp_path) is None
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    for command in (["init", "-q"], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "x"]):
+        subprocess.run(["git", *command], cwd=repo, check=True)
+    assert head_commit(repo) == subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, capture_output=True,
+                                               text=True).stdout.strip()
