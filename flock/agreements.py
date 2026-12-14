@@ -1,5 +1,4 @@
 """ICE roster provenance and conservative, state-aware agency linkage."""
-from datetime import datetime, timezone
 from difflib import SequenceMatcher
 import re
 import pandas as pd
@@ -8,8 +7,13 @@ from .config import DATA_DIR
 from .rigor import fingerprint
 
 ROSTER = DATA_DIR / 'ParticipatingAgencies10202026pm.xlsx'
-SOURCE_URL = 'https://www.ice.gov/file-download/download/public/209716'
-LANDING_URL = 'https://www.ice.gov/identify-and-arrest/287g'
+# Where each roster came from and when it was downloaded is kept by hand in a CSV beside the
+# workbooks, one row per workbook, and is written when a roster is downloaded:
+#   source_file, download_url, landing_url, captured_utc, capture_basis
+# (captured_utc is an ISO 8601 time with its offset). It is an input like the workbook, so it
+# is published and pinned with it; a file's modification time is not, and a copy loses it.
+SOURCES_FILE = 'ice_287g_sources.csv'
+SOURCES_COLUMNS = ['source_file', 'download_url', 'landing_url', 'captured_utc', 'capture_basis']
 STATE_NAMES = 'AL:Alabama|AK:Alaska|AZ:Arizona|AR:Arkansas|CA:California|CO:Colorado|CT:Connecticut|DE:Delaware|FL:Florida|GA:Georgia|HI:Hawaii|ID:Idaho|IL:Illinois|IN:Indiana|IA:Iowa|KS:Kansas|KY:Kentucky|LA:Louisiana|ME:Maine|MD:Maryland|MA:Massachusetts|MI:Michigan|MN:Minnesota|MS:Mississippi|MO:Missouri|MT:Montana|NE:Nebraska|NV:Nevada|NH:New Hampshire|NJ:New Jersey|NM:New Mexico|NY:New York|NC:North Carolina|ND:North Dakota|OH:Ohio|OK:Oklahoma|OR:Oregon|PA:Pennsylvania|RI:Rhode Island|SC:South Carolina|SD:South Dakota|TN:Tennessee|TX:Texas|UT:Utah|VT:Vermont|VA:Virginia|WA:Washington|WV:West Virginia|WI:Wisconsin|WY:Wyoming|GU:Guam|MP:Northern Mariana Islands|DC:District of Columbia'
 STATES = dict(x.split(':') for x in STATE_NAMES.split('|'))
 # Match pandas.read_excel's default NA interpretation without reading the
@@ -46,7 +50,28 @@ def identity(name, state=None):
     return code,s
 
 
+def roster_source(path):
+    """The row of the sources CSV beside `path` that describes it."""
+    sources = path.with_name(SOURCES_FILE)
+    if not sources.exists():
+        raise ValueError(f'{sources} is missing: add a row for {path.name} with {", ".join(SOURCES_COLUMNS)}')
+    table = pd.read_csv(sources, dtype=str, keep_default_na=False)
+    if list(table.columns) != SOURCES_COLUMNS:
+        raise ValueError(f'{sources} must have the columns {", ".join(SOURCES_COLUMNS)}; it has {", ".join(table.columns)}')
+    rows = table[table.source_file == path.name]
+    if len(rows) != 1:
+        raise ValueError(f'{sources} must have exactly one row for {path.name}; it has {len(rows)}')
+    row = rows.iloc[0]
+    if not all(row[column] for column in SOURCES_COLUMNS):
+        raise ValueError(f'{sources}: the row for {path.name} has an empty field')
+    captured = pd.Timestamp(row.captured_utc)
+    if captured.tzinfo is None:
+        raise ValueError(f'{sources}: captured_utc for {path.name} needs a UTC offset, e.g. 2026-10-27T02:23:23+00:00')
+    return row, captured.tz_convert('UTC')
+
+
 def load_roster(path=ROSTER):
+    source, captured = roster_source(path)
     # One workbook read supplies both cell values and hyperlink targets.
     wb=load_workbook(path,read_only=False,data_only=True)
     try:
@@ -72,10 +97,10 @@ def load_roster(path=ROSTER):
         df[col.lower()+'_url']=link_targets[col]
     stat=path.stat()
     provenance=pd.DataFrame([dict(source_file=path.name,sheet='Sheet1',rows=len(df),bytes=stat.st_size,
-        sha256=fingerprint(path),download_url=SOURCE_URL,landing_url=LANDING_URL,
-        captured_mtime_utc=datetime.fromtimestamp(stat.st_mtime,timezone.utc).isoformat(),
-        captured_mtime_detroit=pd.Timestamp(stat.st_mtime,unit='s',tz='UTC').tz_convert('America/Detroit').isoformat(),
-        capture_basis='Filesystem mtime, identified by user as download capture time; not an independently verified publication timestamp',
+        sha256=fingerprint(path),download_url=source.download_url,landing_url=source.landing_url,
+        captured_utc=captured.isoformat(),
+        captured_detroit=captured.tz_convert('America/Detroit').isoformat(),
+        capture_basis=source.capture_basis,
         invalid_or_missing_signed_dates=int(df.signed_date.isna().sum()))])
     return df,provenance
 
