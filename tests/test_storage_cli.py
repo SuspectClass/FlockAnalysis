@@ -1,7 +1,9 @@
 """The publications commands: named locations, history, rollback, errors."""
 
+import io
 import json
 import shutil
+from email.message import Message
 
 import pytest
 
@@ -63,7 +65,8 @@ def test_push_without_a_folder_uses_the_exports_if_sealed_else_the_newest_run(pr
     make_folder(runs / "20261201T100000Z-aaaa" / "exports", {REPORT: b"older run", TABLE: b"a\t1\n"})
     make_folder(runs / "20261202T100000Z-bbbb" / "exports", {REPORT: b"newest run", TABLE: b"a\t1\n"})
     assert run(project, "push") == 0  # the report's own exports are sealed: they win
-    assert "../exports/demo" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "/exports/demo" in out and "../" not in out
 
     shutil.rmtree(tmp_path / "exports" / "demo")
     assert run(project, "push", "--to", "releases") == 0
@@ -266,9 +269,27 @@ def test_a_data_location_must_be_defined_and_updated_in_place(project, tmp_path)
     assert not (tmp_path / "published" / "official").exists()
 
 
+class Page(io.BytesIO):
+    """What a web server answers with: a body and a content type."""
+
+    def __init__(self, body: bytes, kind: str):
+        super().__init__(body)
+        self.headers = Message()
+        self.headers["Content-Type"] = kind
+
+
+def readable(request):
+    return Page(b"#!/bin/sh\n", "application/octet-stream")
+
+
+def sign_in_page(request):
+    return Page(b"<!doctype html><title>Sign in</title>", "text/html; charset=utf-8")
+
+
 def test_a_push_to_a_place_that_can_be_downloaded_from_writes_the_script_and_prints_its_one_line(
         project, capsys, tmp_path, monkeypatch):
     monkeypatch.setattr("flock.storage.LocalStorage.download_url", lambda self, file_id: f"https://x.test/get?id={file_id}")
+    monkeypatch.setattr("flock.storage.preflight.open_url", readable)
     assert run(project, "push") == 0
     out = capsys.readouterr().out
     assert "curl -fsSL 'https://x.test/get?id=bootstrap.sh' | sh" in out
@@ -279,6 +300,20 @@ def test_a_push_to_a_place_that_can_be_downloaded_from_writes_the_script_and_pri
     assert "not in its publication" not in capsys.readouterr().out  # the script is not an extra file
     assert run(project, "pull", "--to", str(tmp_path / "pulled")) == 0
     assert not (tmp_path / "pulled" / "bootstrap.sh").exists()
+
+
+def test_a_push_warns_last_about_what_would_stop_the_one_line_working_for_others(
+        project, capsys, tmp_path, monkeypatch):
+    monkeypatch.setattr("flock.storage.LocalStorage.download_url", lambda self, file_id: f"https://x.test/get?id={file_id}")
+    monkeypatch.setattr("flock.storage.preflight.open_url", sign_in_page)
+    assert run(project, "push", "--allow-dirty") == 0
+    out = capsys.readouterr().out.rstrip().splitlines()
+    assert out[-1] == "Warning:  The script cannot be fetched without a Google sign-in"
+    assert any(line.startswith("  curl -fsSL") for line in out[:-1])
+    monkeypatch.setattr("flock.storage.preflight.open_url", readable)
+    assert run(project, "push", "--allow-dirty") == 0
+    out = capsys.readouterr().out
+    assert "sign-in" not in out and "Warning:  Commit abc123" in out  # the demo run's commit is not in this repository
 
 
 def test_a_push_to_a_local_folder_writes_no_script(project, capsys, tmp_path):

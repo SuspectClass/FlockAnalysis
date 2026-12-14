@@ -1,5 +1,6 @@
 """Reproducing a published run: is this the right checkout, rerun with the run's settings, compare."""
 
+import re
 import subprocess
 from pathlib import Path
 
@@ -73,7 +74,7 @@ def test_reproduce_reruns_with_the_runs_settings_and_reports_identical_outputs(p
     assert seen == {"commentary": True}  # the manifest's own setting
     output = capsys.readouterr().out
     assert "Rerunning with the run's settings: {'INCLUDE_COMMENTARY': True}" in output
-    assert "the outputs are identical" in output
+    assert output.rstrip().endswith("Result:               identical")
 
 
 def test_reproduce_reports_a_difference_with_exit_status_one(pulled, tmp_path, adapter, monkeypatch, capsys):
@@ -86,7 +87,7 @@ def test_reproduce_reports_a_difference_with_exit_status_one(pulled, tmp_path, a
         return run
 
     assert reproduce(pulled, adapter=adapter, run=fake_run) == 1
-    assert "the outputs differ" in capsys.readouterr().out
+    assert re.search(r"Result: +1 different\s*$", capsys.readouterr().out)
 
 
 def test_reproduce_does_not_run_from_the_wrong_checkout_unless_forced(pulled, tmp_path, adapter, monkeypatch, capsys):

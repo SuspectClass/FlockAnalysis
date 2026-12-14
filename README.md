@@ -148,6 +148,15 @@ The manifest code is the template's run-manifest feature
 
 ## Publishing and fetching a run
 
+What the commands print is the same everywhere: progress first, then a closing block of `Label: value` lines with
+absolute folders, so the last thing on screen is the result. A **run** is the folder one execution makes; its
+**exports** are the sealed folder inside it (the one with `manifest.json`), and whatever is printed after `Exports:`
+is exactly the folder to give to `publications push --from`, `compare-exports`, `reproduce` or `publications verify`.
+`poe publications pull` prints `Exports:` too, and `poe data push`/`pull` print `Data:` (the input folder) and
+`Location:`. `poe execute-isolated` prints `Run log:` before the notebook's own output and `Run successful` after
+it. `compare-exports`, `reproduce` and the bootstrap script end with the two exports folders and a `Result:` of
+`identical`, or how many files differ.
+
 `poe publications push` publishes the sealed exports folder (`../exports/novi-analysis`, else the newest
 run under `../exports/novi-runs`, or `--from DIR`) to a location, and `poe publications pull` fetches a published folder back. Locations are named in
 `config/reports.toml`: a folder (or a Google Drive folder; other hosts are planned) and a mode.
@@ -294,6 +303,12 @@ setup. Poetry's virtualenv (`code/.venv`) and its download cache (`.cache/poetry
 everything the script made (set `POETRY_VIRTUALENVS_IN_PROJECT` or `POETRY_CACHE_DIR` yourself to put them elsewhere).
 If the published data has been corrected since the run, it says so: the earlier version needs a Google sign-in
 (`poe data pull --for-publication`).
+
+`poe publications push` checks, after it prints the line, whether the line will work for someone else, and ends with
+a `Warning:` for each thing that would stop it: the script or the published data cannot be fetched without a Google
+sign-in (their folder is not shared with "anyone with the link"), the commit the run was made from is not on a
+remote branch you have fetched (so the clone cannot check it out), or the published data lacks an input the run
+used or holds another version of it. None of them stops the push.
 
 ### A folder that is not shared publicly
 
