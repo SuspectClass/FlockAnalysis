@@ -165,7 +165,7 @@ url = "../published/releases"
 mode = "new"                         # every push creates <report id>-<time>/ under url
 ```
 
-`config/reports.local.toml` (not tracked) adds or overrides locations, so personal paths and
+`config/reports.local.toml` (not tracked; a worktree without its own copy uses the main checkout's) adds or overrides locations, so personal paths and
 folder ids stay out of the repository. A run makes one version of the report, so publish each
 version to its own location: `poe execute` then `poe publications push --to official`, and
 `poe execute --commentary off` then `poe publications push --to official-plain`.

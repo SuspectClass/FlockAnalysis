@@ -67,6 +67,15 @@ def main_checkout(code_dir: Path) -> Path | None:
     return main
 
 
+def shared_file(path: Path) -> Path:
+    """`path`, or, in a worktree that has no such file (an untracked one such as `config/reports.local.toml`
+    is not copied into a new worktree), the main checkout's. A file the worktree has wins."""
+    if path.exists():
+        return path
+    other = counterpart(path)
+    return other if other is not None and other.exists() else path
+
+
 def find(code_dir: Path, environ: Mapping[str, str] = os.environ) -> Path:
     """The project root for the checkout at `code_dir`."""
     named = environ.get(VARIABLE)
