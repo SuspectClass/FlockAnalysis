@@ -15,7 +15,8 @@
     data = "source-data"            # the location of the input data these runs were made from (see `poe data`)
 
 `config/reports.local.toml` (not tracked) overrides or adds locations key by key, so
-folder ids and personal paths stay out of the repository. A relative folder is measured
+folder ids and personal paths stay out of the repository. A worktree without its own copy uses the
+main checkout's. A relative folder is measured
 from the project root, like the report's `../data`.
 """
 
@@ -27,6 +28,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from ..project_root import shared_file
 from . import gdrive, local
 from .base import LocationError, Storage
 
@@ -34,6 +36,11 @@ BACKENDS = (gdrive, local)  # the first whose parse_url recognises a url opens i
 
 MODES = ("new", "update")
 LOCAL_OVERRIDES = "reports.local.toml"
+
+
+def local_overrides(config: Path) -> Path:
+    """The untracked overrides beside `config`: a worktree's own, else the main checkout's."""
+    return shared_file(config.with_name(LOCAL_OVERRIDES))
 
 
 @dataclass(frozen=True)
@@ -53,7 +60,7 @@ def _read(path: Path) -> dict[str, Any]:
 
 def load_locations(config: Path) -> tuple[dict[str, Location], str | None]:
     """The named locations (local overrides applied) and the default location's name."""
-    base, local = _read(config), _read(config.with_name(LOCAL_OVERRIDES))
+    base, local = _read(config), _read(local_overrides(config))
     merged: dict[str, dict[str, Any]] = {}
     for source in (base, local):
         for name, table in (source.get("locations") or {}).items():
@@ -76,7 +83,7 @@ def load_locations(config: Path) -> tuple[dict[str, Location], str | None]:
 
 def storage_setting(config: Path, key: str) -> str | None:
     """A `[storage]` setting, with `reports.local.toml` overriding the tracked config."""
-    local, base = _read(config.with_name(LOCAL_OVERRIDES)), _read(config)
+    local, base = _read(local_overrides(config)), _read(config)
     value = (local.get("storage") or {}).get(key) or (base.get("storage") or {}).get(key)
     return None if value is None else str(value)
 

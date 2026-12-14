@@ -165,7 +165,7 @@ url = "../published/releases"
 mode = "new"                         # every push creates <report id>-<time>/ under url
 ```
 
-`config/reports.local.toml` (not tracked) adds or overrides locations, so personal paths and
+`config/reports.local.toml` (not tracked; a worktree without its own copy uses the main checkout's) adds or overrides locations, so personal paths and
 folder ids stay out of the repository. A run makes one version of the report, so publish each
 version to its own location: `poe execute` then `poe publications push --to official`, and
 `poe execute --commentary off` then `poe publications push --to official-plain`.
@@ -412,19 +412,22 @@ you have reviewed and accepted it.
 
 ## Working from a Git worktree
 
-Relative paths such as `../data` and `../exports` are measured from the checkout,
-so a worktree would look for them beside itself. Set `NOTEBOOK_PROJECT_ROOT` to the
-main checkout's code folder to make a worktree's own code read and write the shared
-data and exports:
+A worktree has its own code, but the data, exports and snapshots are the main
+checkout's: relative paths such as `../data` and `../exports` (including `--input-dir`
+and `--output-dir`) are measured from the main checkout's code folder, which is read
+from the worktree's `.git` file, so nothing needs setting (and Git is not run). If the
+main checkout cannot be found (a damaged worktree) the commands stop and say so.
+`NOTEBOOK_PROJECT_ROOT` still overrides it, for a checkout kept somewhere that cannot
+be found. Setting it to the worktree's own folder turns the detection off:
 
 ```bash
-export NOTEBOOK_PROJECT_ROOT=/path/to/FlockData/code
-poetry run poe snapshot capture
+poetry run poe snapshot capture                   # in a worktree: the main checkout's data
+export NOTEBOOK_PROJECT_ROOT=/path/to/FlockData/code   # only to override it
 ```
 
-Code and `config/` stay in the worktree; `.snapshots/` is the named checkout's, so
-the worktree compares against its accepted snapshot. The variable is unset by
-default, which means the checkout is its own project root.
+Code and `config/` stay in the worktree; `.snapshots/` is the main checkout's, so
+the worktree compares against its accepted snapshot. A checkout that is not a
+worktree is its own project root.
 
 ## Project layout
 

@@ -250,7 +250,7 @@ def test_flock_config_follows_the_project_root_override(tmp_path):
                               capture_output=True, text=True, check=True)
         return [Path(line) for line in done.stdout.splitlines()]
 
-    base, project, code_dir = run()
+    base, project, code_dir = run(NOTEBOOK_PROJECT_ROOT=str(repo))  # naming the checkout itself: no worktree detection
     assert project == code_dir == repo and base == repo.parent
     base, project, code_dir = run(NOTEBOOK_PROJECT_ROOT=str(tmp_path / "main" / "code"))
     assert base == (tmp_path / "main").resolve() and project == (tmp_path / "main" / "code").resolve()
