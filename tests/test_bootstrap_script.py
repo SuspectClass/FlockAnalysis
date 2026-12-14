@@ -408,3 +408,10 @@ def test_the_stub_says_which_address_it_could_not_download(tmp_path):
 def test_the_stub_needs_a_ref_and_a_publication(tmp_path):
     done, _ = run_stub(tmp_path, "reproduce-v1")
     assert done.returncode == 2 and "usage:" in done.stderr
+
+
+def test_an_address_that_was_only_reserved_says_nothing_has_been_published(world, capsys):
+    drive = {**world.drive, "publication.json": b'{"schema": 1, "reserved": true}\n'}
+    assert run_script(world, "--into", str(world.tmp / "work"), drive=drive) == 1
+    assert "Nothing has been published at that address yet" in capsys.readouterr().err
+    assert not (world.tmp / "work" / "published").exists()

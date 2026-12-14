@@ -321,6 +321,8 @@ def main(argv: list[str] | None = None, *, repository: str = REPOSITORY, opener:
         source, publication_id = publication_source(args.publication, token, opener)
         publication_bytes = source.download(publication_id, None, None)
         publication = parse_json(publication_bytes, publication_id)
+        if publication.get("reserved"):
+            raise Failure("Nothing has been published at that address yet: it was reserved for a publication.")
         if publication.get("schema") != SCHEMA:
             raise Failure(f"This publication is in a format (schema {publication.get('schema')!r}) this script does "
                           f"not read; it understands schema {SCHEMA}. Use the script from the same release as the publication.")

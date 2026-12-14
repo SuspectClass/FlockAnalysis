@@ -105,6 +105,7 @@ class Storage(ABC):
 
     # Subset of: "versioning", "stable_ids", "public_read", "write".
     capabilities: frozenset[str]
+    assigns_ids_on_create = True  # the store gives a file its id (and so its address) only when the file is created
 
     @abstractmethod
     def entries(self, prefix: str = "") -> list[Entry]:

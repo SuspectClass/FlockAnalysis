@@ -29,7 +29,7 @@ from .preflight import (Opener, commit_not_pushed, data_differences, head_commit
                         script_not_fetchable)
 from .locations import (Location, data_location, load_locations, open_for_pull, open_for_push, resolve,
                         snapshot_names)
-from .publication import (MANIFEST, PUBLICATION, PublishError, history, plan_folder, publish, resolve_version, rollback,
+from .publication import (MANIFEST, PUBLICATION, PublishError, is_reserved, reserve, history, plan_folder, publish, resolve_version, rollback,
                           unlisted_files, verify)
 from .pull import pull
 
@@ -81,6 +81,8 @@ def parser() -> argparse.ArgumentParser:
     push.add_argument("--strict", action="store_true", help="Refuse if the folder holds files its manifest does not list")
     push.add_argument("--pin", action=argparse.BooleanOptionalAction, default=True,
                       help="Keep every published version from being expired by the host (default: on)")
+    reserved = commands.add_parser("reserve", help="Create the empty publication that a guide can name before anything is published")
+    reserved.add_argument("--to", help="Location name, or a folder (default: [storage] default)")
     pulled = commands.add_parser("pull", help="Fetch a published folder, checked against its publication")
     pulled.add_argument("--from", dest="source", help="Location name, or a folder (default: [storage] default)")
     pulled.add_argument("--to", dest="destination", type=Path, required=True, help="New or empty folder to fill")
@@ -112,6 +114,8 @@ def main(argv: list[str] | None = None, *, code_dir: Path = CODE_DIR, project_ro
         if command == "push":
             return run_push(args, resolve(args.to, locations, default), locations, project_root, report_id, output_dir,
                             code_dir)
+        if command == "reserve":
+            return run_reserve(resolve(args.to, locations, default), project_root, report_id)
         if command == "pull":
             return run_pull(args, resolve(args.source, locations, default), project_root, report_id)
         location = resolve(getattr(args, "at", None), locations, default)
@@ -149,7 +153,7 @@ def data_pointer(where: Location, storage: Storage, record: Entry) -> dict[str, 
 
 
 def reproduce_warnings(source: Path, ref: str, data: tuple[Location, Storage, Entry] | None, code_dir: Path,
-                       opener: Opener | None = None) -> list[str]:
+                       opener: Opener | None = None, reference: str | None = None) -> list[str]:
     """What would stop the line that reproduces `source` from nothing (with the script at `ref`) working for someone
     else."""
     manifest = read_manifest(source) or {}
@@ -161,6 +165,10 @@ def reproduce_warnings(source: Path, ref: str, data: tuple[Location, Storage, En
                 notes.append(unpushed)
     if missing := script_not_fetchable(script_url(ref), opener):
         notes.append(missing)
+    named = manifest.get("parameters", {}).get("REPRODUCE_PUBLICATION")
+    if named and reference and named != reference:
+        notes.append(f"the report's guide tells readers to reproduce {named}, which is not the publication just "
+                     f"pushed ({reference})")
     urls: dict[str, str] = {}
     if data is not None:
         _, storage, record = data
@@ -189,8 +197,25 @@ def run_push(args, location, locations, project_root, report_id, output_dir, cod
         ("No longer published", ", ".join(result.orphaned) if result.orphaned else None))
     if ref and reference:
         print(f"Reproduce from nothing:\n  {command(ref, reference)}")
-        if warnings := reproduce_warnings(source, ref, found, code_dir):
+        if warnings := reproduce_warnings(source, ref, found, code_dir, reference=reference):
             print(labels.lines(*[("Warning", note) for note in warnings]))
+    return 0
+
+
+def run_reserve(location: Location, project_root: Path, report_id: str) -> int:
+    """Create the empty publication the guide's reproduce command can name, so its address exists before the first push."""
+    if location.mode != "update":
+        raise LocationError(f"{location.name or location.url} makes a new folder per push, so there is no "
+                            "address to reserve in it; reserve in a location whose mode is update")
+    storage, label = open_for_push(location, project_root, report_id)
+    before = storage.stat(PUBLICATION)
+    reserved = before is not None and is_reserved(storage.read(PUBLICATION))
+    entry = reserve(storage)
+    result = ("nothing to reserve: the address of a folder on this computer is known in advance" if entry is None
+              else "already published" if before and not reserved else "already reserved" if before else "reserved")
+    labels.show(("Location", f"{location.name} ({label})" if location.name else label),
+                ("Publication", storage.reference(entry.id if entry else PUBLICATION)),
+                ("Result", result))
     return 0
 
 
