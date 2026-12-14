@@ -15,6 +15,7 @@ import argparse
 import sys
 from pathlib import Path
 
+from .. import labels
 from ..config import CODE_DIR, PROJECT_ROOT
 from ..run_manifest import read_manifest
 from .base import StorageError
@@ -72,12 +73,13 @@ def main(argv: list[str] | None = None, *, code_dir: Path = CODE_DIR, project_ro
             if args.dry_run:
                 storage, label = open_for_push(location, project_root, report_id)
                 result = preview_data(files, storage)
-                print(f"Dry run: {len(files)} data file(s) ({megabytes:,.1f} MB) from {adapter.data_dir.resolve()} to {label}: "
-                      f"{len(result.written)} would be written, {len(result.unchanged)} unchanged.")
                 for path in result.written:
-                    print(f"  would write: {path}")
-                if result.orphaned:
-                    print(f"  in the location but not in this data: {', '.join(result.orphaned)}")
+                    print(f"would write: {path}")
+                print("\nDry run: nothing was published")
+                labels.show(("Data", adapter.data_dir), ("Location", f"{location.name} ({label})" if location.name else label),
+                            ("Files", f"{len(files)} ({megabytes:,.1f} MB; {len(result.written)} would be written, "
+                                      f"{len(result.unchanged)} unchanged)"),
+                            ("Not in this data", ", ".join(result.orphaned) if result.orphaned else None))
                 return 0
             if not args.yes and not confirmed(f"Publish {len(files)} data file(s) ({megabytes:,.1f} MB) from "
                                               f"{adapter.data_dir.resolve()} to {location.name or location.url}?"):
@@ -85,10 +87,10 @@ def main(argv: list[str] | None = None, *, code_dir: Path = CODE_DIR, project_ro
                 return 1
             storage, label = open_for_push(location, project_root, report_id)
             result = publish_data(files, storage, report=report_id, pin=args.pin)
-            print(f"Published {len(files)} data file(s) ({megabytes:,.1f} MB) to {label}: "
-                  f"{len(result.written)} written, {len(result.unchanged)} unchanged.")
-            if result.orphaned:
-                print(f"  in the location but no longer published: {', '.join(result.orphaned)}")
+            labels.show(("Data", adapter.data_dir), ("Location", f"{location.name} ({label})" if location.name else label),
+                        ("Files", f"{len(files)} ({megabytes:,.1f} MB; {len(result.written)} written, "
+                                  f"{len(result.unchanged)} unchanged)"),
+                        ("No longer published", ", ".join(result.orphaned) if result.orphaned else None))
             return 0
         storage, label = open_for_pull(location, project_root, report_id, record=DATA_PUBLICATION)
         destination = args.destination or adapter.data_dir
@@ -99,8 +101,8 @@ def main(argv: list[str] | None = None, *, code_dir: Path = CODE_DIR, project_ro
                 raise PublishError(f"Not a pulled publication (no {MANIFEST}): {args.publication}")
             version = version_matching(storage, manifest["inputs"])
         pulled = pull_data(storage, destination, version=version)
-        print(f"Pulled {pulled.files} data file(s) ({pulled.bytes:,} bytes) from {label} into {destination}; "
-              "every file matched its published hash.")
+        labels.show(("Location", f"{location.name} ({label})" if location.name else label), ("Data", destination),
+                    ("Files", f"{pulled.files} ({pulled.bytes:,} bytes), every file matched its published hash"))
         return 0
     except StorageError as error:
         print(f"error: {error}", file=sys.stderr)
