@@ -61,13 +61,11 @@ def test_poe_reserve_says_what_it_did_and_leaves_a_publication_alone(project, mo
     assert f"Publication:  {reference}" in last and last.rstrip().endswith("already published")
 
 
-def test_poe_reserve_on_a_local_folder_is_a_no_op_and_a_snapshot_location_is_refused(project, capsys, tmp_path):  # noqa: F811
+def test_poe_reserve_on_a_local_folder_is_a_no_op(project, capsys, tmp_path):  # noqa: F811
     assert run(project, "reserve", "--to", "official") == 0
     out = capsys.readouterr().out
     assert "nothing to reserve" in out and "file:///" in out
     assert not (tmp_path / "published" / "official" / PUBLICATION).exists()
-    assert run(project, "reserve", "--to", "releases") == 1
-    assert "makes a new folder per push" in capsys.readouterr().err
 
 
 # -- finding the address when a run starts ---------------------------------------------------------------------------
@@ -94,11 +92,8 @@ def test_the_publication_of_a_drive_location_needs_a_reservation_first(project, 
     assert guide.guide_publication(config, tmp_path, "demo") == placeholder.id
 
 
-def test_a_guide_location_that_makes_a_new_folder_per_push_is_refused(project, tmp_path):  # noqa: F811
+def test_a_guide_location_that_is_not_defined_is_refused(project, tmp_path):  # noqa: F811
     config = project / "config" / "reports.toml"
-    name_guide_location(config, "releases")
-    with pytest.raises(LocationError, match="makes a new folder per push"):
-        guide.guide_publication(config, tmp_path, "demo")
     name_guide_location(config, "nowhere")
     with pytest.raises(LocationError, match="'nowhere', which is not defined"):
         guide.guide_publication(config, tmp_path, "demo")

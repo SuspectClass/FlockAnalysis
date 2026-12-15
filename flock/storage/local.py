@@ -213,6 +213,26 @@ def open_for_push(ref: str, mode: str, project_root: Path, new_folder: str) -> t
     return LocalStorage(folder), str(folder)
 
 
+def reserve_folder(ref: str, project_root: Path, report_id: str, stamp: str) -> tuple[Storage, str]:
+    """The folder the next snapshot will be published into: `<report id>-<stamp>`, made empty. Its address is known
+    already, so it needs no placeholder file, and an empty folder is not a snapshot."""
+    name = f"{report_id}-{stamp}"
+    path = _folder(ref, project_root) / name
+    if path.exists() and any(path.iterdir()):
+        raise LocationError(f"{path} already holds files, so it cannot be reserved for the next snapshot")
+    return LocalStorage(path), name
+
+
+def open_reserved(ref: str, project_root: Path, folder: str) -> tuple[Storage, str]:
+    path = _folder(ref, project_root) / folder
+    return LocalStorage(path), str(path)
+
+
+def finish_reserved(ref: str, project_root: Path, folder: str, name: str) -> str:
+    """The folder already has the name its address gave it."""
+    return folder
+
+
 def snapshot_names(ref: str, project_root: Path, report_id: str) -> list[str]:
     """The snapshot folders of a `new` location (`<report id>-<time>`, once published), newest first."""
     folder = _folder(ref, project_root)

@@ -8,6 +8,7 @@ from pathlib import Path
 
 from flock.config import BASE_DIR
 from flock.runner import execute, refresh_exports
+from flock.storage.base import LocationError, StorageError
 
 
 def main() -> None:
@@ -22,12 +23,15 @@ def main() -> None:
     parser.add_argument('--timeout', type=int, default=300)
     args = parser.parse_args()
     commentary = None if args.commentary is None else args.commentary == 'on'
-    if args.in_place:
-        refresh_exports(input_dir=args.input_dir, commentary=commentary,
-                        kernel_name=args.kernel_name, timeout=args.timeout)
-        return
-    execute(input_dir=args.input_dir, output_root=args.output_dir, commentary=commentary,
-            kernel_name=args.kernel_name, timeout=args.timeout)
+    try:  # a guide publication that cannot be found is said plainly, before anything long starts
+        if args.in_place:
+            refresh_exports(input_dir=args.input_dir, commentary=commentary,
+                            kernel_name=args.kernel_name, timeout=args.timeout)
+            return
+        execute(input_dir=args.input_dir, output_root=args.output_dir, commentary=commentary,
+                kernel_name=args.kernel_name, timeout=args.timeout)
+    except (LocationError, StorageError) as error:
+        raise SystemExit(f'error: {error}') from error
 
 
 if __name__ == '__main__':

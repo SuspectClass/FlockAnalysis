@@ -347,8 +347,9 @@ stops the push.
 The Data and Methods guide can carry the one-line rerun for the live publication, so a reader of the report has it
 in hand. In `config/reports.local.toml` (your own settings file, not tracked), add `guide_location` to the `[storage]`
 table. Its value is the name of a location defined in `config/reports.toml` or in that same file under
-`[locations.<name>]`, as in [Publishing and fetching a run](#publishing-and-fetching-a-run), and it must be one
-that is updated in place (mode `update`):
+`[locations.<name>]`, as in [Publishing and fetching a run](#publishing-and-fetching-a-run). It can be a location
+that is updated in place (mode `update`, the live publication) or one that makes a snapshot per push (mode `new`,
+[below](#a-snapshots-own-check)):
 
 ```toml
 [storage]
@@ -373,6 +374,29 @@ fills it in under the same address. Reserving again, or after publishing, change
 needs no reserving (its address is known in advance), so `reserve` there only says so. If the location has nothing
 published or reserved, the run stops before it starts and says to reserve it. A push warns if the guide names a
 different publication from the one it just wrote.
+
+#### A snapshot's own check
+
+A snapshot is a new folder per push, so its address does not exist until the push. To let a snapshot's guide name
+itself, reserve the folder first. Say where reservations are recorded, in `config/reports.local.toml` (a TOML file, kept
+outside the repository, measured from the project root):
+
+```toml
+[storage]
+guide_location = "drive-snapshots"
+reservations_file = "../published/reservations.toml"
+```
+
+```bash
+poetry run poe publications reserve --to drive-snapshots
+```
+
+That makes an empty folder (`reserved-<time>` on Google Drive, `<report id>-<time>` on a computer) and records it in the
+file under the report and the location, as `[reservations."<report id>"."<location>"]`. The next run puts the
+reserved publication in its guide. `poe publications push --to drive-snapshots` then publishes into that folder, because
+the run's guide names it, and renames it `<report id>-<time>`; the address in the guide keeps working. A reservation
+serves one snapshot: when it has been used, the next run stops before it starts and says to reserve another, and
+pushing a second run made with the same reservation is refused. Runs do not use up a reservation; only a push does.
 
 ### A folder that is not shared publicly
 

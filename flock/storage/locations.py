@@ -111,7 +111,7 @@ def data_location(choice: str | None, locations: dict[str, Location], data_defau
 
 
 def new_name(report_id: str, now: datetime | None = None) -> str:
-    return f"{report_id}-{(now or datetime.now(timezone.utc)).strftime('%Y%m%dT%H%M%SZ')}"
+    return f"{report_id}-{stamp(now)}"
 
 
 def _backend(url: str) -> tuple[Any, str]:
@@ -129,6 +129,35 @@ def open_for_push(location: Location, project_root: Path, report_id: str,
     backend, ref = _backend(location.url)
     storage, label = backend.open_for_push(ref, location.mode, project_root, new_name(report_id, now))
     return storage, label
+
+
+def stamp(now: datetime | None = None) -> str:
+    return (now or datetime.now(timezone.utc)).strftime("%Y%m%dT%H%M%SZ")
+
+
+def reserve_snapshot(location: Location, project_root: Path, report_id: str,
+                     now: datetime | None = None) -> tuple[Storage, str]:
+    """A new folder for the location's next snapshot (see `reservations.py`): its storage, and the token
+    `open_reserved` and `finish_reserved` take."""
+    _require_snapshots(location)
+    backend, ref = _backend(location.url)
+    storage, folder = backend.reserve_folder(ref, project_root, report_id, stamp(now))
+    return storage, folder
+
+
+def open_reserved(location: Location, project_root: Path, folder: str) -> tuple[Storage, str]:
+    """The folder `reserve_snapshot` made, and a label for it."""
+    backend, ref = _backend(location.url)
+    storage, label = backend.open_reserved(ref, project_root, folder)
+    return storage, label
+
+
+def finish_reserved(location: Location, project_root: Path, folder: str, report_id: str,
+                    now: datetime | None = None) -> str:
+    """Name the reserved folder for the snapshot published into it. Returns its name."""
+    backend, ref = _backend(location.url)
+    name: str = backend.finish_reserved(ref, project_root, folder, new_name(report_id, now))
+    return name
 
 
 def _require_snapshots(location: Location) -> None:
