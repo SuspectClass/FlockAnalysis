@@ -53,7 +53,8 @@ def world(tmp_path):
     data_store = LocalStorage(tmp_path / "data-location")
     publish_data(plan_data(data, [data / "a.csv"]), data_store, report="demo")
 
-    folder = make_folder(tmp_path / "run", manifest_extra={
+    folder = make_folder(tmp_path / "run", manifest_extra={"run_id": "20260101T000000Z-abc",
+        
         "git": {"commit": commit, "clean": True}, "inputs": {"a.csv": sha256_hex(b"a,1\n")}})
     store = LocalStorage(tmp_path / "location")
     publish(folder, store, git_remote="https://example.invalid/elsewhere.git", data=POINTER)
@@ -117,6 +118,19 @@ def test_no_run_sets_everything_up_and_says_where_it_is(world, capsys):
                                     f"Code:                 {(into / 'code').resolve()}",
                                     f"Data:                 {(into / 'data').resolve()}",
                                     f"Exports (published):  {(into / 'published').resolve()}")))
+
+
+def test_without_into_the_folder_is_named_from_the_run_and_sizes_are_shown(world, capsys, monkeypatch):
+    here = world.tmp / "here"
+    here.mkdir()
+    monkeypatch.chdir(here)
+    manifest = json.loads(world.drive["manifest.json"])
+    assert run_script(world, "--no-run") == 0
+    folder = here / f"reproduce-{manifest['run_id']}"
+    assert (folder / "published" / "manifest.json").is_file() and (folder / "data" / "a.csv").is_file()
+    out = capsys.readouterr().out
+    assert re.search(r"Downloading the input data \(1 files, 0\.0 MB\)", out)
+    assert f"Folder:               {folder.resolve()}" in out
 
 
 def test_a_folder_that_is_not_empty_or_missing_tools_stop_before_any_download(world, capsys):
@@ -237,7 +251,7 @@ def test_it_ends_with_what_happened(world, capsys):
     into = world.tmp / "work"
     assert run_script(world, "--into", str(into)) == 0
     out = capsys.readouterr().out
-    assert "Downloading the input data (1 files)" in out and "Run log:" in out
+    assert "Downloading the input data (1 files, 0.0 MB), done" in out and "Run log:" in out
     assert out.rstrip().endswith(f"Exports (published):  {(into / 'published').resolve()}\nExports (rerun):      "
                                  f"{(into / 'exports' / 'novi-runs').resolve()}\nResult:               identical")
     assert run_script(world, "--into", str(world.tmp / "again"), reproduce_status=1) == 1
@@ -256,7 +270,7 @@ def test_the_progress_bar_redraws_on_a_terminal_and_is_one_line_otherwise(capsys
     quiet = Bar("Downloading", 200, tty=False)
     quiet.advance(200)
     quiet.finish()
-    assert capsys.readouterr().out == "Downloading 0.0 MB, done\n"
+    assert capsys.readouterr().out == "Downloading, done\n"
 
 
 def test_the_summary_names_the_newest_rerun_folder_or_the_folder_that_should_hold_it(world, capsys):
@@ -396,7 +410,7 @@ def test_the_stub_fetches_the_script_at_the_given_ref_and_runs_it_with_the_rest(
 def test_the_stub_without_python_points_to_the_instructions_instead_of_failing_obscurely(tmp_path):
     done, log = run_stub(tmp_path, "reproduce-v1", "1AbC", python=False)
     assert done.returncode == 1 and not log.exists()
-    assert "Python 3.9 or newer is needed" in done.stderr and "README.md#what-you-need" in done.stderr
+    assert "Python 3.9 or newer is needed" in done.stderr and "README.md#prerequisites" in done.stderr
 
 
 def test_the_stub_says_which_address_it_could_not_download(tmp_path):
@@ -408,3 +422,10 @@ def test_the_stub_says_which_address_it_could_not_download(tmp_path):
 def test_the_stub_needs_a_ref_and_a_publication(tmp_path):
     done, _ = run_stub(tmp_path, "reproduce-v1")
     assert done.returncode == 2 and "usage:" in done.stderr
+
+
+def test_an_address_that_was_only_reserved_says_nothing_has_been_published(world, capsys):
+    drive = {**world.drive, "publication.json": b'{"schema": 1, "reserved": true}\n'}
+    assert run_script(world, "--into", str(world.tmp / "work"), drive=drive) == 1
+    assert "Nothing has been published at that address yet" in capsys.readouterr().err
+    assert not (world.tmp / "work" / "published").exists()

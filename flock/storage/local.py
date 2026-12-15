@@ -47,6 +47,8 @@ def _atomic_write(path: Path, data: bytes) -> None:
 
 
 class LocalStorage(Storage):
+    assigns_ids_on_create = False  # a file's id is its path, so its address is known before it exists
+
     def __init__(self, root: Path | str, *, versioned: bool = True,
                  clock: Callable[[], datetime] = _utc_now) -> None:
         self.root = Path(root)

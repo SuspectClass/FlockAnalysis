@@ -30,6 +30,13 @@ def _no_inherited_project_root(monkeypatch):
     monkeypatch.delenv("NOTEBOOK_PROJECT_ROOT", raising=False)
 
 
+@pytest.fixture(autouse=True)
+def _no_inherited_guide_location(monkeypatch):
+    """A run looks up the guide's publication in the checkout's config, which may name a Google Drive folder; tests
+    that run the report give it themselves (or test the lookup directly)."""
+    monkeypatch.setattr("flock.runner.guide_publication", lambda *args: "")
+
+
 @pytest.fixture
 def adapter(tmp_path):
     """A snapshot adapter for a small throwaway project whose one report has two commentary modes."""

@@ -34,6 +34,8 @@
 # %% jupyter={"source_hidden": false} tags=["parameters"]
 # Set to False for a data-only report.
 INCLUDE_COMMENTARY = True
+# What the guide tells readers to reproduce (a Drive id or a URL); empty leaves the section out.
+REPRODUCE_PUBLICATION = ''
 INPUT_DIR = '../data'
 OUTPUT_DIR = '../exports/novi-analysis'
 TEMPLATE_NOTEBOOK_PATH = ''
@@ -92,6 +94,28 @@ from flock.html_flyer import write_html_flyer
 interactive_report = InteractiveReport(NOTEBOOK_PATH) if not TEMPLATE_NOTEBOOK_PATH else None
 IJ_REPORTS_START_MONTH = '2024-01'
 IJ_REPORTS_END_MONTH = '2026-09'
+
+# %% tags=["report_internal"]
+# The Data and Methods Guide's "Reproducibility check" section. It is written only when the run was given the
+# publication to point at (REPRODUCE_PUBLICATION: a Google Drive id or a file URL), and names the script by a tag,
+# so the guide's text does not change from one commit to the next.
+from flock.storage.bootstrap import command as reproduce_command
+
+GUIDE_REPRODUCE_REF = 'reproduce-v1'
+GUIDE_REPRODUCE_SECTION = (
+    '## Reproducibility check\n\n'
+    'Anyone can rerun this report from the code and data it was made from and check that the new outputs match '
+    'the published ones. Once the [prerequisites]'
+    '(https://github.com/SuspectClass/FlockAnalysis#prerequisites) are installed, run this in a terminal:\n\n'
+    f'```\n{reproduce_command(GUIDE_REPRODUCE_REF, REPRODUCE_PUBLICATION)}\n```\n\n'
+    'It downloads the published report, the exact code that produced it and the input data, installs the '
+    'code\'s locked environment, reruns the analysis and compares the results. It ends by saying whether the '
+    'outputs are identical.'
+    if REPRODUCE_PUBLICATION else ''
+)
+
+# %% [markdown] tags=["data-methods-guide", "report_internal"]
+# {GUIDE_REPRODUCE_SECTION}
 
 # %%
 from pathlib import Path

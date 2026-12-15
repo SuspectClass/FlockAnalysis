@@ -70,7 +70,7 @@ def test_refresh_replaces_the_earlier_exports_and_seals_them(fake_run):
     assert (fake_run.exports / 'Novi_Flock_Analysis.md').read_text() == 'new report'
     assert not (fake_run.exports / 'stale.tsv').exists()  # listed by the earlier manifest, not produced now
     manifest = json.loads((fake_run.exports / 'manifest.json').read_text())
-    assert manifest['parameters'] == {'INCLUDE_COMMENTARY': False}
+    assert manifest['parameters'] == {'INCLUDE_COMMENTARY': False, 'REPRODUCE_PUBLICATION': ''}
     assert sorted(manifest['artifacts']) == ['Novi_Flock_Analysis.md']
     assert manifest['status'] == 'mixed' and 'mine.txt' in manifest['mixed_reason']  # the extra file is left alone
 

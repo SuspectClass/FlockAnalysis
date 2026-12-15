@@ -71,7 +71,7 @@ def test_reproduce_reruns_with_the_runs_settings_and_reports_identical_outputs(p
         return rerun_folder(tmp_path)
 
     assert reproduce(pulled, adapter=adapter, run=fake_run) == 0
-    assert seen == {"commentary": True}  # the manifest's own setting
+    assert seen == {"commentary": True, "publication": ""}  # the manifest's own settings
     output = capsys.readouterr().out
     assert "Rerunning with the run's settings: {'INCLUDE_COMMENTARY': True}" in output
     assert output.rstrip().endswith("Result:               identical")
@@ -103,7 +103,7 @@ def test_reproduce_does_not_run_from_the_wrong_checkout_unless_forced(pulled, tm
     assert calls == []  # nothing was run
     assert "a rerun would prove nothing" in capsys.readouterr().err
     assert reproduce(pulled, adapter=adapter, run=fake_run, force=True) == 0
-    assert calls == [{"commentary": True}]
+    assert calls == [{"commentary": True, "publication": ""}]
     assert "Rerunning anyway (--force)" in capsys.readouterr().err
 
 

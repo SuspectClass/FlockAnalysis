@@ -35,6 +35,7 @@ MANIFEST = "manifest.json"
 PUBLICATION = "publication.json"
 BOOTSTRAP = "bootstrap.sh"  # older pushes wrote this beside a publication; it was the tool's, not part of what is published
 SCHEMA = 1
+RESERVED_BYTES = (json.dumps({"schema": 1, "reserved": True}) + "\n").encode("utf-8")  # see `reserve`
 GENERATOR = "flock.storage/1"
 
 
@@ -219,14 +220,35 @@ def publish(folder: Path, storage: Storage, *, git_remote: str | None = None, da
 # -- reading, history, rollback, verify -----------------------------------------
 
 
-def _head_publication(storage: Storage) -> dict[str, Any] | None:
-    if storage.stat(PUBLICATION) is None:
+def reserve(storage: Storage) -> Entry | None:
+    """Make sure `storage` has a `publication.json`, so the address of the publication exists before anything is
+    published (a guide can name it). An empty placeholder is written if there is none, and the first push fills
+    it in under the same id. None where addresses are known without this (a local folder: an id is a path)."""
+    if not storage.assigns_ids_on_create:
         return None
+    return storage.stat(PUBLICATION) or storage.write(PUBLICATION, RESERVED_BYTES)
+
+
+def is_reserved(raw: bytes) -> bool:
+    try:
+        parsed = json.loads(raw)
+    except ValueError:
+        return False
+    return isinstance(parsed, dict) and parsed.get("reserved") is True
+
+
+def _head_publication(storage: Storage) -> dict[str, Any] | None:
+    if storage.stat(PUBLICATION) is None or is_reserved(storage.read(PUBLICATION)):
+        return None  # nothing, or only a reserved place for it
     return read_publication(storage)
 
 
 def read_publication(storage: Storage, version: str | None = None) -> dict[str, Any]:
-    publication: dict[str, Any] = json.loads(storage.read(PUBLICATION, version))
+    raw = storage.read(PUBLICATION, version)
+    if is_reserved(raw):
+        raise PublishError("Nothing has been published here yet: this place was reserved for a publication "
+                           "(`poe publications push` fills it in)")
+    publication: dict[str, Any] = json.loads(raw)
     if publication.get("schema") != SCHEMA:
         raise PublishError(f"Unsupported {PUBLICATION} schema: {publication.get('schema')!r}")
     return publication

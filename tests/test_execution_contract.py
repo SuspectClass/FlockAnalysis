@@ -146,9 +146,25 @@ def test_isolated_run_seals_with_the_inputs_it_read(tmp_path, monkeypatch):
     monkeypatch.setattr(runner, 'validate_artifacts', lambda exports, **kwargs: None)
     run = runner.execute(input_dir=inputs, output_root=runs, commentary=False)
     manifest = json.loads((run / 'exports' / 'manifest.json').read_text())
-    assert manifest['parameters'] == {'INCLUDE_COMMENTARY': False}  # the setting this run was started with
+    assert manifest['parameters'] == {'INCLUDE_COMMENTARY': False, 'REPRODUCE_PUBLICATION': ''}  # the setting this run was started with
     expected = hashlib.sha256(b'placeholder from a non-default input directory').hexdigest()
     assert manifest['status'] == 'complete'
     assert 'novi/foia/N-example.md' in manifest['inputs']
     assert set(manifest['inputs'].values()) == {expected}  # every hash is of the files this run read
     assert sorted(manifest['artifacts']) == ['Novi_Flock_Analysis.md']
+
+
+def test_the_guides_publication_is_looked_up_unless_the_caller_knows_it(monkeypatch):
+    asked = []
+    monkeypatch.setattr(runner, 'guide_publication', lambda *args: asked.append(args) or 'file:///live/publication.json')
+    assert runner.publication_for('1Known') == '1Known' and asked == []  # a rerun uses the one its run recorded
+    assert runner.publication_for('') == '' and asked == []  # "no link" is an answer too
+    assert runner.publication_for(None) == 'file:///live/publication.json'
+    assert asked and asked[0][2] == runner.REPORT_ID
+
+
+def test_a_run_can_be_given_the_publication_its_guide_names(adapter):
+    adapter.override_parameter('INCLUDE_COMMENTARY', 'x')
+    assert {adapter.mode_parameters(label)['INCLUDE_COMMENTARY'] for label in adapter.members} == {'x'}
+    with pytest.raises(ValueError, match="not a declared parameter"):
+        adapter.override_parameter('NO_SUCH_PARAMETER', 'x')

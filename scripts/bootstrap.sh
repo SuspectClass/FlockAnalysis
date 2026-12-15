@@ -10,7 +10,7 @@
 set -eu
 
 REPOSITORY="SuspectClass/FlockAnalysis"
-HELP="https://github.com/$REPOSITORY/blob/main/README.md#what-you-need"
+HELP="https://github.com/$REPOSITORY/blob/main/README.md#prerequisites"
 RAW="https://raw.githubusercontent.com/$REPOSITORY"
 
 if [ "$#" -lt 2 ]; then

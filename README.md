@@ -24,6 +24,25 @@ is available as a task too: `poetry run poe snapshot help` lists its commands.
 `poetry run poe snapshot ...` and `poetry run notebook-baseline ...` invoke the
 same snapshot CLI; this guide uses the `poe snapshot` form.
 
+## Prerequisites
+
+<a id="what-you-need"></a>
+
+To use or develop this project, or to reproduce a published report on your own computer, install these first:
+
+| Tool | What it is for | Install |
+| --- | --- | --- |
+| Python 3.11–3.14 (3.14 is the tested one) | runs the code. Reproducing a report needs only Python 3.9 or newer, for the script that sets it up | <https://www.python.org/downloads/> |
+| git | fetches the code a report was made from | <https://git-scm.com/downloads> |
+| Poetry 2.x | installs the exact Python packages from the lockfile into a private virtualenv | <https://python-poetry.org/docs/#installation> |
+| pandoc | writes the report as Word and Markdown | <https://pandoc.org/installing.html> |
+
+### Installing on Mac with Homebrew
+
+```bash
+brew install python git poetry pandoc
+```
+
 ## Run the report
 
 From `code/`, open the notebook:
@@ -183,6 +202,7 @@ version to its own location: `poe execute` then `poe publications push --to offi
 poetry run poe publications push                        # the default location
 poetry run poe publications list --at official          # its publications, newest first
 poetry run poe publications verify --at official        # check it against its publication.json
+poetry run poe publications reserve --to drive            # create the empty publication a guide's link can name
 poetry run poe publications rollback v1 --at official    # a version from list, or the start of its date
 poetry run poe publications pull --from official --to ../pulled/novi
 poetry run poe publications snapshots --at releases     # a "new" location's snapshot folders, newest first
@@ -285,18 +305,10 @@ The inputs are not part of what is published, so they have to be in place first,
 contents (`reproduce` says which differ). The commands exist at the published commit only if that
 commit is recent enough to contain them.
 
-### What you need
-
-`python3` (3.9 or newer), `git`, `poetry` and `pandoc`:
-
-- Python: <https://www.python.org/downloads/> (on a Mac, `brew install python`)
-- git: <https://git-scm.com/downloads>
-- Poetry: <https://python-poetry.org/docs/#installation>
-- pandoc: <https://pandoc.org/installing.html>
-
-The script that reproduces a run checks for the last three and says which are missing.
-
 ### From nothing, with one command
+
+You need the [prerequisites](#prerequisites) installed; the script checks for them first, names any that are
+missing, and installs no Python packages itself (Poetry does that, from the lockfile).
 
 `poe publications push` prints a line that reproduces what it just published, for a folder on Google Drive or on this
 computer, a shared drive or a USB stick:
@@ -314,10 +326,13 @@ whatever the publication says. A Drive folder has to be shared with "anyone with
 The script downloads the publication (every file checked against `publication.json`), clones the repository at the
 commit the manifest names, runs `poetry sync`, downloads the input files the manifest lists (from the data location the
 publication names with `data = "source-data"`, each checked against the manifest's hash), and runs `poe reproduce`.
-Add `--into ~/flock-check --no-run` after the publication to choose the folder (default `./NoviFlockData`) and stop
-after the setup. Poetry's virtualenv (`code/.venv`) and its download cache (`.cache/poetry`) go inside that folder too,
-so it holds everything the script made (set `POETRY_VIRTUALENVS_IN_PROJECT` or `POETRY_CACHE_DIR` yourself to put them
-elsewhere). If the published data has been corrected since the run, it says so: the earlier version needs a Google
+Everything goes in one new folder, by default `./reproduce-<run id>` in the folder you ran it from: the published
+run, the input data, a clone of the code, and Poetry's virtualenv (`code/.venv`) and download cache (`.cache/poetry`).
+The script says how much it downloads before it starts each part, and the first run takes several minutes. Add
+`--into ~/flock-check --no-run` after the publication to choose the folder and stop after the setup. Other tools
+may still keep small caches in your home folder (pip, matplotlib's fonts), and a `POETRY_VIRTUALENVS_IN_PROJECT` or
+`POETRY_CACHE_DIR` you have already set wins over the script's. At the end it prints the published and rerun exports
+folders and a `Result:`: `identical` means the rerun produced the same outputs as the published report. If the published data has been corrected since the run, it says so: the earlier version needs a Google
 sign-in (`poe data pull --for-publication`).
 
 `poe publications push` checks, after it prints the line, whether the line will work for someone else, and ends with
@@ -326,6 +341,38 @@ commit is not pushed), the published data cannot be fetched without a Google sig
 "anyone with the link"), the commit the run was made from is not on a remote branch you have fetched (so the clone
 cannot check it out), or the published data lacks an input the run used or holds another version of it. None of them
 stops the push.
+
+### Adding a reproducibility check to the guide
+
+The Data and Methods guide can carry the one-line rerun for the live publication, so a reader of the report has it
+in hand. In `config/reports.local.toml` (your own settings file, not tracked), add `guide_location` to the `[storage]`
+table. Its value is the name of a location defined in `config/reports.toml` or in that same file under
+`[locations.<name>]`, as in [Publishing and fetching a run](#publishing-and-fetching-a-run), and it must be one
+that is updated in place (mode `update`):
+
+```toml
+[storage]
+guide_location = "drive"
+```
+
+`guide_location` only says where to look up the publication's address; the address is not committed because it is
+particular to your storage. A run looks it up before it starts and hands it to the notebook as the report parameter
+`REPRODUCE_PUBLICATION`, which is recorded in the manifest. The guide then gains a "Reproducibility check" section.
+Without `guide_location` the section is left out, and `poe reproduce` rebuilds the guide from the manifest's recorded
+value, not from the setting. The line names the script by the tag `reproduce-v1`, so the guide's text does not change
+when the code does.
+
+On Google Drive a file's address exists only once the file does, so reserve it once, before the first run:
+
+```bash
+poetry run poe publications reserve --to drive
+```
+
+That creates an empty `publication.json` in the folder and prints its address; the first `poe publications push`
+fills it in under the same address. Reserving again, or after publishing, changes nothing. A folder on this computer
+needs no reserving (its address is known in advance), so `reserve` there only says so. If the location has nothing
+published or reserved, the run stops before it starts and says to reserve it. A push warns if the guide names a
+different publication from the one it just wrote.
 
 ### A folder that is not shared publicly
 
