@@ -252,13 +252,6 @@ def listed(names: list[str]) -> str:
     return ", ".join(names[:6]) + (f" (+{len(names) - 6} more)" if len(names) > 6 else "")
 
 
-def rerun_folder(runs: Path) -> Path:
-    """The exports of the rerun `poe reproduce` wrote under `runs`: its newest run folder (they are named from
-    the UTC time), or `runs` itself if it made none."""
-    found = sorted(path for path in runs.glob("*") if (path / "exports").is_dir()) if runs.is_dir() else []
-    return found[-1] / "exports" if found else runs
-
-
 def clone_at(remote: str, commit: str, code_dir: Path, run: Callable[..., Any]) -> None:
     """Clone `remote` (always this project's repository, whatever the publication says) and check out `commit`."""
     print(f"Cloning {remote} at {commit[:8]}")
@@ -361,20 +354,14 @@ def main(argv: list[str] | None = None, *, repository: str = REPOSITORY, opener:
         print("\nSetup successful")
         print(lines(*setup))
         return 0
-    if "reproduce" not in (code / "pyproject.toml").read_text(encoding="utf-8"):
-        print("\nThis run was made before `poe reproduce` existed, so it was not rerun", file=sys.stderr)
+    if not (code / "flock" / "labels.py").is_file():
+        print("\nThis run was made from code older than this script can rerun (its `poe reproduce` does not print "
+              "its own result), so it was not rerun", file=sys.stderr)
         print(lines(*setup), file=sys.stderr)
         return 2
     print("\nSetup successful; rerunning the report and comparing it with the published run (this takes a while)")
     print("\nRun log:", flush=True)
-    status = int(run(command, cwd=code, env=tool_environment(into, environment)).returncode)
-    if status in (0, 1) and (code / "flock" / "labels.py").is_file():
-        return status  # this code's `poe reproduce` has just ended with the same lines
-    outcome = {0: "identical", 1: "different (see the comparison above)"}.get(status, "not compared (see above)")
-    print("\n" + lines(("Exports (published)", published),
-                       ("Exports (rerun)", rerun_folder(into / "exports" / "novi-runs") if status in (0, 1) else None),
-                       ("Result", outcome)))
-    return status
+    return int(run(command, cwd=code, env=tool_environment(into, environment)).returncode)  # it ends with the result
 
 
 if __name__ == "__main__":

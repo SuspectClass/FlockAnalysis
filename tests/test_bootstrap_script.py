@@ -42,6 +42,8 @@ def world(tmp_path):
     repo = tmp_path / "repo"
     repo.mkdir()
     (repo / "pyproject.toml").write_text('[tool.poe.tasks]\nreproduce = "python -m flock.reproduce run"\n')
+    (repo / "flock").mkdir()
+    (repo / "flock" / "labels.py").write_text("")  # code whose `poe reproduce` prints the closing lines itself
     git(repo, "init", "-q")
     git(repo, "add", ".")
     git(repo, "commit", "-q", "-m", "the code")
@@ -65,7 +67,7 @@ def world(tmp_path):
 
 
 def run_script(world, *argv, tools=("git", "poetry", "pandoc"), drive=None, environment=None, private=None,
-               reproduce_status=0, runs=(), labelled=False):
+               reproduce_status=0):
     """`private` is the access token that unlocks the fake Drive's files; without it they are not shared."""
     drive = world.drive if drive is None else drive
 
@@ -86,11 +88,6 @@ def run_script(world, *argv, tools=("git", "poetry", "pandoc"), drive=None, envi
         if command[0] == "git":
             return subprocess.run(command, cwd=cwd, capture_output=True, text=True)
         if command[:3] == ["poetry", "run", "poe"]:
-            if labelled:  # code new enough that its own `poe reproduce` prints the closing lines
-                (Path(cwd) / "flock").mkdir(exist_ok=True)
-                (Path(cwd) / "flock" / "labels.py").write_text("")
-            for name in runs:  # the run folders `poe reproduce` writes
-                (Path(cwd).parent / "exports" / "novi-runs" / name / "exports").mkdir(parents=True)
             return subprocess.CompletedProcess(command, reproduce_status)
         return subprocess.CompletedProcess(command, 0)
 
@@ -207,9 +204,9 @@ def test_an_unsafe_path_in_a_publication_is_refused(world, capsys):
     assert not (world.tmp / "escape.txt").exists()
 
 
-def test_a_commit_from_before_reproduce_existed_is_set_up_but_not_rerun(world, capsys):
-    (world.repo / "pyproject.toml").write_text("[tool.poe.tasks]\n")
-    git(world.repo, "commit", "-q", "-am", "no reproduce yet")
+def test_code_whose_reproduce_does_not_print_its_own_result_is_set_up_but_not_rerun(world, capsys):
+    git(world.repo, "rm", "-q", "flock/labels.py")
+    git(world.repo, "commit", "-q", "-m", "before labelled output")
     manifest = json.loads(world.drive["manifest.json"])
     manifest["git"]["commit"] = git(world.repo, "rev-parse", "HEAD")
     raw = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode()
@@ -218,7 +215,7 @@ def test_a_commit_from_before_reproduce_existed_is_set_up_but_not_rerun(world, c
     next(f for f in publication["files"] if f["path"] == "manifest.json")["sha256"] = sha256_hex(raw)
     drive = {**world.drive, "manifest.json": raw, "publication.json": json.dumps(publication).encode()}
     assert run_script(world, "--into", str(world.tmp / "work"), drive=drive) == 2
-    assert "before `poe reproduce` existed" in capsys.readouterr().err
+    assert "older than this script can rerun" in capsys.readouterr().err
 
 
 def test_a_web_page_instead_of_a_file_is_taken_to_mean_it_is_not_shared(world, capsys):
@@ -247,15 +244,12 @@ def test_a_token_that_is_wrong_or_cannot_read_the_folder_says_so_without_advice_
     assert "cannot read file" in err and HELP not in err
 
 
-def test_it_ends_with_what_happened(world, capsys):
-    into = world.tmp / "work"
-    assert run_script(world, "--into", str(into)) == 0
+def test_it_logs_the_rerun_and_returns_what_poe_reproduce_returned(world, capsys):
+    assert run_script(world, "--into", str(world.tmp / "work")) == 0
     out = capsys.readouterr().out
-    assert "Downloading the input data (1 files, 0.0 MB), done" in out and "Run log:" in out
-    assert out.rstrip().endswith(f"Exports (published):  {(into / 'published').resolve()}\nExports (rerun):      "
-                                 f"{(into / 'exports' / 'novi-runs').resolve()}\nResult:               identical")
+    assert "Downloading the input data (1 files, 0.0 MB), done" in out and out.rstrip().endswith("Run log:")
+    assert "Result:" not in out  # the code's own `poe reproduce` prints the result
     assert run_script(world, "--into", str(world.tmp / "again"), reproduce_status=1) == 1
-    assert "Result:               different (see the comparison above)" in capsys.readouterr().out
 
 
 def test_the_progress_bar_redraws_on_a_terminal_and_is_one_line_otherwise(capsys):
@@ -271,16 +265,6 @@ def test_the_progress_bar_redraws_on_a_terminal_and_is_one_line_otherwise(capsys
     quiet.advance(200)
     quiet.finish()
     assert capsys.readouterr().out == "Downloading, done\n"
-
-
-def test_the_summary_names_the_newest_rerun_folder_or_the_folder_that_should_hold_it(world, capsys):
-    into = world.tmp / "work"
-    assert run_script(world, "--into", str(into), runs=("20261213T025529Z-aa", "20261214T010000Z-bb")) == 0
-    out = capsys.readouterr().out
-    assert f"Exports (rerun):      {(into / 'exports' / 'novi-runs' / '20261214T010000Z-bb' / 'exports').resolve()}\n" in out
-    assert "<run>" not in out
-    assert run_script(world, "--into", str(world.tmp / "none"), reproduce_status=1) == 1
-    assert f"Exports (rerun):      {(world.tmp / 'none' / 'exports' / 'novi-runs').resolve()}\n" in capsys.readouterr().out
 
 
 def test_poetry_keeps_its_environment_and_downloads_inside_the_folder_unless_told_otherwise(world):
@@ -303,13 +287,6 @@ def test_files_a_drive_or_the_finder_adds_do_not_make_the_clone_look_modified(wo
     for name in ("._.venv", ".DS_Store"):
         (into / "code" / name).write_text("x")
     assert git(into / "code", "status", "--porcelain") == ""
-
-
-def test_the_closing_lines_are_not_printed_twice_when_the_code_prints_them(world, capsys):
-    assert run_script(world, "--into", str(world.tmp / "old")) == 0
-    assert capsys.readouterr().out.count("Exports (published):") == 1  # the cloned code does not print them
-    assert run_script(world, "--into", str(world.tmp / "new"), labelled=True) == 0
-    assert "Exports (published):" not in capsys.readouterr().out  # the fake `poe reproduce` printed none; the script left it
 
 
 def test_a_publication_in_a_local_folder_is_reproduced_from_its_file_url_without_any_credentials(world, capsys):
