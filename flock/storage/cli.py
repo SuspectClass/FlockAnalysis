@@ -17,6 +17,7 @@ import re
 import subprocess
 import sys
 import tomllib
+from dataclasses import replace
 from pathlib import Path
 
 from .. import labels
@@ -27,8 +28,9 @@ from .bootstrap import command, script_url
 from .data import DATA_PUBLICATION
 from .preflight import (Opener, commit_not_pushed, data_differences, head_commit, not_readable_anonymously, record_of,
                         script_not_fetchable)
-from .locations import (Location, data_location, load_locations, open_for_pull, open_for_push, resolve,
-                        snapshot_names)
+from . import reservations
+from .locations import (Location, data_location, finish_reserved, load_locations, open_for_pull, open_for_push,
+                        open_reserved, reserve_snapshot, resolve, snapshot_names, stamp)
 from .publication import (MANIFEST, PUBLICATION, PublishError, is_reserved, reserve, history, plan_folder, publish, resolve_version, rollback,
                           unlisted_files, verify)
 from .pull import pull
@@ -113,9 +115,9 @@ def main(argv: list[str] | None = None, *, code_dir: Path = CODE_DIR, project_ro
         command = args.command or "list"  # no subcommand: list the default location
         if command == "push":
             return run_push(args, resolve(args.to, locations, default), locations, project_root, report_id, output_dir,
-                            code_dir)
+                            code_dir, config)
         if command == "reserve":
-            return run_reserve(resolve(args.to, locations, default), project_root, report_id)
+            return run_reserve(resolve(args.to, locations, default), project_root, report_id, config)
         if command == "pull":
             return run_pull(args, resolve(args.source, locations, default), project_root, report_id)
         location = resolve(getattr(args, "at", None), locations, default)
@@ -178,14 +180,39 @@ def reproduce_warnings(source: Path, ref: str, data: tuple[Location, Storage, En
     return [note[0].upper() + note[1:] for note in notes] + not_readable_anonymously(urls, opener)
 
 
-def run_push(args, location, locations, project_root, report_id, output_dir, code_dir) -> int:
+def reserved_for(source: Path, location: Location, config: Path, project_root: Path, report_id: str
+                 ) -> tuple[Path, reservations.Reservation] | None:
+    """The reservation a run's guide names, if it is one of this snapshot location's: the folder it will be published
+    into. Refuses if a push has already filled it in."""
+    state = reservations.state_file(config, project_root)
+    reservation = reservations.find(state, report_id, location.name) if location.mode == "new" else None
+    named = (read_manifest(source) or {}).get("parameters", {}).get("REPRODUCE_PUBLICATION")
+    if state is None or reservation is None or not named or named != reservation.publication:
+        return None
+    if reservation.used or not reservations.is_unused(open_reserved(location, project_root, reservation.folder)[0]):
+        raise LocationError(f"The report's guide names the reserved publication {named}, but the snapshot "
+                            f"{reservation.used or 'it was reserved for'} has already been published there; "
+                            "run the report again with a new reservation (`poe publications reserve`)")
+    return state, reservation
+
+
+def run_push(args, location, locations, project_root, report_id, output_dir, code_dir, config) -> int:
     source = args.source or default_source(project_root / output_dir)
     plan_folder(source, allow_dirty=args.allow_dirty, strict=args.strict)  # refuse before creating anything
     found = published_data(location, locations, project_root, report_id)  # refuses before anything is written
     data = data_pointer(*found) if found else None
-    storage, label = open_for_push(location, project_root, report_id)
+    reserved = reserved_for(source, location, config, project_root, report_id)
+    storage, label = (open_reserved(location, project_root, reserved[1].folder) if reserved
+                      else open_for_push(location, project_root, report_id))
     result = publish(source, storage, git_remote=git_remote(code_dir), data=data, pin=args.pin,
                      allow_dirty=args.allow_dirty, strict=args.strict)
+    if reserved:  # the folder now holds the snapshot: name it for that, and record that it is used
+        state, reservation = reserved
+        name = finish_reserved(location, project_root, reservation.folder, report_id)
+        entries = reservations.load(state)
+        entries[(report_id, location.name)] = replace(reservation, used=name)
+        reservations.save(state, entries)
+        label = f"{label.rsplit('/', 1)[0]}/{name}" if "/" in label else label
     publication, ref = storage.stat(PUBLICATION), head_commit(code_dir)
     reference = storage.reference(publication.id) if publication else None
     labels.show(
@@ -202,11 +229,38 @@ def run_push(args, location, locations, project_root, report_id, output_dir, cod
     return 0
 
 
-def run_reserve(location: Location, project_root: Path, report_id: str) -> int:
+def run_reserve_snapshot(location: Location, project_root: Path, report_id: str, config: Path) -> int:
+    """Reserve the folder of the next snapshot of a `new` location, so that snapshot's guide can name it."""
+    if location.name is None:
+        raise LocationError("Reserving a snapshot needs a location with a name from [locations], "
+                            "because reservations are recorded under it")
+    state = reservations.require_state_file(config, project_root)
+    entries = reservations.load(state)
+    key = (report_id, location.name)
+    held = entries.get(key)
+    if held and not held.used and held.url == location.url:
+        storage, label = open_reserved(location, project_root, held.folder)
+        if reservations.is_unused(storage):
+            labels.show(("Location", f"{location.name} ({label})"), ("Publication", held.publication),
+                        ("Result", "already reserved"))
+            return 0
+    storage, folder = reserve_snapshot(location, project_root, report_id)
+    entry = reserve(storage)
+    publication = storage.reference(entry.id if entry else PUBLICATION)
+    if publication is None:
+        raise LocationError(f"{location.name} cannot give a reserved folder an address a reader can use")
+    entries[key] = reservations.Reservation(publication=publication, folder=folder, url=location.url,
+                                            reserved_at=stamp())
+    reservations.save(state, entries)
+    labels.show(("Location", f"{location.name} ({open_reserved(location, project_root, folder)[1]})"),
+                ("Publication", publication), ("Reservations", state), ("Result", "reserved"))
+    return 0
+
+
+def run_reserve(location: Location, project_root: Path, report_id: str, config: Path) -> int:
     """Create the empty publication the guide's reproduce command can name, so its address exists before the first push."""
-    if location.mode != "update":
-        raise LocationError(f"{location.name or location.url} makes a new folder per push, so there is no "
-                            "address to reserve in it; reserve in a location whose mode is update")
+    if location.mode == "new":
+        return run_reserve_snapshot(location, project_root, report_id, config)
     storage, label = open_for_push(location, project_root, report_id)
     before = storage.stat(PUBLICATION)
     reserved = before is not None and is_reserved(storage.read(PUBLICATION))

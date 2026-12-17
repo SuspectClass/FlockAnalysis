@@ -170,6 +170,11 @@ class GDriveClient:
         self._execute(self.service.revisions().update(
             fileId=file_id, revisionId=revision_id, body={"keepForever": True}), f"revision {revision_id} of {file_id}")
 
+    def rename(self, file_id: str, name: str) -> None:
+        """A new name for a file or folder: its id, and so every link to it, stays the same."""
+        self._execute(self.service.files().update(
+            fileId=file_id, body={"name": name}, supportsAllDrives=True), f"file {file_id}")
+
     def trash(self, file_id: str) -> None:
         self._execute(self.service.files().update(
             fileId=file_id, body={"trashed": True}, supportsAllDrives=True), f"file {file_id}")

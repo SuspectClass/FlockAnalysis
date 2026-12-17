@@ -80,6 +80,7 @@ def test_run_preflight_and_failed_execution_retention(tmp_path, monkeypatch):
         runner.execute(input_dir=inputs, output_root=runs, kernel_name='installed-kernel')
     assert not runs.exists()
     monkeypatch.undo()  # the default run needs no installed kernel: it writes one for itself
+    monkeypatch.setattr(runner, 'guide_publication', lambda *args: '')  # undo() also removed the autouse one
     monkeypatch.setattr(runner.shutil, 'which', lambda _: '/synthetic/pandoc')
     monkeypatch.setenv('FLOCK_INCLUDE_COMMENTARY', 'true')
 

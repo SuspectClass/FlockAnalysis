@@ -194,6 +194,12 @@ class GDriveStorage(Storage):
             raise StorageError(f"Cannot make a new Drive folder named {name!r} (invalid, or already there)")
         return GDriveStorage(self.client, str(self.client.create_folder(self.folder_id, name)["id"]))
 
+    def rename_folder(self, name: str) -> None:
+        """Give this folder (a child of its parent) a new name."""
+        if not _usable(name):
+            raise StorageError(f"Cannot name a Drive folder {name!r}")
+        self.client.rename(self.folder_id, name)
+
     def child(self, name: str) -> GDriveStorage:
         """The storage rooted at the folder `name` inside this one."""
         item = self._item_at_path(name)
@@ -225,6 +231,24 @@ def open_for_push(folder_id: str, mode: str, project_root: Path, new_folder: str
     if mode == "new":
         return root.make_child(new_folder), f"{label}/{new_folder}"
     return root, label
+
+
+def reserve_folder(folder_id: str, project_root: Path, report_id: str, stamp: str) -> tuple[Storage, str]:
+    """A new empty folder `reserved-<stamp>` in the snapshots folder, for a snapshot to be published into later. It is
+    not named for the report, so it is not a snapshot until the push renames it."""
+    child = GDriveStorage(connect_client(write=True), folder_id).make_child(f"reserved-{stamp}")
+    return child, child.folder_id
+
+
+def open_reserved(folder_id: str, project_root: Path, folder: str) -> tuple[Storage, str]:
+    """The folder `reserve_folder` made (`folder` is what it returned)."""
+    return GDriveStorage(connect_client(write=True), folder), f"Google Drive folder {folder_id}/{folder}"
+
+
+def finish_reserved(folder_id: str, project_root: Path, folder: str, name: str) -> str:
+    """Name the reserved folder for its snapshot, now that it holds one. Returns the name."""
+    GDriveStorage(connect_client(write=True), folder).rename_folder(name)
+    return name
 
 
 def snapshot_names(folder_id: str, project_root: Path, report_id: str) -> list[str]:

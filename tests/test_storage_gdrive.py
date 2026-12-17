@@ -86,6 +86,9 @@ class FakeDrive:
         self.update(file_id, data, keep=keep)
         return dict(self.items[file_id])
 
+    def rename(self, file_id, name):
+        self.items[file_id]["name"] = name
+
     def keep_revision(self, file_id, revision_id):
         for revision, _ in self.revisions[file_id]:
             if revision["id"] == revision_id:
