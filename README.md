@@ -92,7 +92,7 @@ poetry run poe execute-isolated --input-dir ../redacted-data \
 
 Relative paths are resolved from `code/`. `--output-dir` selects a parent;
 each run gets a fresh child directory. Outputs inside the input tree are refused.
-`--timeout` sets the per-cell timeout (default 300 seconds). `--kernel-name`
+`--timeout` sets the per-cell timeout (default 60 seconds; the slowest cell of a full run takes about 6). `--kernel-name`
 overrides `FLOCK_PAPERMILL_KERNEL`, whose default is `flockdata`; the selected
 kernel must use the current project environment. Missing inputs, kernel, or
 Pandoc fail explicitly. Runs read saved local inputs without refreshing them;

@@ -29,7 +29,7 @@ from .run_manifest import FAILED_DIR, MANIFEST_FILE, MIXED, publish_files, read_
 from .storage.guide import guide_publication
 from .seal import (FolderDifferences, PublishNotFinished, compare_folder, output_folder, record_failure,
                    require_locked_environment)
-from .template_snapshot.snapshot_adapter import SnapshotAdapter
+from .template_snapshot.snapshot_adapter import DEFAULT_CELL_TIMEOUT, SnapshotAdapter
 
 REPORT_ID = 'novi-analysis'
 
@@ -103,7 +103,7 @@ def make_adapter(inputs: Path, timeout: int, publication: str = '') -> SnapshotA
 def execute(*, input_dir: Path = BASE_DIR / 'data',
             output_root: Path = BASE_DIR / 'exports' / 'novi-runs',
             commentary: bool | None = None, kernel_name: str | None = None,
-            timeout: int = 300, publication: str | None = None) -> Path:
+            timeout: int = DEFAULT_CELL_TIMEOUT, publication: str | None = None) -> Path:
     """Run one mode in isolation; keep its exports, sealed, and its notebooks for diagnosis.
 
     `publication` is what the guide tells readers to reproduce (see `publication_for`)."""
@@ -160,7 +160,7 @@ def commit_summary(exports: Path) -> str | None:
 
 
 def refresh_exports(*, input_dir: Path = BASE_DIR / 'data', commentary: bool | None = None,
-                    kernel_name: str | None = None, timeout: int = 300, publication: str | None = None) -> Path:
+                    kernel_name: str | None = None, timeout: int = DEFAULT_CELL_TIMEOUT, publication: str | None = None) -> Path:
     """Run one mode and replace the report's exports folder with the result, sealed.
 
     The run happens in a scratch area, so the exports folder is untouched until the run has
