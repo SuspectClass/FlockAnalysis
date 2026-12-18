@@ -233,6 +233,26 @@ def test_runs_compare_by_what_was_asked_of_them_not_by_what_they_ran_on(tmp_path
     assert adapter._artifact_value(tmp_path / "plain.txt") == b"x"  # other files are compared as before
 
 
+def test_a_tsv_is_compared_without_the_columns_the_adapter_ignores(tmp_path):
+    adapter = SnapshotAdapter(make_project(tmp_path / "project"))
+    rows = {"one": "name\tbytes\tsha256\nx\t10\taaa\ny\t20\tbbb\n",
+            "two": "name\tbytes\tsha256\nx\t99\tzzz\ny\t98\tyyy\n",  # only the ignored columns differ
+            "three": "name\tbytes\tsha256\nx\t10\taaa\nw\t20\tbbb\n"}  # a name differs
+    other = {"one": "name\tcount\nx\t1\n", "two": "name\tcount\nx\t2\n"}  # not an ignored file: every column counts
+    paths = {}
+    for label, text in rows.items():
+        paths[label] = tmp_path / label / "source_manifest.tsv"
+        paths[label].parent.mkdir()
+        paths[label].write_text(text)
+    assert adapter._artifact_value(paths["one"]) == adapter._artifact_value(paths["two"])
+    assert adapter._artifact_value(paths["one"]) != adapter._artifact_value(paths["three"])
+    kept = {label: tmp_path / f"other-{label}" / "audit.tsv" for label in other}
+    for label, path in kept.items():
+        path.parent.mkdir()
+        path.write_text(other[label])
+    assert adapter._artifact_value(kept["one"]) != adapter._artifact_value(kept["two"])
+
+
 def test_without_the_override_the_checkout_is_its_own_project_root(tmp_path, monkeypatch):
     root = make_project(tmp_path / "project")
     adapter = SnapshotAdapter(root)

@@ -401,7 +401,12 @@ class SnapshotBase(BaselineRunner):
                 rows = list(csv.reader(stream, delimiter="\t"))
             if not rows or len(rows[0]) != len(set(rows[0])) or any(len(r) != len(rows[0]) for r in rows):
                 raise ValueError("Malformed TSV")
-            return (rows[0], sorted(rows[1:])) if self.comparison_policy["tsv"] == "unordered" else rows
+            header, body = rows[0], rows[1:]
+            skip = self.ignored_tsv_columns(path)
+            if skip:  # columns that legitimately differ between runs (see ignored_tsv_columns)
+                keep = [index for index, name in enumerate(header) if name not in skip]
+                header, body = [header[i] for i in keep], [[row[i] for i in keep] for row in body]
+            return (header, sorted(body)) if self.comparison_policy["tsv"] == "unordered" else [header, *body]
         return super()._artifact_value(path)
 
     def compare(self, baseline, candidate):
