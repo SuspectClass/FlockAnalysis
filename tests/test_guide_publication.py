@@ -7,7 +7,8 @@ import pytest
 
 from flock.storage import LocalStorage, guide
 from flock.storage.base import LocationError
-from flock.storage.publication import PUBLICATION, PublishError, publish, read_publication, reserve
+from flock.storage.publication import (PUBLICATION, PublishError, history, publish, published_versions, read_publication,
+                                       reserve, resolve_version)
 from tests.test_storage_cli import OFFICIAL, project, run, with_config  # noqa: F401  (project is a fixture)
 from tests.test_storage_gdrive import FakeDrive
 from tests.test_storage_publication import make_folder
@@ -36,6 +37,18 @@ def test_reserving_on_drive_makes_one_empty_publication_whose_id_the_first_push_
     assert storage.stat(PUBLICATION).id == placeholder.id  # the address the guide named is the publication
     assert read_publication(storage)["files"]
     assert reserve(storage).id == placeholder.id and read_publication(storage)["files"]  # reserving never undoes it
+
+
+def test_a_reserved_place_is_not_a_version_of_the_publication(tmp_path, drive):
+    storage = GDriveStorage(drive, drive.folder("", "live"))
+    reserve(storage)
+    assert history(storage) == [] and published_versions(storage) == []  # only the place so far
+    publish(make_folder(tmp_path / "one"), storage, git_remote="x")
+    rows = history(storage)
+    assert len(rows) == 1 and rows[0]["files"]  # the placeholder revision is not a row
+    when = rows[0]["published_at"]
+    assert resolve_version(storage, when[:10]) == rows[0]["version"]  # a date finds the publication, not the place
+    assert resolve_version(storage, rows[0]["version"]) == rows[0]["version"]
 
 
 def test_a_local_folder_needs_no_reserving_because_its_addresses_are_known(tmp_path):

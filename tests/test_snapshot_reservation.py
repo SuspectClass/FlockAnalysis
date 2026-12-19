@@ -7,7 +7,7 @@ import pytest
 from flock.storage import guide, reservations
 from flock.storage.base import LocationError
 from flock.storage.gdrive import GDriveStorage
-from flock.storage.publication import PUBLICATION, is_reserved
+from flock.storage.publication import PUBLICATION, history, is_reserved
 from tests.test_guide_publication import name_guide_location
 from tests.test_storage_cli import CONFIG, project, run  # noqa: F401  (project is a fixture)
 from tests.test_storage_gdrive import FakeDrive
@@ -129,6 +129,7 @@ def test_a_snapshot_on_drive_keeps_the_reserved_address_when_the_folder_is_renam
     assert not is_reserved(drive.download_bytes(reference))
     folder, = GDriveStorage(drive, top).subfolders()
     assert folder.startswith("demo-") and reserved_name != folder  # renamed for the snapshot
+    assert [row["files"] > 0 for row in history(GDriveStorage(drive, next(i["id"] for i in drive.items.values() if i["name"] == folder)))] == [True]  # the reserved place is not a version
     from flock.storage.locations import load_locations, snapshot_names
     locations, _ = load_locations(config)
     assert snapshot_names(locations["releases"], project, "demo") == [folder]
