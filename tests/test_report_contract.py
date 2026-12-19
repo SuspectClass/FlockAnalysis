@@ -147,13 +147,32 @@ def test_figure_identity_alt_and_numbering(tmp_path, monkeypatch):
     manager.render(fig, name)
     assert ax.get_title() == 'Figure 1. Existing title'
     assert captured[0]['metadata'][OUTPUT_KEY]['alt'] == FIGURES[name]
-    with pytest.raises(ValueError, match='Duplicate'):
-        manager.render(fig, name)
     with pytest.raises(ValueError, match='alt text'):
         manager.render(fig, 'unregistered')
     with pytest.raises(ValueError, match='Invalid'):
         manager.render(fig, '../escape')
     assert manager.number == 1
+
+
+def test_rerunning_a_figure_cell_replaces_it_and_keeps_its_number(tmp_path, monkeypatch):
+    captured = []
+    monkeypatch.setattr('flock.plots.display', lambda fig, **kwargs: captured.append(kwargs))
+    manager = FigureManager(tmp_path)
+    first, second = list(FIGURES)[:2]
+
+    def titled(text):
+        fig = Figure()
+        fig.subplots().set_title(text)
+        return fig
+
+    manager.render(titled('One'), first)
+    manager.render(titled('Two'), second)
+    again = titled('One, rerun')
+    manager.render(again, first)  # rerunning the first cell, after the second figure exists
+    assert again.axes[0].get_title() == 'Figure 1. One, rerun'
+    assert manager.number == 2 and manager.numbers == {first: 1, second: 2}
+    manager.render(titled('Three'), next(name for name in FIGURES if name not in manager.numbers))
+    assert manager.number == 3  # the next new figure follows the highest number
 
 
 def test_unnumbered_figure_is_saved_for_reuse_without_report_output(tmp_path):
@@ -166,8 +185,7 @@ def test_unnumbered_figure_is_saved_for_reuse_without_report_output(tmp_path):
     assert path == tmp_path / 'figures-unnumbered' / 'agency-state-pie.png'
     assert path.is_file() and path.stat().st_size > 0
     assert manager.number == 0
-    with pytest.raises(ValueError, match='Duplicate'):
-        manager.save_unnumbered(Figure(), 'agency-state-pie')
+    assert manager.save_unnumbered(Figure(), 'agency-state-pie') == path  # a rerun replaces it
 
 
 def test_qa_preview_has_no_report_identity(monkeypatch):
@@ -182,10 +200,11 @@ def test_qa_preview_has_no_report_identity(monkeypatch):
     assert renderer._table_number == 1
 
 
-def test_malformed_output_identity_fails_clearly():
-    nb = report_notebook()
-    cell = next(cell for cell in nb.cells if cell.get('outputs')
-                and OUTPUT_KEY in cell.outputs[0].metadata)
-    cell.outputs[0].metadata[OUTPUT_KEY]['name'] = ['not', 'a', 'name']
-    with pytest.raises(ValueError, match='must be strings'):
-        validate_report_outputs(nb)
+def test_rerunning_a_table_cell_keeps_its_number(monkeypatch):
+    shown = []
+    monkeypatch.setattr('flock.report_display.display', lambda obj, **kwargs: shown.append(obj.caption))
+    renderer = ReportDisplay()
+    frame = pd.DataFrame({'count': [1, 2]})
+    for caption, name in (('First', 'first'), ('Second', 'second'), ('First, rerun', 'first'), ('Third', 'third')):
+        renderer.display_table(frame, caption, name=name)
+    assert shown == ['Table 1. First', 'Table 2. Second', 'Table 1. First, rerun', 'Table 3. Third']

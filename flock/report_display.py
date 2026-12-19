@@ -14,12 +14,15 @@ class ReportDisplay:
 
     def __init__(self):
         self._table_number = 0
+        self._table_numbers: dict[str, int] = {}  # a table keeps its number when its cell is rerun
 
     def display_table(self, frame, caption, *, name):
         """Display a complete DataFrame with the next sequential table caption."""
         safe_name(name)
-        self._table_number += 1
-        numbered_caption = f"Table {self._table_number}. {caption}"
+        if name not in self._table_numbers:
+            self._table_number += 1
+            self._table_numbers[name] = self._table_number
+        numbered_caption = f"Table {self._table_numbers[name]}. {caption}"
         display(frame.style.set_caption(numbered_caption).hide(axis="index"),
                 metadata={OUTPUT_KEY: {"kind": "table", "name": name}})
 

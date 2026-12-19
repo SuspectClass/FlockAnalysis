@@ -18,14 +18,13 @@ class FigureManager:
     def __init__(self, export_dir):
         self.export_dir = Path(export_dir)
         self.unnumbered_dir = self.export_dir / 'figures-unnumbered'
-        self.number = 0
+        self.number = 0  # the highest figure number handed out
+        self.numbers: dict[str, int] = {}  # a figure keeps its number when its cell is rerun
         self.names: set[str] = set()
 
     def render(self, fig, name):
         """Add the next figure number, then save and display by semantic name."""
         safe_name(name)
-        if name in self.names:
-            raise ValueError(f'Duplicate figure name: {name}')
         if not FIGURES.get(name, '').strip():
             raise ValueError(f'Missing figure alt text: {name}')
         title_artist = fig._suptitle or next(
@@ -37,9 +36,13 @@ class FigureManager:
         self.unnumbered_dir.mkdir(parents=True, exist_ok=True)
         title_artist.set_text(title)
         fig.savefig(self.unnumbered_dir / image_name, bbox_inches='tight')
-        self.number += 1
+        # Rendering a name again (rerunning its cell) replaces the figure and keeps its number. Two cells that
+        # render one name in a full run are caught where it matters: the report refuses two outputs of a name.
+        if name not in self.numbers:
+            self.number += 1
+            self.numbers[name] = self.number
         self.names.add(name)
-        title_artist.set_text(f'Figure {self.number}. {title}')
+        title_artist.set_text(f'Figure {self.numbers[name]}. {title}')
         fig.savefig(self.export_dir / image_name, bbox_inches='tight')
         display(fig, metadata={'filename': image_name, OUTPUT_KEY: {
             'kind': 'figure', 'name': name, 'alt': FIGURES[name]}})
@@ -48,8 +51,6 @@ class FigureManager:
     def save_unnumbered(self, fig, name, *, bbox_inches='tight'):
         """Save a reusable figure asset without adding it to the reader's report flow."""
         safe_name(name)
-        if name in self.names:
-            raise ValueError(f'Duplicate figure name: {name}')
         self.unnumbered_dir.mkdir(parents=True, exist_ok=True)
         path = self.unnumbered_dir / f'{name}.png'
         fig.savefig(path, bbox_inches=bbox_inches)
