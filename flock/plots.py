@@ -5,7 +5,7 @@ import shutil
 
 from IPython.display import display
 import matplotlib.pyplot as plt
-from .report_contract import FIGURES, OUTPUT_KEY, safe_name
+from .report_contract import OUTPUT_KEY, safe_name
 
 BLUE = '#27658A'
 GOLD = '#A66B13'
@@ -22,11 +22,12 @@ class FigureManager:
         self.numbers: dict[str, int] = {}  # a figure keeps its number when its cell is rerun
         self.names: set[str] = set()
 
-    def render(self, fig, name):
-        """Add the next figure number, then save and display by semantic name."""
+    def render(self, fig, name, *, alt_text):
+        """Add the next figure number, then save and display by semantic name. `alt_text` describes the figure for
+        readers who cannot see it; it is given here, beside the plot."""
         safe_name(name)
-        if not FIGURES.get(name, '').strip():
-            raise ValueError(f'Missing figure alt text: {name}')
+        if not isinstance(alt_text, str) or not alt_text.strip():
+            raise ValueError(f'Missing alt text for figure {name!r}')
         title_artist = fig._suptitle or next(
             (axis.title for axis in fig.axes if axis.get_title()), None)
         if title_artist is None:
@@ -45,7 +46,7 @@ class FigureManager:
         title_artist.set_text(f'Figure {self.numbers[name]}. {title}')
         fig.savefig(self.export_dir / image_name, bbox_inches='tight')
         display(fig, metadata={'filename': image_name, OUTPUT_KEY: {
-            'kind': 'figure', 'name': name, 'alt': FIGURES[name]}})
+            'kind': 'figure', 'name': name, 'alt': alt_text}})
         plt.close(fig)
 
     def save_unnumbered(self, fig, name, *, bbox_inches='tight'):

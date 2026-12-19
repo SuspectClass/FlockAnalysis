@@ -392,7 +392,8 @@ ax.set_xlim(pd.Timestamp(STUDY_START), pd.Timestamp(STUDY_END) - pd.Timedelta(da
 ax.xaxis.set_major_locator(mdates.DayLocator(interval=3))
 ax.xaxis.set_major_formatter(mdates.DateFormatter('%b %d'))
 ax.set_xlabel(f'{STUDY_TIMEZONE} date')
-figman.render(fig, 'novi_daily_activity')
+figman.render(fig, 'novi_daily_activity',
+              alt_text='Line chart of daily recorded Novi-user searches in the primary local-date window.')
 
 # %% alt="Chart values and scope are described in the adjacent notebook text and exported tables."
 novi_reason_summary = summarize_novi_reasons(novi_documentation_detail)
@@ -408,7 +409,8 @@ ax.bar_label(novi_reason_bars, labels=[f'{count:,}' for count in novi_reason_cha
 ax.set(title=f'Most common recorded {LOCALITY_NAME} search reasons', xlabel='Recorded searches')
 ax.grid(axis='x', alpha=.18)
 ax.set_axisbelow(True)
-figman.render(fig, 'novi_search_reasons')
+figman.render(fig, 'novi_search_reasons',
+              alt_text='Horizontal bars showing recorded Novi-user searches by reported reason category.')
 
 # %% [markdown] tags=["data-methods-guide", "report_internal"]
 # ## 1. How is {LOCALITY_NAME} using Flock data?
@@ -547,7 +549,8 @@ share_chart_title = ax.title.get_text()
 ax.set_title('')
 fig.savefig(presentation_share_chart, bbox_inches='tight')
 ax.set_title(share_chart_title)
-figman.render(fig, 'novi_vs_outside_searches')
+figman.render(fig, 'novi_vs_outside_searches',
+              alt_text='Comparison of recorded Novi-user and outside-agency searches in the matched primary window.')
 
 # %% [markdown] tags=["markdown-template:agency-geography-summary"]
 #
@@ -633,7 +636,8 @@ ax.set(
 )
 ax.grid(axis='x', alpha=.18)
 ax.set_axisbelow(True)
-figman.render(fig, 'outside_agency_searches_by_state')
+figman.render(fig, 'outside_agency_searches_by_state',
+              alt_text='Horizontal bars show outside-agency searches by identified agency home state, with Texas first; agency home location is not search location.')
 
 
 # %% [markdown] tags=["data-methods-guide", "report_internal"]
@@ -824,7 +828,8 @@ ax.set_title(
     f'{ij_report_type_date_span}'
 )
 ax.set_aspect('equal')
-figman.render(fig, 'ij_all_report_types')
+figman.render(fig, 'ij_all_report_types',
+              alt_text='Pie chart of all supplied IJ ALPR abuse incidents by reviewed report type, with counts and percentages in the legend.')
 
 # %% alt="Line chart of all IJ database incidents by corrected recorded month within the selected IJ chart date range."
 ij_monthly_chart_data = ij_all_incidents.assign(
@@ -862,7 +867,8 @@ ax.yaxis.set_major_formatter(StrMethodFormatter('{x:,.0f}'))
 ax.xaxis.set_major_locator(mdates.YearLocator())
 ax.xaxis.set_major_formatter(mdates.DateFormatter('%Y'))
 ax.set_xlim(ij_monthly_first_month, ij_monthly_last_month)
-figman.render(fig, 'ij_all_reports_by_month')
+figman.render(fig, 'ij_all_reports_by_month',
+              alt_text='Line chart of supplied IJ ALPR abuse incidents by corrected recorded month in the selected chart window.')
 
 # %% [markdown] tags=["data-methods-guide", "report_internal"]
 # ## 4. How has Flock data been misused?
@@ -958,7 +964,8 @@ ax.set_title(
     f'{documentation_chart_total:,} recorded searches'
 )
 ax.set_aspect('equal')
-figman.render(fig, 'novi_directive_documentation')
+figman.render(fig, 'novi_directive_documentation',
+              alt_text='Recorded Novi searches grouped by whether a case number or reason was present under Directive 581.')
 
 # %% [markdown] tags=["markdown-template:novi-safeguards-commentary"]
 # ## Novi Safeguards Commentary
@@ -1099,7 +1106,8 @@ ax.legend(
     framealpha=1,
     borderpad=0.6,
 )
-figman.render(fig, 'sharing_access_timeline')
+figman.render(fig, 'sharing_access_timeline',
+              alt_text='Stacked area chart of agencies with Novi Flock access over time by reconstructed approval path.')
 
 approval_chart_data = (
     share_actors.loc[share_actors.event_type.eq('create')]
@@ -1130,7 +1138,8 @@ ax.set_title(
     f"{share_event_log_end:%B %-d, %Y}"
 )
 ax.set_aspect('equal')
-figman.render(fig, 'sharing_approval_actors')
+figman.render(fig, 'sharing_approval_actors',
+              alt_text='Pie chart of recorded sharing approvals by automatic or manual approval, with counts and percentages in the legend.')
 
 # %% [markdown] tags=["data-methods-guide", "report_internal"]
 # ## 6. Which agencies have access, and how was it approved?
@@ -1227,7 +1236,8 @@ ax.set_title(
     'Types of Flock Misuse by Agencies with Access to Novi Flock Data'
 )
 ax.set_aspect('equal')
-figman.render(fig, 'ij_novi_access_report_types')
+figman.render(fig, 'ij_novi_access_report_types',
+              alt_text='Pie chart of distinct reviewed IJ incidents associated with agencies in Novi’s outward-sharing snapshot, grouped by incident type, with counts and percentages in the legend.')
 
 
 # %% [markdown] tags=["data-methods-guide", "report_internal"]

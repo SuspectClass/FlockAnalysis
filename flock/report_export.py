@@ -6,7 +6,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 from .report_contract import (
-    OUTPUT_KEY, REPORT_STEM, FIGURES, TEMPLATES, COMMENTARY_TEMPLATES,
+    OUTPUT_KEY, REPORT_STEM, FIGURE_NAMES, TEMPLATES, COMMENTARY_TEMPLATES,
     REPORT_TABLES, validate_templates, validate_artifacts, validate_parameters,
 )
 
@@ -261,7 +261,7 @@ def validate_report_outputs(notebook):
     required_markdown.add('article-appendix')
     required = ({('markdown', name) for name in required_markdown}
                 | {('table', name) for name in REPORT_TABLES}
-                | {('figure', name) for name in FIGURES})
+                | {('figure', name) for name in FIGURE_NAMES})
     allowed = required | {('markdown', name) for name in optional_markdown} | {('markdown', 'immigration-agencies-note')}
     seen = set()
     for cell in notebook.cells:
@@ -283,10 +283,21 @@ def validate_report_outputs(notebook):
             mime = {'markdown': 'text/markdown', 'table': 'text/html', 'figure': 'image/png'}[key[0]]
             if not output.get('data', {}).get(mime):
                 raise ValueError(f'Empty required report output: {key}')
-            if key[0] == 'figure' and payload.get('alt') != FIGURES[key[1]]:
-                raise ValueError(f'Missing or incorrect figure alt text: {key[1]}')
+            if key[0] == 'figure' and not (isinstance(payload.get('alt'), str) and payload['alt'].strip()):
+                raise ValueError(f'Missing figure alt text: {key[1]}')
     if required - seen:
         raise ValueError(f'Missing required report outputs: {sorted(required-seen)}')
+
+
+def figure_alt_texts(notebook):
+    """Each figure's name and the alt text its own output carries (validated by `validate_report_outputs`)."""
+    found = {}
+    for cell in notebook.cells:
+        for output in cell.get('outputs', []):
+            payload = output.get('metadata', {}).get(OUTPUT_KEY)
+            if isinstance(payload, dict) and payload.get('kind') == 'figure':
+                found[payload['name']] = payload['alt']
+    return found
 
 
 def write_report(notebook_path, output_dir, *, deferred_markdown=None):
@@ -395,6 +406,7 @@ def _write_report(notebook, output_dir, *, deferred_markdown=None):
     exporter.register_preprocessor(_RemoveMarkdownTemplatePreprocessor(), enabled=True)
     resolve_deferred_markdown(notebook, deferred_markdown)
     filter_report_outputs(notebook)
+    alt_texts = figure_alt_texts(notebook)
     markdown, resources = exporter.from_notebook_node(notebook)
     output_dir.mkdir(parents=True, exist_ok=True)
 
@@ -417,9 +429,9 @@ def _write_report(notebook, output_dir, *, deferred_markdown=None):
     # so descriptive alt text does not add visible Word captions.
     def image_link(match):
         name = Path(match.group(1)).stem
-        if name not in FIGURES:
+        if name not in alt_texts:
             raise ValueError(f'Undeclared report image: {name}')
-        return f'![{FIGURES[name]}]({media_dir_name}/{name}.png)'
+        return f'![{alt_texts[name]}]({media_dir_name}/{name}.png)'
 
     markdown = re.sub(r"!\[png\]\(([^)]+)\)", image_link, markdown)
     geography_pair_marker = '<!-- FLOCK_GEOGRAPHY_PIE_PAIR -->'
