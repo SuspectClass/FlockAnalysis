@@ -7,12 +7,12 @@ import pandas as pd
 import pytest
 
 from flock.report_contract import (
-    COMMENTARY_TEMPLATES, FIGURES, OUTPUT_KEY, REPORT_TABLES, REQUIRED_ARTIFACTS,
+    COMMENTARY_TEMPLATES, FIGURE_NAMES, OUTPUT_KEY, REPORT_TABLES, REQUIRED_ARTIFACTS,
     TEMPLATES, validate_artifacts, validate_templates,
 )
 from flock.report_display import ReportDisplay
 from flock.report_export import (
-    DEFERRED_MARKDOWN_MIME, filter_report_outputs, validate_report_outputs,
+    DEFERRED_MARKDOWN_MIME, figure_alt_texts, filter_report_outputs, validate_report_outputs,
 )
 from flock.plots import FigureManager
 
@@ -21,7 +21,7 @@ def output(kind, name, text='intended'):
     mime = {'markdown': 'text/markdown', 'table': 'text/html', 'figure': 'image/png'}[kind]
     identity = {'kind': kind, 'name': name}
     if kind == 'figure':
-        identity['alt'] = FIGURES[name]
+        identity['alt'] = f'Alt text for {name}'
     return nbformat.v4.new_output('display_data', data={mime: text}, metadata={OUTPUT_KEY: identity})
 
 
@@ -33,7 +33,7 @@ def report_notebook(commentary=True):
         names -= COMMENTARY_TEMPLATES
     cells += [nbformat.v4.new_code_cell('render', outputs=[output('markdown', name)])
               for name in sorted(names | {'article-appendix'})]
-    cells += [nbformat.v4.new_code_cell('render', outputs=[output('figure', name)]) for name in FIGURES]
+    cells += [nbformat.v4.new_code_cell('render', outputs=[output('figure', name)]) for name in FIGURE_NAMES]
     cells += [nbformat.v4.new_code_cell('render', outputs=[output('table', name)]) for name in REPORT_TABLES]
     cells += [nbformat.v4.new_code_cell('finalize', metadata={'tags': ['report_internal']}, outputs=[
         nbformat.v4.new_output('display_data', data={DEFERRED_MARKDOWN_MIME: {
@@ -80,6 +80,20 @@ def test_incomplete_report_outputs_fail(problem):
         nb.cells[index].outputs[0].metadata[OUTPUT_KEY]['alt'] = ''
     with pytest.raises(ValueError):
         validate_report_outputs(nb)
+
+
+def test_a_figures_alt_text_comes_from_its_own_output():
+    nb = report_notebook()
+    nb.cells.append(nbformat.v4.new_code_cell('x', outputs=[output('figure', 'not_in_the_report')]))
+    with pytest.raises(ValueError, match='Unexpected or duplicate'):
+        validate_report_outputs(nb)  # a figure outside the report's list is refused, whatever its alt text
+    nb = report_notebook()
+    nb.cells[next(i for i, cell in enumerate(nb.cells) if cell.get('outputs')
+                  and cell.outputs[0].metadata.get(OUTPUT_KEY, {}).get('kind') == 'figure')] \
+        .outputs[0].metadata[OUTPUT_KEY]['alt'] = 'Written beside the plot.'
+    validate_report_outputs(nb)  # any non-blank text is accepted; the notebook owns the wording
+    assert figure_alt_texts(nb)[FIGURE_NAMES[0]] == 'Written beside the plot.'
+    assert set(figure_alt_texts(nb)) == set(FIGURE_NAMES)
 
 
 def test_template_duplicates_and_missing_template_fail():
@@ -143,14 +157,17 @@ def test_figure_identity_alt_and_numbering(tmp_path, monkeypatch):
     fig = Figure()
     ax = fig.subplots()
     ax.set_title('Existing title')
-    name = next(iter(FIGURES))
-    manager.render(fig, name)
+    name = FIGURE_NAMES[0]
+    manager.render(fig, name, alt_text='A line chart of daily searches.')
     assert ax.get_title() == 'Figure 1. Existing title'
-    assert captured[0]['metadata'][OUTPUT_KEY]['alt'] == FIGURES[name]
-    with pytest.raises(ValueError, match='alt text'):
-        manager.render(fig, 'unregistered')
+    assert captured[0]['metadata'][OUTPUT_KEY]['alt'] == 'A line chart of daily searches.'
+    for blank in ('', '   ', None):
+        with pytest.raises(ValueError, match='Missing alt text for figure'):
+            manager.render(fig, FIGURE_NAMES[1], alt_text=blank)
+    with pytest.raises(TypeError):
+        manager.render(fig, FIGURE_NAMES[1])  # alt text is required
     with pytest.raises(ValueError, match='Invalid'):
-        manager.render(fig, '../escape')
+        manager.render(fig, '../escape', alt_text='x')
     assert manager.number == 1
 
 
@@ -158,20 +175,20 @@ def test_rerunning_a_figure_cell_replaces_it_and_keeps_its_number(tmp_path, monk
     captured = []
     monkeypatch.setattr('flock.plots.display', lambda fig, **kwargs: captured.append(kwargs))
     manager = FigureManager(tmp_path)
-    first, second = list(FIGURES)[:2]
+    first, second = FIGURE_NAMES[:2]
 
     def titled(text):
         fig = Figure()
         fig.subplots().set_title(text)
         return fig
 
-    manager.render(titled('One'), first)
-    manager.render(titled('Two'), second)
+    manager.render(titled('One'), first, alt_text='one')
+    manager.render(titled('Two'), second, alt_text='two')
     again = titled('One, rerun')
-    manager.render(again, first)  # rerunning the first cell, after the second figure exists
+    manager.render(again, first, alt_text='one')  # rerunning the first cell, after the second figure exists
     assert again.axes[0].get_title() == 'Figure 1. One, rerun'
     assert manager.number == 2 and manager.numbers == {first: 1, second: 2}
-    manager.render(titled('Three'), next(name for name in FIGURES if name not in manager.numbers))
+    manager.render(titled('Three'), next(name for name in FIGURE_NAMES if name not in manager.numbers), alt_text='three')
     assert manager.number == 3  # the next new figure follows the highest number
 
 

@@ -20,18 +20,18 @@ BLOG_TEMPLATES = ('flock-blog-post',)
 ALL_TEMPLATES = (*TEMPLATES, *BLOG_TEMPLATES)
 COMMENTARY_TEMPLATES = {'novi-safeguards-commentary', 'external-agency-commentary', 'conclusion-and-asks'}
 REPORT_TABLES = ('immigration-agencies', 'oakland-agencies')
-FIGURES = {
-    'novi_daily_activity': 'Line chart of daily recorded Novi-user searches in the primary local-date window.',
-    'novi_search_reasons': 'Horizontal bars showing recorded Novi-user searches by reported reason category.',
-    'novi_vs_outside_searches': 'Comparison of recorded Novi-user and outside-agency searches in the matched primary window.',
-    'outside_agency_searches_by_state': 'Horizontal bars show outside-agency searches by identified agency home state, with Texas first; agency home location is not search location.',
-    'ij_all_report_types': 'Pie chart of all supplied IJ ALPR abuse incidents by reviewed report type, with counts and percentages in the legend.',
-    'ij_all_reports_by_month': 'Line chart of supplied IJ ALPR abuse incidents by corrected recorded month in the selected chart window.',
-    'ij_novi_access_report_types': 'Pie chart of distinct reviewed IJ incidents associated with agencies in Novi’s outward-sharing snapshot, grouped by incident type, with counts and percentages in the legend.',
-    'novi_directive_documentation': 'Recorded Novi searches grouped by whether a case number or reason was present under Directive 581.',
-    'sharing_access_timeline': 'Stacked area chart of agencies with Novi Flock access over time by reconstructed approval path.',
-    'sharing_approval_actors': 'Pie chart of recorded sharing approvals by automatic or manual approval, with counts and percentages in the legend.',
-}
+FIGURE_NAMES = (
+    'novi_daily_activity',
+    'novi_search_reasons',
+    'novi_vs_outside_searches',
+    'outside_agency_searches_by_state',
+    'ij_all_report_types',
+    'ij_all_reports_by_month',
+    'ij_novi_access_report_types',
+    'novi_directive_documentation',
+    'sharing_access_timeline',
+    'sharing_approval_actors',
+)  # the report's figures; each figure's alt text is given where it is drawn
 EXPORTED_TABLES = (
     'source_manifest', 'audit_quality', 'cross_log_reconciliation',
     'reconciliation_field_differences', 'network_file_overlap', 'outside_agencies',
@@ -47,7 +47,7 @@ REQUIRED_ARTIFACTS = (
     f'{REPORT_STEM}.md', f'{REPORT_STEM}.docx', PRESENTATION_FILENAME,
     'SCHEMAS.md',
     *(f'{name}.tsv' for name in EXPORTED_TABLES),
-    *(f'{REPORT_STEM}_files/{name}.png' for name in FIGURES),
+    *(f'{REPORT_STEM}_files/{name}.png' for name in FIGURE_NAMES),
 )
 # The manifest is written last, when the run seals its exports, so only a sealed folder has it.
 SEALED_ARTIFACTS = (*REQUIRED_ARTIFACTS, 'manifest.json')

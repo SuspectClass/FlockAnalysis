@@ -809,8 +809,9 @@ identities, unsupported output representations, and missing/empty required files
 fail export. Save and rerun older notebooks before exporting: outputs created
 before this contract have no report identities and are refused.
 
-Reports keep relative semantic media paths. Descriptive alt text is included in
-Markdown and Word accessibility descriptions without adding visible captions.
+Reports keep relative semantic media paths. Descriptive alt text is written in the
+notebook, in the `figman.render(fig, name, alt_text=...)` call beside each plot, and is
+included in Markdown and Word accessibility descriptions without adding visible captions.
 This deliberately changes the nine Markdown image descriptions relative to the
 pre-contract baseline; figure titles, numbering, pixels and report wording stay
 the same. Review the candidate before separately accepting it.
