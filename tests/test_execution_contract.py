@@ -82,19 +82,16 @@ def test_run_preflight_and_failed_execution_retention(tmp_path, monkeypatch):
     monkeypatch.undo()  # the default run needs no installed kernel: it writes one for itself
     monkeypatch.setattr(runner, 'guide_publication', lambda *args: '')  # undo() also removed the autouse one
     monkeypatch.setattr(runner.shutil, 'which', lambda _: '/synthetic/pandoc')
-    monkeypatch.setenv('FLOCK_INCLUDE_COMMENTARY', 'true')
 
     def fail_execution(source, saved, **kwargs):
         assert kwargs['parameters']['INCLUDE_COMMENTARY'] is False
-        assert runner.os.environ['FLOCK_INCLUDE_COMMENTARY'] == 'false'
         assert Path(source).is_file()
         Path(saved).write_text('retained failure artifact')
         raise RuntimeError('synthetic kernel failure')
 
     monkeypatch.setattr(papermill, 'execute_notebook', fail_execution)
     with pytest.raises(RuntimeError, match='synthetic kernel failure'):
-        runner.execute(input_dir=inputs, output_root=runs, commentary=False)
-    assert runner.os.environ['FLOCK_INCLUDE_COMMENTARY'] == 'true'
+        runner.execute(input_dir=inputs, output_root=runs, report_id='novi-just-the-facts')
     run, = runs.iterdir()
     assert (run / 'executed.ipynb').read_text() == 'retained failure artifact'
     assert '"status": "failed"' in (run / 'execution.json').read_text()
@@ -145,9 +142,10 @@ def test_isolated_run_seals_with_the_inputs_it_read(tmp_path, monkeypatch):
     monkeypatch.setattr(papermill, 'execute_notebook', execute_notebook)
     monkeypatch.setattr(SnapshotAdapter, 'export_report', export_report)
     monkeypatch.setattr(runner, 'validate_artifacts', lambda exports, **kwargs: None)
-    run = runner.execute(input_dir=inputs, output_root=runs, commentary=False)
+    run = runner.execute(input_dir=inputs, output_root=runs, report_id='novi-just-the-facts')
     manifest = json.loads((run / 'exports' / 'manifest.json').read_text())
-    assert manifest['parameters'] == {'INCLUDE_COMMENTARY': False, 'REPRODUCE_PUBLICATION': ''}  # the setting this run was started with
+    assert manifest['parameters'] == {'INCLUDE_COMMENTARY': False, 'REPRODUCE_PUBLICATION': ''}  # novi-just-the-facts changes one setting
+    assert manifest['report_id'] == 'novi-just-the-facts'
     expected = hashlib.sha256(b'placeholder from a non-default input directory').hexdigest()
     assert manifest['status'] == 'complete'
     assert 'novi/foia/N-example.md' in manifest['inputs']
@@ -161,13 +159,16 @@ def test_the_guides_publication_is_looked_up_unless_the_caller_knows_it(monkeypa
     assert runner.publication_for('1Known') == '1Known' and asked == []  # a rerun uses the one its run recorded
     assert runner.publication_for('') == '' and asked == []  # "no link" is an answer too
     assert runner.publication_for(None) == 'file:///live/publication.json'
-    assert asked and asked[0][2] == runner.REPORT_ID
+    assert asked and asked[0][2] == runner.DEFAULT_REPORT
+    asked.clear()
+    runner.publication_for(None, 'novi-just-the-facts')
+    assert asked[0][2] == 'novi-just-the-facts'  # each report has its own publication
 
 
 def test_a_run_can_be_given_the_publication_its_guide_names(adapter):
     adapter.override_parameter('INCLUDE_COMMENTARY', 'x')
     assert {adapter.mode_parameters(label)['INCLUDE_COMMENTARY'] for label in adapter.members} == {'x'}
-    with pytest.raises(ValueError, match="not a declared parameter"):
+    with pytest.raises(ValueError, match="name parameters the notebook does not have"):
         adapter.override_parameter('NO_SUCH_PARAMETER', 'x')
 
 

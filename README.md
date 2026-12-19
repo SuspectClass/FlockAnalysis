@@ -13,8 +13,8 @@ is available as a task too: `poetry run poe snapshot help` lists its commands.
 | Review IJ articles for a project | `poetry run poe ij prepare --data-dir ../data/novi`, review, then `ij import` and `ij export` |
 | Run the report and refresh the standard outputs | `poetry run poe execute` |
 | Run it in an isolated directory | `poetry run poe execute-isolated` |
-| Publish the sealed exports | `poetry run poe publications push --to official` ([details](#publishing-and-fetching-a-run)) |
-| Fetch a published run | `poetry run poe publications pull --from official --to ../pulled/novi` |
+| Publish the sealed exports | `poetry run poe publications push --to official-novi-analysis` ([details](#publishing-and-fetching-a-run)) |
+| Fetch a published run | `poetry run poe publications pull --from official-novi-analysis --to ../pulled/novi` |
 | Check lint, types, and unit tests | `poetry run poe check` |
 | Capture and accept a first snapshot | `poetry run poe snapshot capture`, then `poetry run poe snapshot accept` |
 | Compare a new run with the accepted snapshot | `poetry run poe snapshot repeat --open` |
@@ -55,12 +55,14 @@ To run the report and refresh the standard outputs, run:
 
 ```bash
 poetry run poe execute
-poetry run poe execute --commentary off
+poetry run poe execute --report novi-just-the-facts
 ```
 
-This runs the tracked notebook source in a fresh kernel in a scratch area, the same way a
-snapshot runs one mode, and only if the run succeeds and its output is valid replaces the
-files in `../exports/novi-analysis/` with the result and seals them (see
+The second is the same report without the owner commentary: `novi-just-the-facts` is a report of its own in
+`config/reports.toml` that shares the notebook and lists the one parameter that differs
+(`INCLUDE_COMMENTARY = false`). This runs the tracked notebook source in a fresh kernel in a scratch area, the same way a
+snapshot runs one report, and only if the run succeeds and its output is valid replaces the
+files in the report's own folder (`../exports/novi-analysis/`, or `../exports/novi-just-the-facts/`) with the result and seals them (see
 [The run manifest](#the-run-manifest)). A failed run leaves the earlier files exactly as
 they were and marks their manifest `failed`; the executed notebook is kept in `failed-run/`.
 Files in the folder that the run did not produce are left alone and make the manifest
@@ -71,7 +73,7 @@ For a one-off isolated run, use:
 
 ```bash
 poetry run poe execute-isolated
-poetry run poe execute-isolated --commentary off
+poetry run poe execute-isolated --report novi-just-the-facts
 ```
 
 Each isolated run creates a unique directory under `../exports/novi-runs/` containing
@@ -87,7 +89,7 @@ choose a different parent directory for isolated outputs:
 
 ```bash
 poetry run poe execute-isolated --input-dir ../redacted-data \
-  --output-dir ../exports/novi-redacted-runs --commentary off
+  --output-dir ../exports/novi-redacted-runs --report novi-just-the-facts
 ```
 
 Relative paths are resolved from `code/`. `--output-dir` selects a parent;
@@ -126,22 +128,22 @@ Papermill execution. Interactive execution counts cannot prove a fresh or
 in-order run; the automated command provides that guarantee.
 
 The commentary lives in visible Markdown template cells; `{variable}` values
-are expanded into report outputs. Interactive defaults remain `INCLUDE_COMMENTARY=True`,
-`INPUT_DIR='../data'`, and `OUTPUT_DIR='../exports/novi-analysis'`.
-`TEMPLATE_NOTEBOOK_PATH=''` defaults to the saved interactive notebook; automated
+are expanded into report outputs. The notebook's tagged parameter cell holds every default
+(`INCLUDE_COMMENTARY=True`, `REPRODUCE_PUBLICATION=''`, `INPUT_DIR='../data'`,
+`OUTPUT_DIR='../exports/novi-analysis'`, `TEMPLATE_NOTEBOOK_PATH=''`) as literals only.
+A report in `config/reports.toml` lists only the parameters it changes, and a name the
+notebook does not have is an error. A run supplies `INPUT_DIR`, `OUTPUT_DIR` and
+`TEMPLATE_NOTEBOOK_PATH` itself, so a report cannot set them: its folders are its `input_root`
+and `output_dir`. `TEMPLATE_NOTEBOOK_PATH=''` defaults to the saved interactive notebook; automated
 runs inject their materialized source so template edits in another notebook
-cannot affect the run. The tagged parameter cell contains only independent
-literal defaults; derived paths and setup run after Papermill injects overrides.
-For automated runs, `--commentary` wins over `FLOCK_INCLUDE_COMMENTARY`, then the
-default is on. For interactive runs, the environment override wins over the
-parameter cell. Invalid environment values fail when used.
+cannot affect the run. Derived paths and setup run after Papermill injects overrides.
 
 Each analytical section now calculates its own named results. The executive summary's editable template stays at the top, and its resolved preview appears in the final cell after those results exist. Export places that resolved text at the top of the report. Rerun finalization after changing a section's results; save the notebook text before rendering templates. The final cell also persists the resolved summary for later CLI export, so the CLI does not need the kernel's variables. Supporting audit queries occupy an internal appendix, and the selected analytical exports are written at finalization.
 
 ## The run manifest
 
 Every run of the report ends by sealing its exports with a `manifest.json`: `poe execute`,
-`poe execute-isolated`, and each mode of a snapshot capture (so a capture's per-mode
+`poe execute-isolated`, and each report of a snapshot capture (so a capture's per-report
 `exports/` folder is a sealed folder too). It records how that folder was generated,
 which is what lets someone judge whether it can be reproduced and whether it is one run's
 output. A folder you fill by running cells in JupyterLab has no manifest and makes no claim.
@@ -150,13 +152,13 @@ output. A folder you fill by running cells in JupyterLab has no manifest and mak
 | --- | --- |
 | Which code made it? | `git.commit`, `git.clean` and `git.changed_files` (names only). The run is reproducible from the commit alone only when the tree was clean. |
 | In which environment? | `lock_sha256`, `environment_matches_lock`, `python`, `pandoc`. A run refuses to start or seal if the installed packages differ from `poetry.lock`, so, for a clean tree, the lockfile at `git.commit` (its hash is `lock_sha256`) is the list of what ran. |
-| With which settings? | `parameters`: the settings of the mode that ran (today `INCLUDE_COMMENTARY`, so each run is the commentary or the plain version), the same values the run injected into the notebook. |
+| With which settings? | `parameters`: the settings of the run (the notebook's defaults as the report changed them; today `INCLUDE_COMMENTARY`, so each run is the commentary version or `novi-just-the-facts`) and the `report_id` that made it, the same values the run injected into the notebook. |
 | From which data? | `inputs`: a hash for each file the input patterns in `config/reports.toml` match under the directory the run read. `unredacted_inputs` lists any that sit under a directory marked `.unredacted`. |
 | What did it produce? | `artifacts`: a hash for every file in the folder. |
 | Is the folder still one run's output? | `status`: `complete` when a run sealed its own exports (a run refuses to start unless its exports are empty); `mixed` once something else wrote into the folder (a re-export, `misuse-workflow`, the article-review files) or `poe execute` found files it did not produce; `failed` if the last run failed (the files are then from an earlier run). Treat only `complete` as one run's output. It cannot be kept true after it is written (a notebook cell run in JupyterLab writes into the folder without telling anyone), so `poe execute` checks the folder against the manifest after copying into it; anything else that relies on a manifest should check the folder again (`flock.seal.check_folder`). |
 
 Both commands run the notebook through the same code as a snapshot (`run_mode`), so a
-sealed folder and a snapshot of the same mode come from one path. `poe execute` publishes
+sealed folder and a snapshot of the same report come from one path. `poe execute` publishes
 into the exports folder only after the run has succeeded. Its manifest is marked `failed`
 just before the files are replaced and sealed again afterwards, so an error, an interrupt or
 a kill in between cannot leave a manifest that says `complete` over half-new files. The manifest holds no absolute paths and
@@ -178,14 +180,14 @@ it. `compare-exports`, `reproduce` and the bootstrap script end with the two exp
 
 `poe publications push` publishes the sealed exports folder (`../exports/novi-analysis`, else the newest
 run under `../exports/novi-runs`, or `--from DIR`) to a location, and `poe publications pull` fetches a published folder back. Locations are named in
-`config/reports.toml`: a folder (or a Google Drive folder; other hosts are planned) and a mode.
+`config/reports.toml`: a folder (or a Google Drive folder; other hosts are planned) and a mode (`update` or `new`).
 
 ```toml
 [storage]
-default = "official"                 # used when --to / --from is not given
+default = "official-novi-analysis"                 # used when --to / --from is not given
 
-[locations.official]
-url = "../published/official"        # measured from the project root, like ../data
+[locations.official-novi-analysis]
+url = "../published/official-novi-analysis"        # measured from the project root, like ../data
 mode = "update"                      # the same folder every time; each push adds versions
 
 [locations.releases]
@@ -194,17 +196,17 @@ mode = "new"                         # every push creates <report id>-<time>/ un
 ```
 
 `config/reports.local.toml` (not tracked; a worktree without its own copy uses the main checkout's) adds or overrides locations, so personal paths and
-folder ids stay out of the repository. A run makes one version of the report, so publish each
-version to its own location: `poe execute` then `poe publications push --to official`, and
-`poe execute --commentary off` then `poe publications push --to official-plain`.
+folder ids stay out of the repository. Each report has its own exports folder, so publish each
+to its own location: `poe execute` then `poe publications push --to official-novi-analysis`, and
+`poe execute --report novi-just-the-facts` then `poe publications push --report novi-just-the-facts --to official-novi-just-the-facts`.
 
 ```bash
 poetry run poe publications push                        # the default location
-poetry run poe publications list --at official          # its publications, newest first
-poetry run poe publications verify --at official        # check it against its publication.json
+poetry run poe publications list --at official-novi-analysis          # its publications, newest first
+poetry run poe publications verify --at official-novi-analysis        # check it against its publication.json
 poetry run poe publications reserve --to drive            # create the empty publication a guide's link can name
-poetry run poe publications rollback v1 --at official    # a version from list, or the start of its date
-poetry run poe publications pull --from official --to ../pulled/novi
+poetry run poe publications rollback v1 --at official-novi-analysis    # a version from list, or the start of its date
+poetry run poe publications pull --from official-novi-analysis --to ../pulled/novi
 poetry run poe publications snapshots --at releases     # a "new" location's snapshot folders, newest first
 poetry run poe publications pull --from releases --snapshot <name> --to ../pulled/novi
 ```
@@ -284,7 +286,7 @@ Someone who pulls a published run can rerun it from the code and lockfile it nam
 themselves that the outputs are the same, with three commands:
 
 ```bash
-poetry run poe publications pull --from official --to ../pulled/novi   # the published run
+poetry run poe publications pull --from official-novi-analysis --to ../pulled/novi   # the published run
 poetry run poe checkout-run ../pulled/novi                # the commit and lockfile its manifest names
 poetry run poe reproduce ../pulled/novi                   # rerun with its settings, then compare
 ```
@@ -659,8 +661,8 @@ Keep the template repository as the source of future shared changes. Do not patc
 the vendored core unless the change is also planned for contribution upstream. The
 source template is not a runtime dependency and is not modified by this integration.
 
-All reports and configured modes run from the shared CLI. The FlockData report
-keeps its commentary-on and commentary-off modes. To capture a first baseline:
+All reports run from the shared CLI. FlockData has two, `novi-analysis` and
+`novi-just-the-facts`, which share the notebook. To capture a first baseline:
 
 ```bash
 poetry run poe snapshot capture .snapshots/pre-refactor-YYYY-MM-DD
@@ -738,14 +740,14 @@ unannotated interfaces still limit what it can prove. Tests and the remaining
 workflow/research scripts are outside the initial check scope. A passing check
 does not establish runtime support across all declared Python versions.
 
-Papermill's `INPUT_DIR` and `OUTPUT_DIR` remain literal string parameters;
+Papermill's `INPUT_DIR` and `OUTPUT_DIR` remain literal string parameters (supplied by the run);
 `INPUT_ROOT` and `OUTPUT_ROOT` are their derived Path values used by the report.
 
 ## Task groups and command arguments
 
 Run `poetry run poe` to list tasks. `poetry run poe check-static` runs Ruff and
 MyPy; `poetry run poe check` adds unit tests without private notebook execution.
-`poetry run poe check-full` also runs the local two-mode baseline comparison and
+`poetry run poe check-full` also runs the local two-report baseline comparison and
 requires the private inputs and an accepted baseline. Synthetic smoke coverage
 is planned separately; it is not included in `check` yet.
 

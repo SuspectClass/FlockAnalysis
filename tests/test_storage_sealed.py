@@ -8,7 +8,7 @@ from flock.run_manifest import mark_mixed
 from flock.seal import seal_exports
 from flock.storage import LocalStorage, PublishError, publish, verify
 from flock.template_snapshot.snapshot_adapter import SnapshotAdapter
-from tests.test_seal import CONFIG, ON
+from tests.test_seal import ON, write_project
 
 
 @pytest.fixture
@@ -16,8 +16,7 @@ def sealed(tmp_path, monkeypatch):
     """A real sealed folder: the seal writes the manifest, not the test."""
     monkeypatch.setattr("flock.seal.drift", lambda lock: [])
     root = tmp_path / "code"
-    (root / "config").mkdir(parents=True)
-    (root / "config" / "reports.toml").write_text(CONFIG)
+    write_project(root)
     (tmp_path / "data").mkdir()
     (tmp_path / "data" / "a.csv").write_text("x\n1\n")
     out = tmp_path / "exports" / "demo"

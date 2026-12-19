@@ -1,6 +1,6 @@
 """Check that a published run can be reproduced: rerun it from the code and lockfile it names and compare.
 
-    poe publications pull --from official --to ../pulled/novi   # the published run
+    poe publications pull --from official-novi-analysis --to ../pulled/novi   # the published run
     poe checkout-run ../pulled/novi                             # the commit and lockfile its manifest names
     poe reproduce ../pulled/novi                                # rerun with its settings, then compare
 
@@ -26,7 +26,7 @@ from .compare import CompareError, compare_exports, report, sealed_manifest
 from .config import CODE_DIR
 from .git_provenance import git_state
 from .run_manifest import file_digest
-from .runner import REPORT_ID, execute
+from .runner import execute
 from .seal import require_locked_environment
 from .template_snapshot.snapshot_adapter import SnapshotAdapter
 
@@ -96,7 +96,8 @@ def reproduce(baseline: Path, *, review: Path | None = None, force: bool = False
               adapter: SnapshotAdapter | None = None, run: Callable[..., Path] = execute) -> int:
     """Rerun the published run `baseline` and compare; 0 identical, 1 differs, 2 could not be tried."""
     manifest = sealed_manifest(baseline.expanduser().resolve())
-    adapter = adapter or SnapshotAdapter(CODE_DIR, report=REPORT_ID)
+    report_id = manifest["report_id"]
+    adapter = adapter or SnapshotAdapter(CODE_DIR, report=report_id)
     problems = check_checkout(manifest, gather_facts(adapter), baseline)
     if problems and not force:
         print("This checkout is not what the run was made from, so a rerun would prove nothing:", file=sys.stderr)
@@ -108,9 +109,8 @@ def reproduce(baseline: Path, *, review: Path | None = None, force: bool = False
         print("Rerunning anyway (--force); this checkout differs from the run:", file=sys.stderr)
         for problem in problems:
             print(f"  - {problem}", file=sys.stderr)
-    commentary = bool(manifest["parameters"].get("INCLUDE_COMMENTARY"))
-    print(f"Rerunning with the run's settings: {manifest['parameters']}", flush=True)
-    rerun = run(commentary=commentary, publication=str(manifest["parameters"].get("REPRODUCE_PUBLICATION", ""))) / "exports"
+    print(f"Rerunning {report_id} with the run's settings: {manifest['parameters']}", flush=True)
+    rerun = run(report_id=report_id, publication=str(manifest["parameters"].get("REPRODUCE_PUBLICATION", ""))) / "exports"
     print()
     comparison = compare_exports(baseline, rerun, adapter=adapter, review=review)
     print(report(comparison, review=review, names=("published", "rerun")))

@@ -1,7 +1,7 @@
 """Run the report notebook in isolation, then keep its exports, sealed.
 
 The notebook is executed and its report exported by `BaselineRunner.run_mode`, the same code a
-snapshot capture runs for each mode, so every way of running the report goes through one
+snapshot capture runs for each report, so every way of running the report goes through one
 path. This module adds what a single run needs around it: preflight checks and where the
 result goes.
 
@@ -31,7 +31,7 @@ from .seal import (FolderDifferences, PublishNotFinished, compare_folder, output
                    require_locked_environment)
 from .template_snapshot.snapshot_adapter import DEFAULT_CELL_TIMEOUT, SnapshotAdapter
 
-REPORT_ID = 'novi-analysis'
+DEFAULT_REPORT = 'novi-analysis'  # the report a run makes unless it is told another (`--report`)
 
 
 def resolve_path(path: Path) -> Path:
@@ -39,24 +39,11 @@ def resolve_path(path: Path) -> Path:
     return (PROJECT_ROOT / path.expanduser()).resolve()
 
 
-def mode_label(adapter: SnapshotAdapter, commentary: bool) -> str:
-    """The configured mode that runs with commentary on or off."""
-    for label, mode in adapter.run_modes.items():
-        if mode.get('parameters', {}).get('INCLUDE_COMMENTARY') is commentary:
-            return str(label)
-    raise ValueError(f'No configured mode runs with INCLUDE_COMMENTARY={commentary}')
-
-
-def preflight(inputs: Path, commentary: bool | None, kernel_name: str | None, timeout: int) -> tuple[bool, str]:
-    """Refuse a run that cannot succeed, before anything is created. Returns (commentary, kernel)."""
+def preflight(inputs: Path, kernel_name: str | None, timeout: int) -> str:
+    """Refuse a run that cannot succeed, before anything is created. Returns the named kernel ("" for the default)."""
     if timeout <= 0:
         raise ValueError('Timeout must be positive')
     require_locked_environment(CODE_DIR)  # fail now, not when the run is sealed at the end
-    environment_value = os.environ.get('FLOCK_INCLUDE_COMMENTARY', '').strip().lower()
-    if commentary is None:
-        if environment_value and environment_value not in {'true', 'false', '1', '0', 'yes', 'no'}:
-            raise ValueError('FLOCK_INCLUDE_COMMENTARY must be true or false')
-        commentary = environment_value not in {'false', '0', 'no'}
     required = [inputs / path.relative_to(BASE_DIR / 'data') for path in (
         *DATASET_FILES.values(), ROSTER, SUPPLEMENTAL_AGENCY_DATA,
     )]
@@ -78,20 +65,20 @@ def preflight(inputs: Path, commentary: bool | None, kernel_name: str | None, ti
         if Path(argv[0]).resolve() != Path(sys.executable).resolve() \
                 or Path(argv[0]).parent.resolve() != Path(sys.executable).parent.resolve():
             raise ValueError(f'Kernel {named!r} must use the project Python: {sys.executable}')
-    return commentary, named or ''
+    return named or ''
 
 
-def publication_for(publication: str | None) -> str:
+def publication_for(publication: str | None, report_id: str = DEFAULT_REPORT) -> str:
     """The publication the report's guide tells readers to reproduce: `publication` if the caller knows it (a
     rerun uses the one its original run recorded), else the publication of `[storage] guide_location` in the config ("" if nothing).
     Refuses here, before the run is started, if the address does not exist yet."""
     if publication is not None:
         return publication
-    return guide_publication(CODE_DIR / 'config' / 'reports.toml', PROJECT_ROOT, REPORT_ID)
+    return guide_publication(CODE_DIR / 'config' / 'reports.toml', PROJECT_ROOT, report_id)
 
 
-def make_adapter(inputs: Path, timeout: int, publication: str = '') -> SnapshotAdapter:
-    adapter = SnapshotAdapter(CODE_DIR, report=REPORT_ID)
+def make_adapter(inputs: Path, timeout: int, report_id: str, publication: str = '') -> SnapshotAdapter:
+    adapter = SnapshotAdapter(CODE_DIR, report=report_id)
     adapter.override_parameter('REPRODUCE_PUBLICATION', publication)
     adapter.configure_input_dir(inputs)
     adapter.execution_timeout = timeout
@@ -102,24 +89,24 @@ def make_adapter(inputs: Path, timeout: int, publication: str = '') -> SnapshotA
 
 def execute(*, input_dir: Path = BASE_DIR / 'data',
             output_root: Path = BASE_DIR / 'exports' / 'novi-runs',
-            commentary: bool | None = None, kernel_name: str | None = None,
+            report_id: str = DEFAULT_REPORT, kernel_name: str | None = None,
             timeout: int = DEFAULT_CELL_TIMEOUT, publication: str | None = None) -> Path:
-    """Run one mode in isolation; keep its exports, sealed, and its notebooks for diagnosis.
+    """Run one report in isolation; keep its exports, sealed, and its notebooks for diagnosis.
 
     `publication` is what the guide tells readers to reproduce (see `publication_for`)."""
     inputs = resolve_path(input_dir)
     parent = resolve_path(output_root)
     if parent == inputs or parent.is_relative_to(inputs):
         raise ValueError('Output root must be outside the input tree')
-    commentary, named = preflight(inputs, commentary, kernel_name, timeout)
-    adapter = make_adapter(inputs, timeout, publication_for(publication))
-    label = mode_label(adapter, commentary)
+    named = preflight(inputs, kernel_name, timeout)
+    adapter = make_adapter(inputs, timeout, report_id, publication_for(publication, report_id))
+    label = f'{report_id}/default'
     kernel = named or adapter.default_kernel_name
     run = parent / (datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ') + '-' + uuid4().hex[:10])
     run.mkdir(parents=True, exist_ok=False)
     labels.show(('Run', run))
     print('\nRun log:', flush=True)
-    record: dict[str, object] = {'status': 'running', 'mode': label, 'kernel': kernel, 'timeout': timeout}
+    record: dict[str, object] = {'status': 'running', 'report': report_id, 'kernel': kernel, 'timeout': timeout}
     status = run / 'execution.json'
     status.write_text(json.dumps(record, indent=2) + '\n')
     with tempfile.TemporaryDirectory(prefix='flock-run-') as scratch_name:
@@ -159,9 +146,9 @@ def commit_summary(exports: Path) -> str | None:
     return f"{str(commit)[:7]} ({'clean' if git.get('clean') else 'unclean'})" if commit else None
 
 
-def refresh_exports(*, input_dir: Path = BASE_DIR / 'data', commentary: bool | None = None,
+def refresh_exports(*, input_dir: Path = BASE_DIR / 'data', report_id: str = DEFAULT_REPORT,
                     kernel_name: str | None = None, timeout: int = DEFAULT_CELL_TIMEOUT, publication: str | None = None) -> Path:
-    """Run one mode and replace the report's exports folder with the result, sealed.
+    """Run one report and replace its exports folder with the result, sealed.
 
     The run happens in a scratch area, so the exports folder is untouched until the run has
     succeeded and its output is valid: a run that fails before then leaves the earlier files
@@ -174,9 +161,9 @@ def refresh_exports(*, input_dir: Path = BASE_DIR / 'data', commentary: bool | N
     make the manifest `mixed`.
     """
     inputs = resolve_path(input_dir)
-    commentary, named = preflight(inputs, commentary, kernel_name, timeout)
-    adapter = make_adapter(inputs, timeout, publication_for(publication))
-    label = mode_label(adapter, commentary)
+    named = preflight(inputs, kernel_name, timeout)
+    adapter = make_adapter(inputs, timeout, report_id, publication_for(publication, report_id))
+    label = f'{report_id}/default'
     kernel = named or adapter.default_kernel_name
     destination = output_folder(adapter)
     previous = read_manifest(destination)

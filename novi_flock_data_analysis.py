@@ -154,16 +154,10 @@ STUDY_PERIOD_LABEL = (
 # ## Logging Setup
 
 # %%
-import os
 import logging
 logging.basicConfig(level=logging.INFO, format='%(levelname)s: %(message)s')
 logger = logging.getLogger('novi_analysis')
 logger.setLevel(logging.WARNING)  # Keep status logs out of rendered notebook and DOCX.
-if "FLOCK_INCLUDE_COMMENTARY" in os.environ:
-    value = os.environ["FLOCK_INCLUDE_COMMENTARY"].strip().lower()
-    if value not in {"true", "false", "1", "0", "yes", "no"}:
-        raise ValueError("FLOCK_INCLUDE_COMMENTARY must be true or false")
-    INCLUDE_COMMENTARY = value in {"true", "1", "yes"}
 logger.info('Owner commentary included: %s', INCLUDE_COMMENTARY)
 
 # %% [markdown] tags=["report_internal"]

@@ -18,6 +18,7 @@ from .snapshot_base import (
 )
 from ..git_provenance import git_state as read_git_state, warn_if_unclean
 from ..project_root import find as find_project_root
+from ..report_parameters import RESERVED, effective_parameters
 from ..report_contract import SEALED_ARTIFACTS
 from ..seal import seal_exports
 
@@ -30,8 +31,8 @@ class Report:
     title: str
     input_root: str
     inputs: tuple[str, ...]
-    parameters: dict
-    modes: dict
+    output_dir: str  # the report's own exports folder, measured from the project root
+    parameters: dict  # only what differs from the notebook's defaults (see report_parameters)
     required_artifacts: tuple[str, ...] = SEALED_ARTIFACTS  # a capture's exports are sealed by their run
 
 
@@ -41,7 +42,11 @@ DEFAULT_CELL_TIMEOUT = 60  # seconds a notebook cell may run; the slowest cell o
 class SnapshotAdapter(SnapshotBase):
     """Bind the shared runner to FlockData's report, inputs, and export contract."""
 
-    def __init__(self, root: Path, config="config/reports.toml", report=None, mode=None):
+    def __init__(self, root: Path, config="config/reports.toml", report=None, mode=None, *, read_defaults=True):
+        # `mode` is only here because the shared snapshot code records a selection of {report, mode} in each
+        # capture and passes it back; modes are retired (a variant is another report), so it must be None.
+        if mode is not None:
+            raise ValueError("Modes are retired: register a second report that sets the parameters")
         self.root = root.resolve()
         # Where relative report paths (input_root = "../data") are measured from; the
         # checkout itself, unless this is a worktree of another (found from Git, or named by
@@ -57,12 +62,7 @@ class SnapshotAdapter(SnapshotBase):
         (self.comparison_policy, self.cleanup_enabled,
          self.cleanup_keep) = parse_snapshot_settings(data.get("snapshot", {}))
 
-        reports = [Report(
-            id=entry["id"], source=entry["source"], slug=entry["slug"], title=entry["title"],
-            input_root=entry["input_root"], inputs=tuple(entry.get("inputs", ())),
-            parameters=entry.get("parameters", {}),
-            modes=entry.get("modes", {}),
-        ) for entry in data.get("reports", [])]
+        reports = [self.read_report(entry) for entry in data.get("reports", [])]
         if not reports:
             raise ValueError("Configure at least one report")
         check_report_ids(entry.id for entry in reports)
@@ -70,22 +70,31 @@ class SnapshotAdapter(SnapshotBase):
             reports = [entry for entry in reports if entry.id == report]
             if not reports:
                 raise ValueError(f"Unknown report: {report}")
-        if mode is not None and report is None:
-            raise ValueError("--mode requires --report")
         self.reports = reports
         self.selected_report, self.selected_mode = report, mode
-        self.members = {}
-        for entry in reports:
-            modes = entry.modes or {"default": {}}
-            if mode is not None:
-                if mode not in modes:
-                    raise ValueError(f"Unknown mode {mode!r} for {entry.id}")
-                modes = {mode: modes[mode]}
-            for label, overrides in modes.items():
-                if set(overrides.get("parameters", {})) - set(entry.parameters):
-                    raise ValueError(f"Mode {label!r} overrides undeclared parameters")
-                effective = {**entry.parameters, **overrides.get("parameters", {})}
-                self.members[f"{entry.id}/{label}"] = (entry, effective, overrides.get("environment", {}))
+        # One run per report. The label's "default" is the shared snapshot code's name for a run.
+        self.members = {
+            f"{entry.id}/default": (entry, effective_parameters(self.root / entry.source, entry.id, entry.parameters)
+                                    if read_defaults else dict(entry.parameters), {})
+            for entry in reports}
+
+    @staticmethod
+    def read_report(entry):
+        if "modes" in entry:
+            raise ValueError(f"Report {entry['id']} has `modes`, which are retired: register a second report "
+                             "that shares the notebook and sets the parameters that differ")
+        if reserved := sorted(RESERVED & set(entry.get("parameters", {}))):
+            raise ValueError(f"Report {entry['id']} sets {', '.join(reserved)}, which the run supplies")
+        return Report(
+            id=entry["id"], source=entry["source"], slug=entry["slug"], title=entry["title"],
+            input_root=entry["input_root"], inputs=tuple(entry.get("inputs", ())),
+            output_dir=entry["output_dir"], parameters=entry.get("parameters", {}))
+
+    def saved_adapter(self, saved_root, data):
+        # A capture keeps the registry but no code, and the notebooks hold the parameters' defaults. So
+        # verification expects only what the registry itself sets; each run's manifest and the executed
+        # notebook record the full parameters it used.
+        return type(self)(saved_root, data["config"], read_defaults=False, **data["selection"])
 
     @property
     def base_dir(self):
@@ -184,16 +193,14 @@ class SnapshotAdapter(SnapshotBase):
         seal_exports(self, label, exports)
 
     def override_parameter(self, name, value):
-        """Give a declared report parameter another value for every mode of this run (the guide's link is one)."""
+        """Give a parameter of the notebook another value for this run (the guide's link is one)."""
         for entry, effective, _ in self.members.values():
-            if name not in entry.parameters:
-                raise ValueError(f"{name!r} is not a declared parameter of {entry.id}")
+            # A name the notebook does not have fails here.
+            effective_parameters(self.root / entry.source, entry.id, entry.parameters, {name: value})
             effective[name] = value
 
     def mode_parameters(self, label):
-        params = self.members[label][1]
-        return {name: value for name, value in params.items()
-                if name not in {"INPUT_DIR", "OUTPUT_DIR"}}
+        return dict(self.members[label][1])
 
     def mode_environment(self, label):
         return self.members[label][2]
