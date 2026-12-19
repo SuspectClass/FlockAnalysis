@@ -19,7 +19,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from .lockcheck import drift
-from .run_manifest import COMPLETE, FAILED, FAILED_DIR, MANIFEST_FILE, file_digest, read_manifest, write_manifest
+from .run_manifest import (COMPLETE, FAILED, FAILED_DIR, MANIFEST_FILE, RUN, SCHEMA_VERSION, file_digest, read_manifest,
+                           write_manifest)
 from .unredacted import unredacted_inputs
 
 if TYPE_CHECKING:  # the adapter imports this module to seal from its finalize_exports hook
@@ -122,7 +123,7 @@ def record_failure(destination: Path, error: BaseException) -> None:
     failure entry. A later successful run replaces it.
     """
     destination.mkdir(parents=True, exist_ok=True)
-    previous = read_manifest(destination) or {"schema_version": 3, "kind": "run"}
+    previous = read_manifest(destination) or {"schema_version": SCHEMA_VERSION, "kind": RUN}
     write_manifest(destination, {**previous, "status": FAILED, "failure": {
         "run_id": new_run_id(), "error_type": type(error).__name__, "message": str(error),
         "at": datetime.now(timezone.utc).isoformat()}})
@@ -146,7 +147,7 @@ def seal_exports(adapter: SnapshotAdapter, label: str, exports: Path) -> None:
     input_files = adapter.inputs_in(adapter.data_dir)  # the same matching the snapshot capture uses
     lock = root / "poetry.lock"
     manifest = {
-        "schema_version": 3, "kind": "run",
+        "schema_version": SCHEMA_VERSION, "kind": RUN,
         "run_id": new_run_id(),
         "created_at": datetime.now(timezone.utc).isoformat(),
         "status": COMPLETE,

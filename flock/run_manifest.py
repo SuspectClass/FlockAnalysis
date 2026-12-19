@@ -10,7 +10,8 @@ A report's outputs live in ``<output_root>/<report id>/`` and are overwritten in
 
 Imports nothing else from this package, so any writer can mark a directory mixed.
 
-Copied from, and otherwise unchanged apart from read_manifest and write_manifest, see
+Copied from, and otherwise unchanged apart from read_manifest, write_manifest and the two constants SCHEMA_VERSION and RUN
+(taken from the template at d7d01de), see
 https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/a2878ae115d5becf13540d745a868d93ae55389d/src/notebook_project/run_manifest.py
 """
 from datetime import datetime, timezone
@@ -24,6 +25,8 @@ import tempfile
 MANIFEST_FILE = "manifest.json"
 FAILED_DIR = "failed-run"  # the executed notebook and error of the last failed run, for diagnosis
 COMPLETE, MIXED, FAILED = "complete", "mixed", "failed"
+SCHEMA_VERSION = 3  # of the manifest; raise it when a field changes meaning
+RUN = "run"  # the manifest's `kind`: a notebook run (the template also has "interactive", which FlockData does not write)
 
 
 def file_digest(path: Path) -> str:

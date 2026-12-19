@@ -5,7 +5,7 @@ import subprocess
 
 import pytest
 
-from flock.run_manifest import COMPLETE, FAILED, MIXED, mark_mixed, read_manifest
+from flock.run_manifest import COMPLETE, FAILED, MIXED, RUN, SCHEMA_VERSION, mark_mixed, read_manifest
 from flock.seal import (absolute_paths, check_folder, output_folder, produced_files, record_failure,
                         seal_exports)
 from flock.template_snapshot.snapshot_adapter import SnapshotAdapter
@@ -62,7 +62,8 @@ def test_the_manifest_lists_every_file_and_the_inputs(project):
     adapter, out = project
     seal_exports(adapter, ON, out)
     manifest = read_manifest(out)
-    assert manifest["status"] == COMPLETE and manifest["kind"] == "run"
+    assert manifest["status"] == COMPLETE and manifest["kind"] == RUN
+    assert manifest["schema_version"] == SCHEMA_VERSION == 3  # the readers of a published manifest depend on it
     assert set(manifest["artifacts"]) == {"report.md", "sub/t.tsv"}  # not the manifest, not .DS_Store
     assert set(manifest["inputs"]) == {"a.csv"}
     assert manifest["git"]["clean"] is None  # --no-git

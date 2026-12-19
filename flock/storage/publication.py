@@ -26,7 +26,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from ..run_manifest import COMPLETE
+from ..run_manifest import COMPLETE, RUN
 from ..seal import FolderDifferences, absolute_paths, compare_folder
 from ..unredacted import MARKER
 from .base import Entry, Storage, StorageError, Version, normalize_path, sha256_hex
@@ -57,7 +57,7 @@ def _dump(value: Any) -> bytes:
 def check_manifest_publishable(manifest: dict[str, Any], *, allow_dirty: bool = False) -> None:
     """Refuse a run manifest that must not be published as-is."""
     problems = []
-    if manifest.get("kind") != "run":
+    if manifest.get("kind") != RUN:
         problems.append(f"this is not a run manifest (kind={manifest.get('kind')!r})")
     elif manifest.get("status") != COMPLETE:
         reason = manifest.get("mixed_reason") or (manifest.get("failure") or {}).get("message") or ""
