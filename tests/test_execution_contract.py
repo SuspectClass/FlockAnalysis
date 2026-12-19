@@ -169,3 +169,14 @@ def test_a_run_can_be_given_the_publication_its_guide_names(adapter):
     assert {adapter.mode_parameters(label)['INCLUDE_COMMENTARY'] for label in adapter.members} == {'x'}
     with pytest.raises(ValueError, match="not a declared parameter"):
         adapter.override_parameter('NO_SUCH_PARAMETER', 'x')
+
+
+def test_every_way_to_run_the_report_gives_a_cell_the_same_default_time():
+    import inspect
+
+    from flock.template_snapshot.snapshot_adapter import DEFAULT_CELL_TIMEOUT
+
+    assert DEFAULT_CELL_TIMEOUT == 60
+    assert SnapshotAdapter.execution_timeout == DEFAULT_CELL_TIMEOUT
+    for function in (runner.execute, runner.refresh_exports):
+        assert inspect.signature(function).parameters['timeout'].default == DEFAULT_CELL_TIMEOUT

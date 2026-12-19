@@ -35,6 +35,9 @@ class Report:
     required_artifacts: tuple[str, ...] = SEALED_ARTIFACTS  # a capture's exports are sealed by their run
 
 
+DEFAULT_CELL_TIMEOUT = 60  # seconds a notebook cell may run; the slowest cell of a full run takes about 6
+
+
 class SnapshotAdapter(SnapshotBase):
     """Bind the shared runner to FlockData's report, inputs, and export contract."""
 
@@ -89,7 +92,7 @@ class SnapshotAdapter(SnapshotBase):
         return self.anchor.parent
 
     input_override: Path | None = None  # a parallel input tree, set by configure_input_dir
-    execution_timeout = 300  # seconds allowed for each notebook cell
+    execution_timeout = DEFAULT_CELL_TIMEOUT  # seconds allowed for each notebook cell
     log_output = True  # show the notebook's own output as it runs (a snapshot does; a single run does not)
 
     def configure_input_dir(self, path):

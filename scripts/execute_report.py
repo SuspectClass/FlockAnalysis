@@ -7,7 +7,7 @@ import argparse
 from pathlib import Path
 
 from flock.config import BASE_DIR
-from flock.runner import execute, refresh_exports
+from flock.runner import DEFAULT_CELL_TIMEOUT, execute, refresh_exports
 from flock.storage.base import LocationError, StorageError
 
 
@@ -20,7 +20,7 @@ def main() -> None:
                         help='Where run folders go (not used with --in-place)')
     parser.add_argument('--commentary', choices=('on', 'off'), default=None)
     parser.add_argument('--kernel-name', default=None)
-    parser.add_argument('--timeout', type=int, default=300)
+    parser.add_argument('--timeout', type=int, default=DEFAULT_CELL_TIMEOUT)
     args = parser.parse_args()
     commentary = None if args.commentary is None else args.commentary == 'on'
     try:  # a guide publication that cannot be found is said plainly, before anything long starts
