@@ -9,7 +9,19 @@
 | `report writing` | DataNotebookTemplate | `c5db7af` (the notebook writes its own report), `1a8861a` (`write` marks a complete folder mixed) | 2026-12-20 | The notebook creates its `InteractiveReport` in the setup cell for every run and the cell that ends the report calls `interactive_report.write(OUTPUT_ROOT)`. `report_export.write_report`, `validate_saved_execution`, `scripts/export_report.py` and `poe export` are gone; `SnapshotAdapter.export_report` only checks that every required artifact exists and is not empty. Differences: FlockData's `InteractiveReport` is its own (outputs are keyed by cell source), and the cell that writes is not the last one, so it does not refuse for cells that have not run. |
 | `figures` (rerun numbering and alt text only) | ScottDataNotebookTemplate | `7454c7b` (#22: rerun-friendly figures and tables), `97d209c` (alt text given at the figure) | 2026-12-19 | `flock/plots.py` `FigureManager` and `flock/report_display.py` `ReportDisplay` come from FlockData, and the template generalized them; only the behaviour was taken, by hand: a figure or table keeps its number when its cell is rerun. `FigureManager.render(fig, name, alt_text=...)` takes the alt text (required, non-blank) as in `97d209c`; FlockData keeps the constructor's `EXPORTS_DIR` argument, and the report's figure names are `FIGURE_NAMES` in `flock/report_contract.py`. The template's other #22 parts were already here (`validate_saved_execution`, `poe versions`). |
 
-The integrated template state is DataNotebookTemplate `4277dc9`, including the
-discoverability changes from `7433a80` and report-driven defaults. Update this row
-when the snapshot feature is copied from a newer template revision. See the
+Each row says which template commits that feature has been brought up to (several rows say which parts of a
+template commit were taken, and which were not). The snapshot rows (`baselines`) started from DataNotebookTemplate
+`4277dc9`, with the discoverability changes from `7433a80` and report-driven defaults, and later commits are listed
+in the row as they are copied. Update the row when a feature is copied from a newer template revision. See the
 template's `docs/FEATURES.md`, section 8, for the file list and update procedure.
+
+## How to copy from the template
+
+1. Copy the file verbatim in a commit of its own, with a source header that names the template repository and commit.
+2. Make FlockData's edits to it in later commits, and record each under "Local changes" below, so the next copy
+   knows what to keep.
+3. Add or update the feature's row above in the same pull request.
+
+## Local changes
+
+Each edit FlockData makes to a copied file, with the file and the reason, so the next copy keeps it.
