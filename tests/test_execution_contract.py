@@ -154,7 +154,7 @@ def test_the_guides_publication_is_looked_up_unless_the_caller_knows_it(monkeypa
 
 def test_a_run_can_be_given_the_publication_its_guide_names(adapter):
     adapter.override_parameter('INCLUDE_COMMENTARY', 'x')
-    assert {adapter.mode_parameters(label)['INCLUDE_COMMENTARY'] for label in adapter.members} == {'x'}
+    assert {adapter.run_parameters(label)['INCLUDE_COMMENTARY'] for label in adapter.members} == {'x'}
     with pytest.raises(ValueError, match="name parameters the notebook does not have"):
         adapter.override_parameter('NO_SUCH_PARAMETER', 'x')
 

@@ -58,8 +58,8 @@ def test_a_variant_is_a_report_that_lists_only_the_difference(tmp_path):
     write_project(tmp_path / "code")
     adapter = SnapshotAdapter(tmp_path / "code", "config/reports.toml")
     assert sorted(adapter.members) == ["demo-plain/default", "demo/default"]
-    assert adapter.mode_parameters("demo/default")["INCLUDE_COMMENTARY"] is True
-    assert adapter.mode_parameters("demo-plain/default")["INCLUDE_COMMENTARY"] is False
+    assert adapter.run_parameters("demo/default")["INCLUDE_COMMENTARY"] is True
+    assert adapter.run_parameters("demo-plain/default")["INCLUDE_COMMENTARY"] is False
     assert adapter.reports[1].parameters == {"INCLUDE_COMMENTARY": False}  # only what differs
 
 
@@ -88,14 +88,14 @@ def test_a_saved_registry_is_verified_without_the_notebook(tmp_path):
     write_project(tmp_path / "code")
     (tmp_path / "code" / "demo.py").unlink()
     saved = SnapshotAdapter(tmp_path / "code", "config/reports.toml", read_defaults=False)
-    assert saved.mode_parameters("demo/default") == {} and saved.mode_parameters("demo-plain/default") == {
+    assert saved.run_parameters("demo/default") == {} and saved.run_parameters("demo-plain/default") == {
         "INCLUDE_COMMENTARY": False}
 
 
 def test_the_real_registry_has_the_report_and_its_just_the_facts_variant():
     adapter = SnapshotAdapter(CODE_DIR)
     assert sorted(adapter.members) == ["novi-analysis/default", "novi-just-the-facts/default"]
-    assert adapter.mode_parameters("novi-analysis/default") == {"INCLUDE_COMMENTARY": True, "REPRODUCE_PUBLICATION": ""}
-    assert adapter.mode_parameters("novi-just-the-facts/default") == {"INCLUDE_COMMENTARY": False, "REPRODUCE_PUBLICATION": ""}
+    assert adapter.run_parameters("novi-analysis/default") == {"INCLUDE_COMMENTARY": True, "REPRODUCE_PUBLICATION": ""}
+    assert adapter.run_parameters("novi-just-the-facts/default") == {"INCLUDE_COMMENTARY": False, "REPRODUCE_PUBLICATION": ""}
     assert adapter.reports[1].parameters == {"INCLUDE_COMMENTARY": False}
     assert len({entry.output_dir for entry in adapter.reports}) == 2  # each report has its own exports folder

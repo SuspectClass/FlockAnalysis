@@ -1,6 +1,6 @@
 """Seal an export folder: write the run manifest that says what is in it and what made it.
 
-`run_mode` calls this through the adapter's `finalize_exports` hook, so every run of a mode
+`execute_run` calls this through the adapter's `finalize_exports` hook, so every run of a report
 (a snapshot capture, `poe execute`, `poe execute-isolated`) produces a sealed folder. The
 manifest is written last, over what the run left in the exports. It lists the files with their
 hashes, so the folder is publishable as it stands. Anything that writes into a sealed folder
@@ -148,12 +148,12 @@ def recorded_inputs(exports: Path) -> dict[str, str]:
 def seal_exports(adapter: SnapshotAdapter, label: str, exports: Path) -> dict:
     """Write ``manifest.json`` into `exports`, the exports of the report `label` that just ran. Returns it.
 
-    Call this only from `run_mode` (through the adapter's `finalize_exports`). The settings are
-    the report's own: they are what `run_mode` injected into the notebook. The inputs are the files the
+    Call this only from `execute_run` (through the adapter's `finalize_exports`). The settings are
+    the report's own: they are what `execute_run` injected into the notebook. The inputs are the files the
     notebook recorded as it read them (`input_files.InputFiles`), found in the partial manifest it left
     in `exports`; nothing else is taken from that file.
 
-    The status is `complete` because `run_mode` refuses to start unless the exports are empty, so
+    The status is `complete` because `execute_run` refuses to start unless the exports are empty, so
     the folder holds exactly this run's files. It does not stay `complete` for the folder's life:
     `poe execute` writes `mixed` when it publishes into a folder that holds other files, a later
     writer calls `mark_mixed`, and a failed or interrupted run calls `record_failure`. Because it
@@ -170,7 +170,7 @@ def seal_exports(adapter: SnapshotAdapter, label: str, exports: Path) -> dict:
         "created_at": datetime.now(timezone.utc).isoformat(),
         "status": COMPLETE,
         "report_id": report.id, "report_config": adapter.config,
-        "parameters": adapter.mode_parameters(label),  # the settings that decide what the run produces
+        "parameters": adapter.run_parameters(label),  # the settings that decide what the run produces
         "inputs": recorded,
         "git": adapter.git_at_start(),  # the state the run started from, not what it is when it ends
         # Inputs under a directory marked .unredacted, so a step that publishes can refuse a run that has any.
