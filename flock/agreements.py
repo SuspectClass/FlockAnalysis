@@ -105,20 +105,44 @@ def load_roster(path=ROSTER):
     return df,provenance
 
 
-# Reviewed spelling expansions only; potential roster misspellings remain candidates.
-ALIASES = {
-    'Missouri State Highway Patrol': ('MO', 'Missouri Highway Patrol'),
-    'South Carolina Law Enforcement Division - SLED': ('SC', 'South Carolina Law Enforcement Division'),
-    'NC - North Carolina State Bureau of Investigation (NCSBI)': ('NC', 'North Carolina State Bureau of Investigation'),
-}
+# Flock labels that spell a roster agency differently are matched by reviewed decisions kept by hand in a CSV beside the
+# roster, one row per label, so a reader can see and dispute each one (like the IJ matches). It is an input like the
+# roster, so it is published and pinned with it. A label that is not listed is matched only by its normalized name; an
+# unlisted spelling difference stays unmatched, with the closest roster name shown as a candidate.
+ALIASES_FILE = 'ice_287g_aliases.csv'
+ALIASES_COLUMNS = ['org_name', 'state_code', 'roster_agency_name', 'reviewer', 'reviewed_at', 'note']
 
 
-def crosswalk(names, roster):
+def load_aliases(path):
+    """The reviewed aliases in `path` as {Flock label: (state code, roster agency name)}."""
+    if not path.exists():
+        raise ValueError(f'{path} is missing: it lists the reviewed Flock labels that spell a roster agency differently, '
+                         f'with the columns {", ".join(ALIASES_COLUMNS)}; a file with only the header lists none')
+    table = pd.read_csv(path, dtype=str, keep_default_na=False)
+    if list(table.columns) != ALIASES_COLUMNS:
+        raise ValueError(f'{path} must have the columns {", ".join(ALIASES_COLUMNS)}; it has {", ".join(table.columns)}')
+    for number, row in enumerate(table.itertuples(index=False), start=2):
+        if not all(str(value).strip() for value in row):
+            raise ValueError(f'{path}, line {number}: every field needs a value')
+        if row.state_code not in STATES:
+            raise ValueError(f'{path}, line {number}: {row.state_code!r} is not a state code')
+        if pd.isna(pd.to_datetime(row.reviewed_at, errors='coerce', utc=True)):
+            raise ValueError(f'{path}, line {number}: reviewed_at {row.reviewed_at!r} is not a date or time')
+    labels = table.org_name.str.strip()
+    if labels.duplicated().any():
+        raise ValueError(f'{path} lists a label more than once: {sorted(labels[labels.duplicated()])}')
+    return {label: (code, name.strip()) for label, code, name in zip(labels, table.state_code, table.roster_agency_name)}
+
+
+def crosswalk(names, roster, aliases):
     groups={k:g for k,g in roster.groupby(['state_code','agency_key'])}
+    for label,(code,roster_name) in aliases.items():
+        if identity(roster_name,STATES[code]) not in groups:
+            raise ValueError(f'The alias for {label!r} names {roster_name!r} ({code}), which is not on the roster')
     rows=[]
     for name in sorted(set(names)):
         state,key=identity(name)
-        alias=ALIASES.get(name.strip())
+        alias=aliases.get(name.strip())
         if alias:
             state,key=identity(alias[1],STATES[alias[0]])
         g=groups.get((state,key))
