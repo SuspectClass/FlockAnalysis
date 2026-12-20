@@ -341,8 +341,9 @@ sign-in (`poe data pull --for-publication`).
 a `Warning:` for each thing that would stop it: GitHub does not serve the script (the repository is private or the
 commit is not pushed), the published data cannot be fetched without a Google sign-in (their folder is not shared with
 "anyone with the link"), the commit the run was made from is not on a remote branch you have fetched (so the clone
-cannot check it out), or the published data lacks an input the run used or holds another version of it. None of them
-stops the push.
+cannot check it out), the run read input files but no data is published for it (publish them with `poe data push`, and name that
+location with `data = "<name>"` on the one the report is published to), or the published data lacks an input the run
+used or holds another version of it. None of them stops the push.
 
 ### Adding a reproducibility check to the guide
 
