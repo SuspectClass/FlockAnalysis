@@ -1316,6 +1316,9 @@ for label, table, start, end in ice_search_periods:
     )
     searches['civil'] = searches.reason.str.contains('Immigration (civil/administrative)', regex=False, na=False)
     searches['criminal'] = searches.reason.str.contains('Immigration (criminal)', regex=False, na=False)
+    searches['signed_by_search_immigration'] = searches.signed_by_search & searches.immigration
+    searches['signed_by_search_civil'] = searches.signed_by_search & searches.civil
+    searches['signed_by_search_criminal'] = searches.signed_by_search & searches.criminal
     searches['period'] = label
     ice_search_summaries.append(dict(
         period=label, outside_rows=len(searches),
@@ -1324,18 +1327,39 @@ for label, table, start, end in ice_search_periods:
         matched_agency_labels=searches.loc[searches.roster_match, 'org_name'].nunique(),
         all_immigration_rows=int(searches.immigration.sum()),
         roster_matched_immigration_rows=int((searches.roster_match & searches.immigration).sum()),
-        signed_by_search_immigration_rows=int((searches.signed_by_search & searches.immigration).sum()),
-        signed_by_search_civil_rows=int((searches.signed_by_search & searches.civil).sum()),
-        signed_by_search_criminal_rows=int((searches.signed_by_search & searches.criminal).sum()),
+        signed_by_search_immigration_rows=int(searches.signed_by_search_immigration.sum()),
+        signed_by_search_civil_rows=int(searches.signed_by_search_civil.sum()),
+        signed_by_search_criminal_rows=int(searches.signed_by_search_criminal.sum()),
     ))
     ice_immigration_details.append(searches.loc[searches.immigration].copy())
     agency_searches = searches.groupby(['period', 'org_name'], as_index=False, dropna=False).agg(
         search_rows=('id', 'size'), roster_matched_rows=('roster_match', 'sum'),
-        signed_by_search_rows=('signed_by_search', 'sum'), immigration_rows=('immigration', 'sum'))
+        signed_by_search_rows=('signed_by_search', 'sum'), immigration_rows=('immigration', 'sum'),
+        signed_by_search_immigration_rows=('signed_by_search_immigration', 'sum'),
+        signed_by_search_civil_rows=('signed_by_search_civil', 'sum'),
+        signed_by_search_criminal_rows=('signed_by_search_criminal', 'sum'))
     ice_search_agencies.append(agency_searches.merge(ice_287g_crosswalk, on='org_name', validate='many_to_one'))
 ice_287g_search_summary = pd.DataFrame(ice_search_summaries)
 ice_287g_immigration_detail = pd.concat(ice_immigration_details, ignore_index=True)
 ice_287g_search_agencies = pd.concat(ice_search_agencies, ignore_index=True)
+
+# The exported table: one row per Flock label, with its roster match, its primary-period searches and its sharing.
+ice_287g_search_columns = [
+    'search_rows', 'signed_by_search_rows', 'immigration_rows', 'signed_by_search_immigration_rows',
+    'signed_by_search_civil_rows', 'signed_by_search_criminal_rows']
+ice_287g_agencies = (
+    ice_287g_crosswalk
+    .merge(
+        ice_287g_search_agencies.loc[ice_287g_search_agencies.period.eq('August 1–27'), ['org_name', *ice_287g_search_columns]],
+        on='org_name', how='left', validate='one_to_one')
+    .merge(
+        ice_287g_sharing_detail[['org_name', 'outgoing', 'incoming', 'signed_by_snapshot']]
+        .rename(columns={'outgoing': 'shared_outward', 'incoming': 'shared_inward'}),
+        on='org_name', how='left', validate='one_to_one')
+)
+ice_287g_agencies[ice_287g_search_columns] = ice_287g_agencies[ice_287g_search_columns].fillna(0).astype(int)
+for flag in ['shared_outward', 'shared_inward', 'signed_by_snapshot']:
+    ice_287g_agencies[flag] = ice_287g_agencies[flag].fillna(False).astype(bool)
 
 ice_287g_outward_sharing = ice_287g_sharing_summary.set_index('population').loc['Novi sharing outward']
 outward_agency_with_ice_287g_match_count = int(ice_287g_outward_sharing.roster_matched_agency_rows)
@@ -2501,12 +2525,7 @@ export_tables = {
     'share_actors': share_actors,
     'sharing_snapshot': sharing_snapshot,
     'snapshot_directions': snapshot_directions,
-    'ice_287g_provenance': ice_287g_provenance,
-    'ice_287g_crosswalk': ice_287g_crosswalk,
-    'ice_287g_sharing_detail': ice_287g_sharing_detail,
-    'ice_287g_sharing_summary': ice_287g_sharing_summary,
-    'ice_287g_search_summary': ice_287g_search_summary,
-    'ice_287g_search_agencies': ice_287g_search_agencies,
+    'ice_287g_agencies': ice_287g_agencies,
     'misuse_shared_agency_summary': misuse_shared_agency_summary,
     'agency_article_appendix': agency_article_appendix,
     'novi_reason_summary': novi_reason_summary,
