@@ -217,7 +217,9 @@ version and hash. A rollback restores an earlier publication from the location's
 new versions, never by rewriting history, and changes nothing if a needed version is gone. `publications pull`
 checks every file against the publication before writing any of them, into a new or empty folder.
 
-**Google Drive.** A location whose `url` is `gdrive:<folder id>` (or a `drive.google.com/.../folders/<id>`
+### Google Drive
+
+A location whose `url` is `gdrive:<folder id>` (or a `drive.google.com/.../folders/<id>`
 link) works like a local folder for every `poe publications` command.
 Put it in `config/reports.local.toml` so the folder id stays out of the repository. Once, with
 `poetry install --with storage`, save your own OAuth client (type "Desktop app") as
@@ -229,6 +231,19 @@ Drive revision; unchanged files are not uploaded again, and every version is mar
 otherwise expires old revisions after about 30 days; `--no-pin` leaves that to Drive). A Google Docs file
 in the folder is listed but cannot be read or replaced; Drive can hold two items with one name in a
 folder, and that is an error here.
+
+To make the OAuth client (Google renames these pages from time to time, and there is no API for the last steps):
+
+1. In [Google Cloud Console](https://console.cloud.google.com/), create or choose a project.
+2. Enable the **Google Drive API** for it (APIs & Services, Library).
+3. Set up the **OAuth consent screen** (External, or Internal on a Workspace account) and add yourself as a test
+   user. While the app is in Testing, Google warns that it is unverified and the sign-in expires after 7 days; run
+   `gdrive-login` again.
+4. Credentials, Create credentials, **OAuth client ID**, application type **Desktop app**; download the JSON and save
+   it at `~/.config/FlockData/google_client.json`.
+5. `poetry run poe gdrive-login --write` opens a browser to approve access.
+
+The commands print these steps when the client or the libraries are missing.
 
 **Input data.** `poe data push` publishes the input files a run read (the files its manifest names, at the same
 relative paths under `../data`; `--from` names another run's exports folder, the default is the report's own) to a location, and `poe data pull` fetches them
@@ -351,6 +366,10 @@ particular to your storage. A run looks it up before it starts and hands it to t
 Without `guide_location` the section is left out, and `poe reproduce` rebuilds the guide from the manifest's recorded
 value, not from the setting. The line names the script by the tag `reproduce-v1`, so the guide's text does not change
 when the code does.
+
+When `scripts/bootstrap.sh` or `scripts/bootstrap.py` changes, a reader of the guide gets the change only through a
+new tag: make the next one (`reproduce-v2`), point `GUIDE_REPRODUCE_REF` in the notebook at it, and never move a tag a
+published guide uses. Readers of older guides keep the script their guide named.
 
 On Google Drive a file's address exists only once the file does, so reserve it once, before the first run:
 
@@ -676,7 +695,9 @@ Use `--no-cleanup` to preserve every capture for one run, or `--cleanup
 --keep-newest N` to override the retention count. The cleanup command itself previews
 by default and deletes only with `--apply`.
 
-Snapshots are captures under `.snapshots/`; `latest` moves after a successful
+Snapshots are captures under `.snapshots/` (the `directory` setting in the `[snapshot]` table of
+`config/reports.toml` moves them, as a path relative to the checkout that may start with `..`; `timeout` there sets the
+seconds a cell may run, 60 if it is not set, and `--timeout` overrides it); `latest` moves after a successful
 capture and `accepted` moves only when explicitly accepted. New captures save the
 report config, lockfile and kernel spec, record the starting Git state and input
 hashes, retain executed notebooks, and validate required exports. Code and inputs

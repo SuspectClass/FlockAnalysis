@@ -408,3 +408,22 @@ def test_a_capture_made_when_reports_had_modes_still_loads(tmp_path):
     snapshot.mkdir()
     adapter.begin_capture(snapshot)
     assert adapter.capture_metadata()["selection"] == {"report": None}
+
+
+def test_the_snapshot_directory_can_be_set_and_may_leave_the_checkout(tmp_path):
+    root = make_project(tmp_path / "project")
+    assert SnapshotAdapter(root).baseline_root == root.resolve() / ".snapshots"
+    config = root / "config" / "reports.toml"
+    config.write_text(config.read_text().replace("[snapshot]\n", '[snapshot]\ndirectory = "../snapshots"\n'))
+    adapter = SnapshotAdapter(root)
+    assert adapter.baseline_root == root.resolve().parent / "snapshots"  # a sibling, not resolved into the project
+    assert adapter.comparison_policy == {"png": "pixels", "tsv": "unordered"}  # settings that are not comparison policy
+
+
+@pytest.mark.parametrize("value", ['"/abs/snapshots"', '""', '"a\\\\b"', "5"])
+def test_the_snapshot_directory_must_be_a_relative_path(tmp_path, value):
+    root = make_project(tmp_path / "project")
+    config = root / "config" / "reports.toml"
+    config.write_text(config.read_text().replace("[snapshot]\n", f"[snapshot]\ndirectory = {value}\n"))
+    with pytest.raises(ValueError, match="directory"):
+        SnapshotAdapter(root)

@@ -9,6 +9,7 @@ does not have to rewrite them.
 from contextlib import contextmanager
 from pathlib import Path
 import json
+import os
 import shutil
 import sys
 import xml.etree.ElementTree as ET
@@ -85,13 +86,40 @@ def check_report_ids(ids):
                          f"(reserved: {', '.join(sorted(RESERVED_CAPTURE_NAMES))})")
 
 
+DEFAULT_SNAPSHOT_DIR = ".snapshots"  # relative to the project root; [snapshot] directory overrides
+
+
+def snapshot_directory(table):
+    """The configured snapshot directory: relative to the project root, and it may leave it."""
+    value = table.get("directory", DEFAULT_SNAPSHOT_DIR)
+    path = Path(value) if isinstance(value, str) else None
+    if path is None or not value or path.is_absolute() or "\\" in value:
+        raise ValueError(f"[snapshot] directory must be a relative path (it may start with ..): {value!r}")
+    return value
+
+
+DEFAULT_TIMEOUT = 120  # seconds per notebook cell; [snapshot] timeout overrides
+
+
+def snapshot_timeout(table):
+    value = table.get("timeout", DEFAULT_TIMEOUT)
+    if not isinstance(value, int) or isinstance(value, bool) or value <= 0:
+        raise ValueError(f"[snapshot] timeout must be a positive number of seconds: {value!r}")
+    return value
+
+
 def parse_snapshot_settings(table):
     """Split a project's [snapshot] table into (comparison policy, cleanup enabled, keep_newest).
 
     Retention is housekeeping, not comparison policy: it is not recorded in captures
-    and must not make two captures' policies differ.
+    and must not make two captures' policies differ. ``directory`` and ``timeout`` are
+    read separately (``snapshot_directory``, ``snapshot_timeout``) and ignored here.
     """
     table = dict(table)
+    snapshot_directory(table)
+    snapshot_timeout(table)
+    table.pop("directory", None)
+    table.pop("timeout", None)
     retention = table.pop("cleanup", {})
     keep = retention.get("keep_newest", 5)
     if (set(retention) - {"enabled", "keep_newest"} or not isinstance(retention.get("enabled", False), bool)
@@ -140,6 +168,7 @@ class SnapshotBase(BaselineRunner):
     comparison_policy: dict
     cleanup_enabled: bool
     cleanup_keep: int
+    snapshot_dir: str = DEFAULT_SNAPSHOT_DIR  # [snapshot] directory
     config: str
     root: Path
 
@@ -160,7 +189,8 @@ class SnapshotBase(BaselineRunner):
 
     @property
     def baseline_root(self):
-        return self.root / ".snapshots"
+        # Normalized, not resolved: "../snapshots" must stay a sibling of the project.
+        return Path(os.path.normpath(self.root / self.snapshot_dir))
 
     @property
     def diff_assets_dir(self):

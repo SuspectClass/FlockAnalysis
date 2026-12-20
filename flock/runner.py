@@ -28,7 +28,7 @@ from .run_manifest import FAILED_DIR, MANIFEST_FILE, MIXED, publish_files, read_
 from .storage.guide import guide_publication
 from .seal import (FolderDifferences, PublishNotFinished, compare_folder, output_folder, record_failure,
                    require_locked_environment)
-from .template_snapshot.snapshot_adapter import DEFAULT_CELL_TIMEOUT, SnapshotAdapter
+from .template_snapshot.snapshot_adapter import SnapshotAdapter
 
 DEFAULT_REPORT = 'novi-analysis'  # the report a run makes unless it is told another (`--report`)
 
@@ -38,11 +38,11 @@ def resolve_path(path: Path) -> Path:
     return (PROJECT_ROOT / path.expanduser()).resolve()
 
 
-def preflight(kernel_name: str | None, timeout: int) -> str:
+def preflight(kernel_name: str | None, timeout: int | None) -> str:
     """Refuse a run that cannot succeed, before anything is created. Returns the named kernel ("" for the default).
 
     The inputs are not checked here: the notebook says which files it reads (`InputFiles`) and fails clearly on a missing one."""
-    if timeout <= 0:
+    if timeout is not None and timeout <= 0:
         raise ValueError('Timeout must be positive')
     require_locked_environment(CODE_DIR)  # fail now, not when the run is sealed at the end
     if shutil.which('pandoc') is None:
@@ -67,11 +67,12 @@ def publication_for(publication: str | None, report_id: str = DEFAULT_REPORT) ->
     return guide_publication(CODE_DIR / 'config' / 'reports.toml', PROJECT_ROOT, report_id)
 
 
-def make_adapter(inputs: Path, timeout: int, report_id: str, publication: str = '') -> SnapshotAdapter:
+def make_adapter(inputs: Path, timeout: int | None, report_id: str, publication: str = '') -> SnapshotAdapter:
     adapter = SnapshotAdapter(CODE_DIR, report=report_id)
     adapter.override_parameter('REPRODUCE_PUBLICATION', publication)
     adapter.configure_input_dir(inputs)
-    adapter.execution_timeout = timeout
+    if timeout is not None:  # else the one the config or the adapter's default gives
+        adapter.execution_timeout = timeout
     adapter.log_output = False  # as before: a single run reports progress, not the notebook's printed output
     adapter.git_at_start()  # the state the run starts from, read (and warned about) once, now
     return adapter
@@ -80,7 +81,7 @@ def make_adapter(inputs: Path, timeout: int, report_id: str, publication: str = 
 def execute(*, input_dir: Path = BASE_DIR / 'data',
             output_root: Path = BASE_DIR / 'exports' / 'novi-runs',
             report_id: str = DEFAULT_REPORT, kernel_name: str | None = None,
-            timeout: int = DEFAULT_CELL_TIMEOUT, publication: str | None = None) -> Path:
+            timeout: int | None = None, publication: str | None = None) -> Path:
     """Run one report in isolation; keep its exports, sealed, and its notebooks for diagnosis.
 
     `publication` is what the guide tells readers to reproduce (see `publication_for`)."""
@@ -96,7 +97,7 @@ def execute(*, input_dir: Path = BASE_DIR / 'data',
     run.mkdir(parents=True, exist_ok=False)
     labels.show(('Run', run))
     print('\nRun log:', flush=True)
-    record: dict[str, object] = {'status': 'running', 'report': report_id, 'kernel': kernel, 'timeout': timeout}
+    record: dict[str, object] = {'status': 'running', 'report': report_id, 'kernel': kernel, 'timeout': adapter.execution_timeout}
     status = run / 'execution.json'
     status.write_text(json.dumps(record, indent=2) + '\n')
     with tempfile.TemporaryDirectory(prefix='flock-run-') as scratch_name:
@@ -137,7 +138,7 @@ def commit_summary(exports: Path) -> str | None:
 
 
 def refresh_exports(*, input_dir: Path = BASE_DIR / 'data', report_id: str = DEFAULT_REPORT,
-                    kernel_name: str | None = None, timeout: int = DEFAULT_CELL_TIMEOUT, publication: str | None = None) -> Path:
+                    kernel_name: str | None = None, timeout: int | None = None, publication: str | None = None) -> Path:
     """Run one report and replace its exports folder with the result, sealed.
 
     The run happens in a scratch area, so the exports folder is untouched until the run has

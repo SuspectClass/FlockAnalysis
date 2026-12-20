@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import json
+import os
 from pathlib import Path
 import tomllib
 
@@ -12,6 +13,8 @@ from .snapshot_base import (
     SnapshotBase,
     check_report_ids,
     parse_snapshot_settings,
+    snapshot_directory,
+    snapshot_timeout,
     saved_selection,
 )
 from ..git_provenance import git_state as read_git_state, warn_if_unclean
@@ -52,8 +55,11 @@ class SnapshotAdapter(SnapshotBase):
             raise ValueError("Report config must be inside the project root")
         with self.config_path.open("rb") as stream:
             data = tomllib.load(stream)
-        (self.comparison_policy, self.cleanup_enabled,
-         self.cleanup_keep) = parse_snapshot_settings(data.get("snapshot", {}))
+        settings = data.get("snapshot", {})
+        (self.comparison_policy, self.cleanup_enabled, self.cleanup_keep) = parse_snapshot_settings(settings)
+        self.snapshot_dir = snapshot_directory(settings)
+        if "timeout" in settings:  # else the class default, DEFAULT_CELL_TIMEOUT
+            self.execution_timeout = snapshot_timeout(settings)
 
         reports = [self.read_report(entry) for entry in data.get("reports", [])]
         if not reports:
@@ -111,7 +117,8 @@ class SnapshotAdapter(SnapshotBase):
 
     @property
     def baseline_root(self):
-        return self.anchor / ".snapshots"
+        # Normalized, not resolved: "../snapshots" must stay a sibling of the checkout.
+        return Path(os.path.normpath(self.anchor / self.snapshot_dir))
 
     @property
     def source_inputs(self):
