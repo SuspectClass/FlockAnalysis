@@ -451,10 +451,9 @@ agency_state_breakdown = (
     .sort_values('search_rows', ascending=False)
 )
 agency_state_breakdown['pct_outside_rows'] = agency_state_breakdown.search_rows / outside_agency_search_count
-michigan_agency_ranking = (
-    agency_geography.loc[agency_geography.state_code.eq('MI')]
-    .sort_values('rows', ascending=False).rename(columns={'rows': 'search_rows'})
-)
+# The exported agency table: the outside-agency counts with each agency's state and county classification.
+outside_agencies_classified = outside_agencies.merge(
+    agency_geography.drop(columns='rows'), on='org_name', how='left', validate='one_to_one')
 outside_searches_per_novi_search = outside_agency_search_count / novi_search_count
 
 # State and county shares use outside-agency searches with an identified state.
@@ -1463,7 +1462,7 @@ report_display.display_table(
 )
 
 # %% [markdown]
-# The full [agency state breakdown](agency_state_breakdown.tsv) and [Michigan agency ranking](michigan_agency_ranking.tsv) remain available in the exported data.
+# The full [list of outside agencies](outside_agencies.tsv), with each agency's state and county classification, remains available in the exported data.
 
 # %% [markdown]
 # ## Article list: Institute for Justice Database of ALPR Abuse
@@ -2493,7 +2492,7 @@ export_tables = {
     'cross_log_reconciliation': cross_log_reconciliation,
     'reconciliation_field_differences': reconciliation_field_differences,
     'network_file_overlap': network_file_overlap,
-    'outside_agencies': outside_agencies,
+    'outside_agencies': outside_agencies_classified,
     'outside_reasons': outside_reasons,
     'search_types': search_types,
     'immigration_agencies': immigration_agencies,
@@ -2514,8 +2513,6 @@ export_tables = {
     'ice_287g_search_agencies': ice_287g_search_agencies,
     'misuse_shared_agency_summary': misuse_shared_agency_summary,
     'agency_article_appendix': agency_article_appendix,
-    'agency_state_breakdown': agency_state_breakdown,
-    'michigan_agency_ranking': michigan_agency_ranking,
     'novi_reason_summary': novi_reason_summary,
 }
 

@@ -40,8 +40,7 @@ EXPORTED_TABLES = (
     'event_types', 'share_actors', 'sharing_snapshot', 'snapshot_directions',
     'ice_287g_provenance', 'ice_287g_crosswalk', 'ice_287g_sharing_detail',
     'ice_287g_sharing_summary', 'ice_287g_search_summary', 'ice_287g_search_agencies',
-    'misuse_shared_agency_summary', 'agency_article_appendix', 'agency_state_breakdown',
-    'michigan_agency_ranking', 'novi_reason_summary',
+    'misuse_shared_agency_summary', 'agency_article_appendix', 'novi_reason_summary',
 )
 REQUIRED_ARTIFACTS = (
     f'{REPORT_STEM}.md', f'{REPORT_STEM}.docx', PRESENTATION_FILENAME,
