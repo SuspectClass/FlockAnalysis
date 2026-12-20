@@ -92,7 +92,7 @@ NOTEBOOK_PATH = Path(TEMPLATE_NOTEBOOK_PATH) if TEMPLATE_NOTEBOOK_PATH else CODE
 from flock.report_export import InteractiveReport, write_markdown_docx
 from flock.html_flyer import write_html_flyer
 
-interactive_report = InteractiveReport(NOTEBOOK_PATH) if not TEMPLATE_NOTEBOOK_PATH else None
+interactive_report = InteractiveReport(NOTEBOOK_PATH)  # the report is written from what this run displays: see the cell that writes it
 IJ_REPORTS_START_MONTH = '2024-01'
 IJ_REPORTS_END_MONTH = '2026-09'
 
@@ -2540,9 +2540,8 @@ preview_deferred_markdown('executive-summary', executive_summary_text)
 guide_template = data_methods_markdown(nbformat.read(NOTEBOOK_PATH, as_version=4))
 preview_deferred_markdown('data-methods-guide', guide_template.format_map(globals()))
 
-if interactive_report is not None:
-    _report_paths = interactive_report.write(OUTPUT_ROOT)
-    logger.info('Report written to %s', _report_paths)
+_report_paths = interactive_report.write(OUTPUT_ROOT)
+logger.info('Report written to %s', _report_paths)
 
 # %% [markdown]
 # # Internal: Blog Post

@@ -6,47 +6,13 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import jupytext
-import nbformat
 import papermill
 import pytest
 
 from flock import runner
 from flock.input_files import InputFiles
-from flock.report_export import validate_saved_execution, write_report
+from flock.report_contract import REQUIRED_ARTIFACTS
 from flock.template_snapshot.snapshot_adapter import SnapshotAdapter
-
-
-def notebook():
-    return nbformat.v4.new_notebook(cells=[nbformat.v4.new_code_cell(
-        'value = 1', execution_count=1, outputs=[]
-    )])
-
-
-@pytest.mark.parametrize('problem', ['unexecuted', 'error', 'interrupted'])
-def test_export_rejects_incomplete_execution_before_writing(tmp_path, problem):
-    nb = notebook()
-    if problem == 'unexecuted':
-        nb.cells[0].execution_count = None
-    elif problem == 'error':
-        nb.cells[0].outputs = [nbformat.v4.new_output('error', ename='ValueError', evalue='failure', traceback=[])]
-    else:
-        nb.metadata.papermill = {'exception': False, 'end_time': None}
-    saved = tmp_path / 'executed.ipynb'
-    nbformat.write(nb, saved)
-    with pytest.raises(ValueError):
-        write_report(saved, tmp_path / 'exports')
-    assert not (tmp_path / 'exports').exists()
-
-
-def test_saved_complete_notebook_and_missing_pandoc(tmp_path, monkeypatch):
-    nb = notebook()
-    validate_saved_execution(nb)
-    saved = tmp_path / 'executed.ipynb'
-    nbformat.write(nb, saved)
-    monkeypatch.setattr('flock.report_export.shutil.which', lambda _: None)
-    with pytest.raises(RuntimeError, match='Pandoc'):
-        write_report(saved, tmp_path / 'exports')
-    assert not (tmp_path / 'exports').exists()
 
 
 def test_parameter_cell_is_literal_defaults_only():
@@ -88,12 +54,6 @@ def test_run_preflight_and_failed_execution_retention(tmp_path, monkeypatch):
     assert (run / 'executed.ipynb').read_text() == 'retained failure artifact'
     assert '"status": "failed"' in (run / 'execution.json').read_text()
     assert not (run / 'exports').exists()
-
-
-def test_parameter_only_papermill_metadata_is_not_an_interrupted_run():
-    nb = notebook()
-    nb.metadata.papermill = {"parameters": {"INCLUDE_COMMENTARY": True}}
-    validate_saved_execution(nb)
 
 
 def test_isolated_run_refuses_a_drifted_environment_before_it_starts(tmp_path, monkeypatch):
@@ -168,3 +128,21 @@ def test_every_way_to_run_the_report_gives_a_cell_the_same_default_time():
     assert SnapshotAdapter.execution_timeout == DEFAULT_CELL_TIMEOUT
     for function in (runner.execute, runner.refresh_exports):
         assert inspect.signature(function).parameters['timeout'].default == DEFAULT_CELL_TIMEOUT
+
+
+def test_a_notebook_that_ended_without_writing_its_report_fails_the_run(tmp_path):
+    from flock.template_snapshot.snapshot_adapter import SnapshotAdapter as Adapter
+    adapter = Adapter(runner.CODE_DIR)
+    mirror = tmp_path / 'mirror'
+    exports = adapter.exports_directory(mirror)
+    exports.mkdir(parents=True)
+    with pytest.raises(RuntimeError, match='did not write the report.*interactive_report.write'):
+        adapter.export_report(tmp_path / 'executed.ipynb', mirror)
+    for name in REQUIRED_ARTIFACTS:
+        (exports / name).parent.mkdir(parents=True, exist_ok=True)
+        (exports / name).write_text('x')
+    (exports / REQUIRED_ARTIFACTS[0]).write_text('')  # present but empty counts as missing
+    with pytest.raises(RuntimeError, match=REQUIRED_ARTIFACTS[0]):
+        adapter.export_report(tmp_path / 'executed.ipynb', mirror)
+    (exports / REQUIRED_ARTIFACTS[0]).write_text('x')
+    adapter.export_report(tmp_path / 'executed.ipynb', mirror)

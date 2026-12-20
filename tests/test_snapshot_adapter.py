@@ -47,7 +47,6 @@ keep_newest = 3
     (root / "AGENTS.md").write_text("", encoding="utf-8")
     (root / "EXPORTS.md").write_text("", encoding="utf-8")
     (root / "scripts").mkdir()
-    (root / "scripts" / "export_report.py").write_text("", encoding="utf-8")
     (root / "scripts" / "research.py").write_text("", encoding="utf-8")
     (root / "plans").mkdir()
     (root / "plans" / "plan.md").write_text("", encoding="utf-8")

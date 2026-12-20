@@ -4,10 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import json
-import os
 from pathlib import Path
-import subprocess
-import sys
 import tomllib
 
 from .snapshot_base import (
@@ -20,7 +17,7 @@ from .snapshot_base import (
 from ..git_provenance import git_state as read_git_state, warn_if_unclean
 from ..project_root import find as find_project_root
 from ..report_parameters import RESERVED, effective_parameters
-from ..report_contract import SEALED_ARTIFACTS
+from ..report_contract import REQUIRED_ARTIFACTS, SEALED_ARTIFACTS
 from ..seal import seal_exports
 
 
@@ -223,17 +220,17 @@ class SnapshotAdapter(SnapshotBase):
         return mirror / "exports" / "novi-analysis"
 
     def export_report(self, executed, mirror):
-        env = {
-            **os.environ,
-            "PYTHONPATH": str(self.root) + (
-                os.pathsep + os.environ["PYTHONPATH"] if os.environ.get("PYTHONPATH") else ""
-            ),
-        }
-        subprocess.run(
-            [sys.executable, str(self.root / "scripts" / "export_report.py"),
-             "--notebook", str(executed), "--output-dir", str(self.exports_directory(mirror))],
-            cwd=self.root, env=env, check=True,
-        )
+        """The notebook writes its own report (the cell that calls `interactive_report.write`); check that it did.
+
+        The report's contents were checked as they were written, so this only catches a notebook that ended
+        without writing it.
+        """
+        exports = self.exports_directory(mirror)
+        absent = [name for name in REQUIRED_ARTIFACTS
+                  if not (exports / name).is_file() or not (exports / name).stat().st_size]
+        if absent:
+            raise RuntimeError(f"The notebook did not write the report ({', '.join(absent)} missing or empty). "
+                               "End the report with `interactive_report.write(OUTPUT_ROOT)`.")
 
     def linked_report_images(self, run):
         report = next((run / EXPORTS_DIR / f"{entry.slug}.md"

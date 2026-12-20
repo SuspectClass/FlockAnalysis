@@ -71,6 +71,11 @@ class InteractiveReport:
         self.shell._flock_report_capture = None
 
     def write(self, output_dir):
+        """Write the report's files into `output_dir`, from what this run's cells displayed.
+
+        A run by `poe execute` calls this in the notebook itself; the runner then seals the folder. A folder
+        that already holds a complete run's manifest is marked mixed, since its files are no longer that run's.
+        """
         if self.failed_cells:
             raise ValueError(
                 "Interactive run contains cell errors; rerun the failed cells before exporting"
@@ -78,7 +83,9 @@ class InteractiveReport:
         for cell in self.notebook.cells:
             if cell.cell_type == "code":
                 cell.outputs = self.outputs.get(cell.source.strip(), [])
-        return _write_report(self.notebook, output_dir)
+        written = _write_report(self.notebook, output_dir)
+        mark_mixed(Path(output_dir), 'the report was rewritten by InteractiveReport.write')
+        return written
 
 
 def preview_deferred_markdown(key, text):
@@ -211,19 +218,6 @@ def _html_table_to_markdown(table_html):
     return "\n".join(lines)
 
 
-def validate_saved_execution(notebook):
-    """Reject failed, unexecuted, or interrupted saved notebooks before export."""
-    cells = [cell for cell in notebook.cells if cell.cell_type == "code" and cell.source.strip()]
-    if not cells or any(cell.get("execution_count") is None for cell in cells):
-        raise ValueError("Notebook execution is incomplete; execute every code cell and save first")
-    if any(output.get("output_type") == "error" for cell in cells for output in cell.get("outputs", [])):
-        raise ValueError("Notebook contains execution errors; export refused")
-    papermill = notebook.metadata.get("papermill", {})
-    if (papermill.get("exception") or ("end_time" in papermill and not papermill["end_time"])
-            or (papermill.get("start_time") and not papermill.get("end_time"))):
-        raise ValueError("Papermill execution did not complete successfully")
-
-
 def filter_report_outputs(notebook):
     """Keep only explicitly identified report representations, in notebook order."""
     for cell in notebook.cells:
@@ -298,17 +292,6 @@ def figure_alt_texts(notebook):
             if isinstance(payload, dict) and payload.get('kind') == 'figure':
                 found[payload['name']] = payload['alt']
     return found
-
-
-def write_report(notebook_path, output_dir, *, deferred_markdown=None):
-    """Write a portable Markdown report and make the DOCX from that Markdown."""
-    notebook_path = Path(notebook_path)
-    output_dir = Path(output_dir)
-    notebook = nbformat.read(notebook_path, as_version=4)
-    validate_saved_execution(notebook)
-    written = _write_report(notebook, output_dir, deferred_markdown=deferred_markdown)
-    mark_mixed(output_dir, 'report exported again after the run')  # a run seals the folder afterwards
-    return written
 
 
 def write_markdown_docx(markdown_text, markdown_path, docx_path, *, resource_path,
