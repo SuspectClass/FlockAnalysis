@@ -11,6 +11,7 @@ import papermill
 import pytest
 
 from flock import runner
+from flock.input_files import InputFiles
 from flock.report_export import validate_saved_execution, write_report
 from flock.template_snapshot.snapshot_adapter import SnapshotAdapter
 
@@ -60,20 +61,11 @@ def test_parameter_cell_is_literal_defaults_only():
 def test_run_preflight_and_failed_execution_retention(tmp_path, monkeypatch):
     inputs = tmp_path / 'inputs'
     runs = tmp_path / 'runs'
-    with pytest.raises(FileNotFoundError, match='Required inputs'):
-        runner.execute(input_dir=inputs, output_root=runs)
-    assert not runs.exists()
     with pytest.raises(ValueError, match='outside'):
         runner.execute(input_dir=inputs, output_root=inputs / 'exports')
-    required = [inputs / path.relative_to(runner.BASE_DIR / 'data') for path in (
-        *runner.DATASET_FILES.values(), runner.ROSTER, runner.SUPPLEMENTAL_AGENCY_DATA
-    )]
-    required += [inputs / 'novi' / 'ij' / name for name in (
-        'ij_alpr_abuse.csv', 'ij_flock_matches.csv', 'ij_corrections.csv')]
-    required += [inputs / 'novi' / 'foia' / 'N-example.md']
-    for path in required:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text('synthetic placeholder')
+    for name in ('novi/ij/ij_alpr_abuse.csv', 'novi/foia/N-example.md'):
+        (inputs / name).parent.mkdir(parents=True, exist_ok=True)
+        (inputs / name).write_text('synthetic placeholder')
     monkeypatch.setattr(runner.shutil, 'which', lambda _: '/synthetic/pandoc')
     monkeypatch.setattr(runner.KernelSpecManager, 'get_kernel_spec', lambda self, _: SimpleNamespace(argv=['/wrong/python']))
     with pytest.raises(ValueError, match='project Python'):  # an installed kernel named explicitly is checked
@@ -115,15 +107,9 @@ def test_isolated_run_refuses_a_drifted_environment_before_it_starts(tmp_path, m
 def test_isolated_run_seals_with_the_inputs_it_read(tmp_path, monkeypatch):
     inputs = tmp_path / 'inputs'
     runs = tmp_path / 'runs'
-    required = [inputs / path.relative_to(runner.BASE_DIR / 'data') for path in (
-        *runner.DATASET_FILES.values(), runner.ROSTER, runner.SUPPLEMENTAL_AGENCY_DATA
-    )]
-    required += [inputs / 'novi' / 'ij' / name for name in (
-        'ij_alpr_abuse.csv', 'ij_flock_matches.csv', 'ij_corrections.csv')]
-    required += [inputs / 'novi' / 'foia' / 'N-example.md']
-    for path in required:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text('placeholder from a non-default input directory')
+    for name in ('novi/ij/ij_alpr_abuse.csv', 'novi/foia/N-example.md'):
+        (inputs / name).parent.mkdir(parents=True, exist_ok=True)
+        (inputs / name).write_text('placeholder from a non-default input directory')
     monkeypatch.setattr(runner.shutil, 'which', lambda _: '/synthetic/pandoc')
     monkeypatch.setattr(SnapshotAdapter, 'external_version', lambda self, executable, *args: f'{executable} synthetic')
 
@@ -132,6 +118,7 @@ def test_isolated_run_seals_with_the_inputs_it_read(tmp_path, monkeypatch):
         # behind: the executed notebook, recording the parameters it was given.
         injected = kwargs['parameters']
         Path(injected['OUTPUT_DIR']).mkdir(parents=True, exist_ok=True)
+        InputFiles(injected['INPUT_DIR'], injected['OUTPUT_DIR']).files('novi/ij/*.csv', 'novi/foia/N*.md')  # what the notebook reads
         Path(saved).write_text(json.dumps({'cells': [], 'metadata': {'papermill': {'parameters': injected}}}))
 
     def export_report(self, executed, mirror):
@@ -148,7 +135,7 @@ def test_isolated_run_seals_with_the_inputs_it_read(tmp_path, monkeypatch):
     assert manifest['report_id'] == 'novi-just-the-facts'
     expected = hashlib.sha256(b'placeholder from a non-default input directory').hexdigest()
     assert manifest['status'] == 'complete'
-    assert 'novi/foia/N-example.md' in manifest['inputs']
+    assert set(manifest['inputs']) == {'novi/ij/ij_alpr_abuse.csv', 'novi/foia/N-example.md'}  # what the notebook read
     assert set(manifest['inputs'].values()) == {expected}  # every hash is of the files this run read
     assert sorted(manifest['artifacts']) == ['Novi_Flock_Analysis.md']
 

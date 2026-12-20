@@ -51,7 +51,8 @@ from flock.config import (
     NOVI as DEFAULT_NOVI, NOVI_NETWORK_NAME as DEFAULT_NOVI_NETWORK_NAME,
     TIMEZONE as DEFAULT_TIMEZONE, SUPPLEMENTAL_AGENCY_DATA, SHARING_SNAPSHOT_DATE,
 )
-from flock.agreements import ROSTER as DEFAULT_ROSTER
+from flock.agreements import ROSTER as DEFAULT_ROSTER, SOURCES_FILE as ROSTER_SOURCES_FILE
+from flock.input_files import InputFiles
 
 # Study inputs and primary local-date window. Keep source roles explicit here.
 from datetime import date, timedelta
@@ -128,19 +129,14 @@ if not OUTPUT_ROOT.is_absolute():
     OUTPUT_ROOT = (PROJECT_ROOT / OUTPUT_ROOT).resolve()
 EXPORTS_DIR = OUTPUT_ROOT
 DEFAULT_DATA_DIR = BASE_DIR / 'data'
+# Every input is read through `inputs`: an automated run records each file it asks for (and its hash) in the
+# run's manifest. Files used by the whole report are asked for here; the rest where a section first uses them.
+inputs = InputFiles(INPUT_ROOT, OUTPUT_ROOT if TEMPLATE_NOTEBOOK_PATH else None)
 AUDIT_SOURCES = {
-    name: INPUT_ROOT / path.relative_to(DEFAULT_DATA_DIR)
+    name: inputs.file(path.relative_to(DEFAULT_DATA_DIR).as_posix())
     for name, path in DEFAULT_DATASET_FILES.items()
 }
-SUPPLEMENTAL_AGENCY_SOURCE = INPUT_ROOT / SUPPLEMENTAL_AGENCY_DATA.relative_to(DEFAULT_DATA_DIR)
-ICE_ROSTER_SOURCE = INPUT_ROOT / DEFAULT_ROSTER.relative_to(DEFAULT_DATA_DIR)
-IJ_DIR = INPUT_ROOT / 'novi' / 'ij'
-IJ_SOURCE = IJ_DIR / 'ij_alpr_abuse.csv'
-IJ_MATCHES_SOURCE = IJ_DIR / 'ij_flock_matches.csv'
-IJ_CORRECTIONS_SOURCE = IJ_DIR / 'ij_corrections.csv'
-FOIA_RECORD_FILES = tuple(sorted((INPUT_ROOT / 'novi' / 'foia').glob('N*.md')))
-if not FOIA_RECORD_FILES:
-    raise FileNotFoundError(f'No FOIA records found in {INPUT_ROOT / "novi" / "foia"}')
+FOIA_RECORD_FILES = tuple(inputs.files('novi/foia/N*.md'))
 
 _study_start_date = date.fromisoformat(STUDY_START)
 _study_end_date = date.fromisoformat(STUDY_END) - timedelta(days=1)
@@ -281,6 +277,8 @@ source_manifest = manifest(audit_db_con, AUDIT_SOURCES, provenance_files=FOIA_RE
 # The [ICE roster workbook](https://www.ice.gov/file-download/download/public/209716) we downloaded on {GUIDE_ICE_CAPTURE} lists law enforcement agencies and their agreements. We use agency name and state to identify matches. A single agency can have multiple agreements, each with its own recorded signing date.
 
 # %%
+ICE_ROSTER_SOURCE = inputs.file(DEFAULT_ROSTER.relative_to(DEFAULT_DATA_DIR).as_posix())
+inputs.file((DEFAULT_ROSTER.parent / ROSTER_SOURCES_FILE).relative_to(DEFAULT_DATA_DIR).as_posix())  # load_roster also reads the roster's capture record
 ice_287g_roster, ice_287g_provenance = load_roster(ICE_ROSTER_SOURCE)
 
 # %% [markdown] tags=["data-methods-guide", "data-methods-source", "report_internal"]
@@ -289,15 +287,18 @@ ice_287g_roster, ice_287g_provenance = load_roster(ICE_ROSTER_SOURCE)
 # The {GUIDE_IJ_CAPTURE} extract of the [Institute for Justice Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/) contains one row per reported incident. We use the incident ID, date, and type to summarize the database and the summaries and linked articles to understand individual incidents.
 
 # %%
+IJ_SOURCE = inputs.file('novi/ij/ij_alpr_abuse.csv')
 ij_all_incidents, ij_all_incident_provenance = load_misuse(IJ_SOURCE)
 
 # %% [markdown] tags=["data-methods-guide", "data-methods-source", "report_internal"]
 # **Preparation for agency matching.** We used AI tools to suggest matches between agencies in the linked articles and agencies on {LOCALITY_NAME}’s {GUIDE_SHARING_DATE} outward-sharing list. We accepted suggestions that met a confidence cutoff of 90%. Where we recorded a manual decision, it took precedence. We also recorded corrections where the source article clarified or contradicted the database entry. Appendix B lists the substantive edits in the manual corrections.
 
 # %%
-for ij_path in (IJ_MATCHES_SOURCE, IJ_CORRECTIONS_SOURCE):
-    if not ij_path.is_file():
-        raise FileNotFoundError(f'Missing {ij_path}. Run `poetry run poe ij export --data-dir ../data/novi` from code/ first (see MISUSE_ARTICLE_REVIEW.md).')
+try:
+    IJ_MATCHES_SOURCE = inputs.file('novi/ij/ij_flock_matches.csv')
+    IJ_CORRECTIONS_SOURCE = inputs.file('novi/ij/ij_corrections.csv')
+except FileNotFoundError as error:
+    raise FileNotFoundError(f'{error}. Run `poetry run poe ij export --data-dir ../data/novi` from code/ first (see MISUSE_ARTICLE_REVIEW.md).') from error
 misuse_articles, _ = load_ij_matches(IJ_SOURCE, IJ_MATCHES_SOURCE, IJ_CORRECTIONS_SOURCE)
 
 # %% [markdown] tags=["report_internal"]
@@ -440,6 +441,7 @@ outside_agency_search_share_pct = outside_agency_search_count / combined_recorde
 # We manually reviewed the {HOME_STATE} agencies in the Flock audit to identify which belonged in the {HOME_COUNTY} group and which had statewide jurisdiction. We recorded those assignments using the department names as they appear in Flock. For other agencies, we looked for an unambiguous state name or abbreviation in the Flock label. When we could not resolve a state, the searches stayed in the overall outside-agency count and were omitted from the state and county percentages. Section 2 explains how we counted searches by {HOME_STATE} agencies outside the {HOME_COUNTY} group.
 
 # %%
+SUPPLEMENTAL_AGENCY_SOURCE = inputs.file(SUPPLEMENTAL_AGENCY_DATA.relative_to(DEFAULT_DATA_DIR).as_posix())
 supplemental_agency_data = pd.read_csv(
     SUPPLEMENTAL_AGENCY_SOURCE, dtype=str, keep_default_na=False)
 agency_geography = classify_agencies(outside_agencies, supplemental_agency_data)
@@ -1830,8 +1832,7 @@ PRESENTATION_QR_SIZE_INCHES = 2.0
 PRESENTATION_FOOTER_URL_FONT_SIZE_PT = 24
 PRESENTATION_BODY_QR_SIZE_INCHES = 2.3
 PRESENTATION_CONTENT_HEIGHT_INCHES = 4.45
-PRESENTATION_ASSET_DIR = BASE_DIR / 'data' / 'novi' / 'article-clippings'
-PRESENTATION_COVER_ART = PRESENTATION_ASSET_DIR / 'novi-cover-composite.png'
+PRESENTATION_COVER_ART = inputs.file('novi/article-clippings/novi-cover-composite.png')
 PRESENTATION_SOURCE_URLS = {
     'report': PRESENTATION_REPORT_URL,
     'oakland_flock_agreement': 'https://drive.google.com/file/d/1iJePnPUWW5huxGRAdukq8YL2OjakAQ89/view',
@@ -2060,7 +2061,7 @@ def add_legal_case_slide(case_key):
     item = LEGAL_CASE_SLIDES[case_key]
     slide = presentation_deck.add_slide(item['title'])
     presentation_deck.image(
-        slide, BASE_DIR / 'data' / 'novi' / 'article-clippings' / 'lawsuits' / item['clipping'],
+        slide, inputs.file(f"novi/article-clippings/lawsuits/{item['clipping']}"),
         0.66, 1.34, 12.0, 5.28,
         f"News article clipping about {item['title']}",
     )
@@ -2411,7 +2412,7 @@ def add_flock_incident_slide(department):
         PRESENTATION_COLORS['gray'],
     )
     presentation_deck.image(
-        slide, BASE_DIR / 'data' / 'novi' / 'article-clippings' / item['clipping'],
+        slide, inputs.file(f"novi/article-clippings/{item['clipping']}"),
         5.0, 1.34, 7.67, 5.28,
         f"News article clipping about reported Flock misuse by {item['agency']}",
     )

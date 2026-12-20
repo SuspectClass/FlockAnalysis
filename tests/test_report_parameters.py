@@ -63,6 +63,12 @@ def test_a_variant_is_a_report_that_lists_only_the_difference(tmp_path):
     assert adapter.reports[1].parameters == {"INCLUDE_COMMENTARY": False}  # only what differs
 
 
+def test_a_registry_that_still_lists_inputs_is_refused(tmp_path):
+    write_project(tmp_path / "code", CONFIG.replace('output_dir = "../exports/demo"\n', 'output_dir = "../exports/demo"\ninputs = ["*.csv"]\n', 1))
+    with pytest.raises(ValueError, match="InputFiles"):
+        SnapshotAdapter(tmp_path / "code", "config/reports.toml")
+
+
 def test_modes_a_reserved_name_and_a_mode_argument_are_refused(tmp_path):
     root = tmp_path / "code"
     for config, message in (

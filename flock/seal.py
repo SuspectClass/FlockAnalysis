@@ -19,8 +19,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from .lockcheck import drift
-from .run_manifest import (COMPLETE, FAILED, FAILED_DIR, MANIFEST_FILE, RUN, SCHEMA_VERSION, file_digest, read_manifest,
-                           write_manifest)
+from .run_manifest import (COMPLETE, FAILED, FAILED_DIR, MANIFEST_FILE, RUN, SCHEMA_VERSION, UNSEALED, file_digest,
+                           read_manifest, write_manifest)
 from .unredacted import unredacted_inputs
 
 if TYPE_CHECKING:  # the adapter imports this module to seal from its finalize_exports hook
@@ -129,12 +129,29 @@ def record_failure(destination: Path, error: BaseException) -> None:
         "at": datetime.now(timezone.utc).isoformat()}})
 
 
-def seal_exports(adapter: SnapshotAdapter, label: str, exports: Path) -> None:
-    """Write ``manifest.json`` into `exports`, the exports of the mode `label` that just ran.
+def recorded_inputs(exports: Path) -> dict[str, str]:
+    """The inputs the notebook recorded in its partial manifest: ``{relative name: sha256}``."""
+    partial = read_manifest(exports)
+    recorded = partial.get("inputs") if partial and partial.get("status") == UNSEALED else None
+    if not recorded:
+        raise RuntimeError("The notebook recorded no input files. Read them through InputFiles "
+                           "(flock.input_files), so the manifest can say what the run used.")
+    if not isinstance(recorded, dict) or not all(isinstance(digest, str) and len(digest) == 64 for digest in recorded.values()):
+        raise ValueError("The notebook's record of its inputs is malformed")
+    for name in recorded:
+        path = Path(name)
+        if path.is_absolute() or ".." in path.parts or "\\" in name:
+            raise ValueError(f"Expected a safe relative path: {name!r}")
+    return dict(sorted(recorded.items()))
+
+
+def seal_exports(adapter: SnapshotAdapter, label: str, exports: Path) -> dict:
+    """Write ``manifest.json`` into `exports`, the exports of the report `label` that just ran. Returns it.
 
     Call this only from `run_mode` (through the adapter's `finalize_exports`). The settings are
-    the mode's own: they are what `run_mode` injected into the notebook. The inputs are hashed
-    from the directory the run read (the adapter's data directory).
+    the report's own: they are what `run_mode` injected into the notebook. The inputs are the files the
+    notebook recorded as it read them (`input_files.InputFiles`), found in the partial manifest it left
+    in `exports`; nothing else is taken from that file.
 
     The status is `complete` because `run_mode` refuses to start unless the exports are empty, so
     the folder holds exactly this run's files. It does not stay `complete` for the folder's life:
@@ -144,7 +161,8 @@ def seal_exports(adapter: SnapshotAdapter, label: str, exports: Path) -> None:
     """
     report = adapter.members[label][0]
     root = adapter.root
-    input_files = adapter.inputs_in(adapter.data_dir)  # the same matching the snapshot capture uses
+    recorded = recorded_inputs(exports)
+    input_files = [adapter.data_dir / name for name in recorded]
     lock = root / "poetry.lock"
     manifest = {
         "schema_version": SCHEMA_VERSION, "kind": RUN,
@@ -153,7 +171,7 @@ def seal_exports(adapter: SnapshotAdapter, label: str, exports: Path) -> None:
         "status": COMPLETE,
         "report_id": report.id, "report_config": adapter.config,
         "parameters": adapter.mode_parameters(label),  # the settings that decide what the run produces
-        "inputs": {path.relative_to(adapter.data_dir).as_posix(): file_digest(path) for path in input_files},
+        "inputs": recorded,
         "git": adapter.git_at_start(),  # the state the run started from, not what it is when it ends
         # Inputs under a directory marked .unredacted, so a step that publishes can refuse a run that has any.
         "unredacted_inputs": unredacted_inputs(input_files, relative_to=adapter.data_dir),
@@ -166,3 +184,4 @@ def seal_exports(adapter: SnapshotAdapter, label: str, exports: Path) -> None:
     if found := absolute_paths(manifest):
         raise ValueError("The manifest would record absolute paths: " + ", ".join(found))
     write_manifest(exports, manifest)
+    return manifest

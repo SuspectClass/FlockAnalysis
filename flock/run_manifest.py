@@ -6,11 +6,14 @@ A report's outputs live in ``<output_root>/<report id>/`` and are overwritten in
 * ``complete``: the directory holds exactly the files that run produced;
 * ``mixed``: it also holds files that run did not produce, or something wrote into it
   afterwards (an interactive cell, an extra file), so it is not one run's output;
-* ``failed``: the last run failed; the files are from an earlier run (if any).
+* ``failed``: the last run failed; the files are from an earlier run (if any);
+* ``unsealed``: a run is under way and has not been sealed yet. A notebook writes this partial
+  manifest, holding only the input files it read (``input_files.InputFiles``); the run's seal reads those
+  and replaces it with the real manifest.
 
 Imports nothing else from this package, so any writer can mark a directory mixed.
 
-Copied from, and otherwise unchanged apart from read_manifest, write_manifest and the two constants SCHEMA_VERSION and RUN
+Copied from, and otherwise unchanged apart from read_manifest, write_manifest, the constants SCHEMA_VERSION and RUN, and the UNSEALED status
 (taken from the template at d7d01de), see
 https://github.com/SuspectClass/ScottDataNotebookTemplate/blob/a2878ae115d5becf13540d745a868d93ae55389d/src/notebook_project/run_manifest.py
 """
@@ -24,7 +27,7 @@ import tempfile
 
 MANIFEST_FILE = "manifest.json"
 FAILED_DIR = "failed-run"  # the executed notebook and error of the last failed run, for diagnosis
-COMPLETE, MIXED, FAILED = "complete", "mixed", "failed"
+COMPLETE, MIXED, FAILED, UNSEALED = "complete", "mixed", "failed", "unsealed"
 SCHEMA_VERSION = 3  # of the manifest; raise it when a field changes meaning
 RUN = "run"  # the manifest's `kind`: a notebook run (the template also has "interactive", which FlockData does not write)
 

@@ -22,6 +22,19 @@ def manifest(**changes) -> dict:
     return {"git": {"commit": COMMIT}, "lock_sha256": LOCK, "inputs": dict(INPUTS), **changes}
 
 
+def test_only_the_files_the_run_read_are_looked_at(tmp_path):
+    from types import SimpleNamespace
+    from flock.reproduce import gather_facts
+    data = tmp_path / "data"
+    data.mkdir()
+    (data / "read.csv").write_text("x")
+    (data / "unrelated.csv").write_text("never read by the run")
+    adapter = SimpleNamespace(root=tmp_path, data_dir=data)
+    facts = gather_facts(adapter, {"inputs": {"read.csv": "0" * 64, "gone.csv": "1" * 64}})
+    assert list(facts.inputs) == ["read.csv"] and facts.missing_inputs is None
+    assert gather_facts(SimpleNamespace(root=tmp_path, data_dir=tmp_path / "nowhere"), {"inputs": {}}).missing_inputs
+
+
 def test_the_right_checkout_has_nothing_wrong_with_it():
     assert check_checkout(manifest(), matching_facts(), Path("../pulled/novi")) == []
 
@@ -43,9 +56,9 @@ def test_uncommitted_changes_a_different_lockfile_and_a_drifted_environment_are_
 
 
 def test_inputs_that_are_not_the_runs_inputs_are_named():
-    facts = matching_facts(inputs={"a.csv": "changed", "c.csv": "3"})
+    facts = matching_facts(inputs={"a.csv": "changed"})  # only the files the run read are looked at
     (problem,) = check_checkout(manifest(), facts, Path("x"))
-    assert "changed: a.csv" in problem and "missing here: b.csv" in problem and "not in the run: c.csv" in problem
+    assert "changed: a.csv" in problem and "missing here: b.csv" in problem
     (missing,) = check_checkout(manifest(), matching_facts(inputs={}, missing_inputs="no files match novi/**/*"), Path("x"))
     assert "Inputs are missing here: no files match" in missing
 
@@ -62,7 +75,7 @@ def rerun_folder(tmp_path, **changes):
 
 
 def test_reproduce_reruns_with_the_runs_settings_and_reports_identical_outputs(pulled, tmp_path, adapter, monkeypatch, capsys):
-    monkeypatch.setattr("flock.reproduce.gather_facts", lambda _: matching_facts())
+    monkeypatch.setattr("flock.reproduce.gather_facts", lambda *_: matching_facts())
     seen = {}
 
     def fake_run(**kwargs):
@@ -77,7 +90,7 @@ def test_reproduce_reruns_with_the_runs_settings_and_reports_identical_outputs(p
 
 
 def test_reproduce_reports_a_difference_with_exit_status_one(pulled, tmp_path, adapter, monkeypatch, capsys):
-    monkeypatch.setattr("flock.reproduce.gather_facts", lambda _: matching_facts())
+    monkeypatch.setattr("flock.reproduce.gather_facts", lambda *_: matching_facts())
 
     def fake_run(**kwargs):
         run = tmp_path / "runs" / "20261130T120000Z-x"
@@ -89,7 +102,7 @@ def test_reproduce_reports_a_difference_with_exit_status_one(pulled, tmp_path, a
 
 
 def test_reproduce_does_not_run_from_the_wrong_checkout_unless_forced(pulled, tmp_path, adapter, monkeypatch, capsys):
-    monkeypatch.setattr("flock.reproduce.gather_facts", lambda _: matching_facts(commit="b" * 40))
+    monkeypatch.setattr("flock.reproduce.gather_facts", lambda *_: matching_facts(commit="b" * 40))
     calls = []
 
     def fake_run(**kwargs):

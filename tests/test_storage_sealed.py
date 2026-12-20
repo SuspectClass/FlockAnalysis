@@ -5,10 +5,9 @@ import json
 import pytest
 
 from flock.run_manifest import mark_mixed
-from flock.seal import seal_exports
 from flock.storage import LocalStorage, PublishError, publish, verify
 from flock.template_snapshot.snapshot_adapter import SnapshotAdapter
-from tests.test_seal import ON, write_project
+from tests.test_seal import ON, seal, write_project
 
 
 @pytest.fixture
@@ -25,7 +24,7 @@ def sealed(tmp_path, monkeypatch):
     (out / "sub" / "t.tsv").write_text("t")
     adapter = SnapshotAdapter(root, "config/reports.toml", "demo")
     adapter.git_at_start = lambda: {"commit": "abc123", "clean": True, "changed_files": []}  # the tree is not a repository
-    seal_exports(adapter, ON, out)
+    seal(adapter, ON, out)
     return out
 
 

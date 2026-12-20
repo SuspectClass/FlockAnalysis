@@ -1,7 +1,7 @@
 """Publish a report's input data to a storage location, and fetch it back.
 
-A data publication is the files the report's `inputs` patterns match under its data folder, at
-their paths relative to it (the names the run manifest's `inputs` use), plus a
+A data publication is the files a run's manifest names under its data folder (the ones its notebook read, through
+`InputFiles`), at their paths relative to it, plus a
 `data-publication.json` written last that records each file's id, version and sha256. Someone
 who pulls it into their own data folder can then check it against a run's manifest.
 
@@ -33,6 +33,31 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def files_of_run(manifest: dict[str, Any], data_dir: Path) -> list[Path]:
+    """The input files a run's manifest names, found under `data_dir`, each checked against the sha256 the run recorded.
+
+    A notebook records the files it reads as it reads them (`InputFiles`), so the manifest, not a pattern, says which
+    files make up the data. Refuses before anything is written if one is missing or is no longer what the run read.
+
+    Adapted from the template's `files_of_run` (storage/data.py in DataNotebookTemplate at dc7cad6).
+    """
+    recorded: dict[str, str] = manifest.get("inputs") or {}
+    problems = []
+    found = []
+    for name, digest in sorted(recorded.items()):
+        path = data_dir / normalize_path(name)
+        if not path.is_file():
+            problems.append(f"missing: {name}")
+        elif file_digest(path) != digest:
+            problems.append(f"changed since the run read it: {name}")
+        else:
+            found.append(path)
+    if problems:
+        raise PublishError(f"The data under {data_dir} is not what the run read ("
+                           + "; ".join(problems[:10]) + (f"; +{len(problems) - 10} more" if len(problems) > 10 else "") + ")")
+    return found
+
+
 @dataclass(frozen=True)
 class DataFile:
     path: str  # relative to the data folder
@@ -45,7 +70,7 @@ def plan_data(data_dir: Path, files: Iterable[Path]) -> list[DataFile]:
     """The input files to publish. Refuses before anything is written if there are none, or any is unredacted."""
     found = sorted(set(files))
     if not found:
-        raise PublishError(f"The report's inputs match no files under {data_dir}")
+        raise PublishError(f"The run's manifest names no input files under {data_dir}")
     marked = unredacted_inputs(found, relative_to=data_dir)
     if marked:
         raise PublishError(f"Cannot publish data under a folder marked {MARKER}: " + ", ".join(marked[:10])

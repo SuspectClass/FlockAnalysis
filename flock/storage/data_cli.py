@@ -1,6 +1,7 @@
 """`poe data`: publish the report's input data to a location, and fetch it back.
 
-    poe data push --to source-data            # the files the report's inputs match, with a confirmation
+    poe data push --to source-data            # the files the report's last run read (its manifest names them), with a confirmation
+    poe data push --from ../exports/novi-runs/<run>/exports   # the files another run read
     poe data push --dry-run                   # what would be uploaded; nothing is written
     poe data pull --from source-data          # into ../data (a new or empty folder), every file checked
     poe data pull --for-publication ../pulled/novi   # the data that pulled publication was made from
@@ -19,8 +20,8 @@ from .. import labels
 from ..config import CODE_DIR, PROJECT_ROOT
 from ..run_manifest import read_manifest
 from .base import StorageError
-from .cli import report_settings
-from .data import DATA_PUBLICATION, plan_data, preview_data, publish_data, pull_data, version_matching
+from .cli import default_source, report_settings
+from .data import DATA_PUBLICATION, files_of_run, plan_data, preview_data, publish_data, pull_data, version_matching
 from .locations import data_location, load_locations, open_for_pull, open_for_push, storage_setting
 from .publication import MANIFEST, PublishError, resolve_version
 
@@ -31,7 +32,9 @@ def parser() -> argparse.ArgumentParser:
     root.add_argument("--config", type=Path, help="Report config (default: config/reports.toml)")
     root.add_argument("--report", help="Report id (default: the first report)")
     commands = root.add_subparsers(dest="command", required=True)
-    push = commands.add_parser("push", help="Publish the report's input files")
+    push = commands.add_parser("push", help="Publish the input files a run read")
+    push.add_argument("--from", dest="source", type=Path,
+                      help="Sealed export folder of the run (default: the report's exports folder if sealed, else the newest run)")
     push.add_argument("--to", help="Location name, or a folder (default: [storage] data_default)")
     push.add_argument("--yes", action="store_true", help="Do not ask for confirmation")
     push.add_argument("--dry-run", action="store_true",
@@ -62,13 +65,19 @@ def main(argv: list[str] | None = None, *, code_dir: Path = CODE_DIR, project_ro
     args = parser().parse_args(argv)
     config = args.config or code_dir / "config" / "reports.toml"
     try:
-        report_id, _ = report_settings(config, args.report)
+        report_id, output_dir = report_settings(config, args.report)
         locations, _default = load_locations(config)
         location = data_location(args.to if args.command == "push" else args.source, locations,
                                  storage_setting(config, "data_default"))
         adapter = SnapshotAdapter(code_dir, config.relative_to(code_dir) if config.is_absolute() else config, report_id)
         if args.command == "push":
-            files = plan_data(adapter.data_dir, adapter.inputs_in(adapter.data_dir))
+            run = args.source or default_source(project_root / output_dir)
+            manifest = read_manifest(run)
+            if manifest is None:
+                raise PublishError(f"Not a sealed export folder (no {MANIFEST}): {run}")
+            if manifest.get("report_id") not in (None, report_id):
+                raise PublishError(f"{run} was made by the report {manifest['report_id']!r}, not {report_id!r}")
+            files = plan_data(adapter.data_dir, files_of_run(manifest, adapter.data_dir))
             megabytes = sum(f.size for f in files) / 1_000_000
             if args.dry_run:
                 storage, label = open_for_push(location, project_root, report_id)
