@@ -121,3 +121,10 @@ def test_cleanup_without_stray_dirs_has_no_without_manifest_key_and_missing_root
 def test_cleanup_rejects_negative_keep(tmp_path):
     with pytest.raises(ValueError):
         run_cleanup(tmp_path, keep=-1)
+
+
+def test_a_new_capture_needs_every_required_export_but_an_existing_one_only_those_it_recorded():
+    from flock.template_snapshot.baseline_runner import exports_to_check
+    record = {"artifact_sha256": {"exports/a.tsv": "x", "notebooks/n.ipynb": "y"}}
+    assert exports_to_check(record, ("a.tsv", "b.tsv"), True) == ("a.tsv", "b.tsv")
+    assert exports_to_check(record, ("a.tsv", "b.tsv"), False) == ("a.tsv",)
