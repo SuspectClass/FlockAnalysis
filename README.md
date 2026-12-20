@@ -695,7 +695,9 @@ Use `--no-cleanup` to preserve every capture for one run, or `--cleanup
 --keep-newest N` to override the retention count. The cleanup command itself previews
 by default and deletes only with `--apply`.
 
-Snapshots are captures under `.snapshots/`; `latest` moves after a successful
+Snapshots are captures under `.snapshots/` (the `directory` setting in the `[snapshot]` table of
+`config/reports.toml` moves them, as a path relative to the checkout that may start with `..`; `timeout` there sets the
+seconds a cell may run, 60 if it is not set, and `--timeout` overrides it); `latest` moves after a successful
 capture and `accepted` moves only when explicitly accepted. New captures save the
 report config, lockfile and kernel spec, record the starting Git state and input
 hashes, retain executed notebooks, and validate required exports. Code and inputs

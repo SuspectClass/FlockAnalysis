@@ -120,6 +120,7 @@ def test_a_run_can_be_given_the_publication_its_guide_names(adapter):
 
 
 def test_every_way_to_run_the_report_gives_a_cell_the_same_default_time():
+    """Nothing but the adapter names a default, so a [snapshot] timeout in the config applies to every way to run."""
     import inspect
 
     from flock.template_snapshot.snapshot_adapter import DEFAULT_CELL_TIMEOUT
@@ -127,7 +128,21 @@ def test_every_way_to_run_the_report_gives_a_cell_the_same_default_time():
     assert DEFAULT_CELL_TIMEOUT == 60
     assert SnapshotAdapter.execution_timeout == DEFAULT_CELL_TIMEOUT
     for function in (runner.execute, runner.refresh_exports):
-        assert inspect.signature(function).parameters['timeout'].default == DEFAULT_CELL_TIMEOUT
+        assert inspect.signature(function).parameters['timeout'].default is None
+
+
+def test_a_timeout_in_the_config_is_used_unless_the_command_line_gives_one(tmp_path):
+    from tests.test_snapshot_adapter import make_project
+
+    root = make_project(tmp_path / 'project')
+    config = root / 'config' / 'reports.toml'
+    config.write_text(config.read_text().replace('[snapshot]\n', '[snapshot]\ntimeout = 90\n'))
+    assert SnapshotAdapter(root).execution_timeout == 90
+    config.write_text(config.read_text().replace('timeout = 90\n', ''))
+    assert SnapshotAdapter(root).execution_timeout == 60  # none given: the adapter's default
+    config.write_text(config.read_text().replace('[snapshot]\n', '[snapshot]\ntimeout = 0\n'))
+    with pytest.raises(ValueError, match='timeout'):
+        SnapshotAdapter(root)
 
 
 def test_a_notebook_that_ended_without_writing_its_report_fails_the_run(tmp_path):
