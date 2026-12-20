@@ -51,7 +51,7 @@ from flock.config import (
     NOVI as DEFAULT_NOVI, NOVI_NETWORK_NAME as DEFAULT_NOVI_NETWORK_NAME,
     TIMEZONE as DEFAULT_TIMEZONE, SUPPLEMENTAL_AGENCY_DATA, SHARING_SNAPSHOT_DATE,
 )
-from flock.agreements import ROSTER as DEFAULT_ROSTER, SOURCES_FILE as ROSTER_SOURCES_FILE
+from flock.agreements import ALIASES_FILE as ROSTER_ALIASES_FILE, ROSTER as DEFAULT_ROSTER, SOURCES_FILE as ROSTER_SOURCES_FILE
 from flock.input_files import InputFiles
 
 # Study inputs and primary local-date window. Keep source roles explicit here.
@@ -180,7 +180,7 @@ if _git_setup_check.returncode and _git_setup_check.stdout.strip():
     display(Markdown(_git_setup_check.stdout))
 from flock.db import get_db, query
 from flock.report_display import ReportDisplay, report_markdown
-from flock.agreements import load_roster, crosswalk, identity
+from flock.agreements import load_roster, load_aliases, crosswalk, identity
 from flock.rigor import prepare, quality, manifest, reconciliation, event_details
 from flock.study import DETAIL_COLUMNS
 from flock.delivery import write_outputs
@@ -280,6 +280,8 @@ source_manifest = manifest(audit_db_con, AUDIT_SOURCES, provenance_files=FOIA_RE
 ICE_ROSTER_SOURCE = inputs.file(DEFAULT_ROSTER.relative_to(DEFAULT_DATA_DIR).as_posix())
 inputs.file((DEFAULT_ROSTER.parent / ROSTER_SOURCES_FILE).relative_to(DEFAULT_DATA_DIR).as_posix())  # load_roster also reads the roster's capture record
 ice_287g_roster, ice_287g_provenance = load_roster(ICE_ROSTER_SOURCE)
+ICE_ALIASES_SOURCE = inputs.file((DEFAULT_ROSTER.parent / ROSTER_ALIASES_FILE).relative_to(DEFAULT_DATA_DIR).as_posix())
+ice_287g_aliases = load_aliases(ICE_ALIASES_SOURCE)
 
 # %% [markdown] tags=["data-methods-guide", "data-methods-source", "report_internal"]
 # #### Institute for Justice Database of ALPR Abuse
@@ -1259,7 +1261,7 @@ ice_agency_names = query(
     'UNION SELECT DISTINCT org_name FROM network_september_typed', audit_db_con,
 ).org_name.tolist()
 ice_agency_names += sharing_snapshot.organization_name.tolist()
-ice_287g_crosswalk = crosswalk(ice_agency_names, ice_287g_roster)
+ice_287g_crosswalk = crosswalk(ice_agency_names, ice_287g_roster, ice_287g_aliases)
 ice_287g_review_candidates = ice_287g_crosswalk.loc[
     ice_287g_crosswalk.match_status.eq('Unmatched')
 ].sort_values('candidate_score', ascending=False)
