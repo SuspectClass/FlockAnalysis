@@ -15,6 +15,7 @@ from .snapshot_base import (
     SnapshotBase,
     check_report_ids,
     parse_snapshot_settings,
+    saved_selection,
 )
 from ..git_provenance import git_state as read_git_state, warn_if_unclean
 from ..project_root import find as find_project_root
@@ -41,11 +42,7 @@ DEFAULT_CELL_TIMEOUT = 60  # seconds a notebook cell may run; the slowest cell o
 class SnapshotAdapter(SnapshotBase):
     """Bind the shared runner to FlockData's report, inputs, and export contract."""
 
-    def __init__(self, root: Path, config="config/reports.toml", report=None, mode=None, *, read_defaults=True):
-        # `mode` is only here because the shared snapshot code records a selection of {report, mode} in each
-        # capture and passes it back; modes are retired (a variant is another report), so it must be None.
-        if mode is not None:
-            raise ValueError("Modes are retired: register a second report that sets the parameters")
+    def __init__(self, root: Path, config="config/reports.toml", report=None, *, read_defaults=True):
         self.root = root.resolve()
         # Where relative report paths (input_root = "../data") are measured from; the
         # checkout itself, unless this is a worktree of another (found from Git, or named by
@@ -71,7 +68,7 @@ class SnapshotAdapter(SnapshotBase):
                 raise ValueError(f"Unknown report: {report}")
         self.reports = reports
         self.sealed_inputs: dict[str, dict[str, str]] = {}  # label -> the inputs its sealed manifest recorded
-        self.selected_report, self.selected_mode = report, mode
+        self.selected_report = report
         # One run per report. The label's "default" is the shared snapshot code's name for a run.
         self.members = {
             f"{entry.id}/default": (entry, effective_parameters(self.root / entry.source, entry.id, entry.parameters)
@@ -97,7 +94,7 @@ class SnapshotAdapter(SnapshotBase):
         # A capture keeps the registry but no code, and the notebooks hold the parameters' defaults. So
         # verification expects only what the registry itself sets; each run's manifest and the executed
         # notebook record the full parameters it used.
-        return type(self)(saved_root, data["config"], read_defaults=False, **data["selection"])
+        return type(self)(saved_root, data["config"], read_defaults=False, **saved_selection(data))
 
     @property
     def base_dir(self):

@@ -79,8 +79,8 @@ def test_modes_a_reserved_name_and_a_mode_argument_are_refused(tmp_path):
         with pytest.raises(ValueError, match=message):
             SnapshotAdapter(root, "config/reports.toml")
     write_project(root)
-    with pytest.raises(ValueError, match="Modes are retired"):
-        SnapshotAdapter(root, "config/reports.toml", "demo", "commentary-on")
+    with pytest.raises(TypeError):
+        SnapshotAdapter(root, "config/reports.toml", "demo", "commentary-on")  # modes are retired
 
 
 def test_a_saved_registry_is_verified_without_the_notebook(tmp_path):
