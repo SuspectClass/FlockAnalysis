@@ -25,3 +25,8 @@ template's `docs/FEATURES.md`, section 8, for the file list and update procedure
 ## Local changes
 
 Each edit FlockData makes to a copied file, with the file and the reason, so the next copy keeps it.
+
+- `flock/template_snapshot/baseline_runner.py` and `snapshot_base.py`, `baselines`: `verify` takes `complete`, and an
+  existing capture is held to the exports its manifest records (`exports_to_check`), not to the exports the code
+  requires now. Only `capture` and `accept` pass `complete=True`. In the template a new required export makes
+  `repeat`, `compare` and `verify` fail on the accepted capture, so the comparison cannot be made.

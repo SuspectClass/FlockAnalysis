@@ -309,7 +309,7 @@ def test_manifest_path_traversal_is_rejected(tmp_path, monkeypatch):
         comparison_policy=adapter.comparison_policy,
         required_exports_for_run=lambda label: (),
     ))
-    monkeypatch.setattr(BaselineRunner, "verify", lambda self, path: {"verified": True})
+    monkeypatch.setattr(BaselineRunner, "verify", lambda self, path, **_: {"verified": True})
 
     with pytest.raises(ValueError, match="safe relative path"):
         adapter.verify(capture)
@@ -332,7 +332,7 @@ def test_manifest_with_unexecuted_code_cell_is_rejected(tmp_path, monkeypatch):
         comparison_policy=adapter.comparison_policy,
         required_exports_for_run=lambda label: (),
     ))
-    monkeypatch.setattr(BaselineRunner, "verify", lambda self, path: {"verified": True})
+    monkeypatch.setattr(BaselineRunner, "verify", lambda self, path, **_: {"verified": True})
 
     with pytest.raises(ValueError, match="unexecuted cells"):
         adapter.verify(capture)
@@ -427,3 +427,25 @@ def test_the_snapshot_directory_must_be_a_relative_path(tmp_path, value):
     config.write_text(config.read_text().replace("[snapshot]\n", f"[snapshot]\ndirectory = {value}\n"))
     with pytest.raises(ValueError, match="directory"):
         SnapshotAdapter(root)
+
+
+def test_an_existing_capture_lacking_an_export_required_since_is_still_verified(tmp_path, monkeypatch):
+    adapter = SnapshotAdapter(make_project(tmp_path / "project"))
+    table = b"a\tb\n1\t2\n"
+    capture = manifest_for(adapter, runs={"test-report/default": {
+        "executed_notebooks": [],
+        "artifact_sha256": {"exports/old.tsv": hashlib.sha256(table).hexdigest()},
+    }})
+    exports = capture / "test-report" / "default" / "exports"
+    exports.mkdir(parents=True)
+    (exports / "old.tsv").write_bytes(table)
+    monkeypatch.setattr(adapter, "saved_adapter", lambda root, data: SimpleNamespace(
+        comparison_policy=adapter.comparison_policy,
+        required_exports_for_run=lambda label: ("old.tsv", "new.tsv"),  # new.tsv has been required since
+        _artifact_value=lambda path: None,
+    ))
+    monkeypatch.setattr(BaselineRunner, "verify", lambda self, path, **_: {"verified": True})
+
+    adapter.verify(capture)  # an existing capture is held to what it recorded
+    with pytest.raises(ValueError, match="Required artifact is missing or empty: new.tsv"):
+        adapter.verify(capture, complete=True)  # a capture being made or accepted is held to the code's list
