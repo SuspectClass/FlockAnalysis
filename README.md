@@ -217,7 +217,9 @@ version and hash. A rollback restores an earlier publication from the location's
 new versions, never by rewriting history, and changes nothing if a needed version is gone. `publications pull`
 checks every file against the publication before writing any of them, into a new or empty folder.
 
-**Google Drive.** A location whose `url` is `gdrive:<folder id>` (or a `drive.google.com/.../folders/<id>`
+### Google Drive
+
+A location whose `url` is `gdrive:<folder id>` (or a `drive.google.com/.../folders/<id>`
 link) works like a local folder for every `poe publications` command.
 Put it in `config/reports.local.toml` so the folder id stays out of the repository. Once, with
 `poetry install --with storage`, save your own OAuth client (type "Desktop app") as
@@ -229,6 +231,19 @@ Drive revision; unchanged files are not uploaded again, and every version is mar
 otherwise expires old revisions after about 30 days; `--no-pin` leaves that to Drive). A Google Docs file
 in the folder is listed but cannot be read or replaced; Drive can hold two items with one name in a
 folder, and that is an error here.
+
+To make the OAuth client (Google renames these pages from time to time, and there is no API for the last steps):
+
+1. In [Google Cloud Console](https://console.cloud.google.com/), create or choose a project.
+2. Enable the **Google Drive API** for it (APIs & Services, Library).
+3. Set up the **OAuth consent screen** (External, or Internal on a Workspace account) and add yourself as a test
+   user. While the app is in Testing, Google warns that it is unverified and the sign-in expires after 7 days; run
+   `gdrive-login` again.
+4. Credentials, Create credentials, **OAuth client ID**, application type **Desktop app**; download the JSON and save
+   it at `~/.config/FlockData/google_client.json`.
+5. `poetry run poe gdrive-login --write` opens a browser to approve access.
+
+The commands print these steps when the client or the libraries are missing.
 
 **Input data.** `poe data push` publishes the input files a run read (the files its manifest names, at the same
 relative paths under `../data`; `--from` names another run's exports folder, the default is the report's own) to a location, and `poe data pull` fetches them
