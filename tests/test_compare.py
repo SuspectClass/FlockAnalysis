@@ -10,7 +10,7 @@ import pytest
 from flock.compare import CompareError, compare_exports, compare_provenance, latest_run_exports, main, report
 from flock.run_manifest import write_manifest
 from flock.template_snapshot.snapshot_adapter import SnapshotAdapter
-from tests.test_seal import CONFIG
+from tests.test_seal import write_project
 
 CORE_XML = '<cp:coreProperties xmlns:dcterms="http://purl.org/dc/terms/" xmlns:cp="x"><dcterms:created>{}</dcterms:created></cp:coreProperties>'
 
@@ -131,7 +131,6 @@ def test_the_command_exits_zero_when_identical_and_one_when_not(tmp_path, capsys
     two = make_folder(tmp_path / "two", run_id="r2")
     other = make_folder(tmp_path / "other", {"report.md": "changed", "tables/a.tsv": "a\tb\n1\t2\n"})
     monkeypatch.setattr("flock.compare.SnapshotAdapter", lambda *a, **k: _demo_adapter(tmp_path))
-    monkeypatch.setattr("flock.compare.mode_label", lambda adapter, commentary: "demo/commentary-on")
     assert main([str(one), str(two)]) == 0
     assert capsys.readouterr().out.rstrip().endswith("Result:               identical")
     assert main([str(one), str(other), "--review", str(tmp_path / "review.html")]) == 1
@@ -143,9 +142,15 @@ def test_the_command_exits_zero_when_identical_and_one_when_not(tmp_path, capsys
 
 def _demo_adapter(tmp_path):
     root = tmp_path / "code-for-main"
-    (root / "config").mkdir(parents=True, exist_ok=True)
-    (root / "config" / "reports.toml").write_text(CONFIG)
+    write_project(root)
     return SnapshotAdapter(root, "config/reports.toml", "demo")
+
+
+def test_runs_of_different_reports_are_not_compared(tmp_path, adapter):
+    one = make_folder(tmp_path / "one")
+    other = make_folder(tmp_path / "other", report_id="demo-plain")
+    with pytest.raises(CompareError, match="different reports"):
+        compare_exports(one, other, adapter=adapter)
 
 
 def test_the_manifest_is_valid_json_after_wrapping(tmp_path, adapter):

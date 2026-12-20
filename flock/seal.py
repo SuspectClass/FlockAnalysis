@@ -93,8 +93,8 @@ def new_run_id() -> str:
 
 
 def output_folder(adapter: SnapshotAdapter) -> Path:
-    """The report's own exports folder (its OUTPUT_DIR, measured from the project root)."""
-    return Path(adapter.anchor / adapter.reports[0].parameters["OUTPUT_DIR"]).resolve()
+    """The report's own exports folder (its `output_dir`, measured from the project root)."""
+    return Path(adapter.anchor / adapter.reports[0].output_dir).resolve()
 
 
 def require_locked_environment(root: Path) -> bool | None:

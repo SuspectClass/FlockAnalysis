@@ -4,24 +4,28 @@ source = "novi_flock_data_analysis.py"
 slug = "Novi_Flock_Analysis"
 title = "Flock Data Analysis"
 input_root = "../data"
+output_dir = "../exports/novi-analysis"
+inputs = [
+    "novi/**/*",
+    "supplemental_agency_data.csv",
+]
+
+# A variant of a report is another report that shares the notebook and lists only the parameters that differ from the
+# notebook's own defaults (its `parameters` cell). The run supplies INPUT_DIR, OUTPUT_DIR and TEMPLATE_NOTEBOOK_PATH.
+[[reports]]
+id = "novi-just-the-facts"
+source = "novi_flock_data_analysis.py"
+slug = "Novi_Flock_Analysis"
+title = "Flock Data Analysis"
+input_root = "../data"
+output_dir = "../exports/novi-just-the-facts"
 inputs = [
     "novi/**/*",
     "supplemental_agency_data.csv",
 ]
 
 [reports.parameters]
-INCLUDE_COMMENTARY = true
-REPRODUCE_PUBLICATION = ""   # what the guide tells readers to reproduce; set for each run (see guide_location in README)
-INPUT_DIR = "../data"
-OUTPUT_DIR = "../exports/novi-analysis"
-
-[reports.modes.commentary-on]
-parameters = { INCLUDE_COMMENTARY = true }
-environment = { FLOCK_INCLUDE_COMMENTARY = "true" }
-
-[reports.modes.commentary-off]
-parameters = { INCLUDE_COMMENTARY = false }
-environment = { FLOCK_INCLUDE_COMMENTARY = "false" }
+INCLUDE_COMMENTARY = false
 
 [snapshot]
 png = "pixels"
@@ -35,20 +39,19 @@ keep_newest = 5
 # root (like ../data). Put personal locations, such as a Google Drive folder id, in
 # config/reports.local.toml, which is not tracked.
 #
-# A run makes one version of the report (commentary on or off), so each version publishes to
-# its own location: `poe execute` then `poe publications push --to official`, and
-# `poe execute --commentary off` then `poe publications push --to official-plain`.
+# Each report publishes to its own location: `poe execute` then `poe publications push --to official-novi-analysis`, and
+# `poe execute --report novi-just-the-facts` then `poe publications push --report novi-just-the-facts --to official-novi-just-the-facts`.
 [storage]
 # data_default = "source-data"   # where `poe data push` and `poe data pull` go; define it under [locations]
-default = "official"
+default = "official-novi-analysis"
 
-[locations.official]
-url = "../published/official"   # one folder, updated in place, with version history
+[locations.official-novi-analysis]
+url = "../published/official-novi-analysis"   # one folder, updated in place, with version history
 mode = "update"
 # data = "source-data"          # where the input data of these runs is published (see `poe data`)
 
-[locations.official-plain]
-url = "../published/official-plain"
+[locations.official-novi-just-the-facts]
+url = "../published/official-novi-just-the-facts"
 mode = "update"
 
 [locations.releases]

@@ -1,4 +1,4 @@
-"""Sealing a mode's exports writes the run manifest the template defines."""
+"""Sealing a report's exports writes the run manifest the template defines."""
 
 import json
 import subprocess
@@ -18,19 +18,35 @@ slug = "Demo"
 title = "Demo"
 input_root = "../data"
 inputs = ["*.csv"]
+output_dir = "../exports/demo"
+
+[[reports]]
+id = "demo-plain"
+source = "demo.py"
+slug = "Demo"
+title = "Demo"
+input_root = "../data"
+inputs = ["*.csv"]
+output_dir = "../exports/demo-plain"
 
 [reports.parameters]
-INCLUDE_COMMENTARY = true
-INPUT_DIR = "../data"
-OUTPUT_DIR = "../exports/demo"
-
-[reports.modes.commentary-on]
-parameters = { INCLUDE_COMMENTARY = true }
-
-[reports.modes.commentary-off]
-parameters = { INCLUDE_COMMENTARY = false }
+INCLUDE_COMMENTARY = false
 """
-ON, OFF = "demo/commentary-on", "demo/commentary-off"
+NOTEBOOK = """# %% tags=["parameters"]
+INCLUDE_COMMENTARY = True
+REPRODUCE_PUBLICATION = ''
+INPUT_DIR = '../data'
+OUTPUT_DIR = '../exports/demo'
+TEMPLATE_NOTEBOOK_PATH = ''
+"""
+ON, OFF = "demo/default", "demo-plain/default"  # the report with the notebook's defaults, and the one that changes one
+
+
+def write_project(root, config=CONFIG):
+    """The config (two reports sharing one notebook) and the notebook whose parameters cell holds the defaults."""
+    (root / "config").mkdir(parents=True, exist_ok=True)
+    (root / "config" / "reports.toml").write_text(config)
+    (root / "demo.py").write_text(NOTEBOOK)
 
 
 @pytest.fixture(autouse=True)
@@ -43,8 +59,7 @@ def environment_matches_the_lock(monkeypatch):
 def project(tmp_path):
     """A project (code/), its data/, and the exports a run of the demo report left."""
     root = tmp_path / "code"
-    (root / "config").mkdir(parents=True)
-    (root / "config" / "reports.toml").write_text(CONFIG)
+    write_project(root)
     (root / "poetry.lock").write_text('[[package]]\nname = "demo"\nversion = "1.0"\n')
     (tmp_path / "data").mkdir()
     (tmp_path / "data" / "a.csv").write_text("x\n1\n")
@@ -53,7 +68,7 @@ def project(tmp_path):
     (out / "report.md").write_text("hello")
     (out / "sub" / "t.tsv").write_text("t")
     (out / ".DS_Store").write_text("junk")
-    adapter = SnapshotAdapter(root, "config/reports.toml", "demo")
+    adapter = SnapshotAdapter(root, "config/reports.toml")
     adapter.skip_git = True
     return adapter, out
 
@@ -83,19 +98,20 @@ def test_a_folder_that_matches_its_manifest_has_no_problems_and_each_difference_
     assert check_folder(out) == ["manifest.json is missing"]
 
 
-def test_the_settings_are_the_modes_own(project):
+def test_the_settings_are_the_reports_own(project):
     adapter, out = project
     seal_exports(adapter, ON, out)
-    assert read_manifest(out)["parameters"] == {"INCLUDE_COMMENTARY": True}
+    assert read_manifest(out)["parameters"] == {"INCLUDE_COMMENTARY": True, "REPRODUCE_PUBLICATION": ""}
     seal_exports(adapter, OFF, out)
-    assert read_manifest(out)["parameters"] == {"INCLUDE_COMMENTARY": False}  # not the paths, only the settings
+    assert read_manifest(out)["parameters"] == {"INCLUDE_COMMENTARY": False, "REPRODUCE_PUBLICATION": ""}  # not the paths
 
 
-def test_the_adapter_seals_when_a_mode_finishes(project):
+def test_the_adapter_seals_when_a_report_finishes(project):
     adapter, out = project
     adapter.finalize_exports(OFF, out)
     manifest = read_manifest(out)
-    assert manifest["parameters"] == {"INCLUDE_COMMENTARY": False} and manifest["report_id"] == "demo"
+    assert manifest["parameters"] == {"INCLUDE_COMMENTARY": False, "REPRODUCE_PUBLICATION": ""}
+    assert manifest["report_id"] == "demo-plain"
 
 
 def test_resealing_ignores_the_old_manifest(project):
@@ -141,7 +157,7 @@ def test_the_git_state_is_the_one_the_run_started_from(project):
     assert read_manifest(out)["git"]["clean"] is True  # the manifest keeps the state it started from
 
 
-def test_an_unclean_tree_is_warned_about_once_however_many_modes_seal(project, capsys):
+def test_an_unclean_tree_is_warned_about_once_however_many_reports_seal(project, capsys):
     adapter, out = project
     commit_everything(adapter.root)
     (adapter.root / "untracked.txt").write_text("x")
@@ -165,8 +181,7 @@ def test_inputs_come_from_the_directory_the_run_read(project, tmp_path):
 def test_a_worktree_seals_with_the_shared_project_roots_data(project, tmp_path, monkeypatch):
     main_adapter, out = project
     worktree = tmp_path / "elsewhere" / "worktree"
-    (worktree / "config").mkdir(parents=True)
-    (worktree / "config" / "reports.toml").write_text(CONFIG)
+    write_project(worktree)
     monkeypatch.setenv("NOTEBOOK_PROJECT_ROOT", str(main_adapter.root))
     adapter = SnapshotAdapter(worktree, "config/reports.toml", "demo")
     adapter.skip_git = True

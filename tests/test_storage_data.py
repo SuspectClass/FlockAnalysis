@@ -9,6 +9,7 @@ from flock.storage.data import DATA_PUBLICATION, plan_data, publish_data, pull_d
 from flock.storage.data_cli import main
 from flock.storage.base import sha256_hex
 from flock.storage.publication import PublishError
+from tests.test_seal import write_project
 from tests.test_storage_cli import CONFIG
 
 DATA_CONFIG = CONFIG.replace('[storage]\ndefault = "official"', '[storage]\ndefault = "official"\ndata_default = "source-data"') + """
@@ -21,8 +22,7 @@ mode = "update"
 @pytest.fixture
 def project(tmp_path):
     code = tmp_path / "code"
-    (code / "config").mkdir(parents=True)
-    (code / "config" / "reports.toml").write_text(DATA_CONFIG)
+    write_project(code, DATA_CONFIG)
     data = tmp_path / "data"
     data.mkdir()
     (data / "a.csv").write_text("a,1\n")

@@ -20,9 +20,7 @@ slug = "Demo"
 title = "Demo"
 input_root = "../data"
 inputs = ["*.csv"]
-
-[reports.parameters]
-OUTPUT_DIR = "../exports/demo"
+output_dir = "../exports/demo"
 
 [storage]
 default = "official"
@@ -59,6 +57,14 @@ def test_push_to_the_default_location_then_pull_it_back(project, capsys, tmp_pat
     assert "every file matched its published hash" in capsys.readouterr().out
     assert (tmp_path / "pulled" / REPORT).read_bytes() == (tmp_path / "exports" / "demo" / REPORT).read_bytes()
     assert run(project, "verify") == 0
+
+
+def test_a_run_of_another_report_is_not_published_as_this_one(project, capsys, tmp_path):
+    other = make_folder(tmp_path / "other-run", manifest_extra={"report_id": "novi-just-the-facts"})
+    assert run(project, "push", "--from", str(other)) == 1
+    err = capsys.readouterr().err
+    assert "made by the report 'novi-just-the-facts', not 'demo'" in err and "--report" in err
+    assert not (tmp_path / "published" / "official").exists()  # nothing was written
 
 
 def test_push_without_a_folder_uses_the_exports_if_sealed_else_the_newest_run(project, capsys, tmp_path):

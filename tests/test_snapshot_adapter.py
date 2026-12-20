@@ -27,14 +27,7 @@ slug = "Test_Report"
 title = "Test Report"
 input_root = "../data"
 inputs = """ + json.dumps(list(input_patterns)) + """
-
-[reports.parameters]
-INCLUDE_COMMENTARY = true
-INPUT_DIR = "../data"
-OUTPUT_DIR = "../exports/test-report"
-
-[reports.modes.commentary-on.parameters]
-INCLUDE_COMMENTARY = true
+output_dir = "../exports/test-report"
 
 [snapshot]
 png = "pixels"
@@ -46,7 +39,8 @@ keep_newest = 3
 """,
         encoding="utf-8",
     )
-    (root / "novi_flock_data_analysis.py").write_text("# notebook source\n", encoding="utf-8")
+    (root / "novi_flock_data_analysis.py").write_text(
+        "# %% tags=[\"parameters\"]\nINCLUDE_COMMENTARY = True\nINPUT_DIR = '../data'\nOUTPUT_DIR = ''\nTEMPLATE_NOTEBOOK_PATH = ''\n", encoding="utf-8")
     (root / "pyproject.toml").write_text("[tool.poetry]\n", encoding="utf-8")
     (root / "poetry.lock").write_text("", encoding="utf-8")
     (root / "jupytext.toml").write_text("", encoding="utf-8")
@@ -102,7 +96,7 @@ def test_capture_uses_the_project_and_keeps_kernel_and_outputs_in_scratch(tmp_pa
     assert adapter.cleanup_enabled is True
     assert adapter.cleanup_keep == 3
     assert [path.name for path in adapter.source_inputs] == ["records.csv"]
-    assert adapter.run_modes["test-report/commentary-on"]["parameters"] == {
+    assert adapter.run_modes["test-report/default"]["parameters"] == {
         "INCLUDE_COMMENTARY": True,
     }
 
@@ -116,7 +110,7 @@ def test_capture_uses_the_project_and_keeps_kernel_and_outputs_in_scratch(tmp_pa
     environment = adapter.execution_environment(mirror)
     assert environment["JUPYTER_PATH"] == str(snapshot / "jupyter")
     assert set(environment) == {"JUPYTER_PATH"}
-    parameters = adapter.notebook_parameters("test-report/commentary-on", Path("/tmp/run.ipynb"), mirror)
+    parameters = adapter.notebook_parameters("test-report/default", Path("/tmp/run.ipynb"), mirror)
     assert parameters["INPUT_DIR"] == str((root / "../data").resolve())
     assert parameters["OUTPUT_DIR"] == str(adapter.exports_directory(mirror))
     assert (snapshot / "project/config/reports.toml").is_file()
@@ -182,7 +176,7 @@ def test_project_root_override_lets_a_worktree_use_the_main_checkouts_data(tmp_p
         "data/novi/nested/records.csv"]
     assert adapter.kernel_environment["NOTEBOOK_PROJECT_ROOT"] == str((main / "code").resolve())
     mirror = adapter.make_mirror(tmp_path / "work")
-    parameters = adapter.notebook_parameters("test-report/commentary-on", Path("/tmp/run.ipynb"), mirror)
+    parameters = adapter.notebook_parameters("test-report/default", Path("/tmp/run.ipynb"), mirror)
     assert parameters["INPUT_DIR"] == str((main / "data").resolve())
 
     snapshot = tmp_path / "capture"
@@ -199,7 +193,7 @@ def test_an_input_directory_can_replace_the_configured_one(tmp_path, monkeypatch
     adapter.configure_input_dir(other)
     assert adapter.data_dir == other.resolve()
     assert [p.name for p in adapter.source_inputs] == ["records.csv"]
-    parameters = adapter.notebook_parameters("test-report/commentary-on", Path("run.ipynb"), tmp_path / "mirror")
+    parameters = adapter.notebook_parameters("test-report/default", Path("run.ipynb"), tmp_path / "mirror")
     assert parameters["INPUT_DIR"] == str(other.resolve())
     adapter.execution_timeout = 45
     assert adapter.execution_options(tmp_path)["execution_timeout"] == 45
@@ -331,11 +325,11 @@ def test_manifest_with_unexecuted_code_cell_is_rejected(tmp_path, monkeypatch):
         "cell_type": "code", "source": "print('unfinished')", "execution_count": None,
     }]})
     relative = "notebooks/report.ipynb"
-    capture = manifest_for(adapter, runs={"test-report/commentary-on": {
+    capture = manifest_for(adapter, runs={"test-report/default": {
         "executed_notebooks": [relative],
         "artifact_sha256": {relative: hashlib.sha256(notebook.encode()).hexdigest()},
     }})
-    run = capture / "test-report" / "commentary-on" / "notebooks"
+    run = capture / "test-report" / "default" / "notebooks"
     run.mkdir(parents=True)
     (run / "report.ipynb").write_text(notebook, encoding="utf-8")
     monkeypatch.setattr(adapter, "saved_adapter", lambda root, data: SimpleNamespace(
@@ -377,7 +371,7 @@ def test_comparator_detects_changed_report_output(tmp_path):
     adapter = SnapshotAdapter(make_project(tmp_path / "project"))
     baseline = tmp_path / "baseline"
     candidate = tmp_path / "candidate"
-    mode = "test-report/commentary-on"
+    mode = "test-report/default"
     for capture in (baseline, candidate):
         (capture / mode / "exports").mkdir(parents=True)
         (capture / "manifest.json").write_text(json.dumps({"runs": {mode: {}}}), encoding="utf-8")

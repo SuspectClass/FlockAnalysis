@@ -1,13 +1,13 @@
 """`poe publications`: publish a sealed export folder, fetch one back, and look after a location.
 
     poe publications push                          # the default location, from the report's exports
-    poe publications push --to official           # a named location (see config/reports.toml)
-    poe publications pull --from official --to ../pulled/novi-analysis
-    poe publications list --at official            # its publications, newest first (also the default)
+    poe publications push --to official-novi-analysis           # a named location (see config/reports.toml)
+    poe publications pull --from official-novi-analysis --to ../pulled/novi-analysis
+    poe publications list --at official-novi-analysis            # its publications, newest first (also the default)
     poe publications snapshots --at releases       # the snapshot folders of a "new" location, newest first
-    poe publications verify --at official          # check it against its publication.json (and note extra files)
+    poe publications verify --at official-novi-analysis          # check it against its publication.json (and note extra files)
     poe publications verify --at releases --snapshot novi-analysis-20261205T170205Z
-    poe publications rollback v2 --at official     # a version from `list`, or the start of its date and time
+    poe publications rollback v2 --at official-novi-analysis     # a version from `list`, or the start of its date and time
 """
 
 from __future__ import annotations
@@ -48,13 +48,13 @@ def git_remote(code_dir: Path) -> str | None:
 
 
 def report_settings(config: Path, report: str | None) -> tuple[str, str]:
-    """The report id and its OUTPUT_DIR from the config."""
+    """The report id and its `output_dir` from the config."""
     with config.open("rb") as stream:
         reports = tomllib.load(stream).get("reports", [])
     chosen = [entry for entry in reports if report in (None, entry["id"])]
     if not chosen:
         raise StorageError(f"Unknown report: {report}")
-    return chosen[0]["id"], chosen[0]["parameters"]["OUTPUT_DIR"]
+    return chosen[0]["id"], chosen[0]["output_dir"]
 
 
 def default_source(exports: Path) -> Path:
@@ -77,7 +77,7 @@ def parser() -> argparse.ArgumentParser:
     commands = root.add_subparsers(dest="command")
     push = commands.add_parser("push", help="Publish the sealed exports folder to a location")
     push.add_argument("--from", dest="source", type=Path,
-                      help="Sealed export folder (default: the report's OUTPUT_DIR if sealed, else the newest run)")
+                      help="Sealed export folder (default: the report's output_dir if sealed, else the newest run)")
     push.add_argument("--to", help="Location name, or a folder (default: [storage] default)")
     push.add_argument("--allow-dirty", action="store_true", help="Publish a run made from an unclean Git tree")
     push.add_argument("--strict", action="store_true", help="Refuse if the folder holds files its manifest does not list")
@@ -198,6 +198,10 @@ def reserved_for(source: Path, location: Location, config: Path, project_root: P
 
 def run_push(args, location, locations, project_root, report_id, output_dir, code_dir, config) -> int:
     source = args.source or default_source(project_root / output_dir)
+    made_by = (read_manifest(source) or {}).get("report_id")
+    if made_by not in (None, report_id):  # e.g. the newest run is another report's: refuse rather than publish it as this one
+        raise PublishError(f"{source} was made by the report {made_by!r}, not {report_id!r}; "
+                           f"name the report with --report, or the run's exports with --from")
     plan_folder(source, allow_dirty=args.allow_dirty, strict=args.strict)  # refuse before creating anything
     found = published_data(location, locations, project_root, report_id)  # refuses before anything is written
     data = data_pointer(*found) if found else None

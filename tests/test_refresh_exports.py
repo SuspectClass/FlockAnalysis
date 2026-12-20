@@ -66,7 +66,7 @@ def earlier_sealed_exports(folder):
 def test_refresh_replaces_the_earlier_exports_and_seals_them(fake_run):
     earlier_sealed_exports(fake_run.exports)
     (fake_run.exports / 'mine.txt').write_text('written by something else')
-    runner.refresh_exports(input_dir=fake_run.inputs, commentary=False)
+    runner.refresh_exports(input_dir=fake_run.inputs, report_id='novi-just-the-facts')
     assert (fake_run.exports / 'Novi_Flock_Analysis.md').read_text() == 'new report'
     assert not (fake_run.exports / 'stale.tsv').exists()  # listed by the earlier manifest, not produced now
     manifest = json.loads((fake_run.exports / 'manifest.json').read_text())

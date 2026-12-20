@@ -5,7 +5,7 @@
 
 Both arguments are sealed exports folders: one a `poe publications pull` fetched, the other a run's own
 (`poe execute-isolated` leaves one under `exports/` in its run folder). A snapshot compares
-captures, and a sealed folder is one mode's exports, so each is wrapped as a one-mode capture (a
+captures, and a sealed folder is one report's exports, so each is wrapped as a one-report capture (a
 copy, in a temporary folder) and compared with the same engine: Word and PowerPoint packages by
 content (their creation times ignored), TSV files without regard to row order, images by pixels, and
 the sealed `manifest.json` by what was asked of the run.
@@ -29,7 +29,6 @@ from typing import Any
 from . import labels
 from .config import BASE_DIR, CODE_DIR
 from .run_manifest import MANIFEST_FILE, read_manifest
-from .runner import REPORT_ID, mode_label
 from .template_snapshot.baseline_runner import BaselineRunner
 from .template_snapshot.snapshot_adapter import SnapshotAdapter
 
@@ -74,7 +73,7 @@ def latest_run_exports(runs: Path = DEFAULT_RUNS) -> Path:
 
 
 def wrap_as_capture(folder: Path, destination: Path, label: str) -> Path:
-    """Copy a sealed folder into `destination` as a one-mode capture, which is what the engine reads."""
+    """Copy a sealed folder into `destination` as a one-report capture, which is what the engine reads."""
     shutil.copytree(folder, destination / label / "exports",
                     ignore=shutil.ignore_patterns(*NOT_COMPARED, "failed-run"))
     (destination / MANIFEST_FILE).write_text(json.dumps({"runs": {label: {"exports_directory": "exports"}}}))
@@ -117,8 +116,11 @@ def compare_exports(baseline: Path, candidate: Path, *, adapter: SnapshotAdapter
     """Compare two sealed exports folders; write an HTML review of any differences to `review`."""
     baseline, candidate = baseline.expanduser().resolve(), candidate.expanduser().resolve()
     manifest_a, manifest_b = sealed_manifest(baseline), sealed_manifest(candidate)
-    adapter = adapter or SnapshotAdapter(CODE_DIR, report=REPORT_ID)
-    label = mode_label(adapter, bool(manifest_a["parameters"].get("INCLUDE_COMMENTARY")))
+    report_id = manifest_a["report_id"]  # the report the baseline was made by; the run's own record, not a guess
+    adapter = adapter or SnapshotAdapter(CODE_DIR, report=report_id)
+    label = f"{report_id}/default"
+    if manifest_b["report_id"] != report_id:
+        raise CompareError(f"These are different reports: {baseline} is {report_id}, {candidate} is {manifest_b['report_id']}")
     with tempfile.TemporaryDirectory(prefix="flock-compare-") as scratch:
         wrapped_a = wrap_as_capture(baseline, Path(scratch) / "baseline", label)
         wrapped_b = wrap_as_capture(candidate, Path(scratch) / "candidate", label)

@@ -1,6 +1,6 @@
 # Novi analysis outputs
 
-The notebook is the report source. Run it with `INCLUDE_COMMENTARY` on or off to choose the narrative mode. The notebook also builds the Council presentation from that run's calculated values and generated figures. Save the completed notebook and run `poetry run poe export` to write `Novi_Flock_Analysis.md` from the rendered notebook and create `Novi_Flock_Analysis.docx` from that Markdown. The Markdown is the reader-facing report source for both report formats; the DOCX is a review copy. Export validates the presentation as part of the complete artifact bundle but does not rebuild it.
+The notebook is the report source. Run the `novi-analysis` report for the narrative version or `novi-just-the-facts` for the data-only version (`INCLUDE_COMMENTARY` off). The notebook also builds the Council presentation from that run's calculated values and generated figures. Save the completed notebook and run `poetry run poe export` to write `Novi_Flock_Analysis.md` from the rendered notebook and create `Novi_Flock_Analysis.docx` from that Markdown. The Markdown is the reader-facing report source for both report formats; the DOCX is a review copy. Export validates the presentation as part of the complete artifact bundle but does not rebuild it.
 
 ## The two useful outputs
 
