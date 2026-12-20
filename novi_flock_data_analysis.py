@@ -2882,8 +2882,6 @@ logger.info('Two-page HTML flyer written to %s and %s', FLYER_HTML_PATH, FLYER_C
 # Export the presentation headings and speaker remarks as a quick reference.
 
 # %% tags=["report_internal"]
-PRESENTATION_CHEAT_SHEET_MARGIN = '0.45in'
-PRESENTATION_CHEAT_SHEET_FONT_SIZE = '10pt'
 PRESENTATION_CHEAT_SHEET_MARKDOWN_PATH = OUTPUT_ROOT / 'Novi_Flock_Presentation_Cheat_Sheet.md'
 PRESENTATION_CHEAT_SHEET_DOCX_PATH = OUTPUT_ROOT / 'Novi_Flock_Presentation_Cheat_Sheet.docx'
 
@@ -2910,8 +2908,6 @@ write_markdown_docx(
     PRESENTATION_CHEAT_SHEET_MARKDOWN_PATH,
     PRESENTATION_CHEAT_SHEET_DOCX_PATH,
     resource_path=OUTPUT_ROOT,
-    margin=PRESENTATION_CHEAT_SHEET_MARGIN,
-    font_size=PRESENTATION_CHEAT_SHEET_FONT_SIZE,
 )
 logger.info(
     'Presentation cheat sheet written to %s and %s',
