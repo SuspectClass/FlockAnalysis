@@ -36,7 +36,7 @@ EXPORTED_TABLES = (
     'source_manifest', 'audit_quality', 'cross_log_reconciliation',
     'reconciliation_field_differences', 'network_file_overlap', 'outside_agencies',
     'outside_reasons', 'search_types', 'immigration_agencies', 'immigration_categories',
-    'federal_name_matches', 'novi_documentation', 'novi_user_summary', 'event_quality',
+    'federal_name_matches', 'novi_documentation', 'event_quality',
     'event_types', 'share_actors', 'sharing_snapshot', 'snapshot_directions',
     'ice_287g_provenance', 'ice_287g_crosswalk', 'ice_287g_sharing_detail',
     'ice_287g_sharing_summary', 'ice_287g_search_summary', 'ice_287g_search_agencies',

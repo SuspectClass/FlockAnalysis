@@ -1755,11 +1755,6 @@ novi_documentation = query('''SELECT case_status,
       count(*) AS rows FROM novi_searches
       GROUP BY 1,2 ORDER BY 1,2''', audit_db_con)
 
-novi_user_summary = query('''SELECT name,count(*) AS rows,
-      count(*) FILTER(WHERE case_status='Blank') AS blank_case_rows,
-      count(*) FILTER(WHERE contains(lower(reason),'immigration')) AS immigration_reason_rows
-      FROM organization_audit_typed WHERE agency_group='Local' GROUP BY name ORDER BY rows DESC,name''', audit_db_con)
-
 event_types = query('''SELECT entity_type,event_type,count(*) AS rows FROM events
       GROUP BY 1,2 ORDER BY rows DESC,entity_type,event_type''', audit_db_con)
 
@@ -2499,7 +2494,6 @@ export_tables = {
     'immigration_categories': immigration_categories,
     'federal_name_matches': federal_name_matches,
     'novi_documentation': novi_documentation,
-    'novi_user_summary': novi_user_summary,
     'event_quality': event_quality,
     'event_types': event_types,
     'share_actors': share_actors,
