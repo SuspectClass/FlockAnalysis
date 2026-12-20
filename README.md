@@ -367,6 +367,10 @@ Without `guide_location` the section is left out, and `poe reproduce` rebuilds t
 value, not from the setting. The line names the script by the tag `reproduce-v1`, so the guide's text does not change
 when the code does.
 
+When `scripts/bootstrap.sh` or `scripts/bootstrap.py` changes, a reader of the guide gets the change only through a
+new tag: make the next one (`reproduce-v2`), point `GUIDE_REPRODUCE_REF` in the notebook at it, and never move a tag a
+published guide uses. Readers of older guides keep the script their guide named.
+
 On Google Drive a file's address exists only once the file does, so reserve it once, before the first run:
 
 ```bash
