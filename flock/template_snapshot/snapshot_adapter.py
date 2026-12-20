@@ -30,7 +30,6 @@ class Report:
     slug: str
     title: str
     input_root: str
-    inputs: tuple[str, ...]
     output_dir: str  # the report's own exports folder, measured from the project root
     parameters: dict  # only what differs from the notebook's defaults (see report_parameters)
     required_artifacts: tuple[str, ...] = SEALED_ARTIFACTS  # a capture's exports are sealed by their run
@@ -71,6 +70,7 @@ class SnapshotAdapter(SnapshotBase):
             if not reports:
                 raise ValueError(f"Unknown report: {report}")
         self.reports = reports
+        self.sealed_inputs: dict[str, dict[str, str]] = {}  # label -> the inputs its sealed manifest recorded
         self.selected_report, self.selected_mode = report, mode
         # One run per report. The label's "default" is the shared snapshot code's name for a run.
         self.members = {
@@ -80,6 +80,9 @@ class SnapshotAdapter(SnapshotBase):
 
     @staticmethod
     def read_report(entry):
+        if "inputs" in entry:
+            raise ValueError(f"Report {entry['id']} has `inputs`, which the notebook now records as it reads them "
+                             "(flock.input_files.InputFiles): delete the key")
         if "modes" in entry:
             raise ValueError(f"Report {entry['id']} has `modes`, which are retired: register a second report "
                              "that shares the notebook and sets the parameters that differ")
@@ -87,7 +90,7 @@ class SnapshotAdapter(SnapshotBase):
             raise ValueError(f"Report {entry['id']} sets {', '.join(reserved)}, which the run supplies")
         return Report(
             id=entry["id"], source=entry["source"], slug=entry["slug"], title=entry["title"],
-            input_root=entry["input_root"], inputs=tuple(entry.get("inputs", ())),
+            input_root=entry["input_root"],
             output_dir=entry["output_dir"], parameters=entry.get("parameters", {}))
 
     def saved_adapter(self, saved_root, data):
@@ -118,18 +121,21 @@ class SnapshotAdapter(SnapshotBase):
 
     @property
     def source_inputs(self):
-        return self.inputs_in(self.data_dir)
+        # Only the notebook knows what it reads, and it says so as it runs (see input_hashes), so a
+        # capture has nothing to check or hash before the first run.
+        return []
 
-    def inputs_in(self, data):
-        """The files the reports' input patterns match under `data` (the directory a run reads)."""
-        files = set()
-        for report in self.reports:
-            for pattern in report.inputs:
-                matches = [path for path in data.glob(pattern) if path.is_file()]
-                if not matches:
-                    raise FileNotFoundError(f"Configured input pattern has no files: {pattern}")
-                files.update(matches)
-        return sorted(files)
+    def input_hashes(self):
+        """The inputs the capture's runs read, as the notebooks recorded them, named from `base_dir`.
+
+        Each report's own manifest holds what that report read. If a file changed between runs, this keeps
+        the hash the first run saw, which is the state the capture started from.
+        """
+        names: dict[str, str] = {}
+        for recorded in self.sealed_inputs.values():  # in the order the runs happened
+            for name, digest in recorded.items():
+                names.setdefault(str((self.data_dir / name).relative_to(self.base_dir)), digest)
+        return dict(sorted(names.items()))
 
     @property
     def diff_assets_dir(self):
@@ -190,7 +196,7 @@ class SnapshotAdapter(SnapshotBase):
     def finalize_exports(self, label, exports):
         # Every run of a mode ends with its exports sealed: a manifest of what is in them and
         # what made them. A capture's per-mode folder is then a sealed run folder too.
-        seal_exports(self, label, exports)
+        self.sealed_inputs[label] = seal_exports(self, label, exports)["inputs"]
 
     def override_parameter(self, name, value):
         """Give a parameter of the notebook another value for this run (the guide's link is one)."""

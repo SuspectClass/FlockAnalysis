@@ -22,8 +22,7 @@ from uuid import uuid4
 from jupyter_client.kernelspec import KernelSpecManager
 
 from . import labels
-from .agreements import ROSTER
-from .config import BASE_DIR, CODE_DIR, DATASET_FILES, PROJECT_ROOT, SUPPLEMENTAL_AGENCY_DATA
+from .config import BASE_DIR, CODE_DIR, PROJECT_ROOT
 from .report_contract import validate_artifacts
 from .run_manifest import FAILED_DIR, MANIFEST_FILE, MIXED, publish_files, read_manifest, write_manifest
 from .storage.guide import guide_publication
@@ -39,22 +38,13 @@ def resolve_path(path: Path) -> Path:
     return (PROJECT_ROOT / path.expanduser()).resolve()
 
 
-def preflight(inputs: Path, kernel_name: str | None, timeout: int) -> str:
-    """Refuse a run that cannot succeed, before anything is created. Returns the named kernel ("" for the default)."""
+def preflight(kernel_name: str | None, timeout: int) -> str:
+    """Refuse a run that cannot succeed, before anything is created. Returns the named kernel ("" for the default).
+
+    The inputs are not checked here: the notebook says which files it reads (`InputFiles`) and fails clearly on a missing one."""
     if timeout <= 0:
         raise ValueError('Timeout must be positive')
     require_locked_environment(CODE_DIR)  # fail now, not when the run is sealed at the end
-    required = [inputs / path.relative_to(BASE_DIR / 'data') for path in (
-        *DATASET_FILES.values(), ROSTER, SUPPLEMENTAL_AGENCY_DATA,
-    )]
-    required += [inputs / 'novi' / 'ij' / name for name in (
-        'ij_alpr_abuse.csv', 'ij_flock_matches.csv', 'ij_corrections.csv')]
-    foia = sorted((inputs / 'novi' / 'foia').glob('N*.md'))
-    missing = [str(path) for path in required if not path.is_file()]
-    if missing or not foia:
-        raise FileNotFoundError('Required inputs missing: ' + ', '.join(
-            missing + ([] if foia else [str(inputs / 'novi' / 'foia' / 'N*.md')])
-        ))
     if shutil.which('pandoc') is None:
         raise RuntimeError('Pandoc is required for report execution/export')
     # By default the run uses a kernel written for it (see prepare_kernel), which is the
@@ -98,7 +88,7 @@ def execute(*, input_dir: Path = BASE_DIR / 'data',
     parent = resolve_path(output_root)
     if parent == inputs or parent.is_relative_to(inputs):
         raise ValueError('Output root must be outside the input tree')
-    named = preflight(inputs, kernel_name, timeout)
+    named = preflight(kernel_name, timeout)
     adapter = make_adapter(inputs, timeout, report_id, publication_for(publication, report_id))
     label = f'{report_id}/default'
     kernel = named or adapter.default_kernel_name
@@ -161,7 +151,7 @@ def refresh_exports(*, input_dir: Path = BASE_DIR / 'data', report_id: str = DEF
     make the manifest `mixed`.
     """
     inputs = resolve_path(input_dir)
-    named = preflight(inputs, kernel_name, timeout)
+    named = preflight(kernel_name, timeout)
     adapter = make_adapter(inputs, timeout, report_id, publication_for(publication, report_id))
     label = f'{report_id}/default'
     kernel = named or adapter.default_kernel_name

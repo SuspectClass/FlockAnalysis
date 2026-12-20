@@ -7,19 +7,14 @@ import papermill
 import pytest
 
 from flock import runner
+from flock.input_files import InputFiles
 from flock.template_snapshot.snapshot_adapter import SnapshotAdapter
 
 
 def synthetic_inputs(root):
-    required = [root / path.relative_to(runner.BASE_DIR / 'data') for path in (
-        *runner.DATASET_FILES.values(), runner.ROSTER, runner.SUPPLEMENTAL_AGENCY_DATA
-    )]
-    required += [root / 'novi' / 'ij' / name for name in (
-        'ij_alpr_abuse.csv', 'ij_flock_matches.csv', 'ij_corrections.csv')]
-    required += [root / 'novi' / 'foia' / 'N-example.md']
-    for path in required:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text('synthetic input')
+    for name in ('novi/ij/ij_alpr_abuse.csv', 'novi/foia/N-example.md'):
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_text('synthetic input')
     return root
 
 
@@ -39,6 +34,7 @@ def fake_run(tmp_path, monkeypatch):
         if state.fail_in_notebook:
             raise RuntimeError('synthetic kernel failure')
         Path(injected['OUTPUT_DIR']).mkdir(parents=True, exist_ok=True)  # the notebook writes its tables here
+        InputFiles(injected['INPUT_DIR'], injected['OUTPUT_DIR']).files('novi/ij/*.csv')  # and says which inputs it read
 
     def export_report(self, executed, mirror):
         (self.exports_directory(mirror) / 'Novi_Flock_Analysis.md').write_text('new report')

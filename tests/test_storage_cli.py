@@ -19,7 +19,6 @@ source = "demo.py"
 slug = "Demo"
 title = "Demo"
 input_root = "../data"
-inputs = ["*.csv"]
 output_dir = "../exports/demo"
 
 [storage]

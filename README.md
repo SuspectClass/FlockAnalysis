@@ -153,7 +153,7 @@ output. A folder you fill by running cells in JupyterLab has no manifest and mak
 | Which code made it? | `git.commit`, `git.clean` and `git.changed_files` (names only). The run is reproducible from the commit alone only when the tree was clean. |
 | In which environment? | `lock_sha256`, `environment_matches_lock`, `python`, `pandoc`. A run refuses to start or seal if the installed packages differ from `poetry.lock`, so, for a clean tree, the lockfile at `git.commit` (its hash is `lock_sha256`) is the list of what ran. |
 | With which settings? | `parameters`: the settings of the run (the notebook's defaults as the report changed them; today `INCLUDE_COMMENTARY`, so each run is the commentary version or `novi-just-the-facts`) and the `report_id` that made it, the same values the run injected into the notebook. |
-| From which data? | `inputs`: a hash for each file the input patterns in `config/reports.toml` match under the directory the run read. `unredacted_inputs` lists any that sit under a directory marked `.unredacted`. |
+| From which data? | `inputs`: a hash for each file the notebook read (it asks for each through `InputFiles`, which records it as the notebook runs; a file it opens any other way is not recorded). `unredacted_inputs` lists any that sit under a directory marked `.unredacted`. |
 | What did it produce? | `artifacts`: a hash for every file in the folder. |
 | Is the folder still one run's output? | `status`: `complete` when a run sealed its own exports (a run refuses to start unless its exports are empty); `mixed` once something else wrote into the folder (a re-export, `misuse-workflow`, the article-review files) or `poe execute` found files it did not produce; `failed` if the last run failed (the files are then from an earlier run). Treat only `complete` as one run's output. It cannot be kept true after it is written (a notebook cell run in JupyterLab writes into the folder without telling anyone), so `poe execute` checks the folder against the manifest after copying into it; anything else that relies on a manifest should check the folder again (`flock.seal.check_folder`). |
 
@@ -244,8 +244,8 @@ otherwise expires old revisions after about 30 days; `--no-pin` leaves that to D
 in the folder is listed but cannot be read or replaced; Drive can hold two items with one name in a
 folder, and that is an error here.
 
-**Input data.** `poe data push` publishes the report's input files (what its `inputs` patterns match under
-`../data`, at the same relative paths the run manifest names) to a location, and `poe data pull` fetches them
+**Input data.** `poe data push` publishes the input files a run read (the files its manifest names, at the same
+relative paths under `../data`; `--from` names another run's exports folder, the default is the report's own) to a location, and `poe data pull` fetches them
 into a new or empty folder (default `../data`) with every file checked against its sha256. A rerun can then check
 them against a published run's manifest. Name the location in `[storage] data_default` (and define it under
 `[locations]`, in `config/reports.local.toml` if it is a Drive folder), or pass `--to` / `--from`. Data under a

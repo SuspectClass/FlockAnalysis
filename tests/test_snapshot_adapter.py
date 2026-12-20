@@ -16,7 +16,7 @@ from flock.template_snapshot.snapshot_adapter import SnapshotAdapter
 from flock.template_snapshot.snapshot_cli import parser_and_commands
 
 
-def make_project(root: Path, *, input_patterns=("novi/**/*",), cleanup=True):
+def make_project(root: Path, *, cleanup=True):
     root.mkdir(parents=True, exist_ok=True)
     (root / "config").mkdir()
     (root / "config" / "reports.toml").write_text(
@@ -26,7 +26,6 @@ source = "novi_flock_data_analysis.py"
 slug = "Test_Report"
 title = "Test Report"
 input_root = "../data"
-inputs = """ + json.dumps(list(input_patterns)) + """
 output_dir = "../exports/test-report"
 
 [snapshot]
@@ -95,7 +94,7 @@ def test_capture_uses_the_project_and_keeps_kernel_and_outputs_in_scratch(tmp_pa
 
     assert adapter.cleanup_enabled is True
     assert adapter.cleanup_keep == 3
-    assert [path.name for path in adapter.source_inputs] == ["records.csv"]
+    assert adapter.source_inputs == []  # only the notebook knows what it reads: see input_hashes
     assert adapter.run_modes["test-report/default"]["parameters"] == {
         "INCLUDE_COMMENTARY": True,
     }
@@ -124,12 +123,12 @@ def test_capture_metadata_uses_start_of_run_provenance(tmp_path):
     snapshot = tmp_path / "capture"
     snapshot.mkdir()
     adapter.begin_capture(snapshot)
-    input_path = root.parent / "data" / "novi" / "nested" / "records.csv"
-    start_hash = adapter.sha256(input_path)
-    input_path.write_text("changed input\n", encoding="utf-8")
+    # Each run's notebook records the inputs it read; a file that changed between runs keeps the first run's hash.
+    adapter.sealed_inputs["test-report/default"] = {"novi/nested/records.csv": "a" * 64}
+    adapter.sealed_inputs["other-report/default"] = {"novi/nested/records.csv": "b" * 64, "novi/other.csv": "c" * 64}
 
     metadata = adapter.capture_metadata()
-    assert adapter.input_hashes()["data/novi/nested/records.csv"] == start_hash
+    assert adapter.input_hashes() == {"data/novi/nested/records.csv": "a" * 64, "data/novi/other.csv": "c" * 64}
     assert metadata["snapshot_format"] == "copied-runner-3"
     assert metadata["saved_files"]["config/reports.toml"] == adapter.sha256(
         snapshot / "project/config/reports.toml"
@@ -172,8 +171,6 @@ def test_project_root_override_lets_a_worktree_use_the_main_checkouts_data(tmp_p
     assert adapter.baseline_root == (main / "code").resolve() / ".snapshots"  # the snapshots are shared
     assert adapter.base_dir == main.resolve()
     assert adapter.data_dir == (main / "data").resolve()
-    assert [path.relative_to(main.resolve()).as_posix() for path in adapter.source_inputs] == [
-        "data/novi/nested/records.csv"]
     assert adapter.kernel_environment["NOTEBOOK_PROJECT_ROOT"] == str((main / "code").resolve())
     mirror = adapter.make_mirror(tmp_path / "work")
     parameters = adapter.notebook_parameters("test-report/default", Path("/tmp/run.ipynb"), mirror)
@@ -181,8 +178,9 @@ def test_project_root_override_lets_a_worktree_use_the_main_checkouts_data(tmp_p
 
     snapshot = tmp_path / "capture"
     snapshot.mkdir()
-    adapter.begin_capture(snapshot)  # input names are recorded relative to the shared workspace
-    assert list(adapter.input_hashes()) == ["data/novi/nested/records.csv"]
+    adapter.begin_capture(snapshot)
+    adapter.sealed_inputs["test-report/default"] = {"novi/nested/records.csv": "a" * 64}  # what the run's notebook read
+    assert adapter.input_hashes() == {"data/novi/nested/records.csv": "a" * 64}  # named relative to the shared workspace
 
 
 def test_an_input_directory_can_replace_the_configured_one(tmp_path, monkeypatch):
@@ -192,7 +190,6 @@ def test_an_input_directory_can_replace_the_configured_one(tmp_path, monkeypatch
     (other / "novi" / "records.csv").write_text("x\n")
     adapter.configure_input_dir(other)
     assert adapter.data_dir == other.resolve()
-    assert [p.name for p in adapter.source_inputs] == ["records.csv"]
     parameters = adapter.notebook_parameters("test-report/default", Path("run.ipynb"), tmp_path / "mirror")
     assert parameters["INPUT_DIR"] == str(other.resolve())
     adapter.execution_timeout = 45

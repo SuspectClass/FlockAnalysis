@@ -5,10 +5,6 @@ slug = "Novi_Flock_Analysis"
 title = "Flock Data Analysis"
 input_root = "../data"
 output_dir = "../exports/novi-analysis"
-inputs = [
-    "novi/**/*",
-    "supplemental_agency_data.csv",
-]
 
 # A variant of a report is another report that shares the notebook and lists only the parameters that differ from the
 # notebook's own defaults (its `parameters` cell). The run supplies INPUT_DIR, OUTPUT_DIR and TEMPLATE_NOTEBOOK_PATH.
@@ -19,10 +15,6 @@ slug = "Novi_Flock_Analysis"
 title = "Flock Data Analysis"
 input_root = "../data"
 output_dir = "../exports/novi-just-the-facts"
-inputs = [
-    "novi/**/*",
-    "supplemental_agency_data.csv",
-]
 
 [reports.parameters]
 INCLUDE_COMMENTARY = false

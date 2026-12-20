@@ -11,6 +11,7 @@ from flock.storage.base import sha256_hex
 from flock.storage.publication import PublishError
 from tests.test_seal import write_project
 from tests.test_storage_cli import CONFIG
+from tests.test_storage_publication import make_folder
 
 DATA_CONFIG = CONFIG.replace('[storage]\ndefault = "official"', '[storage]\ndefault = "official"\ndata_default = "source-data"') + """
 [locations.source-data]
@@ -27,8 +28,19 @@ def project(tmp_path):
     data.mkdir()
     (data / "a.csv").write_text("a,1\n")
     (data / "b.csv").write_text("b,2\n")
-    (data / "notes.txt").write_text("not an input: no pattern matches it")
+    (data / "notes.txt").write_text("not an input: the notebook did not read it")
+    make_folder(tmp_path / "exports" / "demo", manifest_extra={  # the run whose manifest names the files it read
+        "report_id": "demo", "inputs": {"a.csv": sha256_hex(b"a,1\n"), "b.csv": sha256_hex(b"b,2\n")}})
     return code
+
+
+def changed_data(tmp_path, text):
+    """b.csv changes and a new run reads it, so the report's manifest names the new hash."""
+    (tmp_path / "data" / "b.csv").write_text(text)
+    path = tmp_path / "exports" / "demo" / "manifest.json"
+    manifest = json.loads(path.read_text())
+    manifest["inputs"]["b.csv"] = sha256_hex(text.encode())
+    path.write_text(json.dumps(manifest))
 
 
 def run(project, *argv):
@@ -52,12 +64,31 @@ def test_push_publishes_only_the_inputs_and_pull_restores_them_checked(project, 
     assert not (tmp_path / "pulled" / "notes.txt").exists()
 
 
+def test_data_that_is_not_what_the_run_read_is_not_published(project, capsys, tmp_path):
+    (tmp_path / "data" / "b.csv").write_text("b,edited after the run\n")
+    assert run(project, "push", "--yes") == 1
+    assert "changed since the run read it: b.csv" in capsys.readouterr().err
+    (tmp_path / "data" / "b.csv").unlink()
+    assert run(project, "push", "--yes") == 1
+    assert "missing: b.csv" in capsys.readouterr().err
+    assert not (tmp_path / "published" / "source-data").exists()  # nothing was written
+
+
+def test_another_run_can_be_named_and_another_reports_run_is_refused(project, capsys, tmp_path):
+    other = make_folder(tmp_path / "other-run", manifest_extra={"report_id": "demo", "inputs": {"a.csv": sha256_hex(b"a,1\n")}})
+    assert run(project, "push", "--yes", "--from", str(other)) == 0
+    assert "Files:     1 " in capsys.readouterr().out  # only the file that run read
+    foreign = make_folder(tmp_path / "foreign", manifest_extra={"report_id": "another", "inputs": {"a.csv": sha256_hex(b"a,1\n")}})
+    assert run(project, "push", "--yes", "--from", str(foreign)) == 1
+    assert "made by the report 'another'" in capsys.readouterr().err
+
+
 def test_pushing_again_uploads_only_what_changed(project, capsys, tmp_path):
     run(project, "push", "--yes")
     capsys.readouterr()
     run(project, "push", "--yes")
     assert "0 written, 2 unchanged" in capsys.readouterr().out
-    (tmp_path / "data" / "b.csv").write_text("b,22\n")
+    changed_data(tmp_path, "b,22\n")
     run(project, "push", "--yes")
     assert "1 written, 1 unchanged" in capsys.readouterr().out
     store = LocalStorage(tmp_path / "published" / "source-data")
@@ -73,7 +104,7 @@ def test_a_dry_run_says_what_would_be_uploaded_and_writes_nothing(project, capsy
     assert not published.exists() or not any(published.iterdir())
 
     run(project, "push", "--yes")
-    (tmp_path / "data" / "b.csv").write_text("b,22\n")
+    changed_data(tmp_path, "b,22\n")
     capsys.readouterr()
     assert run(project, "push", "--dry-run") == 0
     out = capsys.readouterr().out
@@ -145,7 +176,7 @@ def test_the_location_comes_from_data_default_or_the_command_line(project, capsy
 
 
 def test_no_matching_inputs_is_an_error(tmp_path):
-    with pytest.raises(PublishError, match="match no files"):
+    with pytest.raises(PublishError, match="names no input files"):
         plan_data(tmp_path, [])
 
 
@@ -184,7 +215,7 @@ def test_a_publication_that_is_unchanged_keeps_its_record(tmp_path):
 def corrected_data(project, tmp_path):
     """Two data publications: b.csv as it was, then corrected."""
     run(project, "push", "--yes")
-    (tmp_path / "data" / "b.csv").write_text("b,CORRECTED\n")
+    changed_data(tmp_path, "b,CORRECTED\n")
     run(project, "push", "--yes")
 
 

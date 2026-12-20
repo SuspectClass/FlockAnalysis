@@ -44,15 +44,16 @@ class Facts:
     environment_problem: str | None = None
 
 
-def gather_facts(adapter: SnapshotAdapter) -> Facts:
+def gather_facts(adapter: SnapshotAdapter, manifest: dict[str, Any]) -> Facts:
+    """What this checkout has: its commit and lockfile, and the files of the run's inputs that are in the data folder.
+
+    Only the files the run's manifest names are looked at: the notebook recorded the files it read, and nothing else
+    can matter to a rerun."""
     git = git_state(adapter.root)
     lock = adapter.root / "poetry.lock"
-    inputs: dict[str, str] = {}
-    missing = None
-    try:
-        inputs = {p.relative_to(adapter.data_dir).as_posix(): file_digest(p) for p in adapter.inputs_in(adapter.data_dir)}
-    except FileNotFoundError as error:
-        missing = str(error)
+    data = adapter.data_dir
+    missing = None if data.is_dir() else f"the data folder {data} does not exist"
+    inputs = {name: file_digest(data / name) for name in manifest["inputs"] if (data / name).is_file()}
     problem = None
     try:
         require_locked_environment(adapter.root)
@@ -84,10 +85,9 @@ def check_checkout(manifest: dict[str, Any], facts: Facts, baseline: Path) -> li
     else:
         wanted_inputs = manifest["inputs"]
         changed = sorted(n for n in facts.inputs.keys() & wanted_inputs.keys() if facts.inputs[n] != wanted_inputs[n])
-        only_run, only_here = sorted(wanted_inputs.keys() - facts.inputs.keys()), sorted(facts.inputs.keys() - wanted_inputs.keys())
-        if changed or only_run or only_here:
-            detail = [f"changed: {n}" for n in changed] + [f"missing here: {n}" for n in only_run] \
-                + [f"not in the run: {n}" for n in only_here]
+        only_run = sorted(wanted_inputs.keys() - facts.inputs.keys())
+        if changed or only_run:
+            detail = [f"changed: {n}" for n in changed] + [f"missing here: {n}" for n in only_run]
             problems.append("The inputs here are not the run's inputs (" + "; ".join(detail[:6]) + ").")
     return problems
 
@@ -98,7 +98,7 @@ def reproduce(baseline: Path, *, review: Path | None = None, force: bool = False
     manifest = sealed_manifest(baseline.expanduser().resolve())
     report_id = manifest["report_id"]
     adapter = adapter or SnapshotAdapter(CODE_DIR, report=report_id)
-    problems = check_checkout(manifest, gather_facts(adapter), baseline)
+    problems = check_checkout(manifest, gather_facts(adapter, manifest), baseline)
     if problems and not force:
         print("This checkout is not what the run was made from, so a rerun would prove nothing:", file=sys.stderr)
         for problem in problems:
