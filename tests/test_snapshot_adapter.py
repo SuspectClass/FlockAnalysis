@@ -74,7 +74,7 @@ def manifest_for(adapter, *, runs=None):
         "snapshot_format": "copied-runner-2",
         "config": "config/reports.toml",
         "comparison_policy": adapter.comparison_policy,
-        "selection": {"report": None, "mode": None},
+        "selection": {"report": None},
         "saved_files": {"config/reports.toml": hashlib.sha256(config).hexdigest()},
         "code_hashes": {},
         "software": {"poetry_lock_sha256": None},
@@ -345,7 +345,7 @@ def test_compare_marks_different_policies_as_unequal(tmp_path, monkeypatch):
     candidate = tmp_path / "candidate"
     baseline.mkdir()
     candidate.mkdir()
-    common = {"selection": {"report": None, "mode": None}}
+    common = {"selection": {"report": None}}
     (baseline / "manifest.json").write_text(json.dumps({
         **common, "comparison_policy": {"png": "pixels", "tsv": "ordered"},
     }), encoding="utf-8")
@@ -387,7 +387,7 @@ def test_html_report_verifies_both_captures(tmp_path, monkeypatch):
     candidate = tmp_path / "candidate"
     baseline.mkdir()
     candidate.mkdir()
-    (baseline / "manifest.json").write_text(json.dumps({"selection": {"report": None, "mode": None}}))
+    (baseline / "manifest.json").write_text(json.dumps({"selection": {"report": None}}))
     (candidate / "manifest.json").write_text("{}")
     checked = []
     monkeypatch.setattr(adapter, "verify", lambda path: checked.append(path))
@@ -397,3 +397,15 @@ def test_html_report_verifies_both_captures(tmp_path, monkeypatch):
     result = adapter.html_report(baseline, candidate, tmp_path / "review.html")
     assert checked == [baseline, candidate]
     assert result == {"html": "review.html"}
+
+
+def test_a_capture_made_when_reports_had_modes_still_loads(tmp_path):
+    """Older captures recorded `"mode": null` in their selection; it is ignored."""
+    from flock.template_snapshot.snapshot_base import saved_selection
+    assert saved_selection({"selection": {"report": "novi-analysis", "mode": None}}) == {"report": "novi-analysis"}
+    assert saved_selection({"selection": {"report": None}}) == {"report": None}
+    adapter = SnapshotAdapter(make_project(tmp_path / "project"))
+    snapshot = tmp_path / "capture"
+    snapshot.mkdir()
+    adapter.begin_capture(snapshot)
+    assert adapter.capture_metadata()["selection"] == {"report": None}
