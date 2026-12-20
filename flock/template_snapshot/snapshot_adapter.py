@@ -191,8 +191,8 @@ class SnapshotAdapter(SnapshotBase):
         return super()._artifact_value(path)
 
     def finalize_exports(self, label, exports):
-        # Every run of a mode ends with its exports sealed: a manifest of what is in them and
-        # what made them. A capture's per-mode folder is then a sealed run folder too.
+        # Every run of a report ends with its exports sealed: a manifest of what is in them and
+        # what made them. A capture's per-run folder is then a sealed run folder too.
         self.sealed_inputs[label] = seal_exports(self, label, exports)["inputs"]
 
     def override_parameter(self, name, value):
@@ -202,15 +202,15 @@ class SnapshotAdapter(SnapshotBase):
             effective_parameters(self.root / entry.source, entry.id, entry.parameters, {name: value})
             effective[name] = value
 
-    def mode_parameters(self, label):
+    def run_parameters(self, label):
         return dict(self.members[label][1])
 
-    def mode_environment(self, label):
+    def run_environment(self, label):
         return self.members[label][2]
 
     def notebook_parameters(self, label, notebook_path, mirror):
         report = self.members[label][0]
-        params = self.run_modes[label]["parameters"]
+        params = self.run_settings[label]["parameters"]
         return {**params, "INPUT_DIR": str(self.input_override or (self.anchor / report.input_root).resolve()),
                 "OUTPUT_DIR": str(self.exports_directory(mirror)),
                 "TEMPLATE_NOTEBOOK_PATH": str(notebook_path)}

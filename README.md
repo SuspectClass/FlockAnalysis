@@ -157,7 +157,7 @@ output. A folder you fill by running cells in JupyterLab has no manifest and mak
 | What did it produce? | `artifacts`: a hash for every file in the folder. |
 | Is the folder still one run's output? | `status`: `complete` when a run sealed its own exports (a run refuses to start unless its exports are empty); `mixed` once something else wrote into the folder (a re-export, `misuse-workflow`, the article-review files) or `poe execute` found files it did not produce; `failed` if the last run failed (the files are then from an earlier run). Treat only `complete` as one run's output. It cannot be kept true after it is written (a notebook cell run in JupyterLab writes into the folder without telling anyone), so `poe execute` checks the folder against the manifest after copying into it; anything else that relies on a manifest should check the folder again (`flock.seal.check_folder`). |
 
-Both commands run the notebook through the same code as a snapshot (`run_mode`), so a
+Both commands run the notebook through the same code as a snapshot (`execute_run`), so a
 sealed folder and a snapshot of the same report come from one path. `poe execute` publishes
 into the exports folder only after the run has succeeded. Its manifest is marked `failed`
 just before the files are replaced and sealed again afterwards, so an error, an interrupt or

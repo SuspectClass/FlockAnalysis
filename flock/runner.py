@@ -1,6 +1,6 @@
 """Run the report notebook in isolation, then keep its exports, sealed.
 
-The notebook is executed and its report exported by `BaselineRunner.run_mode`, the same code a
+The notebook is executed and its report exported by `BaselineRunner.execute_run`, the same code a
 snapshot capture runs for each report, so every way of running the report goes through one
 path. This module adds what a single run needs around it: preflight checks and where the
 result goes.
@@ -101,14 +101,14 @@ def execute(*, input_dir: Path = BASE_DIR / 'data',
     status.write_text(json.dumps(record, indent=2) + '\n')
     with tempfile.TemporaryDirectory(prefix='flock-run-') as scratch_name:
         scratch = Path(scratch_name)
-        (notebook_name,) = [name for _, name in adapter.notebooks_for_mode(label)]
+        (notebook_name,) = [name for _, name in adapter.notebooks_for_run(label)]
         try:
             adapter.prepare_kernel(scratch / 'jupyter')
-            ran = adapter.run_mode(label, kernel, scratch)
+            ran = adapter.execute_run(label, kernel, scratch)
             shutil.copytree(ran.exports, run / 'exports')
             shutil.copyfile(scratch / f'{label}-materialized' / notebook_name, run / 'source.ipynb')
             shutil.copyfile(dict(ran.executed)[notebook_name], run / 'executed.ipynb')
-            validate_artifacts(run / 'exports', sealed=True)  # run_mode sealed it
+            validate_artifacts(run / 'exports', sealed=True)  # execute_run sealed it
             record['status'] = 'complete'
         except Exception as error:
             record.update(status='failed', error_type=type(error).__name__)
@@ -145,7 +145,7 @@ def refresh_exports(*, input_dir: Path = BASE_DIR / 'data', report_id: str = DEF
     exactly as they were, with their manifest marked failed (and the executed notebook beside
     them, in `failed-run/`). Publishing is the one step that changes the folder, so the
     manifest is marked failed just before it, and the run's own manifest (sealed in the scratch
-    exports by `run_mode`) is copied in last, once every other file is there. Whether publishing
+    exports by `execute_run`) is copied in last, once every other file is there. Whether publishing
     raises, is interrupted or is killed, the folder is never `complete` over files that are part
     old and part new. Files the folder holds that the run did not produce are left alone and
     make the manifest `mixed`.
@@ -157,14 +157,14 @@ def refresh_exports(*, input_dir: Path = BASE_DIR / 'data', report_id: str = DEF
     kernel = named or adapter.default_kernel_name
     destination = output_folder(adapter)
     previous = read_manifest(destination)
-    (notebook_name,) = [name for _, name in adapter.notebooks_for_mode(label)]
+    (notebook_name,) = [name for _, name in adapter.notebooks_for_run(label)]
     publishing = False
     print('Run log:', flush=True)
     with tempfile.TemporaryDirectory(prefix='flock-run-') as scratch_name:
         scratch = Path(scratch_name)
         try:
             adapter.prepare_kernel(scratch / 'jupyter')
-            ran = adapter.run_mode(label, kernel, scratch)
+            ran = adapter.execute_run(label, kernel, scratch)
             validate_artifacts(ran.exports, sealed=True)
             manifest = read_manifest(ran.exports)
             if manifest is None:

@@ -95,7 +95,7 @@ def test_capture_uses_the_project_and_keeps_kernel_and_outputs_in_scratch(tmp_pa
     assert adapter.cleanup_enabled is True
     assert adapter.cleanup_keep == 3
     assert adapter.source_inputs == []  # only the notebook knows what it reads: see input_hashes
-    assert adapter.run_modes["test-report/default"]["parameters"] == {
+    assert adapter.run_settings["test-report/default"]["parameters"] == {
         "INCLUDE_COMMENTARY": True,
     }
 
@@ -216,7 +216,7 @@ def test_runs_compare_by_what_was_asked_of_them_not_by_what_they_ran_on(tmp_path
         path.write_text(json.dumps({**base, **changes}))
     assert adapter._artifact_value(first) == adapter._artifact_value(second)  # a rerun of the same thing
     # A dependency, pandoc or input change is provenance (a snapshot reports it separately), not
-    # a difference in what was asked of the run: it must not make every mode "changed".
+    # a difference in what was asked of the run: it must not make every run "changed".
     assert adapter._artifact_value(first) == adapter._artifact_value(third)
     assert adapter._artifact_value(first) != adapter._artifact_value(fourth)  # a different setting
     assert adapter._artifact_value(first) != adapter._artifact_value(fifth)  # no longer one run's output
@@ -308,7 +308,7 @@ def test_manifest_path_traversal_is_rejected(tmp_path, monkeypatch):
     capture = manifest_for(adapter, runs={"../escape": {"artifact_sha256": {}, "executed_notebooks": []}})
     monkeypatch.setattr(adapter, "saved_adapter", lambda root, data: SimpleNamespace(
         comparison_policy=adapter.comparison_policy,
-        required_exports_for_mode=lambda label: (),
+        required_exports_for_run=lambda label: (),
     ))
     monkeypatch.setattr(BaselineRunner, "verify", lambda self, path: {"verified": True})
 
@@ -331,7 +331,7 @@ def test_manifest_with_unexecuted_code_cell_is_rejected(tmp_path, monkeypatch):
     (run / "report.ipynb").write_text(notebook, encoding="utf-8")
     monkeypatch.setattr(adapter, "saved_adapter", lambda root, data: SimpleNamespace(
         comparison_policy=adapter.comparison_policy,
-        required_exports_for_mode=lambda label: (),
+        required_exports_for_run=lambda label: (),
     ))
     monkeypatch.setattr(BaselineRunner, "verify", lambda self, path: {"verified": True})
 
@@ -368,17 +368,17 @@ def test_comparator_detects_changed_report_output(tmp_path):
     adapter = SnapshotAdapter(make_project(tmp_path / "project"))
     baseline = tmp_path / "baseline"
     candidate = tmp_path / "candidate"
-    mode = "test-report/default"
+    label = "test-report/default"
     for capture in (baseline, candidate):
-        (capture / mode / "exports").mkdir(parents=True)
-        (capture / "manifest.json").write_text(json.dumps({"runs": {mode: {}}}), encoding="utf-8")
-    (baseline / mode / "exports" / "Test_Report.md").write_text("before\n", encoding="utf-8")
-    (candidate / mode / "exports" / "Test_Report.md").write_text("after\n", encoding="utf-8")
+        (capture / label / "exports").mkdir(parents=True)
+        (capture / "manifest.json").write_text(json.dumps({"runs": {label: {}}}), encoding="utf-8")
+    (baseline / label / "exports" / "Test_Report.md").write_text("before\n", encoding="utf-8")
+    (candidate / label / "exports" / "Test_Report.md").write_text("after\n", encoding="utf-8")
 
     result = BaselineRunner.compare(adapter, baseline, candidate)
 
     assert result["equal"] is False
-    assert result["differences"] == [f"{mode}/exports/Test_Report.md: differs"]
+    assert result["differences"] == [f"{label}/exports/Test_Report.md: differs"]
 
 
 def test_html_report_verifies_both_captures(tmp_path, monkeypatch):
