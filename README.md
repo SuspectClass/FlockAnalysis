@@ -109,23 +109,9 @@ The notebook writes a two-page HTML/CSS flyer to
 `../exports/novi-analysis/Novi_Flock_Flyer_HTML/`. Its wording, page composition,
 image placement, and styling are configured in the `Two-Page Flyer (HTML + CSS)`
 section of the notebook.
-To export a completed, saved notebook separately, run:
-
-```bash
-poetry run poe export
-```
-
-That exports the saved interactive notebook to `../exports/novi-analysis/`.
-To re-export an automated run, point at that exact run's notebook and exports:
-
-```bash
-poetry run poe export --notebook /path/to/run/executed.ipynb \
-  --output-dir /path/to/run/exports
-```
-
-Export refuses notebooks with unexecuted code cells, error outputs, or unfinished
-Papermill execution. Interactive execution counts cannot prove a fresh or
-in-order run; the automated command provides that guarantee.
+An automated run writes the same files from the same cell, in the run's own exports folder, and the runner seals
+them. Nothing builds a report from a saved notebook afterwards: the report is whatever the run displayed, and a run
+whose notebook ends without writing it fails and says so.
 
 The commentary lives in visible Markdown template cells; `{variable}` values
 are expanded into report outputs. The notebook's tagged parameter cell holds every default
@@ -544,7 +530,6 @@ FlockData/
 └── code/
     ├── novi_flock_data_analysis.py  # Tracked notebook source
     ├── novi_flock_data_analysis.ipynb # Local working copy, generated as needed
-    ├── scripts/export_report.py   # Re-export Markdown and DOCX from the saved notebook
     ├── scripts/ij.py              # IJ review workflow: prepare, import, export
     ├── scripts/misuse_workflow.py  # Review CLI for any other article batch
     ├── flock/                      # Analysis, quality, story helpers, exports
@@ -752,8 +737,7 @@ MyPy; `poetry run poe check` adds unit tests without private notebook execution.
 requires the private inputs and an accepted baseline. Synthetic smoke coverage
 is planned separately; it is not included in `check` yet.
 
-Poe forwards arguments directly: use `poetry run poe snapshot --help`,
-`poetry run poe export --notebook /path/to/executed.ipynb --output-dir /path/to/output`,
+Poe forwards arguments directly: use `poetry run poe snapshot --help`
 or `poetry run poe prepare-article-review --agencies /path/to/agencies.txt --review-dir /path/to/review --input /path/to/articles.tsv --review-name batch`.
 The old Makefile has been removed. Replace FILE/INPUT/REVIEW_NAME/MERGE_INPUT
 assignments with a positional CSV path, `--input`, `--review-name`, and
