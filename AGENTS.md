@@ -9,3 +9,5 @@ This is an advocacy document, not a data science report. While it cannot be misl
 # Project collaboration preferences
 
 Do not edit wording the user has written without their approval. This is especially important for report prose: do not rephrase, add hedging, qualifications, or new framing unless asked. When the user requests variables or placeholders in supplied wording, preserve the wording exactly and make only those substitutions.
+
+When copying from the template, follow `docs/VENDORED_FEATURES.md` ("How to copy from the template").
