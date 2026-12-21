@@ -13,7 +13,6 @@ from .analysis import export_tsv
 def write_outputs(
     frames,
     output_dir=EXPORTS_DIR,
-    input_files=(),
     *,
     provenance_files=(),
 ):
@@ -32,18 +31,14 @@ def write_outputs(
             (directory / stale_name).unlink(missing_ok=True)
     for name,frame in frames.items():
         export_tsv(frame,name+'.tsv',directory)
-    copied_inputs = [Path(input_file) for input_file in input_files]
     provenance_inputs = [Path(input_file) for input_file in provenance_files]
     provenance_dir = directory / 'foia-records'
     if provenance_inputs:
         provenance_dir.mkdir(parents=True, exist_ok=True)
-    for source in [*copied_inputs, *provenance_inputs]:
+    for source in provenance_inputs:
         if not source.is_file():
             raise FileNotFoundError(source)
-        if source in copied_inputs:
-            shutil.copy2(source,directory/source.name)
-        if source in provenance_inputs:
-            shutil.copy2(source,provenance_dir/source.name)
+        shutil.copy2(source,provenance_dir/source.name)
     (directory/'queries.sql').unlink(missing_ok=True)
     # Column inventory accompanies human-written selection and counting definitions.
     docs=['# Generated table schemas\n\nSee code/EXPORTS.md for scope, selection rules, and interpretation.\n']

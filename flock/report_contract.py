@@ -37,7 +37,7 @@ EXPORTED_TABLES = (
     'reconciliation_field_differences', 'network_file_overlap', 'outside_agencies',
     'outside_reasons', 'search_types', 'immigration_agencies', 'immigration_categories',
     'federal_name_matches', 'novi_documentation', 'event_quality',
-    'event_types', 'share_actors', 'sharing_snapshot', 'snapshot_directions',
+    'event_types', 'share_actors', 'snapshot_directions',
     'ice_287g_agencies',
     'misuse_shared_agency_summary', 'agency_article_appendix', 'novi_reason_summary',
 )

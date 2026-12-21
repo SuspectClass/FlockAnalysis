@@ -2523,7 +2523,6 @@ export_tables = {
     'event_quality': event_quality,
     'event_types': event_types,
     'share_actors': share_actors,
-    'sharing_snapshot': sharing_snapshot,
     'snapshot_directions': snapshot_directions,
     'ice_287g_agencies': ice_287g_agencies,
     'misuse_shared_agency_summary': misuse_shared_agency_summary,
@@ -2533,7 +2532,6 @@ export_tables = {
 
 output_dir = write_outputs(
     export_tables,
-    input_files=[SUPPLEMENTAL_AGENCY_SOURCE],
     provenance_files=FOIA_RECORD_FILES,
     output_dir=OUTPUT_ROOT,
 )
