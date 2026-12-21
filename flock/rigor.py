@@ -100,25 +100,6 @@ def manifest(con, files=None, provenance_files=()):
     return pd.DataFrame(rows)
 
 
-def reconciliation(con):
-    """One row per ID via FULL OUTER JOIN; reject many-to-many inputs first."""
-    for table in ['novi_searches','network_primary']:
-        invalid=query(f"SELECT count(*)-count(DISTINCT id) AS n FROM {table} WHERE agency_group='Local'",con).iloc[0,0]
-        if invalid:
-            raise ValueError(f'{table}: null or duplicated IDs make reconciliation ambiguous')
-    fields=['org_name','search_time','search_type','total_networks_searched','reason','case','filters','license_plate','name','time_frame','text_prompt','moderation']
-    differences=' OR '.join(f'o."{f}" IS DISTINCT FROM n."{f}"' for f in fields)
-    return query(f'''SELECT coalesce(o.id,n.id) AS id,
-        CASE WHEN o.id IS NULL THEN 'Network only' WHEN n.id IS NULL THEN 'Organization only'
-             WHEN {differences} THEN 'Shared ID, differing fields' ELSE 'Shared ID, identical fields' END AS match_status,
-        o.source_file AS organization_source_file, o.source_record AS organization_source_record,
-        n.source_file AS network_source_file, n.source_record AS network_source_record,
-        o.search_at_local, o.search_type, o.networks_searched
-        FROM novi_searches o FULL OUTER JOIN
-        (SELECT * FROM network_primary WHERE agency_group='Local') n USING(id)
-        ORDER BY match_status, id''',con)
-
-
 def detail_fields(text):
     """Extract first-colon key/value pairs; retain original details separately."""
     result={}
