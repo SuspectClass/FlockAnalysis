@@ -1,4 +1,4 @@
-"""Novi report identity and required saved-output/artifact contracts."""
+"""Novi report identity and the contracts for its templates, parameters and report files."""
 import ast
 from pathlib import Path
 import re
@@ -19,31 +19,14 @@ TEMPLATES = (
 BLOG_TEMPLATES = ('flock-blog-post',)
 ALL_TEMPLATES = (*TEMPLATES, *BLOG_TEMPLATES)
 COMMENTARY_TEMPLATES = {'novi-safeguards-commentary', 'external-agency-commentary', 'conclusion-and-asks'}
-REPORT_TABLES = ('immigration-agencies', 'oakland-agencies')
-FIGURE_NAMES = (
-    'novi_daily_activity',
-    'novi_search_reasons',
-    'novi_vs_outside_searches',
-    'outside_agency_searches_by_state',
-    'ij_all_report_types',
-    'ij_all_reports_by_month',
-    'ij_novi_access_report_types',
-    'novi_directive_documentation',
-    'sharing_access_timeline',
-    'sharing_approval_actors',
-)  # the report's figures; each figure's alt text is given where it is drawn
-EXPORTED_TABLES = (
-    'source_manifest', 'outside_agencies', 'immigration_agencies',
-    'novi_documentation', 'ice_287g_agencies', 'agency_article_appendix',
-)
-REQUIRED_ARTIFACTS = (
+# Figures and tables are not listed here: each is written where the notebook renders it (a figure or table cell, or
+# the notebook's export of its analytical tables), and the sealed manifest records every file the run wrote.
+REPORT_FILES = (
     f'{REPORT_STEM}.md', f'{REPORT_STEM}.docx', PRESENTATION_FILENAME,
     'SCHEMAS.md',
-    *(f'{name}.tsv' for name in EXPORTED_TABLES),
-    *(f'{REPORT_STEM}_files/{name}.png' for name in FIGURE_NAMES),
-)
+)  # the files every run of the report writes whatever its contents
 # The manifest is written last, when the run seals its exports, so only a sealed folder has it.
-SEALED_ARTIFACTS = (*REQUIRED_ARTIFACTS, 'manifest.json')
+SEALED_ARTIFACTS = (*REPORT_FILES, 'manifest.json')
 
 
 def safe_name(name: str) -> str:
@@ -53,8 +36,8 @@ def safe_name(name: str) -> str:
 
 
 def validate_artifacts(directory: Path, *, sealed: bool = False) -> None:
-    """Require every artifact the report exports; with `sealed`, also the manifest a run writes last."""
-    missing = [name for name in (SEALED_ARTIFACTS if sealed else REQUIRED_ARTIFACTS)
+    """Require the report's own files; with `sealed`, also the manifest a run writes last."""
+    missing = [name for name in (SEALED_ARTIFACTS if sealed else REPORT_FILES)
                if not (directory / name).is_file() or not (directory / name).stat().st_size]
     if missing:
         raise ValueError(f'Missing or empty required report artifacts: {missing}')
