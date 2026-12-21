@@ -33,10 +33,9 @@ FIGURE_NAMES = (
     'sharing_approval_actors',
 )  # the report's figures; each figure's alt text is given where it is drawn
 EXPORTED_TABLES = (
-    'source_manifest', 'audit_quality', 'cross_log_reconciliation',
-    'reconciliation_field_differences', 'network_file_overlap', 'outside_agencies',
-    'outside_reasons', 'search_types', 'immigration_agencies', 'novi_documentation',
-    'event_quality', 'ice_287g_agencies', 'agency_article_appendix',
+    'source_manifest', 'outside_agencies', 'outside_reasons', 'search_types',
+    'immigration_agencies', 'novi_documentation', 'ice_287g_agencies',
+    'agency_article_appendix',
 )
 REQUIRED_ARTIFACTS = (
     f'{REPORT_STEM}.md', f'{REPORT_STEM}.docx', PRESENTATION_FILENAME,

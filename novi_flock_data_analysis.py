@@ -181,7 +181,7 @@ if _git_setup_check.returncode and _git_setup_check.stdout.strip():
 from flock.db import get_db, query
 from flock.report_display import ReportDisplay, report_markdown
 from flock.agreements import load_roster, load_aliases, crosswalk, identity
-from flock.rigor import prepare, quality, manifest, reconciliation, event_details
+from flock.rigor import prepare, quality, manifest, event_details
 from flock.study import DETAIL_COLUMNS
 from flock.delivery import write_outputs
 from flock.plots import BLUE, GOLD, GRAY, FigureManager, style
@@ -1716,7 +1716,6 @@ agency_article_appendix = pd.DataFrame(agency_article_appendix_rows)
 # Supporting exports use the materialized inputs; they do not add report sections.
 
 # %% tags=["report_internal"]
-cross_log_reconciliation = reconciliation(audit_db_con)
 matched_groups = query('''SELECT 'Novi organization audit' AS population, count(*) AS rows,
       count(DISTINCT id) AS distinct_ids, count(DISTINCT org_name) AS organizations FROM novi_searches
       UNION ALL SELECT 'Outside network audit', count(*),count(DISTINCT id),count(DISTINCT org_name) FROM outside_primary
@@ -1732,19 +1731,6 @@ agency_name_variants = query('''SELECT lower(trim(org_name)) AS normalized_name,
       count(DISTINCT org_name) AS spelling_variants, sum(1) AS rows,
       string_agg(DISTINCT org_name,' | ' ORDER BY org_name) AS original_names
       FROM outside_primary GROUP BY 1 HAVING count(DISTINCT org_name)>1 ORDER BY rows DESC''', audit_db_con)
-
-reconciliation_field_differences = query(' UNION ALL '.join(
-      f'''SELECT '{col}' AS field, count(*) AS shared_ids,
-      count(*) FILTER(WHERE o."{col}" IS DISTINCT FROM n."{col}") AS differing_rows
-      FROM novi_searches o JOIN network_primary n USING(id) WHERE n.agency_group='Local' '''
-      for col in ['org_name','name','license_plate','reason','case','filters','search_time','search_type','total_networks_searched','time_frame','text_prompt','moderation']), audit_db_con)
-
-network_file_overlap = query('''SELECT count(*) AS shared_ids,
-      count(*) FILTER(WHERE a.search_at_utc IS DISTINCT FROM b.search_at_utc) AS timestamp_conflicts,
-      count(*) FILTER(WHERE a.org_name IS DISTINCT FROM b.org_name) AS agency_conflicts,
-      count(*) FILTER(WHERE a.reason IS DISTINCT FROM b.reason) AS reason_conflicts,
-      min(a.local_date) AS first_august_date,max(a.local_date) AS last_august_date
-      FROM network_august_typed a JOIN network_september_typed b USING(id)''', audit_db_con)
 
 network_period_comparison = query('''SELECT 'August 1–27' AS period,count(*) AS outside_rows,
       count(DISTINCT org_name) AS exact_agency_names,
@@ -2495,16 +2481,11 @@ logger.info(
 # %% tags=["report_internal"]
 export_tables = {
     'source_manifest': source_manifest,
-    'audit_quality': audit_quality,
-    'cross_log_reconciliation': cross_log_reconciliation,
-    'reconciliation_field_differences': reconciliation_field_differences,
-    'network_file_overlap': network_file_overlap,
     'outside_agencies': outside_agencies_classified,
     'outside_reasons': outside_reasons,
     'search_types': search_types,
     'immigration_agencies': immigration_agencies,
     'novi_documentation': novi_documentation,
-    'event_quality': event_quality,
     'ice_287g_agencies': ice_287g_agencies,
     'agency_article_appendix': agency_article_appendix,
 }
