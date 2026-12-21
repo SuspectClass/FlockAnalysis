@@ -35,6 +35,11 @@ class Report:
     parameters: dict  # only what differs from the notebook's defaults (see report_parameters)
     required_artifacts: tuple[str, ...] = SEALED_ARTIFACTS  # a capture's exports are sealed by their run
 
+    @property
+    def report_files(self) -> tuple[str, ...]:
+        """The files every run of the report writes: what the shared snapshot code requires of a run."""
+        return self.required_artifacts
+
 
 DEFAULT_CELL_TIMEOUT = 60  # seconds a notebook cell may run; the slowest cell of a full run takes about 6
 
