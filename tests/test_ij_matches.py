@@ -39,18 +39,17 @@ def _corrections(tmp_path, rows=()):
 def test_only_matched_incidents_are_rows_with_the_agency_columns(tmp_path):
     matches = _matches(tmp_path, [['2', 'Joliet IL PD', 'IL', 'joliet pd', 'human'],
                                   ['1', 'Adrian MI PD', 'MI', 'adrian pd', 'agent']])
-    frame, provenance = load_ij_matches(_ij(tmp_path), matches, _corrections(tmp_path))
+    frame = load_ij_matches(_ij(tmp_path), matches, _corrections(tmp_path))
     assert list(frame.incident_id) == [1, 2]
     assert list(frame.matched_department) == ['Adrian MI PD', 'Joliet IL PD']
     assert list(frame.matched_state_code) == ['MI', 'IL']
     assert list(frame.matched_agency_key) == ['adrian pd', 'joliet pd']
     assert list(frame.decision_source) == ['agent', 'human']
-    assert provenance.rows.iloc[0] == 3
 
 
 def test_without_corrections_the_report_fields_equal_ijs_values(tmp_path):
     matches = _matches(tmp_path, [['1', 'Adrian MI PD', 'MI', 'adrian pd', 'human']])
-    frame, _ = load_ij_matches(_ij(tmp_path), matches, _corrections(tmp_path))
+    frame = load_ij_matches(_ij(tmp_path), matches, _corrections(tmp_path))
     row = frame.iloc[0]
     assert (row.report_source_title, row.report_source_url, row.report_incident_type, row.report_summary) == (
         'A title', 'https://a', 'Error', 'Summary A')
@@ -71,7 +70,7 @@ def test_corrections_override_the_report_fields_but_not_ijs_columns(tmp_path):
         ['incident', '1', 'https://a', 'incident_type', 'Error', 'Misidentification', ''],
         ['article', '', 'https://b', 'note', '', 'Search began in 2024.', ''],
     ])
-    frame, _ = load_ij_matches(_ij(tmp_path), matches, corrections)
+    frame = load_ij_matches(_ij(tmp_path), matches, corrections)
     first, second = frame.iloc[0], frame.iloc[1]
     assert (first.report_source_title, first.report_source_url) == ('Better title', 'https://a2')
     assert (first.source_title, first.original_source_url) == ('A title', 'https://a')
@@ -88,7 +87,7 @@ def test_an_incident_correction_applies_to_that_incident_only(tmp_path):
     matches = _matches(tmp_path, [['1', 'Adrian MI PD', 'MI', 'adrian pd', 'human'],
                                   ['2', 'Joliet IL PD', 'IL', 'joliet pd', 'human']])
     corrections = _corrections(tmp_path, [['incident', '2', 'https://b', 'summary', 'Summary B', 'Fixed B', '']])
-    frame, _ = load_ij_matches(_ij(tmp_path), matches, corrections)
+    frame = load_ij_matches(_ij(tmp_path), matches, corrections)
     assert list(frame.report_summary) == ['Summary A', 'Fixed B']
 
 

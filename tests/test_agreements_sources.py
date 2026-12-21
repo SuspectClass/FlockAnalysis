@@ -2,7 +2,7 @@ import pandas as pd
 import pytest
 from openpyxl import Workbook
 
-from flock.agreements import SOURCES_COLUMNS, SOURCES_FILE, load_roster
+from flock.agreements import SOURCES_COLUMNS, SOURCES_FILE, load_287g_agencies
 
 HEADER = ['STATE', 'LAW ENFORCEMENT AGENCY', 'TYPE', 'COUNTY', 'SUPPORT TYPE', 'SIGNED', 'MOA', 'ADDENDUM']
 
@@ -24,31 +24,27 @@ def sources(folder, **changes):
     pd.DataFrame([{**row, **changes}], columns=SOURCES_COLUMNS).to_csv(folder / SOURCES_FILE, index=False)
 
 
-def test_the_capture_time_comes_from_the_sources_file_not_the_workbook(tmp_path):
+def test_a_roster_described_in_its_sources_file_loads(tmp_path):
     path = roster(tmp_path)
     sources(tmp_path)
-    first = load_roster(path)[1].iloc[0]
-    path.touch()  # a copy of the workbook has a different modification time
-    again = load_roster(path)[1].iloc[0]
-    assert first.captured_utc == again.captured_utc == '2026-10-27T02:23:23.575655+00:00'
-    assert first.captured_detroit == '2026-10-26T22:23:23.575655-04:00'
-    assert first.download_url == 'https://example.org/r' and first.capture_basis == 'downloaded by hand'
+    agencies = load_287g_agencies(path)
+    assert list(agencies.state_code) == ['MI'] and len(agencies) == 1
 
 
 def test_a_missing_sources_file_or_row_says_what_to_add(tmp_path):
     path = roster(tmp_path)
     with pytest.raises(ValueError, match=r"ice_287g_sources.csv is missing: add a row for roster.xlsx"):
-        load_roster(path)
+        load_287g_agencies(path)
     sources(tmp_path, source_file='other.xlsx')
     with pytest.raises(ValueError, match=r"exactly one row for roster.xlsx; it has 0"):
-        load_roster(path)
+        load_287g_agencies(path)
 
 
 def test_a_capture_time_needs_an_offset_and_every_field_a_value(tmp_path):
     path = roster(tmp_path)
     sources(tmp_path, captured_utc='2026-10-27T02:23:23')
     with pytest.raises(ValueError, match="needs a UTC offset"):
-        load_roster(path)
+        load_287g_agencies(path)
     sources(tmp_path, landing_url='')
     with pytest.raises(ValueError, match="empty field"):
-        load_roster(path)
+        load_287g_agencies(path)

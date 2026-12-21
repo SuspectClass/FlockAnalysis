@@ -30,7 +30,7 @@ from flock.ij_data import REVIEW_NAME, IjPaths
 from flock.ij_export import build_exports
 from flock.ij_prepare import (DEFAULT_STATUSES, build_agent_review_queue, build_candidates, build_review_queue,
                               build_scope_review_queue)
-from flock.misuse import load_misuse
+from flock.misuse import load_ij_misuse_incidents
 from scripts.misuse_workflow import generate_page
 
 log = logging.getLogger('ij')
@@ -38,7 +38,7 @@ log = logging.getLogger('ij')
 
 def prepare(data_dir, statuses=None, min_agent_confidence=0.90):
     paths = IjPaths(data_dir)
-    reports, _ = load_misuse(paths.incidents)
+    reports = load_ij_misuse_incidents(paths.incidents)
     candidates = build_candidates(reports, [paths.agencies], paths.review_file)
     candidates.to_csv(paths.candidates, index=False, encoding='utf-8-sig')
     summaries = dict(zip(reports.incident_id.astype(str), reports.summary.fillna('')))
@@ -73,7 +73,7 @@ def import_changes(data_dir, changes_csv):
 
 def export(data_dir, min_agent_confidence=0.90):
     paths = IjPaths(data_dir)
-    reports, _ = load_misuse(paths.incidents)
+    reports = load_ij_misuse_incidents(paths.incidents)
     agent_results = paths.agent_results if paths.agent_results.is_file() else None
     matches, corrections = build_exports(reports, [paths.agencies], paths.review_file,
                                          agent_results, min_agent_confidence)

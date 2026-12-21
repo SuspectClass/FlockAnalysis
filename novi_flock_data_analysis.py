@@ -59,8 +59,6 @@ from datetime import date, timedelta
 
 STUDY_START = '2026-08-01'
 STUDY_END = '2026-08-28'  # Exclusive; includes August 1 through 27 in Detroit.
-SUPPLEMENTAL_START = '2026-09-01'
-SUPPLEMENTAL_END = '2026-09-28'  # Exclusive; includes September 1 through 27.
 STUDY_TIMEZONE = DEFAULT_TIMEZONE
 LOCAL_AGENCY_LABEL = DEFAULT_NOVI
 LOCALITY_NAME = 'Novi'
@@ -180,7 +178,7 @@ if _git_setup_check.returncode and _git_setup_check.stdout.strip():
     display(Markdown(_git_setup_check.stdout))
 from flock.db import get_db, query
 from flock.report_display import ReportDisplay, report_markdown
-from flock.agreements import load_roster, load_aliases, crosswalk, identity
+from flock.agreements import load_287g_agencies, load_aliases, crosswalk, identity
 from flock.rigor import prepare, quality, manifest, event_details
 from flock.study import DETAIL_COLUMNS
 from flock.delivery import write_outputs
@@ -190,7 +188,7 @@ from flock.story import (classify_agencies, novi_reason_summary as summarize_nov
                          misuse_detail_from_csv, notebook_markdown_template,
                          reconstruct_access)
 from flock.ij_matches import load_ij_matches
-from flock.misuse import load_misuse
+from flock.misuse import load_ij_misuse_incidents
 
 logging.basicConfig(level=logging.INFO, format='%(levelname)s: %(message)s')
 logger = logging.getLogger('novi_analysis')
@@ -278,8 +276,8 @@ source_manifest = manifest(audit_db_con, AUDIT_SOURCES, provenance_files=FOIA_RE
 
 # %%
 ICE_ROSTER_SOURCE = inputs.file(DEFAULT_ROSTER.relative_to(DEFAULT_DATA_DIR).as_posix())
-inputs.file((DEFAULT_ROSTER.parent / ROSTER_SOURCES_FILE).relative_to(DEFAULT_DATA_DIR).as_posix())  # load_roster also reads the roster's capture record
-ice_287g_roster, ice_287g_provenance = load_roster(ICE_ROSTER_SOURCE)
+inputs.file((DEFAULT_ROSTER.parent / ROSTER_SOURCES_FILE).relative_to(DEFAULT_DATA_DIR).as_posix())  # load_287g_agencies also reads the roster's capture record
+ice_287g_roster = load_287g_agencies(ICE_ROSTER_SOURCE)
 ICE_ALIASES_SOURCE = inputs.file((DEFAULT_ROSTER.parent / ROSTER_ALIASES_FILE).relative_to(DEFAULT_DATA_DIR).as_posix())
 ice_287g_aliases = load_aliases(ICE_ALIASES_SOURCE)
 
@@ -290,7 +288,7 @@ ice_287g_aliases = load_aliases(ICE_ALIASES_SOURCE)
 
 # %%
 IJ_SOURCE = inputs.file('novi/ij/ij_alpr_abuse.csv')
-ij_all_incidents, ij_all_incident_provenance = load_misuse(IJ_SOURCE)
+ij_all_incidents = load_ij_misuse_incidents(IJ_SOURCE)
 
 # %% [markdown] tags=["data-methods-guide", "data-methods-source", "report_internal"]
 # **Preparation for agency matching.** We used AI tools to suggest matches between agencies in the linked articles and agencies on {LOCALITY_NAME}’s {GUIDE_SHARING_DATE} outward-sharing list. We accepted suggestions that met a confidence cutoff of 90%. Where we recorded a manual decision, it took precedence. We also recorded corrections where the source article clarified or contradicted the database entry. Appendix B lists the substantive edits in the manual corrections.
@@ -301,7 +299,7 @@ try:
     IJ_CORRECTIONS_SOURCE = inputs.file('novi/ij/ij_corrections.csv')
 except FileNotFoundError as error:
     raise FileNotFoundError(f'{error}. Run `poetry run poe ij export --data-dir ../data/novi` from code/ first (see MISUSE_ARTICLE_REVIEW.md).') from error
-misuse_articles, _ = load_ij_matches(IJ_SOURCE, IJ_MATCHES_SOURCE, IJ_CORRECTIONS_SOURCE)
+misuse_articles = load_ij_matches(IJ_SOURCE, IJ_MATCHES_SOURCE, IJ_CORRECTIONS_SOURCE)
 
 # %% [markdown] tags=["report_internal"]
 # ## Data Quality Check
@@ -465,9 +463,6 @@ outside_searches_per_novi_search = outside_agency_search_count / novi_search_cou
 state_searches = agency_state_breakdown
 guide_unknown_state_labels = int(state_searches.loc[
     state_searches.state_group.eq('Unknown / multistate / federal'), 'agency_labels'
-].sum())
-outside_searches_unknown_state_count = int(state_searches.loc[
-    state_searches.state_group.eq('Unknown / multistate / federal'), 'search_rows'
 ].sum())
 identified_state_search_count = int(state_searches.loc[
     ~state_searches.state_group.eq('Unknown / multistate / federal'), 'search_rows'
@@ -687,8 +682,6 @@ novi_immigration_detail = immigration_detail.loc[
 novi_immigration_search_count = len(novi_immigration_detail)
 immigration_summary = immigration_categories.iloc[0]
 outside_agency_immigration_search_count = int(immigration_summary.immigration_rows)
-outside_agency_immigration_civil_search_count = int(immigration_summary.civil_rows)
-outside_agency_immigration_criminal_search_count = int(immigration_summary.criminal_rows)
 report_markdown(notebook_markdown_template('novi-immigration-summary', globals(), notebook_path=NOTEBOOK_PATH), 'novi-immigration-summary')
 report_display.preview_table(
     immigration_agencies,
@@ -779,8 +772,6 @@ ij_overlay_corrected_dates = pd.to_datetime(ij_all_incidents.report_date_display
 ij_all_incidents['date_raw'] = ij_overlay_corrected_dates.fillna(ij_all_incident_dates)
 ij_all_date_start = ij_all_incidents.date_raw.min()
 ij_all_date_end = ij_all_incidents.date_raw.max()
-ij_future_date_flags = int(ij_all_incidents.quality_flags.fillna('').str.contains(
-    'date_after_saved_page_month', regex=False).sum())
 ij_all_incident_count = len(ij_all_incidents)
 ij_missing_date_count = int(ij_all_incidents.date_raw.isna().sum())
 ij_all_report_type_count = ij_all_incidents.incident_type.nunique()
@@ -1058,7 +1049,6 @@ report_markdown(notebook_markdown_template('sharing-access-overview', globals(),
 
 # %% alt="Pie chart of recorded share-creation events by actor label, with counts and shares."
 AUTO_APPROVED_ACTOR = 'Auto-approved'
-NAMED_ACTOR = 'Named actor'
 share_actors = query('''SELECT event_type,
       CASE WHEN "user"='Auto-approved' THEN 'Auto-approved' ELSE 'Named actor' END AS actor_type,
       count(*) AS rows FROM events
@@ -1204,11 +1194,7 @@ if ij_novi_access_type_counts.empty:
     raise ValueError('No reviewed IJ incidents matched agencies in Novi’s outward-sharing snapshot')
 ij_novi_access_incident_count = int(ij_novi_access_type_counts.sum())
 
-outward_agency_with_accepted_ij_report_pct = (
-    outward_agency_with_accepted_ij_incident_count / outward_sharing_agency_count
-)
 ij_matched_agency_search_count = int(misuse_outward_sharing.august_search_rows)
-ij_matched_agency_search_share_pct = ij_matched_agency_search_count / outside_agency_search_count
 report_markdown(notebook_markdown_template('misuse-sharing-summary', globals(), notebook_path=NOTEBOOK_PATH), 'misuse-sharing-summary')
 
 # %% alt="Pie chart of distinct reviewed IJ incidents associated with agencies in Novi's outward-sharing snapshot, grouped by incident type."
@@ -1262,9 +1248,6 @@ ice_agency_names = query(
 ).org_name.tolist()
 ice_agency_names += sharing_snapshot.organization_name.tolist()
 ice_287g_crosswalk = crosswalk(ice_agency_names, ice_287g_roster, ice_287g_aliases)
-ice_287g_review_candidates = ice_287g_crosswalk.loc[
-    ice_287g_crosswalk.match_status.eq('Unmatched')
-].sort_values('candidate_score', ascending=False)
 ice_287g_sharing_detail = sharing_snapshot.merge(
     ice_287g_crosswalk, left_on='organization_name', right_on='org_name', validate='one_to_one')
 ice_287g_sharing_detail['roster_match'] = ice_287g_sharing_detail.match_status.ne('Unmatched')
@@ -1294,7 +1277,7 @@ ice_search_periods = [
     ('Full September export', 'network_september_typed', '2026-08-31', '2026-09-30'),
 ]
 audit_db_con.register('ice_287g_crosswalk_df', ice_287g_crosswalk)
-ice_search_summaries, ice_immigration_details, ice_search_agencies = [], [], []
+ice_search_summaries, ice_search_agencies = [], []
 outside_immigration_ids = immigration_detail.loc[
     immigration_detail.org_name.ne(LOCAL_AGENCY_LABEL), 'id'
 ]
@@ -1331,7 +1314,6 @@ for label, table, start, end in ice_search_periods:
         signed_by_search_civil_rows=int(searches.signed_by_search_civil.sum()),
         signed_by_search_criminal_rows=int(searches.signed_by_search_criminal.sum()),
     ))
-    ice_immigration_details.append(searches.loc[searches.immigration].copy())
     agency_searches = searches.groupby(['period', 'org_name'], as_index=False, dropna=False).agg(
         search_rows=('id', 'size'), roster_matched_rows=('roster_match', 'sum'),
         signed_by_search_rows=('signed_by_search', 'sum'), immigration_rows=('immigration', 'sum'),
@@ -1340,7 +1322,6 @@ for label, table, start, end in ice_search_periods:
         signed_by_search_criminal_rows=('signed_by_search_criminal', 'sum'))
     ice_search_agencies.append(agency_searches.merge(ice_287g_crosswalk, on='org_name', validate='many_to_one'))
 ice_287g_search_summary = pd.DataFrame(ice_search_summaries)
-ice_287g_immigration_detail = pd.concat(ice_immigration_details, ignore_index=True)
 ice_287g_search_agencies = pd.concat(ice_search_agencies, ignore_index=True)
 
 # The exported table: one row per Flock label, with its roster match, its primary-period searches and its sharing.
@@ -1365,11 +1346,7 @@ ice_287g_outward_sharing = ice_287g_sharing_summary.set_index('population').loc[
 outward_agency_with_ice_287g_match_count = int(ice_287g_outward_sharing.roster_matched_agency_rows)
 
 ice_287g_searches = ice_287g_search_summary.set_index('period').loc['August 1–27']
-outward_agency_with_ice_287g_match_share_pct = (
-    outward_agency_with_ice_287g_match_count / outward_sharing_agency_count
-)
 ice_287g_matched_outside_search_count = int(ice_287g_searches.roster_matched_rows)
-ice_287g_matched_outside_search_share_pct = ice_287g_matched_outside_search_count / outside_agency_search_count
 ice_287g_matched_outside_immigration_search_count = int(ice_287g_searches.roster_matched_immigration_rows)
 report_markdown(notebook_markdown_template('287g-network-context', globals(), notebook_path=NOTEBOOK_PATH), '287g-network-context')
 
@@ -1716,60 +1693,12 @@ agency_article_appendix = pd.DataFrame(agency_article_appendix_rows)
 # Supporting exports use the materialized inputs; they do not add report sections.
 
 # %% tags=["report_internal"]
-matched_groups = query('''SELECT 'Novi organization audit' AS population, count(*) AS rows,
-      count(DISTINCT id) AS distinct_ids, count(DISTINCT org_name) AS organizations FROM novi_searches
-      UNION ALL SELECT 'Outside network audit', count(*),count(DISTINCT id),count(DISTINCT org_name) FROM outside_primary
-      UNION ALL SELECT 'Unknown agency in network audit',count(*),count(DISTINCT id),count(DISTINCT org_name)
-      FROM network_primary WHERE agency_group='Unknown' ''', audit_db_con)
-
-agency_name_sensitivity = query('''SELECT count(DISTINCT org_name) AS exact_names,
-      count(DISTINCT trim(org_name)) AS trimmed_names,
-      count(DISTINCT lower(trim(org_name))) AS casefolded_trimmed_names,
-      count(*) FILTER(WHERE org_name!=trim(org_name)) AS padded_rows FROM outside_primary''', audit_db_con)
-
-agency_name_variants = query('''SELECT lower(trim(org_name)) AS normalized_name,
-      count(DISTINCT org_name) AS spelling_variants, sum(1) AS rows,
-      string_agg(DISTINCT org_name,' | ' ORDER BY org_name) AS original_names
-      FROM outside_primary GROUP BY 1 HAVING count(DISTINCT org_name)>1 ORDER BY rows DESC''', audit_db_con)
-
-network_period_comparison = query('''SELECT 'August 1–27' AS period,count(*) AS outside_rows,
-      count(DISTINCT org_name) AS exact_agency_names,
-      count(*) FILTER(WHERE contains(lower(reason),'immigration')) AS immigration_reason_rows
-      FROM network_august_typed WHERE local_date BETWEEN DATE '2026-08-01' AND DATE '2026-08-27' AND agency_group='Outside'
-      UNION ALL SELECT 'September 1–27',count(*),count(DISTINCT org_name),count(*) FILTER(WHERE contains(lower(reason),'immigration'))
-      FROM network_september_typed WHERE local_date BETWEEN DATE '2026-09-01' AND DATE '2026-09-27' AND agency_group='Outside' ''', audit_db_con)
-
-network_scope = query('''SELECT 'Novi organization audit' AS population,
-      min(networks_searched) AS minimum, quantile_cont(networks_searched,.5) AS median,
-      quantile_cont(networks_searched,.9) AS p90,max(networks_searched) AS maximum FROM novi_searches
-      UNION ALL SELECT 'Outside network audit',min(networks_searched),quantile_cont(networks_searched,.5),
-      quantile_cont(networks_searched,.9),max(networks_searched) FROM outside_primary''', audit_db_con)
-
-federal_reason_leads = query(f'''SELECT {DETAIL_COLUMNS} FROM outside_primary
-      WHERE regexp_matches(reason,'(?i)(\\bICE\\b|\\bCBP\\b|\\bDHS\\b|\\bHSI\\b)') ORDER BY search_at_utc,id''', audit_db_con)
-
 novi_documentation = query('''SELECT case_status,
       CASE WHEN reason IS NULL OR trim(reason)='' THEN 'Blank reason'
            WHEN strpos(reason,' - ')>0 AND length(trim(substr(reason,strpos(reason,' - ')+3)))>0
            THEN 'Has text after delimiter' ELSE 'No text after delimiter' END AS reason_structure,
       count(*) AS rows FROM novi_searches
       GROUP BY 1,2 ORDER BY 1,2''', audit_db_con)
-
-share_months = query('''SELECT date_trunc('month',event_at_local) AS month,event_type,
-      CASE WHEN "user"='Auto-approved' THEN 'Auto-approved' ELSE 'Named actor' END AS actor_type,
-      count(*) AS rows FROM events WHERE entity_type='networkShare' GROUP BY 1,2,3 ORDER BY 1,2,3''', audit_db_con)
-
-snapshot_quality = query('''SELECT count(*) AS rows,count(DISTINCT organization_name) AS exact_organizations,
-      count(*) FILTER(WHERE organization_name IS NULL OR trim(organization_name)='') AS missing_organizations,
-      count(DISTINCT lower(trim(organization_name))) AS normalized_organizations FROM shared_networks''', audit_db_con)
-
-snapshot_name_matches = query('''SELECT organization_name,networks_i_m_sharing,networks_shared_with_me
-      FROM shared_networks WHERE regexp_matches(organization_name,
-      '(?i)(\\bICE\\b|\\bCBP\\b|\\bDHS\\b|immigration|customs and border|homeland security)')''', audit_db_con)
-
-settings_and_review_events = parsed_events.loc[
-    parsed_events.entity_type.isin(['networkShareSettings', 'organization', 'organizationAudit'])
-].copy()
 
 
 # %% [markdown] tags=["report_internal"]
@@ -1829,8 +1758,6 @@ PRESENTATION_SOURCE_URLS = {
     'el_cajon': 'https://www.oag.ca.gov/news/press-releases/attorney-general-bonta-sues-el-cajon-illegally-sharing-license-plate-data-out',
     'flock_terms': 'https://www.flocksafety.com/legal/terms-and-conditions',
 }
-PRESENTATION_OAKLAND_AGREEMENT_WORD_COUNT = 17067
-PRESENTATION_NOVI_AGREEMENT_WORD_COUNT = 536
 presentation_deck.set_blog_footer(
     PRESENTATION_BLOG_URL,
     PRESENTATION_QR_OUTPUT,

@@ -6,7 +6,7 @@ import shutil
 
 import pandas as pd
 
-from .agreements import identity, load_roster
+from .agreements import identity, load_287g_agencies
 from .config import BASE_DIR, DERIVED_DATA_DIR, EXPORTS_DIR, DATASET_FILES
 from .maintained import write_guarded
 from .rigor import fingerprint
@@ -38,8 +38,8 @@ ARTICLE_CONFIRMED_AGENCIES = {
 }
 
 
-def load_misuse(path=MISUSE_FILE):
-    """Read the supplied incident database and retain source provenance."""
+def load_ij_misuse_incidents(path=MISUSE_FILE):
+    """Read the supplied incident database."""
     path = Path(path)
     df = pd.read_csv(path, encoding='utf-8-sig')
     required = ['incident_id', 'source_title', 'location', 'state', 'date_display',
@@ -56,17 +56,7 @@ def load_misuse(path=MISUSE_FILE):
     df['location_key'] = [identity(location, state)[1]
                           for location, state in zip(df.location, df.state)]
     df['source_file'] = path.name
-    stat = path.stat()
-    provenance = pd.DataFrame([dict(
-        source_file=path.name, rows=len(df), bytes=stat.st_size,
-        sha256=fingerprint(path), source_url=MISUSE_SOURCE_URL,
-        loaded_mtime_utc=pd.Timestamp(stat.st_mtime, unit='s', tz='UTC').isoformat(),
-        capture_basis='Filesystem mtime for the supplied local export',
-        null_incident_type=int(df.incident_type.isna().sum()),
-        null_camera_vendor=int(df.camera_vendor.isna().sum()),
-        null_quality_flags=int(df.quality_flags.isna().sum()),
-    )])
-    return df, provenance
+    return df
 
 
 def load_misuse_matches(path=MISUSE_MATCH_FILE):
@@ -186,7 +176,7 @@ def analyze_misuse(con, tables):
     reports, provenance = load_misuse_matches()
     roster = tables.get('ice_287g_roster')
     if roster is None:
-        roster, _ = load_roster()
+        roster = load_287g_agencies()
     joined = reports.copy()
     # Only manual confirmations or confidence-qualified human approvals in
     # matched_department are treated as confirmed.
@@ -418,10 +408,10 @@ def collect_audit_names():
 
 def build_match_file(output_path=MISUSE_MATCH_FILE):
     """Build candidate CSV while preserving human decisions and model reviews."""
-    from .agreements import load_roster
+    from .agreements import load_287g_agencies
     output_path = Path(output_path)
-    reports, _ = load_misuse(MISUSE_FILE)
-    roster, _ = load_roster()
+    reports = load_ij_misuse_incidents(MISUSE_FILE)
+    roster = load_287g_agencies()
     candidates = match_locations(reports, roster, collect_audit_names())
     result = reports.merge(candidates, on='incident_id', validate='one_to_one')
     result['candidate_status'] = result.match_status.map({
@@ -546,12 +536,12 @@ def apply_article_reviews(results_path=ARTICLE_RESULTS_FILE, match_path=MISUSE_M
 def prepare_analysis_exports(con, agency_files, output_dir=EXPORTS_DIR, import_agent_reviews=True,
                              min_agent_confidence=0.90):
     """Compute misuse tables outside the notebook and export each as TSV."""
-    from .agreements import load_roster
+    from .agreements import load_287g_agencies
     from .analysis import export_tsv
     if import_agent_reviews and ARTICLE_RESULTS_FILE.is_file() and MISUSE_MATCH_FILE.is_file():
         apply_article_reviews(min_agent_confidence=min_agent_confidence)
     tables = {}
-    tables['ice_287g_roster'], _ = load_roster()
+    tables['ice_287g_roster'] = load_287g_agencies()
     snapshot_path = DATASET_FILES['shared_networks']
     snapshot = pd.read_csv(snapshot_path, encoding='utf-8-sig').rename(columns={
         'Organization Name': 'organization_name',

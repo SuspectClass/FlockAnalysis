@@ -4,7 +4,6 @@ import re
 import pandas as pd
 from openpyxl import load_workbook
 from .config import DATA_DIR
-from .rigor import fingerprint
 
 ROSTER = DATA_DIR / 'ParticipatingAgencies10202026pm.xlsx'
 # Where each roster came from and when it was downloaded is kept by hand in a CSV beside the
@@ -70,8 +69,8 @@ def roster_source(path):
     return row, captured.tz_convert('UTC')
 
 
-def load_roster(path=ROSTER):
-    source, captured = roster_source(path)
+def load_287g_agencies(path=ROSTER):
+    roster_source(path)  # the roster must be described in its sources file, or this fails
     # One workbook read supplies both cell values and hyperlink targets.
     wb=load_workbook(path,read_only=False,data_only=True)
     try:
@@ -95,14 +94,7 @@ def load_roster(path=ROSTER):
         raise ValueError('Roster has unrecognized state or empty agency name')
     for col in ['MOA','ADDENDUM']:
         df[col.lower()+'_url']=link_targets[col]
-    stat=path.stat()
-    provenance=pd.DataFrame([dict(source_file=path.name,sheet='Sheet1',rows=len(df),bytes=stat.st_size,
-        sha256=fingerprint(path),download_url=source.download_url,landing_url=source.landing_url,
-        captured_utc=captured.isoformat(),
-        captured_detroit=captured.tz_convert('America/Detroit').isoformat(),
-        capture_basis=source.capture_basis,
-        invalid_or_missing_signed_dates=int(df.signed_date.isna().sum()))])
-    return df,provenance
+    return df
 
 
 # Flock labels that spell a roster agency differently are matched by reviewed decisions kept by hand in a CSV beside the
