@@ -6,8 +6,8 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 from .report_contract import (
-    OUTPUT_KEY, REPORT_STEM, FIGURE_NAMES, TEMPLATES, COMMENTARY_TEMPLATES,
-    REPORT_TABLES, validate_templates, validate_artifacts, validate_parameters,
+    OUTPUT_KEY, REPORT_STEM, TEMPLATES, COMMENTARY_TEMPLATES,
+    safe_name, validate_templates, validate_artifacts, validate_parameters,
 )
 
 from .run_manifest import mark_mixed
@@ -242,7 +242,11 @@ def filter_report_outputs(notebook):
 
 
 def validate_report_outputs(notebook):
-    """Require each declared report output once, with commentary-mode awareness."""
+    """Require each declared report text once, with commentary-mode awareness.
+
+    Figures and tables are not declared in advance: each is written where the notebook renders it, once, under a
+    safe name, and a figure needs alt text.
+    """
     values = [output.get('data', {}).get(DEFERRED_MARKDOWN_MIME, {})['executive-summary']
               for cell in notebook.cells for output in cell.get('outputs', [])
               if 'executive-summary' in output.get('data', {}).get(DEFERRED_MARKDOWN_MIME, {})]
@@ -253,9 +257,7 @@ def validate_report_outputs(notebook):
     if not values[0]:
         required_markdown -= COMMENTARY_TEMPLATES
     required_markdown.add('article-appendix')
-    required = ({('markdown', name) for name in required_markdown}
-                | {('table', name) for name in REPORT_TABLES}
-                | {('figure', name) for name in FIGURE_NAMES})
+    required = {('markdown', name) for name in required_markdown}
     allowed = required | {('markdown', name) for name in optional_markdown} | {('markdown', 'immigration-agencies-note')}
     seen = set()
     for cell in notebook.cells:
@@ -271,7 +273,11 @@ def validate_report_outputs(notebook):
             if not isinstance(kind, str) or not isinstance(name, str):
                 raise ValueError('Report output kind and name must be strings')
             key = (kind, name)
-            if key not in allowed or key in seen:
+            if kind in ('figure', 'table'):
+                safe_name(name)
+            elif key not in allowed:
+                raise ValueError(f'Unexpected or duplicate report output: {key}')
+            if key in seen:
                 raise ValueError(f'Unexpected or duplicate report output: {key}')
             seen.add(key)
             mime = {'markdown': 'text/markdown', 'table': 'text/html', 'figure': 'image/png'}[key[0]]

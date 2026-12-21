@@ -7,14 +7,17 @@ import pandas as pd
 import pytest
 
 from flock.report_contract import (
-    COMMENTARY_TEMPLATES, FIGURE_NAMES, OUTPUT_KEY, REPORT_TABLES, REQUIRED_ARTIFACTS,
-    TEMPLATES, validate_artifacts, validate_templates,
+    COMMENTARY_TEMPLATES, OUTPUT_KEY, REPORT_FILES, TEMPLATES, validate_artifacts, validate_templates,
 )
 from flock.report_display import ReportDisplay
 from flock.report_export import (
     DEFERRED_MARKDOWN_MIME, figure_alt_texts, filter_report_outputs, validate_report_outputs,
 )
 from flock.plots import FigureManager
+
+# Figures and tables are written where the notebook renders them, not listed by the contract; these stand in for them.
+FIGURE_NAMES = ('novi_daily_activity', 'novi_search_reasons', 'novi_vs_outside_searches', 'sharing_access_timeline')
+REPORT_TABLES = ('immigration-agencies', 'oakland-agencies')
 
 
 def output(kind, name, text='intended'):
@@ -65,14 +68,12 @@ def test_agency_state_summary_output_is_optional():
     validate_report_outputs(nb)
 
 
-@pytest.mark.parametrize('problem', ['missing', 'duplicate', 'empty', 'alt'])
+@pytest.mark.parametrize('problem', ['duplicate', 'empty', 'alt'])
 def test_incomplete_report_outputs_fail(problem):
     nb = report_notebook()
     index = next(i for i, cell in enumerate(nb.cells) if cell.get('outputs')
                  and cell.outputs[0].metadata.get(OUTPUT_KEY, {}).get('kind') == 'figure')
-    if problem == 'missing':
-        nb.cells.pop(index)
-    elif problem == 'duplicate':
+    if problem == 'duplicate':
         nb.cells.append(deepcopy(nb.cells[index]))
     elif problem == 'empty':
         nb.cells[index].outputs[0].data['image/png'] = ''
@@ -82,11 +83,38 @@ def test_incomplete_report_outputs_fail(problem):
         validate_report_outputs(nb)
 
 
-def test_a_figures_alt_text_comes_from_its_own_output():
+def test_figures_and_tables_are_not_listed_in_advance_but_texts_are():
     nb = report_notebook()
-    nb.cells.append(nbformat.v4.new_code_cell('x', outputs=[output('figure', 'not_in_the_report')]))
+    nb.cells = [cell for cell in nb.cells if not any(
+        o.get('metadata', {}).get(OUTPUT_KEY, {}).get('kind') in ('figure', 'table') for o in cell.get('outputs', []))]
+    validate_report_outputs(nb)  # a report without figures or tables is the notebook's choice
+    nb.cells.append(nbformat.v4.new_code_cell('x', outputs=[output('figure', 'any_safe_name')]))
+    nb.cells.append(nbformat.v4.new_code_cell('x', outputs=[output('table', 'another-safe-name')]))
+    validate_report_outputs(nb)
+    for kind, name in [('figure', '../escape'), ('table', 'Not Safe')]:
+        bad = deepcopy(nb)
+        bad.cells.append(nbformat.v4.new_code_cell('x', outputs=[output(kind, name)]))
+        with pytest.raises(ValueError, match='Invalid report output name'):
+            validate_report_outputs(bad)
+    bad = deepcopy(nb)
+    bad.cells.append(nbformat.v4.new_code_cell('x', outputs=[output('markdown', 'not-a-report-text')]))
     with pytest.raises(ValueError, match='Unexpected or duplicate'):
-        validate_report_outputs(nb)  # a figure outside the report's list is refused, whatever its alt text
+        validate_report_outputs(bad)  # a text the report does not declare is refused
+    bad = deepcopy(nb)
+    bad.cells.append(deepcopy(bad.cells[-1]))
+    with pytest.raises(ValueError, match='Unexpected or duplicate'):
+        validate_report_outputs(bad)  # and a figure or table is written once
+
+
+def test_a_missing_report_text_fails():
+    nb = report_notebook()
+    nb.cells = [cell for cell in nb.cells if not any(
+        o.get('metadata', {}).get(OUTPUT_KEY, {}).get('name') == 'article-appendix' for o in cell.get('outputs', []))]
+    with pytest.raises(ValueError, match='Missing required report outputs'):
+        validate_report_outputs(nb)
+
+
+def test_a_figures_alt_text_comes_from_its_own_output():
     nb = report_notebook()
     nb.cells[next(i for i, cell in enumerate(nb.cells) if cell.get('outputs')
                   and cell.outputs[0].metadata.get(OUTPUT_KEY, {}).get('kind') == 'figure')] \
@@ -128,18 +156,18 @@ def test_only_explicit_report_representations_survive_filtering():
 def test_artifact_inventory_requires_every_file_and_nonempty_bytes(tmp_path):
     with pytest.raises(ValueError, match='Missing or empty'):
         validate_artifacts(tmp_path)
-    for name in REQUIRED_ARTIFACTS:
+    for name in REPORT_FILES:
         path = tmp_path / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(b'synthetic fixture')
     validate_artifacts(tmp_path)
-    (tmp_path / REQUIRED_ARTIFACTS[0]).write_bytes(b'')
+    (tmp_path / REPORT_FILES[0]).write_bytes(b'')
     with pytest.raises(ValueError, match='Missing or empty'):
         validate_artifacts(tmp_path)
 
 
 def test_the_manifest_is_required_only_of_a_sealed_folder(tmp_path):
-    for name in REQUIRED_ARTIFACTS:
+    for name in REPORT_FILES:
         path = tmp_path / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(b'synthetic fixture')

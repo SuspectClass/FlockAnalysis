@@ -6,7 +6,6 @@ What describes the run itself (the code, environment, settings and inputs) is th
 import shutil
 from pathlib import Path
 from .config import EXPORTS_DIR
-from .report_contract import EXPORTED_TABLES
 from .analysis import export_tsv
 
 
@@ -16,8 +15,6 @@ def write_outputs(
     *,
     provenance_files=(),
 ):
-    if set(frames) != set(EXPORTED_TABLES):
-        raise ValueError('Exported table names differ from the report contract')
     directory=Path(output_dir);directory.mkdir(parents=True,exist_ok=True)
     schema_path = directory/'SCHEMAS.md'
     if schema_path.is_file():

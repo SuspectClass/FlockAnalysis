@@ -796,15 +796,16 @@ poetry run pre-commit run --all-files --hook-stage pre-push
 ## Report and export requirements
 
 `flock/report_contract.py` is the Novi report's small, explicit inventory:
-parameter names, required Markdown templates, two displayed tables, nine named
-figures with alt text, 29 analytical TSVs, and required report/media/run files.
-Keep that inventory aligned with intentional changes to notebook sections.
+parameter names, required Markdown templates, and the report's own files (the
+report, the presentation and `SCHEMAS.md`). Figures and tables are not listed
+there: each is written where the notebook renders it. Keep the inventory aligned
+with intentional changes to notebook sections.
 
 Dynamic report narrative uses `report_markdown(text, name)`. Report tables use
 `ReportDisplay.display_table(..., name=...)` or an explicitly named bounded
 `preview_table`. An unnamed preview stays notebook-only and does not increment
 the report table counter. Figures use `figman.render(fig, semantic_name)`;
-unknown names, duplicate names and missing alt descriptions fail. These helpers
+duplicate names, unsafe names and missing alt descriptions fail. These helpers
 persist `flock_report_v1` output metadata so export can select the intended
 Markdown, HTML table, or PNG representation without a live kernel.
 

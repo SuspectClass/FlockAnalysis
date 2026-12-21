@@ -20,7 +20,7 @@ from .snapshot_base import (
 from ..git_provenance import git_state as read_git_state, warn_if_unclean
 from ..project_root import find as find_project_root
 from ..report_parameters import RESERVED, effective_parameters
-from ..report_contract import REQUIRED_ARTIFACTS, SEALED_ARTIFACTS
+from ..report_contract import REPORT_FILES, SEALED_ARTIFACTS
 from ..seal import seal_exports
 
 
@@ -33,12 +33,15 @@ class Report:
     input_root: str
     output_dir: str  # the report's own exports folder, measured from the project root
     parameters: dict  # only what differs from the notebook's defaults (see report_parameters)
-    required_artifacts: tuple[str, ...] = SEALED_ARTIFACTS  # a capture's exports are sealed by their run
 
     @property
     def report_files(self) -> tuple[str, ...]:
-        """The files every run of the report writes: what the shared snapshot code requires of a run."""
-        return self.required_artifacts
+        """The files every run of the report writes (its exports are sealed by the run, so the manifest is among them).
+
+        Figures and tables are not listed: each is written where the notebook renders it, and the snapshot
+        comparison shows a file added, removed or changed.
+        """
+        return SEALED_ARTIFACTS
 
 
 DEFAULT_CELL_TIMEOUT = 60  # seconds a notebook cell may run; the slowest cell of a full run takes about 6
@@ -238,7 +241,7 @@ class SnapshotAdapter(SnapshotBase):
         without writing it.
         """
         exports = self.exports_directory(mirror)
-        absent = [name for name in REQUIRED_ARTIFACTS
+        absent = [name for name in REPORT_FILES
                   if not (exports / name).is_file() or not (exports / name).stat().st_size]
         if absent:
             raise RuntimeError(f"The notebook did not write the report ({', '.join(absent)} missing or empty). "

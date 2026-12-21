@@ -42,11 +42,14 @@ See the notebook’s Methods and FAQ for the full definitions, limitations, and 
 
 ## Enforced export inventory
 
-`flock/report_contract.py` declares the required templates, named displayed
-outputs, figures/alt text, analytical TSVs and final artifacts. Report output
-metadata is `flock_report_v1`; unmarked code outputs and internal cells are not
-exported. The immigration table remains a deliberately bounded report table;
-unnamed QA previews remain notebook-only. The selected table dictionary must
-match the declared TSV inventory. Missing or duplicate required rendered
-content, unsupported representations, and missing/empty required artifacts fail.
+`flock/report_contract.py` declares the required templates, the parameters and
+the report's own files (the report, the presentation and `SCHEMAS.md`). It does
+not list figures or tables: each is written where the notebook renders it, under
+a safe name and once, a figure with alt text, and the analytical tables are the
+ones the notebook exports. A figure or table added or removed shows in the
+snapshot comparison. Report output metadata is `flock_report_v1`; unmarked code
+outputs and internal cells are not exported. The immigration table remains a
+deliberately bounded report table; unnamed QA previews remain notebook-only.
+Missing or duplicate required rendered text, duplicate or unsafe figure and
+table names, unsupported representations, and missing/empty report files fail.
 Re-export into the original complete bundle, rather than an empty directory.

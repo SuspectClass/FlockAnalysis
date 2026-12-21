@@ -11,7 +11,7 @@ import pytest
 
 from flock import runner
 from flock.input_files import InputFiles
-from flock.report_contract import REQUIRED_ARTIFACTS
+from flock.report_contract import REPORT_FILES
 from flock.template_snapshot.snapshot_adapter import SnapshotAdapter
 
 
@@ -153,11 +153,11 @@ def test_a_notebook_that_ended_without_writing_its_report_fails_the_run(tmp_path
     exports.mkdir(parents=True)
     with pytest.raises(RuntimeError, match='did not write the report.*interactive_report.write'):
         adapter.export_report(tmp_path / 'executed.ipynb', mirror)
-    for name in REQUIRED_ARTIFACTS:
+    for name in REPORT_FILES:
         (exports / name).parent.mkdir(parents=True, exist_ok=True)
         (exports / name).write_text('x')
-    (exports / REQUIRED_ARTIFACTS[0]).write_text('')  # present but empty counts as missing
-    with pytest.raises(RuntimeError, match=REQUIRED_ARTIFACTS[0]):
+    (exports / REPORT_FILES[0]).write_text('')  # present but empty counts as missing
+    with pytest.raises(RuntimeError, match=REPORT_FILES[0]):
         adapter.export_report(tmp_path / 'executed.ipynb', mirror)
-    (exports / REQUIRED_ARTIFACTS[0]).write_text('x')
+    (exports / REPORT_FILES[0]).write_text('x')
     adapter.export_report(tmp_path / 'executed.ipynb', mirror)
