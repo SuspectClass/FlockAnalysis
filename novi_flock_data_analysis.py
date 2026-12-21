@@ -1739,14 +1739,6 @@ network_period_comparison = query('''SELECT 'August 1–27' AS period,count(*) A
       UNION ALL SELECT 'September 1–27',count(*),count(DISTINCT org_name),count(*) FILTER(WHERE contains(lower(reason),'immigration'))
       FROM network_september_typed WHERE local_date BETWEEN DATE '2026-09-01' AND DATE '2026-09-27' AND agency_group='Outside' ''', audit_db_con)
 
-outside_reasons = query('''SELECT reason,count(*) AS rows,
-      count(*)*100.0/(SELECT count(*) FROM outside_primary) AS pct_of_outside_rows
-      FROM outside_primary GROUP BY reason ORDER BY rows DESC,reason''', audit_db_con)
-
-search_types = query('''SELECT 'Novi organization audit' AS population,search_type,count(*) AS rows
-      FROM novi_searches GROUP BY 1,2 UNION ALL SELECT 'Outside network audit',search_type,count(*)
-      FROM outside_primary GROUP BY 1,2 ORDER BY population,rows DESC''', audit_db_con)
-
 network_scope = query('''SELECT 'Novi organization audit' AS population,
       min(networks_searched) AS minimum, quantile_cont(networks_searched,.5) AS median,
       quantile_cont(networks_searched,.9) AS p90,max(networks_searched) AS maximum FROM novi_searches
@@ -2482,8 +2474,6 @@ logger.info(
 export_tables = {
     'source_manifest': source_manifest,
     'outside_agencies': outside_agencies_classified,
-    'outside_reasons': outside_reasons,
-    'search_types': search_types,
     'immigration_agencies': immigration_agencies,
     'novi_documentation': novi_documentation,
     'ice_287g_agencies': ice_287g_agencies,
