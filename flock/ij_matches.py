@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from .misuse import load_misuse
+from .misuse import load_ij_misuse_incidents
 
 MATCH_COLUMNS = ['incident_id', 'flock_agency_name', 'agency_state', 'agency_key', 'decision_source']
 CORRECTION_COLUMNS = ['scope', 'incident_id', 'original_source_url', 'field', 'corrected_value', 'note']
@@ -47,8 +47,8 @@ def _article_corrections(corrections):
 
 
 def load_ij_matches(incidents_path, matches_path, corrections_path):
-    """Return (frame, provenance): accepted incident-agency rows with corrections applied."""
-    reports, provenance = load_misuse(incidents_path)
+    """Return the accepted incident-agency rows with corrections applied."""
+    reports = load_ij_misuse_incidents(incidents_path)
     matches = _read(matches_path, MATCH_COLUMNS, 'Matches')
     corrections = _read(corrections_path, CORRECTION_COLUMNS, 'Corrections')
     known = set(reports.incident_id.astype(str))
@@ -81,4 +81,4 @@ def load_ij_matches(incidents_path, matches_path, corrections_path):
         if row['field'] in INCIDENT_CORRECTION_TARGETS:
             target = INCIDENT_CORRECTION_TARGETS[row['field']]
             frame.loc[frame.incident_id.astype(str).eq(row['incident_id']), target] = row['corrected_value']
-    return frame.replace('', float('nan')), provenance
+    return frame.replace('', float('nan'))
