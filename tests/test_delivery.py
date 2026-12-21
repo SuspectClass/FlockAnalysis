@@ -13,5 +13,6 @@ def test_the_tables_and_their_schemas_are_written_and_the_folder_is_left_for_the
     assert (tmp_path / "SCHEMAS.md").is_file()
     assert all((tmp_path / f"{name}.tsv").is_file() for name in TABLES)
     # What describes the run is the sealed manifest.json, written once the report is exported.
+    assert not (tmp_path / "foia-records").exists()  # the FOIA records are published as inputs
     assert not (tmp_path / "run_manifest.json").exists()
     assert not (tmp_path / "manifest.json").exists()

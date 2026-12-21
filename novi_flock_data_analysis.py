@@ -2482,7 +2482,6 @@ export_tables = {
 
 output_dir = write_outputs(
     export_tables,
-    provenance_files=FOIA_RECORD_FILES,
     output_dir=OUTPUT_ROOT,
 )
 logger.info('Analysis outputs written to %s', output_dir)
