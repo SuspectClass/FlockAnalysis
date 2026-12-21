@@ -38,8 +38,7 @@ EXPORTED_TABLES = (
     'outside_reasons', 'search_types', 'immigration_agencies', 'immigration_categories',
     'federal_name_matches', 'novi_documentation', 'event_quality',
     'event_types', 'share_actors', 'sharing_snapshot', 'snapshot_directions',
-    'ice_287g_provenance', 'ice_287g_crosswalk', 'ice_287g_sharing_detail',
-    'ice_287g_sharing_summary', 'ice_287g_search_summary', 'ice_287g_search_agencies',
+    'ice_287g_agencies',
     'misuse_shared_agency_summary', 'agency_article_appendix', 'novi_reason_summary',
 )
 REQUIRED_ARTIFACTS = (
