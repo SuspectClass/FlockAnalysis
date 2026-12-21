@@ -35,11 +35,8 @@ FIGURE_NAMES = (
 EXPORTED_TABLES = (
     'source_manifest', 'audit_quality', 'cross_log_reconciliation',
     'reconciliation_field_differences', 'network_file_overlap', 'outside_agencies',
-    'outside_reasons', 'search_types', 'immigration_agencies', 'immigration_categories',
-    'federal_name_matches', 'novi_documentation', 'event_quality',
-    'event_types', 'share_actors', 'snapshot_directions',
-    'ice_287g_agencies',
-    'misuse_shared_agency_summary', 'agency_article_appendix', 'novi_reason_summary',
+    'outside_reasons', 'search_types', 'immigration_agencies', 'novi_documentation',
+    'event_quality', 'ice_287g_agencies', 'agency_article_appendix',
 )
 REQUIRED_ARTIFACTS = (
     f'{REPORT_STEM}.md', f'{REPORT_STEM}.docx', PRESENTATION_FILENAME,

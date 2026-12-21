@@ -1767,10 +1767,6 @@ network_scope = query('''SELECT 'Novi organization audit' AS population,
       UNION ALL SELECT 'Outside network audit',min(networks_searched),quantile_cont(networks_searched,.5),
       quantile_cont(networks_searched,.9),max(networks_searched) FROM outside_primary''', audit_db_con)
 
-federal_name_matches = query('''SELECT org_name,count(*) AS rows FROM outside_primary
-      WHERE regexp_matches(org_name,'(?i)(\\bICE\\b|\\bCBP\\b|\\bDHS\\b|immigration|customs and border|homeland security)')
-      GROUP BY org_name ORDER BY rows DESC''', audit_db_con)
-
 federal_reason_leads = query(f'''SELECT {DETAIL_COLUMNS} FROM outside_primary
       WHERE regexp_matches(reason,'(?i)(\\bICE\\b|\\bCBP\\b|\\bDHS\\b|\\bHSI\\b)') ORDER BY search_at_utc,id''', audit_db_con)
 
@@ -1781,9 +1777,6 @@ novi_documentation = query('''SELECT case_status,
       count(*) AS rows FROM novi_searches
       GROUP BY 1,2 ORDER BY 1,2''', audit_db_con)
 
-event_types = query('''SELECT entity_type,event_type,count(*) AS rows FROM events
-      GROUP BY 1,2 ORDER BY rows DESC,entity_type,event_type''', audit_db_con)
-
 share_months = query('''SELECT date_trunc('month',event_at_local) AS month,event_type,
       CASE WHEN "user"='Auto-approved' THEN 'Auto-approved' ELSE 'Named actor' END AS actor_type,
       count(*) AS rows FROM events WHERE entity_type='networkShare' GROUP BY 1,2,3 ORDER BY 1,2,3''', audit_db_con)
@@ -1791,13 +1784,6 @@ share_months = query('''SELECT date_trunc('month',event_at_local) AS month,event
 snapshot_quality = query('''SELECT count(*) AS rows,count(DISTINCT organization_name) AS exact_organizations,
       count(*) FILTER(WHERE organization_name IS NULL OR trim(organization_name)='') AS missing_organizations,
       count(DISTINCT lower(trim(organization_name))) AS normalized_organizations FROM shared_networks''', audit_db_con)
-
-snapshot_directions = query('''SELECT
-      CASE WHEN coalesce(length(trim(networks_i_m_sharing))>0,false) AND coalesce(length(trim(networks_shared_with_me))>0,false) THEN 'Both directions'
-      WHEN coalesce(length(trim(networks_i_m_sharing))>0,false) THEN 'Novi sharing outward only'
-      WHEN coalesce(length(trim(networks_shared_with_me))>0,false) THEN 'Shared with Novi only'
-      ELSE 'Neither field populated' END AS direction,count(*) AS organization_rows
-      FROM shared_networks GROUP BY 1 ORDER BY organization_rows DESC''', audit_db_con)
 
 snapshot_name_matches = query('''SELECT organization_name,networks_i_m_sharing,networks_shared_with_me
       FROM shared_networks WHERE regexp_matches(organization_name,
@@ -2517,17 +2503,10 @@ export_tables = {
     'outside_reasons': outside_reasons,
     'search_types': search_types,
     'immigration_agencies': immigration_agencies,
-    'immigration_categories': immigration_categories,
-    'federal_name_matches': federal_name_matches,
     'novi_documentation': novi_documentation,
     'event_quality': event_quality,
-    'event_types': event_types,
-    'share_actors': share_actors,
-    'snapshot_directions': snapshot_directions,
     'ice_287g_agencies': ice_287g_agencies,
-    'misuse_shared_agency_summary': misuse_shared_agency_summary,
     'agency_article_appendix': agency_article_appendix,
-    'novi_reason_summary': novi_reason_summary,
 }
 
 output_dir = write_outputs(
