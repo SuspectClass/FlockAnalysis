@@ -1,9 +1,8 @@
-"""Export the selected analytical tables, with their schemas and the input records they cite.
+"""Export the selected analytical tables, with their schemas.
 
 What describes the run itself (the code, environment, settings and inputs) is the sealed
 `manifest.json` that `flock.seal` writes once the whole report is exported.
 """
-import shutil
 from pathlib import Path
 from .config import EXPORTS_DIR
 from .analysis import export_tsv
@@ -12,8 +11,6 @@ from .analysis import export_tsv
 def write_outputs(
     frames,
     output_dir=EXPORTS_DIR,
-    *,
-    provenance_files=(),
 ):
     directory=Path(output_dir);directory.mkdir(parents=True,exist_ok=True)
     schema_path = directory/'SCHEMAS.md'
@@ -28,14 +25,6 @@ def write_outputs(
             (directory / stale_name).unlink(missing_ok=True)
     for name,frame in frames.items():
         export_tsv(frame,name+'.tsv',directory)
-    provenance_inputs = [Path(input_file) for input_file in provenance_files]
-    provenance_dir = directory / 'foia-records'
-    if provenance_inputs:
-        provenance_dir.mkdir(parents=True, exist_ok=True)
-    for source in provenance_inputs:
-        if not source.is_file():
-            raise FileNotFoundError(source)
-        shutil.copy2(source,provenance_dir/source.name)
     (directory/'queries.sql').unlink(missing_ok=True)
     # Column inventory accompanies human-written selection and counting definitions.
     docs=['# Generated table schemas\n\nSee code/EXPORTS.md for scope, selection rules, and interpretation.\n']
