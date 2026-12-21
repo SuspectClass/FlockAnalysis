@@ -181,7 +181,7 @@ if _git_setup_check.returncode and _git_setup_check.stdout.strip():
 from flock.db import get_db, query
 from flock.report_display import ReportDisplay, report_markdown
 from flock.agreements import load_roster, load_aliases, crosswalk, identity
-from flock.rigor import prepare, quality, manifest, reconciliation, event_details
+from flock.rigor import prepare, quality, manifest, event_details
 from flock.study import DETAIL_COLUMNS
 from flock.delivery import write_outputs
 from flock.plots import BLUE, GOLD, GRAY, FigureManager, style
@@ -1716,7 +1716,6 @@ agency_article_appendix = pd.DataFrame(agency_article_appendix_rows)
 # Supporting exports use the materialized inputs; they do not add report sections.
 
 # %% tags=["report_internal"]
-cross_log_reconciliation = reconciliation(audit_db_con)
 matched_groups = query('''SELECT 'Novi organization audit' AS population, count(*) AS rows,
       count(DISTINCT id) AS distinct_ids, count(DISTINCT org_name) AS organizations FROM novi_searches
       UNION ALL SELECT 'Outside network audit', count(*),count(DISTINCT id),count(DISTINCT org_name) FROM outside_primary
@@ -1733,19 +1732,6 @@ agency_name_variants = query('''SELECT lower(trim(org_name)) AS normalized_name,
       string_agg(DISTINCT org_name,' | ' ORDER BY org_name) AS original_names
       FROM outside_primary GROUP BY 1 HAVING count(DISTINCT org_name)>1 ORDER BY rows DESC''', audit_db_con)
 
-reconciliation_field_differences = query(' UNION ALL '.join(
-      f'''SELECT '{col}' AS field, count(*) AS shared_ids,
-      count(*) FILTER(WHERE o."{col}" IS DISTINCT FROM n."{col}") AS differing_rows
-      FROM novi_searches o JOIN network_primary n USING(id) WHERE n.agency_group='Local' '''
-      for col in ['org_name','name','license_plate','reason','case','filters','search_time','search_type','total_networks_searched','time_frame','text_prompt','moderation']), audit_db_con)
-
-network_file_overlap = query('''SELECT count(*) AS shared_ids,
-      count(*) FILTER(WHERE a.search_at_utc IS DISTINCT FROM b.search_at_utc) AS timestamp_conflicts,
-      count(*) FILTER(WHERE a.org_name IS DISTINCT FROM b.org_name) AS agency_conflicts,
-      count(*) FILTER(WHERE a.reason IS DISTINCT FROM b.reason) AS reason_conflicts,
-      min(a.local_date) AS first_august_date,max(a.local_date) AS last_august_date
-      FROM network_august_typed a JOIN network_september_typed b USING(id)''', audit_db_con)
-
 network_period_comparison = query('''SELECT 'August 1–27' AS period,count(*) AS outside_rows,
       count(DISTINCT org_name) AS exact_agency_names,
       count(*) FILTER(WHERE contains(lower(reason),'immigration')) AS immigration_reason_rows
@@ -1753,23 +1739,11 @@ network_period_comparison = query('''SELECT 'August 1–27' AS period,count(*) A
       UNION ALL SELECT 'September 1–27',count(*),count(DISTINCT org_name),count(*) FILTER(WHERE contains(lower(reason),'immigration'))
       FROM network_september_typed WHERE local_date BETWEEN DATE '2026-09-01' AND DATE '2026-09-27' AND agency_group='Outside' ''', audit_db_con)
 
-outside_reasons = query('''SELECT reason,count(*) AS rows,
-      count(*)*100.0/(SELECT count(*) FROM outside_primary) AS pct_of_outside_rows
-      FROM outside_primary GROUP BY reason ORDER BY rows DESC,reason''', audit_db_con)
-
-search_types = query('''SELECT 'Novi organization audit' AS population,search_type,count(*) AS rows
-      FROM novi_searches GROUP BY 1,2 UNION ALL SELECT 'Outside network audit',search_type,count(*)
-      FROM outside_primary GROUP BY 1,2 ORDER BY population,rows DESC''', audit_db_con)
-
 network_scope = query('''SELECT 'Novi organization audit' AS population,
       min(networks_searched) AS minimum, quantile_cont(networks_searched,.5) AS median,
       quantile_cont(networks_searched,.9) AS p90,max(networks_searched) AS maximum FROM novi_searches
       UNION ALL SELECT 'Outside network audit',min(networks_searched),quantile_cont(networks_searched,.5),
       quantile_cont(networks_searched,.9),max(networks_searched) FROM outside_primary''', audit_db_con)
-
-federal_name_matches = query('''SELECT org_name,count(*) AS rows FROM outside_primary
-      WHERE regexp_matches(org_name,'(?i)(\\bICE\\b|\\bCBP\\b|\\bDHS\\b|immigration|customs and border|homeland security)')
-      GROUP BY org_name ORDER BY rows DESC''', audit_db_con)
 
 federal_reason_leads = query(f'''SELECT {DETAIL_COLUMNS} FROM outside_primary
       WHERE regexp_matches(reason,'(?i)(\\bICE\\b|\\bCBP\\b|\\bDHS\\b|\\bHSI\\b)') ORDER BY search_at_utc,id''', audit_db_con)
@@ -1781,9 +1755,6 @@ novi_documentation = query('''SELECT case_status,
       count(*) AS rows FROM novi_searches
       GROUP BY 1,2 ORDER BY 1,2''', audit_db_con)
 
-event_types = query('''SELECT entity_type,event_type,count(*) AS rows FROM events
-      GROUP BY 1,2 ORDER BY rows DESC,entity_type,event_type''', audit_db_con)
-
 share_months = query('''SELECT date_trunc('month',event_at_local) AS month,event_type,
       CASE WHEN "user"='Auto-approved' THEN 'Auto-approved' ELSE 'Named actor' END AS actor_type,
       count(*) AS rows FROM events WHERE entity_type='networkShare' GROUP BY 1,2,3 ORDER BY 1,2,3''', audit_db_con)
@@ -1791,13 +1762,6 @@ share_months = query('''SELECT date_trunc('month',event_at_local) AS month,event
 snapshot_quality = query('''SELECT count(*) AS rows,count(DISTINCT organization_name) AS exact_organizations,
       count(*) FILTER(WHERE organization_name IS NULL OR trim(organization_name)='') AS missing_organizations,
       count(DISTINCT lower(trim(organization_name))) AS normalized_organizations FROM shared_networks''', audit_db_con)
-
-snapshot_directions = query('''SELECT
-      CASE WHEN coalesce(length(trim(networks_i_m_sharing))>0,false) AND coalesce(length(trim(networks_shared_with_me))>0,false) THEN 'Both directions'
-      WHEN coalesce(length(trim(networks_i_m_sharing))>0,false) THEN 'Novi sharing outward only'
-      WHEN coalesce(length(trim(networks_shared_with_me))>0,false) THEN 'Shared with Novi only'
-      ELSE 'Neither field populated' END AS direction,count(*) AS organization_rows
-      FROM shared_networks GROUP BY 1 ORDER BY organization_rows DESC''', audit_db_con)
 
 snapshot_name_matches = query('''SELECT organization_name,networks_i_m_sharing,networks_shared_with_me
       FROM shared_networks WHERE regexp_matches(organization_name,
@@ -2509,31 +2473,15 @@ logger.info(
 # %% tags=["report_internal"]
 export_tables = {
     'source_manifest': source_manifest,
-    'audit_quality': audit_quality,
-    'cross_log_reconciliation': cross_log_reconciliation,
-    'reconciliation_field_differences': reconciliation_field_differences,
-    'network_file_overlap': network_file_overlap,
     'outside_agencies': outside_agencies_classified,
-    'outside_reasons': outside_reasons,
-    'search_types': search_types,
     'immigration_agencies': immigration_agencies,
-    'immigration_categories': immigration_categories,
-    'federal_name_matches': federal_name_matches,
     'novi_documentation': novi_documentation,
-    'event_quality': event_quality,
-    'event_types': event_types,
-    'share_actors': share_actors,
-    'sharing_snapshot': sharing_snapshot,
-    'snapshot_directions': snapshot_directions,
     'ice_287g_agencies': ice_287g_agencies,
-    'misuse_shared_agency_summary': misuse_shared_agency_summary,
     'agency_article_appendix': agency_article_appendix,
-    'novi_reason_summary': novi_reason_summary,
 }
 
 output_dir = write_outputs(
     export_tables,
-    input_files=[SUPPLEMENTAL_AGENCY_SOURCE],
     provenance_files=FOIA_RECORD_FILES,
     output_dir=OUTPUT_ROOT,
 )
