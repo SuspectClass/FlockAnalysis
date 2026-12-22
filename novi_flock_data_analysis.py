@@ -68,8 +68,18 @@ from flock.input_files import InputFiles
 # Study inputs and primary local-date window. Keep source roles explicit here.
 from datetime import date, timedelta
 
+# The folder under INPUT_DIR holding this locality's records (its FOIA exports, FOIA correspondence, IJ files and clippings).
+LOCALITY_DIR = 'novi'
+# The folder under INPUT_DIR holding the IJ misuse files (`ij/`). They are national, not one locality's, so they could move
+# out of the Novi folder.
+IJ_DATA_DIR = 'novi'
 STUDY_START = '2026-08-01'
 STUDY_END = '2026-08-28'  # Exclusive; includes August 1 through 27 in Detroit.
+SUPPLEMENTAL_START = '2026-09-01'
+SUPPLEMENTAL_END = '2026-09-28'  # Exclusive; includes September 1 through 27.
+# The supplemental Network Audit export as the locality received it, which may reach beyond the supplemental period.
+SUPPLEMENTAL_EXPORT_START = '2026-08-31'
+SUPPLEMENTAL_EXPORT_END = '2026-09-30'  # Exclusive
 STUDY_TIMEZONE = DEFAULT_TIMEZONE
 LOCAL_AGENCY_LABEL = DEFAULT_NOVI
 LOCALITY_NAME = 'Novi'
@@ -145,7 +155,7 @@ AUDIT_SOURCES = {
     name: inputs.file(path.relative_to(DEFAULT_DATA_DIR).as_posix())
     for name, path in DEFAULT_DATASET_FILES.items()
 }
-FOIA_RECORD_FILES = tuple(inputs.files('novi/foia/N*.md'))
+FOIA_RECORD_FILES = tuple(inputs.files(f'{LOCALITY_DIR}/foia/N*.md'))
 
 _study_start_date = date.fromisoformat(STUDY_START)
 _study_end_date = date.fromisoformat(STUDY_END) - timedelta(days=1)
@@ -154,6 +164,15 @@ STUDY_PERIOD_LABEL = (
     if (_study_start_date.year, _study_start_date.month) == (_study_end_date.year, _study_end_date.month)
     else f'{_study_start_date:%B} {_study_start_date.day}-{_study_end_date:%B} {_study_end_date.day}, {_study_end_date.year}'
 )
+_supplemental_start_date = date.fromisoformat(SUPPLEMENTAL_START)
+_supplemental_end_date = date.fromisoformat(SUPPLEMENTAL_END) - timedelta(days=1)
+SUPPLEMENTAL_PERIOD_LABEL = f'{_supplemental_start_date:%B} {_supplemental_start_date.day}-{_supplemental_end_date.day}'
+# The same periods as table labels, with en dashes.
+STUDY_PERIOD_RANGE = STUDY_PERIOD_LABEL.replace('-', '–')
+SUPPLEMENTAL_PERIOD_RANGE = SUPPLEMENTAL_PERIOD_LABEL.replace('-', '–')
+# The whole calendar month of the study period.
+STUDY_MONTH_START = _study_start_date.replace(day=1).isoformat()
+STUDY_MONTH_END = (_study_start_date.replace(day=28) + timedelta(days=4)).replace(day=1).isoformat()  # Exclusive
 
 # %% [markdown] tags=["report_internal"]
 # ## Logging Setup
@@ -298,7 +317,7 @@ ice_287g_aliases = load_aliases(ICE_ALIASES_SOURCE)
 # The {GUIDE_IJ_CAPTURE} extract of the [Institute for Justice Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/) contains one row per reported incident. We use the incident ID, date, and type to summarize the database and the summaries and linked articles to understand individual incidents.
 
 # %%
-IJ_SOURCE = inputs.file('novi/ij/ij_alpr_abuse.csv')
+IJ_SOURCE = inputs.file(f'{IJ_DATA_DIR}/ij/ij_alpr_abuse.csv')
 ij_all_incidents = load_ij_misuse_incidents(IJ_SOURCE)
 
 # %% [markdown] tags=["data-methods-guide", "data-methods-source", "report_internal"]
@@ -306,10 +325,10 @@ ij_all_incidents = load_ij_misuse_incidents(IJ_SOURCE)
 
 # %%
 try:
-    IJ_MATCHES_SOURCE = inputs.file('novi/ij/ij_flock_matches.csv')
-    IJ_CORRECTIONS_SOURCE = inputs.file('novi/ij/ij_corrections.csv')
+    IJ_MATCHES_SOURCE = inputs.file(f'{IJ_DATA_DIR}/ij/ij_flock_matches.csv')
+    IJ_CORRECTIONS_SOURCE = inputs.file(f'{IJ_DATA_DIR}/ij/ij_corrections.csv')
 except FileNotFoundError as error:
-    raise FileNotFoundError(f'{error}. Run `poetry run poe ij export --data-dir ../data/novi` from code/ first (see MISUSE_ARTICLE_REVIEW.md).') from error
+    raise FileNotFoundError(f'{error}. Run `poetry run poe ij export --data-dir ../data/{IJ_DATA_DIR}` from code/ first (see MISUSE_ARTICLE_REVIEW.md).') from error
 misuse_articles = load_ij_matches(IJ_SOURCE, IJ_MATCHES_SOURCE, IJ_CORRECTIONS_SOURCE)
 
 # %% [markdown] tags=["report_internal"]
@@ -388,7 +407,7 @@ novi_daily_activity = novi_daily_activity.loc[
 fig, ax = plt.subplots(figsize=(11, 4.8), layout='constrained')
 ax.plot(novi_daily_activity.local_date, novi_daily_activity.rows, color=GOLD, marker='o', markersize=3)
 ax.set(
-    title=f"Daily searches recorded by {LOCALITY_NAME} users · {STUDY_PERIOD_LABEL.replace('-', '–')}",
+    title=f"Daily searches recorded by {LOCALITY_NAME} users · {STUDY_PERIOD_RANGE}",
     ylabel='Recorded searches',
     ylim=(0, None),
 )
@@ -399,7 +418,7 @@ ax.xaxis.set_major_locator(mdates.DayLocator(interval=3))
 ax.xaxis.set_major_formatter(mdates.DateFormatter('%b %d'))
 ax.set_xlabel(f'{STUDY_TIMEZONE} date')
 figman.render(fig, 'novi_daily_activity',
-              alt_text='Line chart of daily recorded Novi-user searches in the primary local-date window.')
+              alt_text=f'Line chart of daily recorded {LOCALITY_NAME}-user searches in the primary local-date window.')
 
 # %% alt="Chart values and scope are described in the adjacent notebook text and exported tables."
 novi_reason_summary = summarize_novi_reasons(novi_documentation_detail)
@@ -416,7 +435,7 @@ ax.set(title=f'Most common recorded {LOCALITY_NAME} search reasons', xlabel='Rec
 ax.grid(axis='x', alpha=.18)
 ax.set_axisbelow(True)
 figman.render(fig, 'novi_search_reasons',
-              alt_text='Horizontal bars showing recorded Novi-user searches by reported reason category.')
+              alt_text=f'Horizontal bars showing recorded {LOCALITY_NAME}-user searches by reported reason category.')
 
 # %% [markdown] tags=["data-methods-guide", "report_internal"]
 # ## 1. How is {LOCALITY_NAME} using Flock data?
@@ -553,7 +572,7 @@ ax.set_title('')
 fig.savefig(presentation_share_chart, bbox_inches='tight')
 ax.set_title(share_chart_title)
 figman.render(fig, 'novi_vs_outside_searches',
-              alt_text='Comparison of recorded Novi-user and outside-agency searches in the matched primary window.')
+              alt_text=f'Comparison of recorded {LOCALITY_NAME}-user and outside-agency searches in the matched primary window.')
 
 # %% [markdown] tags=["markdown-template:agency-geography-summary"]
 #
@@ -964,7 +983,7 @@ ax.set_title(
 )
 ax.set_aspect('equal')
 figman.render(fig, 'novi_directive_documentation',
-              alt_text='Recorded Novi searches grouped by whether a case number or reason was present under Directive 581.')
+              alt_text=f'Recorded {LOCALITY_NAME} searches grouped by whether a case number or reason was present under Directive 581.')
 
 # %% [markdown] tags=["markdown-template:novi-safeguards-commentary", "commentary"]
 # ## Novi Safeguards Commentary
@@ -1105,7 +1124,7 @@ ax.legend(
     borderpad=0.6,
 )
 figman.render(fig, 'sharing_access_timeline',
-              alt_text='Stacked area chart of agencies with Novi Flock access over time by reconstructed approval path.')
+              alt_text=f'Stacked area chart of agencies with {LOCALITY_NAME} Flock access over time by reconstructed approval path.')
 
 approval_chart_data = (
     share_actors.loc[share_actors.event_type.eq('create')]
@@ -1177,8 +1196,8 @@ ij_agency_activity = (
     .agg(august_search_rows=('rows', 'sum'), august_immigration_rows=('immigration_reason_rows', 'sum'))
 )
 misuse_snapshot_detail = misuse_detail_from_csv(misuse_articles, sharing_snapshot, ij_agency_activity)
-misuse_shared_agency_summary = misuse_direction_summary(misuse_snapshot_detail)
-misuse_outward_sharing = misuse_shared_agency_summary.set_index('relationship_group').loc['Novi sharing outward']
+misuse_shared_agency_summary = misuse_direction_summary(misuse_snapshot_detail, LOCALITY_NAME)
+misuse_outward_sharing = misuse_shared_agency_summary.set_index('relationship_group').loc[f'{LOCALITY_NAME} sharing outward']
 outward_agency_with_accepted_ij_incident_count = int(misuse_outward_sharing.agencies_with_accepted_incidents)
 
 ij_novi_access_agencies = set(
@@ -1202,7 +1221,7 @@ ij_novi_access_incidents['incident_type'] = (
 )
 ij_novi_access_type_counts = ij_novi_access_incidents.incident_type.value_counts()
 if ij_novi_access_type_counts.empty:
-    raise ValueError('No reviewed IJ incidents matched agencies in Novi’s outward-sharing snapshot')
+    raise ValueError(f'No reviewed IJ incidents matched agencies in {LOCALITY_NAME}’s outward-sharing snapshot')
 ij_novi_access_incident_count = int(ij_novi_access_type_counts.sum())
 
 ij_matched_agency_search_count = int(misuse_outward_sharing.august_search_rows)
@@ -1227,11 +1246,11 @@ ax.legend(
     loc='center left', bbox_to_anchor=(1, 0.5), frameon=False,
 )
 ax.set_title(
-    'Types of Flock Misuse by Agencies with Access to Novi Flock Data'
+    f'Types of Flock Misuse by Agencies with Access to {LOCALITY_NAME} Flock Data'
 )
 ax.set_aspect('equal')
 figman.render(fig, 'ij_novi_access_report_types',
-              alt_text='Pie chart of distinct reviewed IJ incidents associated with agencies in Novi’s outward-sharing snapshot, grouped by incident type, with counts and percentages in the legend.')
+              alt_text=f'Pie chart of distinct reviewed IJ incidents associated with agencies in {LOCALITY_NAME}’s outward-sharing snapshot, grouped by incident type, with counts and percentages in the legend.')
 
 
 # %% [markdown] tags=["data-methods-guide", "report_internal"]
@@ -1282,10 +1301,10 @@ ice_287g_sharing_summary = pd.DataFrame(ice_sharing_summaries)
 
 # The primary period follows notebook parameters; supplemental scopes stay separate.
 ice_search_periods = [
-    ('August 1–27', 'network_august_typed', STUDY_START, STUDY_END),
-    ('Full August', 'network_august_typed', '2026-08-01', '2026-09-01'),
-    ('September 1–27', 'network_september_typed', '2026-09-01', '2026-09-28'),
-    ('Full September export', 'network_september_typed', '2026-08-31', '2026-09-30'),
+    (STUDY_PERIOD_RANGE, 'network_august_typed', STUDY_START, STUDY_END),
+    ('Full August', 'network_august_typed', STUDY_MONTH_START, STUDY_MONTH_END),
+    (SUPPLEMENTAL_PERIOD_RANGE, 'network_september_typed', SUPPLEMENTAL_START, SUPPLEMENTAL_END),
+    ('Full September export', 'network_september_typed', SUPPLEMENTAL_EXPORT_START, SUPPLEMENTAL_EXPORT_END),
 ]
 audit_db_con.register('ice_287g_crosswalk_df', ice_287g_crosswalk)
 ice_search_summaries, ice_search_agencies = [], []
@@ -1305,7 +1324,7 @@ for label, table, start, end in ice_search_periods:
     searches['signed_by_search'] = (
         searches.roster_match & searches.earliest_signed.le(pd.to_datetime(searches.local_date)))
     searches['immigration'] = (
-        searches.id.isin(outside_immigration_ids) if label == 'August 1–27'
+        searches.id.isin(outside_immigration_ids) if label == STUDY_PERIOD_RANGE
         else searches.reason.str.contains('immigration', case=False, na=False)
     )
     searches['civil'] = searches.reason.str.contains('Immigration (civil/administrative)', regex=False, na=False)
@@ -1342,7 +1361,7 @@ ice_287g_search_columns = [
 ice_287g_agencies = (
     ice_287g_crosswalk
     .merge(
-        ice_287g_search_agencies.loc[ice_287g_search_agencies.period.eq('August 1–27'), ['org_name', *ice_287g_search_columns]],
+        ice_287g_search_agencies.loc[ice_287g_search_agencies.period.eq(STUDY_PERIOD_RANGE), ['org_name', *ice_287g_search_columns]],
         on='org_name', how='left', validate='one_to_one')
     .merge(
         ice_287g_sharing_detail[['org_name', 'outgoing', 'incoming', 'signed_by_snapshot']]
@@ -1353,10 +1372,10 @@ ice_287g_agencies[ice_287g_search_columns] = ice_287g_agencies[ice_287g_search_c
 for flag in ['shared_outward', 'shared_inward', 'signed_by_snapshot']:
     ice_287g_agencies[flag] = ice_287g_agencies[flag].fillna(False).astype(bool)
 
-ice_287g_outward_sharing = ice_287g_sharing_summary.set_index('population').loc['Novi sharing outward']
+ice_287g_outward_sharing = ice_287g_sharing_summary.set_index('population').loc[f'{LOCALITY_NAME} sharing outward']
 outward_agency_with_ice_287g_match_count = int(ice_287g_outward_sharing.roster_matched_agency_rows)
 
-ice_287g_searches = ice_287g_search_summary.set_index('period').loc['August 1–27']
+ice_287g_searches = ice_287g_search_summary.set_index('period').loc[STUDY_PERIOD_RANGE]
 ice_287g_matched_outside_search_count = int(ice_287g_searches.roster_matched_rows)
 ice_287g_matched_outside_immigration_search_count = int(ice_287g_searches.roster_matched_immigration_rows)
 report_markdown(notebook_markdown_template('287g-network-context', globals(), notebook_path=NOTEBOOK_PATH), '287g-network-context')
@@ -1502,7 +1521,7 @@ for article_row in agency_article_records.itertuples(index=False):
     if not article_row.source_url:
         article_bullets.append(
             f"- **{department}** — [Article details unavailable]({article_row.summary}) "
-            f"({int(article_row.agency_incident_count):,} incidents, {searches:,} Novi searches)"
+            f"({int(article_row.agency_incident_count):,} incidents, {searches:,} {LOCALITY_NAME} searches)"
         )
         continue
 
@@ -1523,7 +1542,7 @@ for article_row in agency_article_records.itertuples(index=False):
         f"[{brief_description}]({article_row.source_url}) "
         f"({incident_count:,} "
         f"{'incident' if incident_count == 1 else 'incidents'}, "
-        f"{searches:,} Novi searches)"
+        f"{searches:,} {LOCALITY_NAME} searches)"
     )
     for supplementary_source in article_row.supplementary_sources:
         bullet += (
@@ -1755,7 +1774,7 @@ PRESENTATION_QR_SIZE_INCHES = 2.0
 PRESENTATION_FOOTER_URL_FONT_SIZE_PT = 24
 PRESENTATION_BODY_QR_SIZE_INCHES = 2.3
 PRESENTATION_CONTENT_HEIGHT_INCHES = 4.45
-PRESENTATION_COVER_ART = inputs.file('novi/article-clippings/novi-cover-composite.png')
+PRESENTATION_COVER_ART = inputs.file(f'{LOCALITY_DIR}/article-clippings/novi-cover-composite.png')
 PRESENTATION_SOURCE_URLS = {
     'report': PRESENTATION_REPORT_URL,
     'oakland_flock_agreement': 'https://drive.google.com/file/d/1iJePnPUWW5huxGRAdukq8YL2OjakAQ89/view',
@@ -1982,7 +2001,7 @@ def add_legal_case_slide(case_key):
     item = LEGAL_CASE_SLIDES[case_key]
     slide = presentation_deck.add_slide(item['title'])
     presentation_deck.image(
-        slide, inputs.file(f"novi/article-clippings/lawsuits/{item['clipping']}"),
+        slide, inputs.file(f"{LOCALITY_DIR}/article-clippings/lawsuits/{item['clipping']}"),
         0.66, 1.34, 12.0, 5.28,
         f"News article clipping about {item['title']}",
     )
@@ -2333,7 +2352,7 @@ def add_flock_incident_slide(department):
         PRESENTATION_COLORS['gray'],
     )
     presentation_deck.image(
-        slide, inputs.file(f"novi/article-clippings/{item['clipping']}"),
+        slide, inputs.file(f"{LOCALITY_DIR}/article-clippings/{item['clipping']}"),
         5.0, 1.34, 7.67, 5.28,
         f"News article clipping about reported Flock misuse by {item['agency']}",
     )

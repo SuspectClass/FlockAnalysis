@@ -299,11 +299,11 @@ def notebook_markdown_template(tag, values=None, notebook_path=None):
     raise KeyError(f"No Markdown cell tagged {target!r} in {notebook_path}")
 
 
-def misuse_direction_summary(detail):
-    """Summarize accepted IJ matches for outward and bidirectional sharing only."""
+def misuse_direction_summary(detail, locality_name):
+    """Summarize accepted IJ matches for outward and bidirectional sharing only (the outward group is named for the locality)."""
     rows = []
     for label, mask in [
-        ("Novi sharing outward", detail.outgoing.astype(bool)),
+        (f"{locality_name} sharing outward", detail.outgoing.astype(bool)),
         ("Both directions", detail.outgoing.astype(bool) & detail.incoming.astype(bool)),
     ]:
         group = detail.loc[mask].copy()
