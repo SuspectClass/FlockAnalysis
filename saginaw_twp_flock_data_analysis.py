@@ -17,7 +17,7 @@
 # # NEEDS REVIEW: Who Is Using Saginaw Township's Flock Data?
 #
 # # NEEDS REVIEW: Introduction
-# To better understand who is using Saginaw Township's Flock system and why, and what safeguards are in place, I made several FOIA requests for Saginaw Township's Flock usage, search, and audit records.  This report presents an analysis of that data, along with my own interpretation and commentary, for August 1-27, 2026.  It also incorporates an [ICE list of agencies with 287(g) agreements](https://www.ice.gov/file-download/download/public/209716), the Institute for Justice’s [Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/), and [Saginaw Township Police Directive 581](https://public.powerdms.com/NOVI/documents/3182088).
+# To better understand who is using Saginaw Township's Flock system and why, and what safeguards are in place, I made several FOIA requests for Saginaw Township's Flock usage, search, and audit records.  This report presents an analysis of that data, along with my own interpretation and commentary, for August 1–31, 2026.  It also incorporates an [ICE list of agencies with 287(g) agreements](https://www.ice.gov/file-download/download/public/209716), the Institute for Justice’s [Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/), and [Saginaw Township Police Directive 581](https://public.powerdms.com/NOVI/documents/3182088).
 #
 #
 # **NEEDS REVIEW:** According to the Flock user agreement, Saginaw Township owns the data collected by our Flock cameras, so requests to access this data must be allowed by Saginaw Township, and these requests and any searches are logged by Flock.  In this document we look at which agencies are allowed to search the Saginaw Township-owned Flock data, the searches they do, and the self-reported reasons for those searches.  The data we have does not tell us how many results were returned for these searches, but in analyzing the privacy implications and safeguards, the ability to search is what matters, not whether that search returns results.  Nonetheless, if Saginaw Township PD or Flock provides more detailed data, we will happily incorporate it.
@@ -59,6 +59,8 @@ from datetime import date, timedelta
 # The folder under INPUT_DIR holding this locality's FOIA exports; their files are found by role (flock/sources.py).
 LOCALITY_DIR = 'saginaw-twp'
 STUDY_START = '2026-08-01'
+# TODO(saginaw): the Introduction and 'Scope and sources' Markdown cells are untagged, so they cannot use STUDY_PERIOD_LABEL and
+# carry the dates as literal text. Templating them means adding tags to flock/report_contract.py, which Novi shares.
 STUDY_END = '2026-09-01'  # Exclusive; includes August 1 through 31 in Detroit.
 SUPPLEMENTAL_START = '2026-09-01'
 SUPPLEMENTAL_END = '2026-10-01'  # Exclusive; includes September 1 through 30.
@@ -76,8 +78,6 @@ GUIDE_EVENT_FOIA = 'N000518-092926'
 GUIDE_CONTRACT_FOIA = 'N000433-082326'
 GUIDE_LOCAL_FOIA_TRACKER = 'https://docs.google.com/document/d/13OIKJsUKPPOreV17hzUSDyuOBFsEEm8vGT1KRYQHR_s/edit?usp=sharing'
 GUIDE_COUNTY_FOIA_TRACKER = 'https://docs.google.com/document/d/1dLzdO3O7ZzLCDfo6RlOh30K0bG898YKLMy9cWsW36Eg/edit?tab=t.0#heading=h.f07nrhgufu0k'
-GUIDE_ORG_EXPORT_WINDOW = 'August 1–29, 2026'
-GUIDE_NETWORK_PARTS = 'August 1–15 and August 16–31, 2026'
 GUIDE_SUPPLEMENTAL_EXPORT_WINDOW = 'August 31–September 29, 2026'
 GUIDE_ICE_CAPTURE = 'October 20, 2026'
 GUIDE_IJ_CAPTURE = 'October 27, 2026'
@@ -152,6 +152,9 @@ STUDY_PERIOD_LABEL = (
     if (_study_start_date.year, _study_start_date.month) == (_study_end_date.year, _study_end_date.month)
     else f'{_study_start_date:%B} {_study_start_date.day}-{_study_end_date:%B} {_study_end_date.day}, {_study_end_date.year}'
 )
+
+GUIDE_ORG_EXPORT_WINDOW = f"{STUDY_PERIOD_LABEL.replace('-', '–')}, 2026"  # TODO(saginaw): confirm against the exports' own period
+GUIDE_NETWORK_PARTS = f"{STUDY_PERIOD_LABEL.replace('-', '–')}, 2026"  # TODO(saginaw): Saginaw's August Network Audit is one file
 
 # %% tags=["report_internal"]
 # TODO(saginaw): temporary guards. Each flag is False because an input is missing; search this file for
@@ -394,7 +397,7 @@ EXPORTS_DIR.mkdir(parents=True, exist_ok=True)
 #
 # # Executive summary (commentary)
 #
-# **NEEDS REVIEW:** {LOCALITY_NAME}'s Flock system is primarily used as a tool for outside agencies to surveil {LOCALITY_NAME} residents and visitors.  During August 1–27, outside agencies performed {outside_agency_search_count:,} searches involving {LOCALITY_NAME}’s Flock data, compared with {novi_search_count:,} searches by {LOCALITY_NAME} PD; **outside agencies account for {outside_agency_search_share_pct:.1%} of {LOCALITY_NAME} Flock searches**.
+# **NEEDS REVIEW:** {LOCALITY_NAME}'s Flock system is primarily used as a tool for outside agencies to surveil {LOCALITY_NAME} residents and visitors.  During {STUDY_PERIOD_LABEL}, outside agencies performed {outside_agency_search_count:,} searches involving {LOCALITY_NAME}’s Flock data, compared with {novi_search_count:,} searches by {LOCALITY_NAME} PD; **outside agencies account for {outside_agency_search_share_pct:.1%} of {LOCALITY_NAME} Flock searches**.
 #
 # **NEEDS REVIEW:** Protections for {LOCALITY_NAME}'s use of Flock data need stronger oversight. [{LOCALITY_NAME} Police Directive 581, Flock Cameras](https://public.powerdms.com/NOVI/documents/3182088) and broader department policies establish meaningful safeguards, but the policies reviewed do not establish a mandatory recurring Flock search-audit program.  {LOCALITY_NAME}'s policy requires that all searches have either a case number or an explanation, but audit records show that policy was not followed consistently, with {documentation_gap_pct:.1%} of records missing both fields.
 #
@@ -411,7 +414,7 @@ EXPORTS_DIR.mkdir(parents=True, exist_ok=True)
 # # NEEDS REVIEW: How is Saginaw Township using Flock data?
 
 # %% [markdown] tags=["markdown-template:novi-flock-usage-intro"]
-# **NEEDS REVIEW:** From August 1-27, records show {novi_search_count:,} Flock searches by {LOCALITY_NAME} PD, between around 10 and 80 depending on the day.  Top reasons given for searches are theft (including vehicle theft), wanted persons, and property damage.
+# **NEEDS REVIEW:** From {STUDY_PERIOD_LABEL}, records show {novi_search_count:,} Flock searches by {LOCALITY_NAME} PD, between around 10 and 80 depending on the day.  Top reasons given for searches are theft (including vehicle theft), wanted persons, and property damage.
 
 # %%
 novi_documentation_detail = query(f'''SELECT {DETAIL_COLUMNS},
@@ -755,7 +758,7 @@ figman.render(fig, 'outside_agency_searches_by_state',
 # %% [markdown] tags=["markdown-template:novi-immigration-summary"]
 # Use of Flock for immigration enforcement deserves special scrutiny because of the widely reported illegal detentions by ICE under the auspices of immigration enforcement (see e.g. [Reuters reports at least 4,400 incidents of ICE jailing people illegally](https://kelo.com/2026/02/14/courts-have-ruled-4400-times-that-ice-jailed-people-illegally-it-hasnt-stopped/) and [Politico reported that courts have ruled challenged ICE detentions were illegal 90% of the time](https://www.politico.com/news/2026/05/13/10k-rulings-ice-mandatory-detention-trump-analysis-00914195) and of Flock data being shared with ICE indirectly even when ICE sharing has not been approved (see e.g. [this article from Minnesota](https://www.startribune.com/police-search-immigration-twin-cities-flock-license-plate-cameras-ice-dhs-metro-surge/601807825)).
 #
-# **NEEDS REVIEW:** During August 1–27, {LOCALITY_NAME}'s Flock data shows that {LOCALITY_NAME} PD performed {novi_immigration_search_count:,} searches with an immigration-related reason, while outside agencies recorded {outside_agency_immigration_search_count:,} searches with an immigration-related reason.
+# **NEEDS REVIEW:** During {STUDY_PERIOD_LABEL}, {LOCALITY_NAME}'s Flock data shows that {LOCALITY_NAME} PD performed {novi_immigration_search_count:,} searches with an immigration-related reason, while outside agencies recorded {outside_agency_immigration_search_count:,} searches with an immigration-related reason.
 
 # %% alt="Chart values and scope are described in the adjacent notebook text and exported tables."
 immigration_detail = query(f'''SELECT {DETAIL_COLUMNS},
@@ -1095,7 +1098,7 @@ if INCLUDE_COMMENTARY:
 
 # %% [markdown] tags=["markdown-template:sharing-access-overview"]
 # ## NEEDS REVIEW: Which agencies have access?
-# As mentioned above, a total of {outward_sharing_agency_count:,} agencies have approved access to search {LOCALITY_NAME}'s Flock data, and those agencies used their access to perform {outside_agency_search_count:,} searches from August 1-27; {outward_agencies_added_during_event_log_period_count:,} of these agencies were newly added during the period we have logs for, {share_event_log_period_label}.
+# As mentioned above, a total of {outward_sharing_agency_count:,} agencies have approved access to search {LOCALITY_NAME}'s Flock data, and those agencies used their access to perform {outside_agency_search_count:,} searches from {STUDY_PERIOD_LABEL}; {outward_agencies_added_during_event_log_period_count:,} of these agencies were newly added during the period we have logs for, {share_event_log_period_label}.
 
 # %% alt="Stacked area chart of reconstructed outward-sharing agency counts by approval pathway over the recorded event-log period."
 sharing_snapshot = query('''SELECT *, row_number() OVER ()+1 AS source_record,
@@ -1375,7 +1378,7 @@ else:
 # %% [markdown] tags=["markdown-template:287g-network-context"]
 # An ICE 287(g) agreement is an agreement that a state or local law enforcement agency will assist ICE with immigration enforcement.  There have been multiple reported incidents of agencies sharing Flock data with ICE with or without a 287(g) agreement (e.g. [this article from Minnesota](https://www.startribune.com/police-search-immigration-twin-cities-flock-license-plate-cameras-ice-dhs-metro-surge/601807825)), and of ICE engaging in illegal detentions (e.g. [Reuters reports at least 4,400 incidents of ICE jailing people illegally](https://kelo.com/2026/02/14/courts-have-ruled-4400-times-that-ice-jailed-people-illegally-it-hasnt-stopped/) and [Politico reported that courts have ruled challenged ICE detentions were illegal 90% of the time](https://www.politico.com/news/2026/05/13/10k-rulings-ice-mandatory-detention-trump-analysis-00914195).
 #
-# **NEEDS REVIEW:** Cross-referencing an [ICE list of agencies with 287(g) agreements](https://www.ice.gov/file-download/download/public/209716) with {LOCALITY_NAME}'s sharing data shows that **{LOCALITY_NAME} has approved {outward_agency_with_ice_287g_match_count:,} agencies with ICE 287(g) agreements to access our Flock camera data**.  These agencies used their access to perform {ice_287g_matched_outside_search_count:,} searches of {LOCALITY_NAME}'s Flock data during August 1–27, {ice_287g_matched_outside_immigration_search_count:,} of which were tagged as immigration-related.
+# **NEEDS REVIEW:** Cross-referencing an [ICE list of agencies with 287(g) agreements](https://www.ice.gov/file-download/download/public/209716) with {LOCALITY_NAME}'s sharing data shows that **{LOCALITY_NAME} has approved {outward_agency_with_ice_287g_match_count:,} agencies with ICE 287(g) agreements to access our Flock camera data**.  These agencies used their access to perform {ice_287g_matched_outside_search_count:,} searches of {LOCALITY_NAME}'s Flock data during {STUDY_PERIOD_LABEL}, {ice_287g_matched_outside_immigration_search_count:,} of which were tagged as immigration-related.
 
 # %%
 # Match exact Flock labels once; one crosswalk row per source label.
@@ -1757,7 +1760,7 @@ else:
 # ## Scope and sources
 
 # %% [markdown]
-# **NEEDS REVIEW:** - Primary comparison: August 1–27, 2026, America/Detroit. Saginaw Township’s count comes from the organization audit; the outside count comes from the August network audit.
+# **NEEDS REVIEW:** - Primary comparison: August 1–31, 2026, America/Detroit. Saginaw Township’s count comes from the organization audit; the outside count comes from the August network audit.
 # - The organization export contains 834 Saginaw Township searches; 832 are dated within the matched window. Two August 28 searches fall outside that comparison.
 # - No organization-audit records dated August 29–30 appear in the local exports. This could mean no searches occurred or that coverage is missing; the export alone does not resolve which. These dates are outside the August 1–27 reporting window.
 # - The Aug 31–Sep 29 Network Audit Log is distinct from the Organization Audit Log. Its CSV headers and sample rows for other agencies support that classification.
@@ -1866,12 +1869,12 @@ agency_name_variants = query('''SELECT lower(trim(org_name)) AS normalized_name,
       string_agg(DISTINCT org_name,' | ' ORDER BY org_name) AS original_names
       FROM outside_primary GROUP BY 1 HAVING count(DISTINCT org_name)>1 ORDER BY rows DESC''', audit_db_con)
 
-network_period_comparison = query('''SELECT 'August 1–27' AS period,count(*) AS outside_rows,
+network_period_comparison = query(f'''SELECT '{STUDY_PERIOD_LABEL}' AS period,count(*) AS outside_rows,
       count(DISTINCT org_name) AS exact_agency_names,
       count(*) FILTER(WHERE contains(lower(reason),'immigration')) AS immigration_reason_rows
-      FROM network_august_typed WHERE local_date BETWEEN DATE '2026-08-01' AND DATE '2026-08-27' AND agency_group='Outside'
-      UNION ALL SELECT 'September 1–27',count(*),count(DISTINCT org_name),count(*) FILTER(WHERE contains(lower(reason),'immigration'))
-      FROM network_september_typed WHERE local_date BETWEEN DATE '2026-09-01' AND DATE '2026-09-27' AND agency_group='Outside' ''', audit_db_con)
+      FROM network_august_typed WHERE local_date>=DATE '{STUDY_START}' AND local_date<DATE '{STUDY_END}' AND agency_group='Outside'
+      UNION ALL SELECT '{SUPPLEMENTAL_PERIOD_LABEL}',count(*),count(DISTINCT org_name),count(*) FILTER(WHERE contains(lower(reason),'immigration'))
+      FROM network_september_typed WHERE local_date>=DATE '{SUPPLEMENTAL_START}' AND local_date<DATE '{SUPPLEMENTAL_END}' AND agency_group='Outside' ''', audit_db_con)
 
 network_scope = query('''SELECT 'Novi organization audit' AS population,
       min(networks_searched) AS minimum, quantile_cont(networks_searched,.5) AS median,
@@ -2439,7 +2442,7 @@ if COUNCIL_ARTIFACTS_REWRITTEN:
                 "searches using Flock cameras and other ALPR cameras. The officers often searched for and tracked "
                 "partners, exes, and romantic interests.\n\n"
                 "There were {search_count:,} searches of Novi's Flock data by this agency in the data we looked at "
-                "(August 1-27 2026)."
+                "({period} {year})."
             ),
         },
         'Little Rock AR PD': {
@@ -2458,7 +2461,7 @@ if COUNCIL_ARTIFACTS_REWRITTEN:
                 "Kyle Dishman is facing an administrative decertification process in Arkansas, but there is no evidence "
                 "from the provided sources that he is being charged with a crime at this time.\n\n"
                 "There were {search_count:,} searches of Novi's Flock data by this agency in the data we looked at "
-                "(August 1-27 2026)."
+                "({period} {year})."
             ),
         },
         'Georgetown IN PD': {
@@ -2478,7 +2481,7 @@ if COUNCIL_ARTIFACTS_REWRITTEN:
                 "community and was put on administrative leave in August 2026. The article says the case drew "
                 "attention after a Washington Post reporter noticed unusual search patterns in public data.\n\n"
                 "There were {search_count:,} searches of Novi's Flock data by this agency in the data we looked at "
-                "(August 1-27 2026)."
+                "({period} {year})."
             ),
         },
         'Hancock County IN SO': {
@@ -2495,7 +2498,7 @@ if COUNCIL_ARTIFACTS_REWRITTEN:
                 "forty-one criminal charges after investigators discovered his misuse of Flock data. Allegations "
                 "include tracking his wife, a former girlfriend, and other people he knew.\n\n"
                 "There were {search_count:,} searches of Novi's Flock data by this agency in the data we looked at "
-                "(August 1-27 2026)."
+                "({period} {year})."
             ),
         },
         'Brentwood MO PD': {
@@ -2512,7 +2515,7 @@ if COUNCIL_ARTIFACTS_REWRITTEN:
                 "sustained policy violations by using a Flock system to track his ex-wife during their divorce. "
                 "The department’s internal investigation determined that nothing criminal had taken place.\n\n"
                 "There were {search_count:,} searches of Novi's Flock data by this agency in the data we looked at "
-                "(August 1-27 2026)."
+                "({period} {year})."
             ),
         },
         'Lufkin TX PD': {
@@ -2532,7 +2535,7 @@ if COUNCIL_ARTIFACTS_REWRITTEN:
                 "The department’s internal review found at least 25,000 misuses of official information across "
                 "multiple databases.\n\n"
                 "There were {search_count:,} searches of Novi's Flock data by this agency in the data we looked at "
-                "(August 1-27 2026)."
+                "({period} {year})."
             ),
         },
         'Mooresville NC PD': {
@@ -2551,7 +2554,7 @@ if COUNCIL_ARTIFACTS_REWRITTEN:
                 "a $5,000 bond for a misdemeanor charge of accessing computers. The department is following 10 other "
                 "cases of misuse.\n\n"
                 "There were {search_count:,} searches of Novi's Flock data by this agency in the data we looked at "
-                "(August 1-27 2026)."
+                "({period} {year})."
             ),
         },
         'Pinellas County FL SO': {
@@ -2575,7 +2578,7 @@ if COUNCIL_ARTIFACTS_REWRITTEN:
                 "the databases to find a 17-year-old’s address and photos. Stanton visited her at a restaurant where "
                 "she worked.\n\n"
                 "There were {search_count:,} searches of Novi's Flock data by this agency in the data we looked at "
-                "(August 1-27 2026)."
+                "({period} {year})."
             ),
         },
     }
@@ -2606,7 +2609,7 @@ if COUNCIL_ARTIFACTS_REWRITTEN:
             PRESENTATION_COLORS['ink'], bold=True, valign='top',
         )
         presentation_deck.text(
-            slide, 'August 1–27, 2026', 0.91, 4.46, 3.52, 0.32, 14,
+            slide, f"{STUDY_PERIOD_LABEL.replace('-', '–')}, {pd.Timestamp(STUDY_START).year}", 0.91, 4.46, 3.52, 0.32, 14,
             PRESENTATION_COLORS['gray'],
         )
         presentation_deck.text(
@@ -2618,7 +2621,7 @@ if COUNCIL_ARTIFACTS_REWRITTEN:
             5.0, 1.34, 7.67, 5.28,
             f"News article clipping about reported Flock misuse by {item['agency']}",
         )
-        note = item['presenter_note'].format(search_count=search_count)
+        note = item['presenter_note'].format(search_count=search_count, period=STUDY_PERIOD_LABEL, year=pd.Timestamp(STUDY_START).year)
         presentation_deck.notes(slide, note, [
             item['article'], item['clipping_source'], PRESENTATION_SOURCE_URLS['report'],
         ], include_in_timing=False)
