@@ -456,6 +456,45 @@ ax.set_xlabel(f'{STUDY_TIMEZONE} date')
 figman.render(fig, 'novi_daily_activity',
               alt_text='Line chart of daily recorded Novi-user searches in the primary local-date window.')
 
+# %% alt="Two stacked daily charts for the study period: searches by other agencies, which stop on one date, and searches by local users, which continue."
+# TODO(saginaw): the cutoff is read from the data (the last day with an outside-agency search). It is Saginaw's finding;
+# generalize or drop this chart when another locality has no cutoff.
+outside_daily_activity = daily_activity.loc[
+    daily_activity.source.eq('August network audit') & daily_activity.agency_group.eq('Outside')
+].copy()
+outside_daily_activity['local_date'] = pd.to_datetime(outside_daily_activity.local_date)
+outside_daily_activity = outside_daily_activity.loc[
+    outside_daily_activity.local_date.ge(pd.Timestamp(STUDY_START))
+    & outside_daily_activity.local_date.lt(pd.Timestamp(STUDY_END))
+].set_index('local_date').rows
+study_days = pd.date_range(STUDY_START, pd.Timestamp(STUDY_END) - pd.Timedelta(days=1))
+outside_daily_activity = outside_daily_activity.reindex(study_days, fill_value=0)
+local_daily_activity = novi_daily_activity.set_index('local_date').rows.reindex(study_days, fill_value=0)
+last_outside_search_date = outside_daily_activity[outside_daily_activity.gt(0)].index.max()
+
+fig, (ax_outside, ax_local) = plt.subplots(2, 1, figsize=(11, 7), sharex=True, layout='constrained')
+ax_outside.bar(study_days, outside_daily_activity.values, color=BLUE, width=.8)
+ax_local.bar(study_days, local_daily_activity.values, color=GOLD, width=.8)
+for ax_panel in (ax_outside, ax_local):
+    ax_panel.axvline(last_outside_search_date + pd.Timedelta(hours=12), color='#b00020', linestyle='--', linewidth=1.5)
+    ax_panel.grid(axis='y', alpha=.2)
+    ax_panel.set_axisbelow(True)
+    ax_panel.yaxis.set_major_formatter(StrMethodFormatter('{x:,.0f}'))
+ax_outside.set(title=f'Searches of {LOCALITY_NAME} data by other agencies', ylabel='Recorded searches')
+ax_local.set(title=f'Searches by {LOCALITY_NAME} users', ylabel='Recorded searches')
+ax_outside.annotate(
+    f'Last search by another agency: {last_outside_search_date:%B} {last_outside_search_date.day}\n'
+    f'None recorded from {(last_outside_search_date + pd.Timedelta(days=1)):%B} {(last_outside_search_date + pd.Timedelta(days=1)).day} on',
+    xy=(last_outside_search_date + pd.Timedelta(hours=12), outside_daily_activity.max() * .9),
+    xytext=(10, 0), textcoords='offset points', color='#b00020', fontweight='bold', va='center',
+)
+ax_local.set_xlim(pd.Timestamp(STUDY_START) - pd.Timedelta(days=.6), study_days[-1] + pd.Timedelta(days=.6))
+ax_local.xaxis.set_major_locator(mdates.DayLocator(interval=3))
+ax_local.xaxis.set_major_formatter(mdates.DateFormatter('%b %d'))
+ax_local.set_xlabel(f'{STUDY_TIMEZONE} date')
+figman.render(fig, 'sharing_cutoff_daily_searches',
+              alt_text=f'Two stacked daily bar charts for {STUDY_PERIOD_LABEL}: searches by other agencies run in the thousands per day, then stop after {last_outside_search_date:%B} {last_outside_search_date.day}, while searches by local users continue to the end of the month.')
+
 # %% alt="Chart values and scope are described in the adjacent notebook text and exported tables."
 novi_reason_summary = summarize_novi_reasons(novi_documentation_detail)
 
