@@ -15,23 +15,22 @@ CONFIG = """
 [[reports]]
 id = "demo"
 source = "demo.py"
-slug = "Demo"
-title = "Demo"
 input_root = "../data"
 output_dir = "../exports/demo"
 
 [[reports]]
 id = "demo-plain"
 source = "demo.py"
-slug = "Demo"
-title = "Demo"
 input_root = "../data"
 output_dir = "../exports/demo-plain"
 
 [reports.parameters]
 INCLUDE_COMMENTARY = false
 """
-NOTEBOOK = """# %% tags=["parameters"]
+NOTEBOOK = """# %% tags=["report-declaration"]
+REPORT_STEM = 'Demo'
+
+# %% tags=["parameters"]
 INCLUDE_COMMENTARY = True
 REPRODUCE_PUBLICATION = ''
 INPUT_DIR = '../data'

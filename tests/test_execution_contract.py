@@ -11,7 +11,7 @@ import pytest
 
 from flock import runner
 from flock.input_files import InputFiles
-from flock.report_contract import REPORT_FILES
+from flock.report_contract import read_declaration_file
 from flock.template_snapshot.snapshot_adapter import SnapshotAdapter
 
 
@@ -88,7 +88,7 @@ def test_isolated_run_seals_with_the_inputs_it_read(tmp_path, monkeypatch):
 
     monkeypatch.setattr(papermill, 'execute_notebook', execute_notebook)
     monkeypatch.setattr(SnapshotAdapter, 'export_report', export_report)
-    monkeypatch.setattr(runner, 'validate_artifacts', lambda exports, **kwargs: None)
+    monkeypatch.setattr(runner, 'validate_artifacts', lambda exports, declaration, **kwargs: None)
     run = runner.execute(input_dir=inputs, output_root=runs, report_id='novi-just-the-facts')
     manifest = json.loads((run / 'exports' / 'manifest.json').read_text())
     assert manifest['parameters'] == {'INCLUDE_COMMENTARY': False, 'REPRODUCE_PUBLICATION': ''}  # novi-just-the-facts changes one setting
@@ -151,6 +151,9 @@ def test_a_notebook_that_ended_without_writing_its_report_fails_the_run(tmp_path
     mirror = tmp_path / 'mirror'
     exports = adapter.exports_directory(mirror)
     exports.mkdir(parents=True)
+    notebook = runner.CODE_DIR / 'novi_flock_data_analysis.py'
+    jupytext.write(jupytext.read(notebook), tmp_path / 'executed.ipynb', fmt='ipynb')  # the declaration is in the notebook
+    REPORT_FILES = read_declaration_file(notebook).report_files
     with pytest.raises(RuntimeError, match='did not write the report.*interactive_report.write'):
         adapter.export_report(tmp_path / 'executed.ipynb', mirror)
     for name in REPORT_FILES:

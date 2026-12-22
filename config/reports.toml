@@ -1,8 +1,6 @@
 [[reports]]
 id = "novi-analysis"
 source = "novi_flock_data_analysis.py"
-slug = "Novi_Flock_Analysis"
-title = "Flock Data Analysis"
 input_root = "../data"
 output_dir = "../exports/novi-analysis"
 
@@ -11,8 +9,6 @@ output_dir = "../exports/novi-analysis"
 [[reports]]
 id = "novi-just-the-facts"
 source = "novi_flock_data_analysis.py"
-slug = "Novi_Flock_Analysis"
-title = "Flock Data Analysis"
 input_root = "../data"
 output_dir = "../exports/novi-just-the-facts"
 

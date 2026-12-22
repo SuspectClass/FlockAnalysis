@@ -7,7 +7,7 @@ import pandas as pd
 import pytest
 
 from flock.report_contract import (
-    COMMENTARY_TEMPLATES, OUTPUT_KEY, REPORT_FILES, TEMPLATES, validate_artifacts, validate_templates,
+    OUTPUT_KEY, Declaration, read_declaration, validate_artifacts, validate_parameters, validate_templates,
 )
 from flock.report_display import ReportDisplay
 from flock.report_export import (
@@ -15,6 +15,17 @@ from flock.report_export import (
 )
 from flock.plots import FigureManager
 
+# A report declares its own sections: these stand in for a notebook's template cells and declaration cell.
+TEMPLATES = ('executive-summary', 'intro', 'geography', 'state-summary', 'safeguards', 'conclusion')
+COMMENTARY_TEMPLATES = {'safeguards', 'conclusion'}
+OPTIONAL_TEMPLATES = {'state-summary'}
+DECLARATION_SOURCE = '''REPORT_STEM = 'Demo_Report'
+EXTRA_REPORT_FILES = ('highlights.pptx',)
+REQUIRED_OUTPUTS = ('article-appendix',)
+OPTIONAL_OUTPUTS = ('extra-note',)
+'''
+DECLARATION = Declaration('Demo_Report', ('highlights.pptx',), ('article-appendix',), ('extra-note',))
+REPORT_FILES = DECLARATION.report_files
 # Figures and tables are written where the notebook renders them, not listed by the contract; these stand in for them.
 FIGURE_NAMES = ('novi_daily_activity', 'novi_search_reasons', 'novi_vs_outside_searches', 'sharing_access_timeline')
 REPORT_TABLES = ('immigration-agencies', 'oakland-agencies')
@@ -29,8 +40,10 @@ def output(kind, name, text='intended'):
 
 
 def report_notebook(commentary=True):
-    cells = [nbformat.v4.new_markdown_cell('Template {' + name + '}', metadata={
-        'tags': ['markdown-template:' + name]}) for name in TEMPLATES]
+    cells = [nbformat.v4.new_code_cell(DECLARATION_SOURCE, metadata={'tags': ['report-declaration', 'report_internal']})]
+    cells += [nbformat.v4.new_markdown_cell('Template {' + name + '}', metadata={
+        'tags': ['markdown-template:' + name] + (['commentary'] if name in COMMENTARY_TEMPLATES else [])
+        + (['optional'] if name in OPTIONAL_TEMPLATES else [])}) for name in TEMPLATES]
     names = set(TEMPLATES) - {'executive-summary'}
     if not commentary:
         names -= COMMENTARY_TEMPLATES
@@ -58,11 +71,11 @@ def test_required_report_outputs_and_internal_precedence(commentary):
         validate_report_outputs(nb)
 
 
-def test_agency_state_summary_output_is_optional():
+def test_an_optional_template_may_be_left_out_of_the_report():
     nb = report_notebook()
     nb.cells = [
         cell for cell in nb.cells
-        if not any(output.get('metadata', {}).get(OUTPUT_KEY, {}).get('name') == 'agency-state-summary'
+        if not any(output.get('metadata', {}).get(OUTPUT_KEY, {}).get('name') == 'state-summary'
                    for output in cell.get('outputs', []))
     ]
     validate_report_outputs(nb)
@@ -124,15 +137,48 @@ def test_a_figures_alt_text_comes_from_its_own_output():
     assert set(figure_alt_texts(nb)) == set(FIGURE_NAMES)
 
 
-def test_template_duplicates_and_missing_template_fail():
+def test_template_names_must_be_unique_and_on_markdown_cells():
     nb = report_notebook()
-    nb.cells.append(deepcopy(nb.cells[0]))
+    nb.cells.append(deepcopy(nb.cells[1]))
     with pytest.raises(ValueError, match='unique'):
         validate_templates(nb)
-    nb.cells.pop()
-    nb.cells.pop(0)
-    with pytest.raises(ValueError, match='inventory'):
+    nb = report_notebook()
+    nb.cells.append(nbformat.v4.new_code_cell('x', metadata={'tags': ['markdown-template:on-code']}))
+    with pytest.raises(ValueError, match='Markdown cells'):
         validate_templates(nb)
+
+
+def test_a_template_cell_is_an_output_unless_it_is_optional_commentary_or_internal():
+    nb = report_notebook()
+    nb.cells = [c for c in nb.cells if not any(
+        o.get('metadata', {}).get(OUTPUT_KEY, {}).get('name') == 'intro' for o in c.get('outputs', []))]
+    with pytest.raises(ValueError, match="intro"):
+        validate_report_outputs(nb)  # the notebook has an `intro` template and never rendered it
+    nb.cells = [c for c in nb.cells if 'markdown-template:intro' not in c.metadata.get('tags', [])]
+    validate_report_outputs(nb)  # a report without that section is the notebook's choice
+    nb.cells.append(nbformat.v4.new_markdown_cell('Blog', metadata={'tags': ['markdown-template:blog', 'report_internal']}))
+    validate_report_outputs(nb)  # notebook-only prose is no output
+
+
+def test_the_declaration_cell_is_read_without_running_it():
+    assert read_declaration(report_notebook()) == DECLARATION
+    for source, message in [("REPORT_STEM = 'bad name'", 'plain file name'), ("REPORT_STEM = 'A'\nOTHER = 1", 'Unknown'),
+                            ("REPORT_STEM = 'A'\nREQUIRED_OUTPUTS = ('Bad Name',)", 'Invalid report output name'),
+                            ("REPORT_STEM = open('x')", 'literal')]:
+        nb = nbformat.v4.new_notebook(cells=[nbformat.v4.new_code_cell(source, metadata={'tags': ['report-declaration']})])
+        with pytest.raises(ValueError, match=message):
+            read_declaration(nb)
+    with pytest.raises(ValueError, match='exactly one'):
+        read_declaration(nbformat.v4.new_notebook())
+
+
+def test_parameters_must_include_the_names_a_run_supplies_but_may_add_more():
+    names = ['INCLUDE_COMMENTARY', 'REPRODUCE_PUBLICATION', 'INPUT_DIR', 'OUTPUT_DIR', 'TEMPLATE_NOTEBOOK_PATH']
+    cell = lambda ns: nbformat.v4.new_notebook(cells=[nbformat.v4.new_code_cell(
+        '\n'.join(f'{n} = 1' for n in ns), metadata={'tags': ['parameters']})])
+    validate_parameters(cell(names + ['LOCALITY_DIR']))
+    with pytest.raises(ValueError, match='INPUT_DIR'):
+        validate_parameters(cell([n for n in names if n != 'INPUT_DIR']))
 
 
 def test_only_explicit_report_representations_survive_filtering():
@@ -155,15 +201,15 @@ def test_only_explicit_report_representations_survive_filtering():
 
 def test_artifact_inventory_requires_every_file_and_nonempty_bytes(tmp_path):
     with pytest.raises(ValueError, match='Missing or empty'):
-        validate_artifacts(tmp_path)
+        validate_artifacts(tmp_path, DECLARATION)
     for name in REPORT_FILES:
         path = tmp_path / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(b'synthetic fixture')
-    validate_artifacts(tmp_path)
+    validate_artifacts(tmp_path, DECLARATION)
     (tmp_path / REPORT_FILES[0]).write_bytes(b'')
     with pytest.raises(ValueError, match='Missing or empty'):
-        validate_artifacts(tmp_path)
+        validate_artifacts(tmp_path, DECLARATION)
 
 
 def test_the_manifest_is_required_only_of_a_sealed_folder(tmp_path):
@@ -171,11 +217,11 @@ def test_the_manifest_is_required_only_of_a_sealed_folder(tmp_path):
         path = tmp_path / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(b'synthetic fixture')
-    validate_artifacts(tmp_path)  # what the exporter checks at its end: no manifest yet
+    validate_artifacts(tmp_path, DECLARATION)  # what the exporter checks at its end: no manifest yet
     with pytest.raises(ValueError, match=r"\['manifest.json'\]"):
-        validate_artifacts(tmp_path, sealed=True)
+        validate_artifacts(tmp_path, DECLARATION, sealed=True)
     (tmp_path / 'manifest.json').write_bytes(b'{}')
-    validate_artifacts(tmp_path, sealed=True)
+    validate_artifacts(tmp_path, DECLARATION, sealed=True)
 
 
 def test_figure_identity_alt_and_numbering(tmp_path, monkeypatch):

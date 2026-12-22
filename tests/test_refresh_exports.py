@@ -39,7 +39,7 @@ def fake_run(tmp_path, monkeypatch):
     def export_report(self, executed, mirror):
         (self.exports_directory(mirror) / 'Novi_Flock_Analysis.md').write_text('new report')
 
-    def validate(directory, **kwargs):
+    def validate(directory, declaration, **kwargs):
         if state.invalid_output:
             raise ValueError('synthetic invalid output')
 
