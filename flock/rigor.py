@@ -84,12 +84,14 @@ def quality(con):
     return pd.DataFrame(rows)
 
 
-def manifest(con, files=None, provenance_files=()):
+def manifest(con, files=None, provenance_files=(), source_ids=None):
+    """`source_ids` maps table -> Drive file ids; the default is Novi's, so another locality passes its own (or {})."""
     files = DATASET_FILES if files is None else files
+    source_ids = SOURCE_IDS if source_ids is None else source_ids
     rows=[]
     for table,path in files.items():
         drive_urls = [f'https://drive.google.com/file/d/{source_id}/view'
-                      for source_id in SOURCE_IDS[table]]
+                      for source_id in source_ids.get(table, ())]
         rows.append(dict(dataset=table,source_type='csv',source_file=path.name,bytes=path.stat().st_size,
             sha256=fingerprint(path),rows=con.table(table).count('*').fetchone()[0],
             drive_url='; '.join(drive_urls)))
