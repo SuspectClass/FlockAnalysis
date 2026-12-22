@@ -40,6 +40,18 @@ INPUT_DIR = '../data'
 OUTPUT_DIR = '../exports/saginaw-twp-analysis'
 TEMPLATE_NOTEBOOK_PATH = ''
 
+# %% tags=["report-declaration", "report_internal"]
+# What this report says about its own files; read without running the notebook (flock/report_contract.py).
+# REPORT_STEM names the .md, the .docx and the image folder.
+REPORT_STEM = 'Saginaw_Twp_Flock_Analysis'
+# Files the report writes besides those and SCHEMAS.md.
+# TODO(saginaw): the council presentation is still Novi's story; for now a one-slide placeholder is written.
+EXTRA_REPORT_FILES = ('flock_council_highlights.pptx',)
+# Named report_markdown outputs with no template cell behind them: the report needs the first, may have the second.
+# A template cell is itself an output unless it is tagged `optional` (or `commentary`, which the data-only report omits).
+REQUIRED_OUTPUTS = ('article-appendix',)
+OPTIONAL_OUTPUTS = ('immigration-agencies-note',)
+
 # %% tags=["report_internal"]
 # Reload locally edited modules automatically during interactive notebook work.
 # %load_ext autoreload
@@ -58,12 +70,19 @@ from datetime import date, timedelta
 
 # The folder under INPUT_DIR holding this locality's FOIA exports; their files are found by role (flock/sources.py).
 LOCALITY_DIR = 'saginaw-twp'
+# The folder under INPUT_DIR holding the IJ misuse files (`ij/`). They are national, not one locality's, so they stay in the
+# Novi folder until they move.
+IJ_DATA_DIR = 'novi'
 STUDY_START = '2026-08-01'
 # TODO(saginaw): the Introduction and 'Scope and sources' Markdown cells are untagged, so they cannot use STUDY_PERIOD_LABEL and
 # carry the dates as literal text. Templating them means adding tags to flock/report_contract.py, which Novi shares.
 STUDY_END = '2026-09-01'  # Exclusive; includes August 1 through 31 in Detroit.
 SUPPLEMENTAL_START = '2026-09-01'
 SUPPLEMENTAL_END = '2026-10-01'  # Exclusive; includes September 1 through 30.
+# The supplemental Network Audit export as the locality received it, which may reach beyond the supplemental period.
+# TODO(saginaw): these are Novi's export dates; confirm them against Saginaw's September file.
+SUPPLEMENTAL_EXPORT_START = '2026-08-31'
+SUPPLEMENTAL_EXPORT_END = '2026-09-30'  # Exclusive
 STUDY_TIMEZONE = DEFAULT_TIMEZONE
 LOCAL_AGENCY_LABEL = 'Saginaw Township MI PD'
 LOCALITY_NAME = 'Saginaw Township'
@@ -152,6 +171,15 @@ STUDY_PERIOD_LABEL = (
     if (_study_start_date.year, _study_start_date.month) == (_study_end_date.year, _study_end_date.month)
     else f'{_study_start_date:%B} {_study_start_date.day}-{_study_end_date:%B} {_study_end_date.day}, {_study_end_date.year}'
 )
+_supplemental_start_date = date.fromisoformat(SUPPLEMENTAL_START)
+_supplemental_end_date = date.fromisoformat(SUPPLEMENTAL_END) - timedelta(days=1)
+SUPPLEMENTAL_PERIOD_LABEL = f'{_supplemental_start_date:%B} {_supplemental_start_date.day}-{_supplemental_end_date.day}'
+# The same periods as table labels, with en dashes.
+STUDY_PERIOD_RANGE = STUDY_PERIOD_LABEL.replace('-', '–')
+SUPPLEMENTAL_PERIOD_RANGE = SUPPLEMENTAL_PERIOD_LABEL.replace('-', '–')
+# The whole calendar month of the study period.
+STUDY_MONTH_START = _study_start_date.replace(day=1).isoformat()
+STUDY_MONTH_END = (_study_start_date.replace(day=28) + timedelta(days=4)).replace(day=1).isoformat()  # Exclusive
 
 GUIDE_ORG_EXPORT_WINDOW = f"{STUDY_PERIOD_LABEL.replace('-', '–')}, 2026"  # TODO(saginaw): confirm against the exports' own period
 GUIDE_NETWORK_PARTS = f"{STUDY_PERIOD_LABEL.replace('-', '–')}, 2026"  # TODO(saginaw): Saginaw's August Network Audit is one file
@@ -217,7 +245,7 @@ if _git_setup_check.returncode and _git_setup_check.stdout.strip():
     display(Markdown(_git_setup_check.stdout))
 from flock.db import get_db, query
 from flock.report_display import ReportDisplay, report_markdown
-from flock.agreements import load_roster, load_aliases, crosswalk, identity
+from flock.agreements import load_287g_agencies, load_aliases, crosswalk, identity
 from flock.rigor import prepare, quality, manifest, event_details
 from flock.study import DETAIL_COLUMNS
 from flock.delivery import write_outputs
@@ -227,7 +255,7 @@ from flock.story import (classify_agencies, novi_reason_summary as summarize_nov
                          misuse_detail_from_csv, notebook_markdown_template,
                          reconstruct_access)
 from flock.ij_matches import load_ij_matches
-from flock.misuse import load_misuse
+from flock.misuse import load_ij_misuse_incidents
 
 logging.basicConfig(level=logging.INFO, format='%(levelname)s: %(message)s')
 logger = logging.getLogger('saginaw_twp_analysis')
@@ -343,8 +371,8 @@ source_manifest = manifest(audit_db_con, AUDIT_SOURCES, provenance_files=FOIA_RE
 
 # %%
 ICE_ROSTER_SOURCE = inputs.file(DEFAULT_ROSTER.relative_to(DEFAULT_DATA_DIR).as_posix())
-inputs.file((DEFAULT_ROSTER.parent / ROSTER_SOURCES_FILE).relative_to(DEFAULT_DATA_DIR).as_posix())  # load_roster also reads the roster's capture record
-ice_287g_roster, ice_287g_provenance = load_roster(ICE_ROSTER_SOURCE)
+inputs.file((DEFAULT_ROSTER.parent / ROSTER_SOURCES_FILE).relative_to(DEFAULT_DATA_DIR).as_posix())  # load_287g_agencies also reads the roster's capture record
+ice_287g_roster = load_287g_agencies(ICE_ROSTER_SOURCE)
 ICE_ALIASES_SOURCE = inputs.file((DEFAULT_ROSTER.parent / ROSTER_ALIASES_FILE).relative_to(DEFAULT_DATA_DIR).as_posix())
 ice_287g_aliases = load_aliases(ICE_ALIASES_SOURCE)
 
@@ -354,19 +382,19 @@ ice_287g_aliases = load_aliases(ICE_ALIASES_SOURCE)
 # The {GUIDE_IJ_CAPTURE} extract of the [Institute for Justice Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/) contains one row per reported incident. We use the incident ID, date, and type to summarize the database and the summaries and linked articles to understand individual incidents.
 
 # %%
-IJ_SOURCE = inputs.file('novi/ij/ij_alpr_abuse.csv')
-ij_all_incidents, ij_all_incident_provenance = load_misuse(IJ_SOURCE)
+IJ_SOURCE = inputs.file(f'{IJ_DATA_DIR}/ij/ij_alpr_abuse.csv')
+ij_all_incidents = load_ij_misuse_incidents(IJ_SOURCE)
 
 # %% [markdown] tags=["data-methods-guide", "data-methods-source", "report_internal"]
 # **Preparation for agency matching.** We used AI tools to suggest matches between agencies in the linked articles and agencies on {LOCALITY_NAME}’s {GUIDE_SHARING_DATE} outward-sharing list. We accepted suggestions that met a confidence cutoff of 90%. Where we recorded a manual decision, it took precedence. We also recorded corrections where the source article clarified or contradicted the database entry. Appendix B lists the substantive edits in the manual corrections.
 
 # %%
 try:
-    IJ_MATCHES_SOURCE = inputs.file('novi/ij/ij_flock_matches.csv')
-    IJ_CORRECTIONS_SOURCE = inputs.file('novi/ij/ij_corrections.csv')
+    IJ_MATCHES_SOURCE = inputs.file(f'{IJ_DATA_DIR}/ij/ij_flock_matches.csv')
+    IJ_CORRECTIONS_SOURCE = inputs.file(f'{IJ_DATA_DIR}/ij/ij_corrections.csv')
 except FileNotFoundError as error:
-    raise FileNotFoundError(f'{error}. Run `poetry run poe ij export --data-dir ../data/novi` from code/ first (see MISUSE_ARTICLE_REVIEW.md).') from error
-misuse_articles, _ = load_ij_matches(IJ_SOURCE, IJ_MATCHES_SOURCE, IJ_CORRECTIONS_SOURCE)
+    raise FileNotFoundError(f'{error}. Run `poetry run poe ij export --data-dir ../data/{IJ_DATA_DIR}` from code/ first (see MISUSE_ARTICLE_REVIEW.md).') from error
+misuse_articles = load_ij_matches(IJ_SOURCE, IJ_MATCHES_SOURCE, IJ_CORRECTIONS_SOURCE)
 
 # %% [markdown] tags=["report_internal"]
 # ## Data Quality Check
@@ -446,7 +474,7 @@ novi_daily_activity = novi_daily_activity.loc[
 fig, ax = plt.subplots(figsize=(11, 4.8), layout='constrained')
 ax.plot(novi_daily_activity.local_date, novi_daily_activity.rows, color=GOLD, marker='o', markersize=3)
 ax.set(
-    title=f"Daily searches recorded by {LOCALITY_NAME} users · {STUDY_PERIOD_LABEL.replace('-', '–')}",
+    title=f"Daily searches recorded by {LOCALITY_NAME} users · {STUDY_PERIOD_RANGE}",
     ylabel='Recorded searches',
     ylim=(0, None),
 )
@@ -457,7 +485,7 @@ ax.xaxis.set_major_locator(mdates.DayLocator(interval=3))
 ax.xaxis.set_major_formatter(mdates.DateFormatter('%b %d'))
 ax.set_xlabel(f'{STUDY_TIMEZONE} date')
 figman.render(fig, 'novi_daily_activity',
-              alt_text='Line chart of daily recorded Novi-user searches in the primary local-date window.')
+              alt_text=f'Line chart of daily recorded {LOCALITY_NAME}-user searches in the primary local-date window.')
 
 # %% alt="Two stacked daily charts for the study period: searches by other agencies, which stop on one date, and searches by local users, which continue."
 # TODO(saginaw): the cutoff is read from the data (the last day with an outside-agency search). It is Saginaw's finding;
@@ -513,7 +541,7 @@ ax.set(title=f'Most common recorded {LOCALITY_NAME} search reasons', xlabel='Rec
 ax.grid(axis='x', alpha=.18)
 ax.set_axisbelow(True)
 figman.render(fig, 'novi_search_reasons',
-              alt_text='Horizontal bars showing recorded Novi-user searches by reported reason category.')
+              alt_text=f'Horizontal bars showing recorded {LOCALITY_NAME}-user searches by reported reason category.')
 
 # %% [markdown] tags=["data-methods-guide", "report_internal"]
 # ## 1. How is {LOCALITY_NAME} using Flock data?
@@ -571,9 +599,6 @@ outside_searches_per_novi_search = outside_agency_search_count / novi_search_cou
 state_searches = agency_state_breakdown
 guide_unknown_state_labels = int(state_searches.loc[
     state_searches.state_group.eq('Unknown / multistate / federal'), 'agency_labels'
-].sum())
-outside_searches_unknown_state_count = int(state_searches.loc[
-    state_searches.state_group.eq('Unknown / multistate / federal'), 'search_rows'
 ].sum())
 identified_state_search_count = int(state_searches.loc[
     ~state_searches.state_group.eq('Unknown / multistate / federal'), 'search_rows'
@@ -653,7 +678,7 @@ ax.set_title('')
 fig.savefig(presentation_share_chart, bbox_inches='tight')
 ax.set_title(share_chart_title)
 figman.render(fig, 'novi_vs_outside_searches',
-              alt_text='Comparison of recorded Novi-user and outside-agency searches in the matched primary window.')
+              alt_text=f'Comparison of recorded {LOCALITY_NAME}-user and outside-agency searches in the matched primary window.')
 
 # %% [markdown] tags=["markdown-template:agency-geography-summary"]
 #
@@ -721,7 +746,7 @@ for ax, chart in zip(axes, geography_pies):
 display(fig)
 plt.close(fig)
 
-# %% [markdown] tags=["markdown-template:agency-state-summary"]
+# %% [markdown] tags=["markdown-template:agency-state-summary", "optional"]
 # **NEEDS REVIEW:** {HOME_STATE} is not even the top searcher of {LOCALITY_NAME}'s Flock data; {state_above_home} performed {state_above_home_count:,} searches, {state_above_home_pct_more:.0%} more than {HOME_STATE}'s {home_state_search_count:,}. Other top states include {other_top_states[0]}, {other_top_states[1]}, {other_top_states[2]}, and {other_top_states[3]}.
 
 # %%
@@ -793,8 +818,6 @@ novi_immigration_detail = immigration_detail.loc[
 novi_immigration_search_count = len(novi_immigration_detail)
 immigration_summary = immigration_categories.iloc[0]
 outside_agency_immigration_search_count = int(immigration_summary.immigration_rows)
-outside_agency_immigration_civil_search_count = int(immigration_summary.civil_rows)
-outside_agency_immigration_criminal_search_count = int(immigration_summary.criminal_rows)
 report_markdown(notebook_markdown_template('novi-immigration-summary', globals(), notebook_path=NOTEBOOK_PATH), 'novi-immigration-summary')
 report_display.preview_table(
     immigration_agencies,
@@ -885,8 +908,6 @@ ij_overlay_corrected_dates = pd.to_datetime(ij_all_incidents.report_date_display
 ij_all_incidents['date_raw'] = ij_overlay_corrected_dates.fillna(ij_all_incident_dates)
 ij_all_date_start = ij_all_incidents.date_raw.min()
 ij_all_date_end = ij_all_incidents.date_raw.max()
-ij_future_date_flags = int(ij_all_incidents.quality_flags.fillna('').str.contains(
-    'date_after_saved_page_month', regex=False).sum())
 ij_all_incident_count = len(ij_all_incidents)
 ij_missing_date_count = int(ij_all_incidents.date_raw.isna().sum())
 ij_all_report_type_count = ij_all_incidents.incident_type.nunique()
@@ -1068,9 +1089,9 @@ ax.set_title(
 )
 ax.set_aspect('equal')
 figman.render(fig, 'novi_directive_documentation',
-              alt_text='Recorded Novi searches grouped by whether a case number or reason was present under Directive 581.')
+              alt_text=f'Recorded {LOCALITY_NAME} searches grouped by whether a case number or reason was present under Directive 581.')
 
-# %% [markdown] tags=["markdown-template:novi-safeguards-commentary"]
+# %% [markdown] tags=["markdown-template:novi-safeguards-commentary", "commentary"]
 # **NEEDS REVIEW:** Written about Novi's policies; {LOCALITY_NAME}'s policies have not been reviewed.
 #
 # ## NEEDS REVIEW: {LOCALITY_NAME} Safeguards Commentary
@@ -1171,7 +1192,6 @@ else:
 
 # %% alt="Pie chart of recorded share-creation events by actor label, with counts and shares."
 AUTO_APPROVED_ACTOR = 'Auto-approved'
-NAMED_ACTOR = 'Named actor'
 share_actors = query('''SELECT event_type,
       CASE WHEN "user"='Auto-approved' THEN 'Auto-approved' ELSE 'Named actor' END AS actor_type,
       count(*) AS rows FROM events
@@ -1296,8 +1316,8 @@ if IJ_REVIEW_AVAILABLE:
         .agg(august_search_rows=('rows', 'sum'), august_immigration_rows=('immigration_reason_rows', 'sum'))
     )
     misuse_snapshot_detail = misuse_detail_from_csv(misuse_articles, sharing_snapshot, ij_agency_activity)
-    misuse_shared_agency_summary = misuse_direction_summary(misuse_snapshot_detail)
-    misuse_outward_sharing = misuse_shared_agency_summary.set_index('relationship_group').loc['Novi sharing outward']
+    misuse_shared_agency_summary = misuse_direction_summary(misuse_snapshot_detail, LOCALITY_NAME)
+    misuse_outward_sharing = misuse_shared_agency_summary.set_index('relationship_group').loc[f'{LOCALITY_NAME} sharing outward']
     outward_agency_with_accepted_ij_incident_count = int(misuse_outward_sharing.agencies_with_accepted_incidents)
 
     ij_novi_access_agencies = set(
@@ -1388,9 +1408,6 @@ ice_agency_names = query(
 ).org_name.tolist()
 ice_agency_names += sharing_snapshot.organization_name.tolist()
 ice_287g_crosswalk = crosswalk(ice_agency_names, ice_287g_roster, ice_287g_aliases)
-ice_287g_review_candidates = ice_287g_crosswalk.loc[
-    ice_287g_crosswalk.match_status.eq('Unmatched')
-].sort_values('candidate_score', ascending=False)
 ice_287g_sharing_detail = sharing_snapshot.merge(
     ice_287g_crosswalk, left_on='organization_name', right_on='org_name', validate='one_to_one')
 ice_287g_sharing_detail['roster_match'] = ice_287g_sharing_detail.match_status.ne('Unmatched')
@@ -1414,13 +1431,13 @@ ice_287g_sharing_summary = pd.DataFrame(ice_sharing_summaries)
 
 # The primary period follows notebook parameters; supplemental scopes stay separate.
 ice_search_periods = [
-    (STUDY_PERIOD_LABEL, 'network_august_typed', STUDY_START, STUDY_END),
-    ('Full August', 'network_august_typed', '2026-08-01', '2026-09-01'),
+    (STUDY_PERIOD_RANGE, 'network_august_typed', STUDY_START, STUDY_END),
+    ('Full August', 'network_august_typed', STUDY_MONTH_START, STUDY_MONTH_END),
     (SUPPLEMENTAL_PERIOD_LABEL, 'network_september_typed', SUPPLEMENTAL_START, SUPPLEMENTAL_END),
-    ('Full September export', 'network_september_typed', '2026-08-31', '2026-09-30'),
+    ('Full September export', 'network_september_typed', SUPPLEMENTAL_EXPORT_START, SUPPLEMENTAL_EXPORT_END),
 ]
 audit_db_con.register('ice_287g_crosswalk_df', ice_287g_crosswalk)
-ice_search_summaries, ice_immigration_details, ice_search_agencies = [], [], []
+ice_search_summaries, ice_search_agencies = [], []
 outside_immigration_ids = immigration_detail.loc[
     immigration_detail.org_name.ne(LOCAL_AGENCY_LABEL), 'id'
 ]
@@ -1437,7 +1454,7 @@ for label, table, start, end in ice_search_periods:
     searches['signed_by_search'] = (
         searches.roster_match & searches.earliest_signed.le(pd.to_datetime(searches.local_date)))
     searches['immigration'] = (
-        searches.id.isin(outside_immigration_ids) if label == STUDY_PERIOD_LABEL
+        searches.id.isin(outside_immigration_ids) if label == STUDY_PERIOD_RANGE
         else searches.reason.str.contains('immigration', case=False, na=False)
     )
     searches['civil'] = searches.reason.str.contains('Immigration (civil/administrative)', regex=False, na=False)
@@ -1457,7 +1474,6 @@ for label, table, start, end in ice_search_periods:
         signed_by_search_civil_rows=int(searches.signed_by_search_civil.sum()),
         signed_by_search_criminal_rows=int(searches.signed_by_search_criminal.sum()),
     ))
-    ice_immigration_details.append(searches.loc[searches.immigration].copy())
     agency_searches = searches.groupby(['period', 'org_name'], as_index=False, dropna=False).agg(
         search_rows=('id', 'size'), roster_matched_rows=('roster_match', 'sum'),
         signed_by_search_rows=('signed_by_search', 'sum'), immigration_rows=('immigration', 'sum'),
@@ -1466,7 +1482,6 @@ for label, table, start, end in ice_search_periods:
         signed_by_search_criminal_rows=('signed_by_search_criminal', 'sum'))
     ice_search_agencies.append(agency_searches.merge(ice_287g_crosswalk, on='org_name', validate='many_to_one'))
 ice_287g_search_summary = pd.DataFrame(ice_search_summaries)
-ice_287g_immigration_detail = pd.concat(ice_immigration_details, ignore_index=True)
 ice_287g_search_agencies = pd.concat(ice_search_agencies, ignore_index=True)
 
 # The exported table: one row per Flock label, with its roster match, its primary-period searches and its sharing.
@@ -1476,7 +1491,7 @@ ice_287g_search_columns = [
 ice_287g_agencies = (
     ice_287g_crosswalk
     .merge(
-        ice_287g_search_agencies.loc[ice_287g_search_agencies.period.eq(STUDY_PERIOD_LABEL), ['org_name', *ice_287g_search_columns]],
+        ice_287g_search_agencies.loc[ice_287g_search_agencies.period.eq(STUDY_PERIOD_RANGE), ['org_name', *ice_287g_search_columns]],
         on='org_name', how='left', validate='one_to_one')
     .merge(
         ice_287g_sharing_detail[['org_name', 'outgoing', 'incoming', 'signed_by_snapshot']]
@@ -1487,7 +1502,7 @@ ice_287g_agencies[ice_287g_search_columns] = ice_287g_agencies[ice_287g_search_c
 for flag in ['shared_outward', 'shared_inward', 'signed_by_snapshot']:
     ice_287g_agencies[flag] = ice_287g_agencies[flag].fillna(False).astype(bool)
 
-ice_287g_searches = ice_287g_search_summary.set_index('period').loc[STUDY_PERIOD_LABEL]
+ice_287g_searches = ice_287g_search_summary.set_index('period').loc[STUDY_PERIOD_RANGE]
 # TODO(saginaw): guarded by SHARING_DETAILS_AVAILABLE: the snapshot lists no outward agencies (sharing ended 2026-08-17), so who had access must come from the event log's share details.
 if SHARING_DETAILS_AVAILABLE:
     ice_287g_outward_sharing = ice_287g_sharing_summary.set_index('population').loc[f'{LOCALITY_NAME} sharing outward']
@@ -1498,7 +1513,6 @@ if SHARING_DETAILS_AVAILABLE:
 else:
     todo_values('outward_agency_with_ice_287g_match_count', 'outward_agency_with_ice_287g_match_share_pct')
 ice_287g_matched_outside_search_count = int(ice_287g_searches.roster_matched_rows)
-ice_287g_matched_outside_search_share_pct = ice_287g_matched_outside_search_count / outside_agency_search_count
 ice_287g_matched_outside_immigration_search_count = int(ice_287g_searches.roster_matched_immigration_rows)
 report_markdown(notebook_markdown_template('287g-network-context', globals(), notebook_path=NOTEBOOK_PATH), '287g-network-context')
 
@@ -1509,7 +1523,7 @@ report_markdown(notebook_markdown_template('287g-network-context', globals(), no
 #
 # We applied that match to the outward-sharing snapshot for the agency count and to the outside searches in the study window for the search count. The immigration-related subset uses the reason rule in Section 3. The reported match uses the full downloaded roster, including agreements signed after the search window. It measures activity by agencies appearing on that roster. The signing dates support separate comparisons when timing matters.
 
-# %% [markdown] tags=["markdown-template:external-agency-commentary"]
+# %% [markdown] tags=["markdown-template:external-agency-commentary", "commentary"]
 # **NEEDS REVIEW:** Commentary was written for Novi's data; confirm it holds for {LOCALITY_NAME}.
 #
 # ## NEEDS REVIEW: External Agency Safeguards Commentary
@@ -1541,7 +1555,7 @@ if INCLUDE_COMMENTARY:
 #
 # **NEEDS REVIEW:** In short, this is an area of the law which is still unsettled, and there is a risk of expensive lawsuits for misuse of data collected by our Flock systems, regardless of whether it's misused by Saginaw Township or one of the hundreds of agents we share our data with.
 
-# %% [markdown] tags=["markdown-template:conclusion-and-asks"]
+# %% [markdown] tags=["markdown-template:conclusion-and-asks", "commentary"]
 # **NEEDS REVIEW:** The asks were written for Novi's City Council; rewrite for {LOCALITY_NAME}.
 #
 # # NEEDS REVIEW: Conclusion and Asks (Commentary)
@@ -1892,22 +1906,6 @@ novi_documentation = query('''SELECT case_status,
       count(*) AS rows FROM novi_searches
       GROUP BY 1,2 ORDER BY 1,2''', audit_db_con)
 
-share_months = query('''SELECT date_trunc('month',event_at_local) AS month,event_type,
-      CASE WHEN "user"='Auto-approved' THEN 'Auto-approved' ELSE 'Named actor' END AS actor_type,
-      count(*) AS rows FROM events WHERE entity_type='networkShare' GROUP BY 1,2,3 ORDER BY 1,2,3''', audit_db_con)
-
-snapshot_quality = query('''SELECT count(*) AS rows,count(DISTINCT organization_name) AS exact_organizations,
-      count(*) FILTER(WHERE organization_name IS NULL OR trim(organization_name)='') AS missing_organizations,
-      count(DISTINCT lower(trim(organization_name))) AS normalized_organizations FROM shared_networks''', audit_db_con)
-
-snapshot_name_matches = query('''SELECT organization_name,networks_i_m_sharing,networks_shared_with_me
-      FROM shared_networks WHERE regexp_matches(organization_name,
-      '(?i)(\\bICE\\b|\\bCBP\\b|\\bDHS\\b|immigration|customs and border|homeland security)')''', audit_db_con)
-
-settings_and_review_events = parsed_events.loc[
-    parsed_events.entity_type.isin(['networkShareSettings', 'organization', 'organizationAudit'])
-].copy()
-
 
 # %% [markdown] tags=["report_internal"]
 # # Internal: Powerpoint Summary
@@ -1918,7 +1916,7 @@ settings_and_review_events = parsed_events.loc[
 # TODO(saginaw): guarded by COUNCIL_ARTIFACTS_REWRITTEN: the council presentation, blog post, flyer and cheat sheet are rewritten for Saginaw; they are Novi's
 if COUNCIL_ARTIFACTS_REWRITTEN:
     from flock.presentation import FlockDeck
-    from flock.report_contract import PRESENTATION_FILENAME
+    PRESENTATION_FILENAME = EXTRA_REPORT_FILES[0]
 
     PRESENTATION_OUTPUT = OUTPUT_ROOT / PRESENTATION_FILENAME
     PRESENTATION_TARGET_MINUTES = 3
@@ -1979,7 +1977,7 @@ if COUNCIL_ARTIFACTS_REWRITTEN:
 else:
     # TODO(saginaw): flock/report_contract.py requires this file for every report, so write a one-slide placeholder.
     from pptx import Presentation as _Presentation
-    from flock.report_contract import PRESENTATION_FILENAME as _PRESENTATION_FILENAME
+    _PRESENTATION_FILENAME = EXTRA_REPORT_FILES[0]
     _placeholder = _Presentation()
     _placeholder.slides.add_slide(_placeholder.slide_layouts[5]).shapes.title.text = 'TODO: council presentation for ' + LOCALITY_NAME
     _placeholder.save(str(OUTPUT_ROOT / _PRESENTATION_FILENAME))
@@ -2764,7 +2762,7 @@ logger.info('Report written to %s', _report_paths)
 # %% [markdown]
 # # Internal: Blog Post
 
-# %% [markdown] tags=["markdown-template:flock-blog-post"]
+# %% [markdown] tags=["markdown-template:flock-blog-post", "report_internal"]
 # **NEEDS REVIEW:** First-person post written for Novi (council presentation, FOIA history, thanks to its chief); rewrite for {LOCALITY_NAME}.
 #
 # ### NEEDS REVIEW: Who Is Using {LOCALITY_NAME}'s Flock Data?

@@ -18,8 +18,6 @@ INCLUDE_COMMENTARY = false
 [[reports]]
 id = "saginaw-twp-analysis"
 source = "saginaw_twp_flock_data_analysis.py"
-slug = "Saginaw_Twp_Flock_Analysis"
-title = "Flock Data Analysis"
 input_root = "../data"
 output_dir = "../exports/saginaw-twp-analysis"
 
