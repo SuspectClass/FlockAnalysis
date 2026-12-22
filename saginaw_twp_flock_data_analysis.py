@@ -38,8 +38,6 @@ INCLUDE_COMMENTARY = True
 REPRODUCE_PUBLICATION = ''
 INPUT_DIR = '../data'
 OUTPUT_DIR = '../exports/saginaw-twp-analysis'
-# The folder under INPUT_DIR holding this locality's FOIA exports; their files are found by role (flock/sources.py).
-LOCALITY_DIR = 'saginaw-twp'
 TEMPLATE_NOTEBOOK_PATH = ''
 
 # %% tags=["report_internal"]
@@ -58,6 +56,8 @@ from flock.input_files import InputFiles
 # Study inputs and primary local-date window. Keep source roles explicit here.
 from datetime import date, timedelta
 
+# The folder under INPUT_DIR holding this locality's FOIA exports; their files are found by role (flock/sources.py).
+LOCALITY_DIR = 'saginaw-twp'
 STUDY_START = '2026-08-01'
 STUDY_END = '2026-09-01'  # Exclusive; includes August 1 through 31 in Detroit.
 SUPPLEMENTAL_START = '2026-09-01'
@@ -144,11 +144,41 @@ FOIA_RECORD_FILES = ()  # TODO: Saginaw's FOIA response arrived as PDFs, not the
 
 _study_start_date = date.fromisoformat(STUDY_START)
 _study_end_date = date.fromisoformat(STUDY_END) - timedelta(days=1)
+_supplemental_start_date = date.fromisoformat(SUPPLEMENTAL_START)
+_supplemental_end_date = date.fromisoformat(SUPPLEMENTAL_END) - timedelta(days=1)
+SUPPLEMENTAL_PERIOD_LABEL = f'{_supplemental_start_date:%B} {_supplemental_start_date.day}-{_supplemental_end_date.day}'
 STUDY_PERIOD_LABEL = (
     f'{_study_start_date:%B} {_study_start_date.day}-{_study_end_date.day}'
     if (_study_start_date.year, _study_start_date.month) == (_study_end_date.year, _study_end_date.month)
     else f'{_study_start_date:%B} {_study_start_date.day}-{_study_end_date:%B} {_study_end_date.day}, {_study_end_date.year}'
 )
+
+# %% tags=["report_internal"]
+# TODO(saginaw): temporary guards. Each flag is False because an input is missing; search this file for
+# "TODO(saginaw)" to find the cells it skips, and remove the guards when the condition in the comment is met.
+SHARING_DETAILS_AVAILABLE = False  # the PDF event log lost the share details (network, recipient, permissions): needs Saginaw's original CSV
+IJ_REVIEW_AVAILABLE = False  # needs IJ article matches for Saginaw's sharing list (MISUSE_ARTICLE_REVIEW.md); the Novi ones do not apply
+COUNCIL_ARTIFACTS_REWRITTEN = False  # the presentation, blog post, flyer and cheat sheet are Novi's; rewrite them for Saginaw
+
+from IPython.display import Markdown as _Markdown, display as _display
+
+
+def todo_values(*numbers, text=()):
+    """Stand-ins for values a skipped section would have computed, so later text still renders (visibly wrong)."""
+    for name in numbers:
+        globals()[name] = float('nan')
+    for name in text:
+        globals()[name] = 'TODO'
+
+
+def todo_note(reason, output=None):
+    """Say a section is skipped. `output` names a required report section, which the note then stands in for."""
+    text = f'**TODO:** skipped until {reason}'
+    if output:
+        report_markdown(text, output)
+    else:
+        _display(_Markdown(text))
+
 
 # %% [markdown] tags=["report_internal"]
 # ## Logging Setup
@@ -1036,46 +1066,51 @@ sharing_snapshot = query('''SELECT *, row_number() OVER ()+1 AS source_record,
 
 outward_sharing_agency_count = int(sharing_snapshot.outgoing.astype(bool).sum())
 parsed_events = event_details(audit_db_con)
-share_event_detail = parsed_events.loc[parsed_events.entity_type.eq('networkShare')].copy()
+# TODO(saginaw): guarded by SHARING_DETAILS_AVAILABLE: the event log lost the share details (network, recipient, permissions) and the snapshot lists no outward agencies, since sharing ended 2026-08-17; needs Saginaw's original event-log CSV
+if SHARING_DETAILS_AVAILABLE:
+    share_event_detail = parsed_events.loc[parsed_events.entity_type.eq('networkShare')].copy()
 
-# Match the logged access period and newly added agencies to the outward-sharing snapshot.
-share_access_events = share_event_detail.copy()
-share_access_events = share_access_events.loc[
-    share_access_events.entity_type.eq('networkShare')
-    & share_access_events.network_name.fillna('').str.strip().eq(LOCAL_FLOCK_NETWORK_NAME)
-    & share_access_events.receiving_organization.notna()
-    & share_access_events.receiving_organization.astype('string').str.strip().ne('')
-].copy()
-share_access_events['event_at_local'] = pd.to_datetime(share_access_events.event_at_local)
-share_access_events['recipient_key'] = share_access_events.receiving_organization.astype('string').str.strip()
-share_access_events = share_access_events.sort_values(['event_at_local', 'event_id'])
+    # Match the logged access period and newly added agencies to the outward-sharing snapshot.
+    share_access_events = share_event_detail.copy()
+    share_access_events = share_access_events.loc[
+        share_access_events.entity_type.eq('networkShare')
+        & share_access_events.network_name.fillna('').str.strip().eq(LOCAL_FLOCK_NETWORK_NAME)
+        & share_access_events.receiving_organization.notna()
+        & share_access_events.receiving_organization.astype('string').str.strip().ne('')
+    ].copy()
+    share_access_events['event_at_local'] = pd.to_datetime(share_access_events.event_at_local)
+    share_access_events['recipient_key'] = share_access_events.receiving_organization.astype('string').str.strip()
+    share_access_events = share_access_events.sort_values(['event_at_local', 'event_id'])
 
-share_event_log_start = share_access_events.event_at_local.min()
-share_event_log_end = share_access_events.event_at_local.max()
-share_event_log_period_label = (
-    f"{share_event_log_start.strftime('%B %-d')}–"
-    f"{share_event_log_end.strftime('%B %-d, %Y')}"
-)
-final_outward_agency_names = set(
-    sharing_snapshot.loc[
-        sharing_snapshot.outgoing.astype(bool), 'organization_name'
-    ].dropna().astype(str).str.strip()
-)
-# Snapshot agencies absent from events, and agencies first seen being deleted,
-# are assumed to predate the event window. Their approval pathway stays unknown.
-access_category_order = ['Approved prior to March 2026', 'Manually Approved', 'Auto-Approved']
-access_timeline, access_agency_history = reconstruct_access(
-    share_access_events, final_outward_agency_names,
-    auto_actor='Auto-approved', auto_label=access_category_order[2],
-    named_label=access_category_order[1], preexisting_label=access_category_order[0],
-    category_order=access_category_order,
-)
-outward_agencies_added_during_event_log_period_count = int((
-    access_agency_history.first_event_type.eq('create')
-    & access_agency_history.in_final_snapshot
-).sum())
+    share_event_log_start = share_access_events.event_at_local.min()
+    share_event_log_end = share_access_events.event_at_local.max()
+    share_event_log_period_label = (
+        f"{share_event_log_start.strftime('%B %-d')}–"
+        f"{share_event_log_end.strftime('%B %-d, %Y')}"
+    )
+    final_outward_agency_names = set(
+        sharing_snapshot.loc[
+            sharing_snapshot.outgoing.astype(bool), 'organization_name'
+        ].dropna().astype(str).str.strip()
+    )
+    # Snapshot agencies absent from events, and agencies first seen being deleted,
+    # are assumed to predate the event window. Their approval pathway stays unknown.
+    access_category_order = ['Approved prior to March 2026', 'Manually Approved', 'Auto-Approved']
+    access_timeline, access_agency_history = reconstruct_access(
+        share_access_events, final_outward_agency_names,
+        auto_actor='Auto-approved', auto_label=access_category_order[2],
+        named_label=access_category_order[1], preexisting_label=access_category_order[0],
+        category_order=access_category_order,
+    )
+    outward_agencies_added_during_event_log_period_count = int((
+        access_agency_history.first_event_type.eq('create')
+        & access_agency_history.in_final_snapshot
+    ).sum())
 
-report_markdown(notebook_markdown_template('sharing-access-overview', globals(), notebook_path=NOTEBOOK_PATH), 'sharing-access-overview')
+    report_markdown(notebook_markdown_template('sharing-access-overview', globals(), notebook_path=NOTEBOOK_PATH), 'sharing-access-overview')
+else:
+    todo_values('outward_agencies_added_during_event_log_period_count', text=('share_event_log_period_label',))
+    todo_note("the event log lost the share details (network, recipient, permissions) and the snapshot lists no outward agencies, since sharing ended 2026-08-17; needs Saginaw's original event-log CSV", 'sharing-access-overview')
 
 # %% [markdown]
 # ## How are agencies approved?
@@ -1107,72 +1142,77 @@ auto_approved_share_creation_count = int(share_actors.loc[
 auto_approved_share_creation_pct = auto_approved_share_creation_count / share_creation_event_count
 
 named_actor_share_creation_count = share_creation_event_count - auto_approved_share_creation_count
-outward_agencies_assumed_preexisting_count = (
-    outward_sharing_agency_count - outward_agencies_added_during_event_log_period_count
-)
-share_event_log_start_date_label = share_event_log_start.strftime('%B %-d')
+# TODO(saginaw): guarded by SHARING_DETAILS_AVAILABLE: the event log lost the share details (network, recipient, permissions) and the snapshot lists no outward agencies, since sharing ended 2026-08-17; needs Saginaw's original event-log CSV
+if SHARING_DETAILS_AVAILABLE:
+    outward_agencies_assumed_preexisting_count = (
+        outward_sharing_agency_count - outward_agencies_added_during_event_log_period_count
+    )
+    share_event_log_start_date_label = share_event_log_start.strftime('%B %-d')
 
-report_markdown(notebook_markdown_template('share-approval-settings', globals(), notebook_path=NOTEBOOK_PATH), 'share-approval-settings')
-access_path_order = access_timeline.columns.tolist()
-fig, ax = plt.subplots(figsize=(11, 5.4), layout='constrained')
-ax.stackplot(
-    access_timeline.index,
-    *(access_timeline[name].to_numpy() for name in access_path_order),
-    labels=access_path_order,
-    colors=['#F6E7A6', BLUE, GOLD],
-    alpha=.92,
-)
-ax.set_title(f'Agencies with {LOCALITY_NAME} Flock Access')
-ax.set_ylabel('Agency Count')
-ax.set_xlabel('Date')
-ax.xaxis.set_major_locator(mdates.MonthLocator())
-ax.xaxis.set_major_formatter(mdates.DateFormatter('%b %d'))
-ax.yaxis.set_major_formatter(StrMethodFormatter('{x:,.0f}'))
-ax.grid(axis='y', alpha=.2)
-ax.set_axisbelow(True)
-ax.legend(
-    loc='lower right',
-    frameon=True,
-    fancybox=True,
-    facecolor='white',
-    edgecolor='#C9CDD1',
-    framealpha=1,
-    borderpad=0.6,
-)
-figman.render(fig, 'sharing_access_timeline',
-              alt_text='Stacked area chart of agencies with Novi Flock access over time by reconstructed approval path.')
+    report_markdown(notebook_markdown_template('share-approval-settings', globals(), notebook_path=NOTEBOOK_PATH), 'share-approval-settings')
+    access_path_order = access_timeline.columns.tolist()
+    fig, ax = plt.subplots(figsize=(11, 5.4), layout='constrained')
+    ax.stackplot(
+        access_timeline.index,
+        *(access_timeline[name].to_numpy() for name in access_path_order),
+        labels=access_path_order,
+        colors=['#F6E7A6', BLUE, GOLD],
+        alpha=.92,
+    )
+    ax.set_title(f'Agencies with {LOCALITY_NAME} Flock Access')
+    ax.set_ylabel('Agency Count')
+    ax.set_xlabel('Date')
+    ax.xaxis.set_major_locator(mdates.MonthLocator())
+    ax.xaxis.set_major_formatter(mdates.DateFormatter('%b %d'))
+    ax.yaxis.set_major_formatter(StrMethodFormatter('{x:,.0f}'))
+    ax.grid(axis='y', alpha=.2)
+    ax.set_axisbelow(True)
+    ax.legend(
+        loc='lower right',
+        frameon=True,
+        fancybox=True,
+        facecolor='white',
+        edgecolor='#C9CDD1',
+        framealpha=1,
+        borderpad=0.6,
+    )
+    figman.render(fig, 'sharing_access_timeline',
+                  alt_text='Stacked area chart of agencies with Novi Flock access over time by reconstructed approval path.')
 
-approval_chart_data = (
-    share_actors.loc[share_actors.event_type.eq('create')]
-    .groupby('actor_type', as_index=False).rows.sum()
-)
-approval_chart_total = int(approval_chart_data.rows.sum())
-approval_colors_by_actor = {'Auto-approved': GOLD, 'Manual Approval': BLUE}
-approval_chart_colors = [
-    approval_colors_by_actor.get(actor, GRAY) for actor in approval_chart_data.actor_type
-]
-fig, ax = plt.subplots(figsize=(8, 4.8), layout='constrained')
-approval_wedges, _ = ax.pie(
-    approval_chart_data.rows,
-    colors=approval_chart_colors,
-    startangle=90,
-    wedgeprops={'edgecolor': 'white', 'linewidth': 1},
-)
-approval_chart_legend = [
-    f'{actor}: {int(count):,} ({int(count) / approval_chart_total:.1%})'
-    for actor, count in zip(approval_chart_data.actor_type, approval_chart_data.rows)
-]
-ax.legend(
-    approval_wedges, approval_chart_legend, title='Approval Type',
-    loc='center left', bbox_to_anchor=(1, 0.5), frameon=False,
-)
-ax.set_title(
-    f"{LOCALITY_NAME} Flock Agency Approvals {share_event_log_start:%B %-d}–"
-    f"{share_event_log_end:%B %-d, %Y}"
-)
-ax.set_aspect('equal')
-figman.render(fig, 'sharing_approval_actors',
-              alt_text='Pie chart of recorded sharing approvals by automatic or manual approval, with counts and percentages in the legend.')
+    approval_chart_data = (
+        share_actors.loc[share_actors.event_type.eq('create')]
+        .groupby('actor_type', as_index=False).rows.sum()
+    )
+    approval_chart_total = int(approval_chart_data.rows.sum())
+    approval_colors_by_actor = {'Auto-approved': GOLD, 'Manual Approval': BLUE}
+    approval_chart_colors = [
+        approval_colors_by_actor.get(actor, GRAY) for actor in approval_chart_data.actor_type
+    ]
+    fig, ax = plt.subplots(figsize=(8, 4.8), layout='constrained')
+    approval_wedges, _ = ax.pie(
+        approval_chart_data.rows,
+        colors=approval_chart_colors,
+        startangle=90,
+        wedgeprops={'edgecolor': 'white', 'linewidth': 1},
+    )
+    approval_chart_legend = [
+        f'{actor}: {int(count):,} ({int(count) / approval_chart_total:.1%})'
+        for actor, count in zip(approval_chart_data.actor_type, approval_chart_data.rows)
+    ]
+    ax.legend(
+        approval_wedges, approval_chart_legend, title='Approval Type',
+        loc='center left', bbox_to_anchor=(1, 0.5), frameon=False,
+    )
+    ax.set_title(
+        f"{LOCALITY_NAME} Flock Agency Approvals {share_event_log_start:%B %-d}–"
+        f"{share_event_log_end:%B %-d, %Y}"
+    )
+    ax.set_aspect('equal')
+    figman.render(fig, 'sharing_approval_actors',
+                  alt_text='Pie chart of recorded sharing approvals by automatic or manual approval, with counts and percentages in the legend.')
+else:
+    todo_values('outward_agencies_assumed_preexisting_count', text=('share_event_log_start_date_label',))
+    todo_note("the event log lost the share details (network, recipient, permissions) and the snapshot lists no outward agencies, since sharing ended 2026-08-17; needs Saginaw's original event-log CSV", 'share-approval-settings')
 
 # %% [markdown] tags=["data-methods-guide", "report_internal"]
 # ## 6. Which agencies have access, and how was it approved?
@@ -1204,74 +1244,82 @@ figman.render(fig, 'sharing_approval_actors',
 #
 
 # %%
-ij_agency_activity = outside_agencies[['org_name', 'rows', 'immigration_reason_rows']].copy()
-ij_agency_activity[['matched_state_code', 'matched_agency_key']] = pd.DataFrame(
-    [identity(name, None) for name in ij_agency_activity.org_name], index=ij_agency_activity.index)
-ij_agency_activity = (
-    ij_agency_activity.groupby(['matched_state_code', 'matched_agency_key'], as_index=False)
-    .agg(august_search_rows=('rows', 'sum'), august_immigration_rows=('immigration_reason_rows', 'sum'))
-)
-misuse_snapshot_detail = misuse_detail_from_csv(misuse_articles, sharing_snapshot, ij_agency_activity)
-misuse_shared_agency_summary = misuse_direction_summary(misuse_snapshot_detail)
-misuse_outward_sharing = misuse_shared_agency_summary.set_index('relationship_group').loc['Novi sharing outward']
-outward_agency_with_accepted_ij_incident_count = int(misuse_outward_sharing.agencies_with_accepted_incidents)
+# TODO(saginaw): guarded by IJ_REVIEW_AVAILABLE: Saginaw's IJ article matches have been reviewed (MISUSE_ARTICLE_REVIEW.md); the Novi matches do not apply
+if IJ_REVIEW_AVAILABLE:
+    ij_agency_activity = outside_agencies[['org_name', 'rows', 'immigration_reason_rows']].copy()
+    ij_agency_activity[['matched_state_code', 'matched_agency_key']] = pd.DataFrame(
+        [identity(name, None) for name in ij_agency_activity.org_name], index=ij_agency_activity.index)
+    ij_agency_activity = (
+        ij_agency_activity.groupby(['matched_state_code', 'matched_agency_key'], as_index=False)
+        .agg(august_search_rows=('rows', 'sum'), august_immigration_rows=('immigration_reason_rows', 'sum'))
+    )
+    misuse_snapshot_detail = misuse_detail_from_csv(misuse_articles, sharing_snapshot, ij_agency_activity)
+    misuse_shared_agency_summary = misuse_direction_summary(misuse_snapshot_detail)
+    misuse_outward_sharing = misuse_shared_agency_summary.set_index('relationship_group').loc['Novi sharing outward']
+    outward_agency_with_accepted_ij_incident_count = int(misuse_outward_sharing.agencies_with_accepted_incidents)
 
-ij_novi_access_agencies = set(
-    misuse_snapshot_detail.loc[
-        misuse_snapshot_detail.outgoing.astype(bool)
-        & pd.to_numeric(misuse_snapshot_detail.misuse_incident_rows, errors='coerce').fillna(0).gt(0),
-        'organization_name',
-    ].dropna().astype(str).str.strip()
-)
-ij_novi_access_incidents = misuse_articles.loc[
-    misuse_articles.matched_department.fillna('').astype(str).str.strip().isin(ij_novi_access_agencies)
-].drop_duplicates('incident_id').copy()
-ij_novi_access_incidents['incident_type'] = (
-    ij_novi_access_incidents.report_incident_type.fillna(ij_novi_access_incidents.incident_type)
-    .fillna('Not specified').replace('', 'Not specified')
-    .replace({
-        'Error': 'Misidentification',
-        'Other Misuse': 'Other / Not Specified',
-        'Not specified': 'Other / Not Specified',
-    })
-)
-ij_novi_access_type_counts = ij_novi_access_incidents.incident_type.value_counts()
-if ij_novi_access_type_counts.empty:
-    raise ValueError('No reviewed IJ incidents matched agencies in Novi’s outward-sharing snapshot')
-ij_novi_access_incident_count = int(ij_novi_access_type_counts.sum())
+    ij_novi_access_agencies = set(
+        misuse_snapshot_detail.loc[
+            misuse_snapshot_detail.outgoing.astype(bool)
+            & pd.to_numeric(misuse_snapshot_detail.misuse_incident_rows, errors='coerce').fillna(0).gt(0),
+            'organization_name',
+        ].dropna().astype(str).str.strip()
+    )
+    ij_novi_access_incidents = misuse_articles.loc[
+        misuse_articles.matched_department.fillna('').astype(str).str.strip().isin(ij_novi_access_agencies)
+    ].drop_duplicates('incident_id').copy()
+    ij_novi_access_incidents['incident_type'] = (
+        ij_novi_access_incidents.report_incident_type.fillna(ij_novi_access_incidents.incident_type)
+        .fillna('Not specified').replace('', 'Not specified')
+        .replace({
+            'Error': 'Misidentification',
+            'Other Misuse': 'Other / Not Specified',
+            'Not specified': 'Other / Not Specified',
+        })
+    )
+    ij_novi_access_type_counts = ij_novi_access_incidents.incident_type.value_counts()
+    if ij_novi_access_type_counts.empty:
+        raise ValueError('No reviewed IJ incidents matched agencies in Novi’s outward-sharing snapshot')
+    ij_novi_access_incident_count = int(ij_novi_access_type_counts.sum())
 
-outward_agency_with_accepted_ij_report_pct = (
-    outward_agency_with_accepted_ij_incident_count / outward_sharing_agency_count
-)
-ij_matched_agency_search_count = int(misuse_outward_sharing.august_search_rows)
-ij_matched_agency_search_share_pct = ij_matched_agency_search_count / outside_agency_search_count
-report_markdown(notebook_markdown_template('misuse-sharing-summary', globals(), notebook_path=NOTEBOOK_PATH), 'misuse-sharing-summary')
+    outward_agency_with_accepted_ij_report_pct = (
+        outward_agency_with_accepted_ij_incident_count / outward_sharing_agency_count
+    )
+    ij_matched_agency_search_count = int(misuse_outward_sharing.august_search_rows)
+    ij_matched_agency_search_share_pct = ij_matched_agency_search_count / outside_agency_search_count
+    report_markdown(notebook_markdown_template('misuse-sharing-summary', globals(), notebook_path=NOTEBOOK_PATH), 'misuse-sharing-summary')
+else:
+    todo_values('outward_agency_with_accepted_ij_incident_count', 'ij_novi_access_incident_count', 'outward_agency_with_accepted_ij_report_pct', 'ij_matched_agency_search_count', 'ij_matched_agency_search_share_pct')
+    todo_note("Saginaw's IJ article matches have been reviewed (MISUSE_ARTICLE_REVIEW.md); the Novi matches do not apply", 'misuse-sharing-summary')
 
 # %% alt="Pie chart of distinct reviewed IJ incidents associated with agencies in Novi's outward-sharing snapshot, grouped by incident type."
-ij_novi_access_total = ij_novi_access_incident_count
-fig, ax = plt.subplots(figsize=(8.4, 5.2), layout='constrained')
-ij_novi_access_wedges, _ = ax.pie(
-    ij_novi_access_type_counts,
-    startangle=90,
-    colors=[ij_report_type_colors[index % len(ij_report_type_colors)]
-            for index in range(len(ij_novi_access_type_counts))],
-    wedgeprops={'edgecolor': 'white', 'linewidth': 1},
-)
-ij_novi_access_legend = [
-    f'{name}: {int(count):,} ({int(count) / ij_novi_access_total:.1%})'
-    for name, count in ij_novi_access_type_counts.items()
-]
-ax.legend(
-    ij_novi_access_wedges, ij_novi_access_legend, title='Report Type',
-    loc='center left', bbox_to_anchor=(1, 0.5), frameon=False,
-)
-ax.set_title(
-    'Types of Flock Misuse by Agencies with Access to Novi Flock Data'
-)
-ax.set_aspect('equal')
-figman.render(fig, 'ij_novi_access_report_types',
-              alt_text='Pie chart of distinct reviewed IJ incidents associated with agencies in Novi’s outward-sharing snapshot, grouped by incident type, with counts and percentages in the legend.')
-
+# TODO(saginaw): guarded by IJ_REVIEW_AVAILABLE: Saginaw's IJ article matches have been reviewed (MISUSE_ARTICLE_REVIEW.md); the Novi matches do not apply
+if IJ_REVIEW_AVAILABLE:
+    ij_novi_access_total = ij_novi_access_incident_count
+    fig, ax = plt.subplots(figsize=(8.4, 5.2), layout='constrained')
+    ij_novi_access_wedges, _ = ax.pie(
+        ij_novi_access_type_counts,
+        startangle=90,
+        colors=[ij_report_type_colors[index % len(ij_report_type_colors)]
+                for index in range(len(ij_novi_access_type_counts))],
+        wedgeprops={'edgecolor': 'white', 'linewidth': 1},
+    )
+    ij_novi_access_legend = [
+        f'{name}: {int(count):,} ({int(count) / ij_novi_access_total:.1%})'
+        for name, count in ij_novi_access_type_counts.items()
+    ]
+    ax.legend(
+        ij_novi_access_wedges, ij_novi_access_legend, title='Report Type',
+        loc='center left', bbox_to_anchor=(1, 0.5), frameon=False,
+    )
+    ax.set_title(
+        'Types of Flock Misuse by Agencies with Access to Novi Flock Data'
+    )
+    ax.set_aspect('equal')
+    figman.render(fig, 'ij_novi_access_report_types',
+                  alt_text='Pie chart of distinct reviewed IJ incidents associated with agencies in Novi’s outward-sharing snapshot, grouped by incident type, with counts and percentages in the legend.')
+else:
+    todo_note("Saginaw's IJ article matches have been reviewed (MISUSE_ARTICLE_REVIEW.md); the Novi matches do not apply")
 
 # %% [markdown] tags=["data-methods-guide", "report_internal"]
 # ## 7. Which agencies with {LOCALITY_NAME} access appear in abuse reports or on the ICE roster?
@@ -1324,9 +1372,9 @@ ice_287g_sharing_summary = pd.DataFrame(ice_sharing_summaries)
 
 # The primary period follows notebook parameters; supplemental scopes stay separate.
 ice_search_periods = [
-    ('August 1–27', 'network_august_typed', STUDY_START, STUDY_END),
+    (STUDY_PERIOD_LABEL, 'network_august_typed', STUDY_START, STUDY_END),
     ('Full August', 'network_august_typed', '2026-08-01', '2026-09-01'),
-    ('September 1–27', 'network_september_typed', '2026-09-01', '2026-09-28'),
+    (SUPPLEMENTAL_PERIOD_LABEL, 'network_september_typed', SUPPLEMENTAL_START, SUPPLEMENTAL_END),
     ('Full September export', 'network_september_typed', '2026-08-31', '2026-09-30'),
 ]
 audit_db_con.register('ice_287g_crosswalk_df', ice_287g_crosswalk)
@@ -1347,7 +1395,7 @@ for label, table, start, end in ice_search_periods:
     searches['signed_by_search'] = (
         searches.roster_match & searches.earliest_signed.le(pd.to_datetime(searches.local_date)))
     searches['immigration'] = (
-        searches.id.isin(outside_immigration_ids) if label == 'August 1–27'
+        searches.id.isin(outside_immigration_ids) if label == STUDY_PERIOD_LABEL
         else searches.reason.str.contains('immigration', case=False, na=False)
     )
     searches['civil'] = searches.reason.str.contains('Immigration (civil/administrative)', regex=False, na=False)
@@ -1386,7 +1434,7 @@ ice_287g_search_columns = [
 ice_287g_agencies = (
     ice_287g_crosswalk
     .merge(
-        ice_287g_search_agencies.loc[ice_287g_search_agencies.period.eq('August 1–27'), ['org_name', *ice_287g_search_columns]],
+        ice_287g_search_agencies.loc[ice_287g_search_agencies.period.eq(STUDY_PERIOD_LABEL), ['org_name', *ice_287g_search_columns]],
         on='org_name', how='left', validate='one_to_one')
     .merge(
         ice_287g_sharing_detail[['org_name', 'outgoing', 'incoming', 'signed_by_snapshot']]
@@ -1397,13 +1445,16 @@ ice_287g_agencies[ice_287g_search_columns] = ice_287g_agencies[ice_287g_search_c
 for flag in ['shared_outward', 'shared_inward', 'signed_by_snapshot']:
     ice_287g_agencies[flag] = ice_287g_agencies[flag].fillna(False).astype(bool)
 
-ice_287g_outward_sharing = ice_287g_sharing_summary.set_index('population').loc['Novi sharing outward']
-outward_agency_with_ice_287g_match_count = int(ice_287g_outward_sharing.roster_matched_agency_rows)
-
-ice_287g_searches = ice_287g_search_summary.set_index('period').loc['August 1–27']
-outward_agency_with_ice_287g_match_share_pct = (
-    outward_agency_with_ice_287g_match_count / outward_sharing_agency_count
-)
+ice_287g_searches = ice_287g_search_summary.set_index('period').loc[STUDY_PERIOD_LABEL]
+# TODO(saginaw): guarded by SHARING_DETAILS_AVAILABLE: the snapshot lists no outward agencies (sharing ended 2026-08-17), so who had access must come from the event log's share details.
+if SHARING_DETAILS_AVAILABLE:
+    ice_287g_outward_sharing = ice_287g_sharing_summary.set_index('population').loc[f'{LOCALITY_NAME} sharing outward']
+    outward_agency_with_ice_287g_match_count = int(ice_287g_outward_sharing.roster_matched_agency_rows)
+    outward_agency_with_ice_287g_match_share_pct = (
+        outward_agency_with_ice_287g_match_count / outward_sharing_agency_count
+    )
+else:
+    todo_values('outward_agency_with_ice_287g_match_count', 'outward_agency_with_ice_287g_match_share_pct')
 ice_287g_matched_outside_search_count = int(ice_287g_searches.roster_matched_rows)
 ice_287g_matched_outside_search_share_pct = ice_287g_matched_outside_search_count / outside_agency_search_count
 ice_287g_matched_outside_immigration_search_count = int(ice_287g_searches.roster_matched_immigration_rows)
@@ -1537,127 +1588,131 @@ report_display.display_table(
 # **NEEDS REVIEW:** The [Institute for Justice (IJ) Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/) catalogs reported ALPR incidents identified from media reports and public records. This section contains the subset of IJ articles with a "fuzzy match" against the agencies Saginaw Township is sharing Flock data with.
 
 # %%
-ARTICLE_SUMMARY_OVERRIDES = {
-    'https://www.msn.com/en-us/news/other/gbi-arrests-former-polk-county-police-officer-for-allegedly-misusing-flock-camera-system/ar-AA29CxTW': (
-        'A former Polk County officer with task-force access to Cedartown’s Flock system was accused of using it for non-law-enforcement purposes.'
-    ),
-}
-agency_article_records = article_records(
-    misuse_articles,
-    misuse_snapshot_detail,
-    summary_overrides=ARTICLE_SUMMARY_OVERRIDES,
-)
-article_bullets = []
-for article_row in agency_article_records.itertuples(index=False):
-    department = article_row.matched_department
-    searches = int(article_row.august_search_rows)
-    if not article_row.source_url:
-        article_bullets.append(
-            f"- **{department}** — [Article details unavailable]({article_row.summary}) "
-            f"({int(article_row.agency_incident_count):,} incidents, {searches:,} Novi searches)"
-        )
-        continue
-
-    incident_count = int(article_row.incident_count)
-    count_label = f'{incident_count} reported incidents' if incident_count > 1 else ''
-    incident_parts = [
-        part for part in (count_label, article_row.incident_type, article_row.report_date)
-        if part
-    ]
-    if incident_parts and re.fullmatch(r'\d+ reported incidents?', incident_parts[0]):
-        incident_count = int(incident_parts.pop(0).split()[0])
-    category = incident_parts[0] if incident_parts else 'Category not specified'
-    month_year = incident_parts[1] if len(incident_parts) > 1 else 'Date not specified'
-    brief_description = article_row.summary.strip() or article_row.source_title
-    brief_description = brief_description.replace('[', r'\[').replace(']', r'\]')
-    bullet = (
-        f"- **{department}** — {month_year}, {category} "
-        f"[{brief_description}]({article_row.source_url}) "
-        f"({incident_count:,} "
-        f"{'incident' if incident_count == 1 else 'incidents'}, "
-        f"{searches:,} Novi searches)"
+# TODO(saginaw): guarded by IJ_REVIEW_AVAILABLE: Saginaw's IJ article matches have been reviewed (MISUSE_ARTICLE_REVIEW.md); the Novi matches do not apply
+if IJ_REVIEW_AVAILABLE:
+    ARTICLE_SUMMARY_OVERRIDES = {
+        'https://www.msn.com/en-us/news/other/gbi-arrests-former-polk-county-police-officer-for-allegedly-misusing-flock-camera-system/ar-AA29CxTW': (
+            'A former Polk County officer with task-force access to Cedartown’s Flock system was accused of using it for non-law-enforcement purposes.'
+        ),
+    }
+    agency_article_records = article_records(
+        misuse_articles,
+        misuse_snapshot_detail,
+        summary_overrides=ARTICLE_SUMMARY_OVERRIDES,
     )
-    for supplementary_source in article_row.supplementary_sources:
-        bullet += (
-            f" ([{supplementary_source['text']}]({supplementary_source['url']}))"
-        )
-    article_bullets.append(bullet)
-report_markdown(chr(10).join(article_bullets), 'article-appendix')
-
-# Export one flat row per accepted incident–article–agency match. The IJ incident
-# ID is the row's stable incident key; agency-level counts repeat on its rows.
-# Supplementary citations are intentionally excluded from this table for now.
-agency_article_appendix_rows = []
-ij_date_display_by_id = dict(zip(
-    ij_all_incidents.incident_id.astype(str),
-    ij_all_incidents.date_display.fillna('').astype(str),
-))
-for department, department_records in agency_article_records.groupby(
-    'matched_department', sort=False
-):
-    first_record = department_records.iloc[0]
-    department_names = {name.strip() for name in department.split(' | ') if name.strip()}
-    department_incidents = misuse_articles[
-        misuse_articles.matched_department.fillna('').astype(str).str.strip().isin(department_names)
-    ].drop_duplicates('incident_id')
-    for incident in department_incidents.itertuples(index=False):
-        def report_value(corrected_name, original_name):
-            corrected = getattr(incident, corrected_name, None)
-            if pd.notna(corrected) and str(corrected).strip():
-                return str(corrected).strip()
-            original = getattr(incident, original_name, None)
-            return '' if pd.isna(original) else str(original).strip()
-
-        original_source_title = report_value('source_title', 'source_title')
-        reviewed_source_title = report_value('report_source_title', 'source_title')
-        original_source_url = report_value('original_source_url', 'original_source_url')
-        reviewed_source_url = report_value('report_source_url', 'original_source_url')
-        original_date_display = ij_date_display_by_id.get(str(incident.incident_id), '')
-        incident_date_display = (
-            report_value('report_date_display', 'date_display') or original_date_display
-        )
-        incident_date_raw = report_value('date_raw', 'date_raw')
-        reviewed_incident_type = report_value('report_incident_type', 'incident_type')
-        incident_type = reviewed_incident_type
-        incident_type = {
-            'Error': 'Misidentification',
-            'Other Misuse': 'Other / Not Specified',
-            'Not specified': 'Other / Not Specified',
-        }.get(incident_type, incident_type)
-        correction_parts = []
-        if (reviewed_source_title != original_source_title
-                or reviewed_source_url != original_source_url):
-            correction_parts.append('source title/article URL updated')
-        if incident_date_display != original_date_display:
-            correction_parts.append(
-                f'date_display corrected from {original_date_display} to {incident_date_display}'
+    article_bullets = []
+    for article_row in agency_article_records.itertuples(index=False):
+        department = article_row.matched_department
+        searches = int(article_row.august_search_rows)
+        if not article_row.source_url:
+            article_bullets.append(
+                f"- **{department}** — [Article details unavailable]({article_row.summary}) "
+                f"({int(article_row.agency_incident_count):,} incidents, {searches:,} Novi searches)"
             )
-        original_incident_type = report_value('incident_type', 'incident_type')
-        if reviewed_incident_type != original_incident_type:
-            correction_parts.append('incident_type updated')
-        original_summary = report_value('summary', 'summary')
-        reviewed_summary = report_value('report_summary', 'summary')
-        if reviewed_summary != original_summary:
-            correction_parts.append('incident_summary updated')
-        correction_reason = report_value('correction_notes', 'correction_notes')
-        if correction_parts and correction_reason:
-            correction_parts.append(correction_reason)
-        agency_article_appendix_rows.append({
-            'data_source': 'IJ',
-            'incident_id': str(incident.incident_id),
-            'flock_agency': department,
-            'state_code': str(incident.matched_state_code),
-            'novi_searches_august': int(first_record.august_search_rows),
-            'incident_type': incident_type,
-            'date_display': incident_date_display,
-            'date_raw': incident_date_raw,
-            'article_url': report_value('report_source_url', 'original_source_url'),
-            'incident_summary': report_value('report_summary', 'summary'),
-            'ij_entry_label': report_value('report_source_title', 'source_title'),
-            'correction_summary': '; '.join(correction_parts),
-        })
-agency_article_appendix = pd.DataFrame(agency_article_appendix_rows)
+            continue
 
+        incident_count = int(article_row.incident_count)
+        count_label = f'{incident_count} reported incidents' if incident_count > 1 else ''
+        incident_parts = [
+            part for part in (count_label, article_row.incident_type, article_row.report_date)
+            if part
+        ]
+        if incident_parts and re.fullmatch(r'\d+ reported incidents?', incident_parts[0]):
+            incident_count = int(incident_parts.pop(0).split()[0])
+        category = incident_parts[0] if incident_parts else 'Category not specified'
+        month_year = incident_parts[1] if len(incident_parts) > 1 else 'Date not specified'
+        brief_description = article_row.summary.strip() or article_row.source_title
+        brief_description = brief_description.replace('[', r'\[').replace(']', r'\]')
+        bullet = (
+            f"- **{department}** — {month_year}, {category} "
+            f"[{brief_description}]({article_row.source_url}) "
+            f"({incident_count:,} "
+            f"{'incident' if incident_count == 1 else 'incidents'}, "
+            f"{searches:,} Novi searches)"
+        )
+        for supplementary_source in article_row.supplementary_sources:
+            bullet += (
+                f" ([{supplementary_source['text']}]({supplementary_source['url']}))"
+            )
+        article_bullets.append(bullet)
+    report_markdown(chr(10).join(article_bullets), 'article-appendix')
+
+    # Export one flat row per accepted incident–article–agency match. The IJ incident
+    # ID is the row's stable incident key; agency-level counts repeat on its rows.
+    # Supplementary citations are intentionally excluded from this table for now.
+    agency_article_appendix_rows = []
+    ij_date_display_by_id = dict(zip(
+        ij_all_incidents.incident_id.astype(str),
+        ij_all_incidents.date_display.fillna('').astype(str),
+    ))
+    for department, department_records in agency_article_records.groupby(
+        'matched_department', sort=False
+    ):
+        first_record = department_records.iloc[0]
+        department_names = {name.strip() for name in department.split(' | ') if name.strip()}
+        department_incidents = misuse_articles[
+            misuse_articles.matched_department.fillna('').astype(str).str.strip().isin(department_names)
+        ].drop_duplicates('incident_id')
+        for incident in department_incidents.itertuples(index=False):
+            def report_value(corrected_name, original_name):
+                corrected = getattr(incident, corrected_name, None)
+                if pd.notna(corrected) and str(corrected).strip():
+                    return str(corrected).strip()
+                original = getattr(incident, original_name, None)
+                return '' if pd.isna(original) else str(original).strip()
+
+            original_source_title = report_value('source_title', 'source_title')
+            reviewed_source_title = report_value('report_source_title', 'source_title')
+            original_source_url = report_value('original_source_url', 'original_source_url')
+            reviewed_source_url = report_value('report_source_url', 'original_source_url')
+            original_date_display = ij_date_display_by_id.get(str(incident.incident_id), '')
+            incident_date_display = (
+                report_value('report_date_display', 'date_display') or original_date_display
+            )
+            incident_date_raw = report_value('date_raw', 'date_raw')
+            reviewed_incident_type = report_value('report_incident_type', 'incident_type')
+            incident_type = reviewed_incident_type
+            incident_type = {
+                'Error': 'Misidentification',
+                'Other Misuse': 'Other / Not Specified',
+                'Not specified': 'Other / Not Specified',
+            }.get(incident_type, incident_type)
+            correction_parts = []
+            if (reviewed_source_title != original_source_title
+                    or reviewed_source_url != original_source_url):
+                correction_parts.append('source title/article URL updated')
+            if incident_date_display != original_date_display:
+                correction_parts.append(
+                    f'date_display corrected from {original_date_display} to {incident_date_display}'
+                )
+            original_incident_type = report_value('incident_type', 'incident_type')
+            if reviewed_incident_type != original_incident_type:
+                correction_parts.append('incident_type updated')
+            original_summary = report_value('summary', 'summary')
+            reviewed_summary = report_value('report_summary', 'summary')
+            if reviewed_summary != original_summary:
+                correction_parts.append('incident_summary updated')
+            correction_reason = report_value('correction_notes', 'correction_notes')
+            if correction_parts and correction_reason:
+                correction_parts.append(correction_reason)
+            agency_article_appendix_rows.append({
+                'data_source': 'IJ',
+                'incident_id': str(incident.incident_id),
+                'flock_agency': department,
+                'state_code': str(incident.matched_state_code),
+                'novi_searches_august': int(first_record.august_search_rows),
+                'incident_type': incident_type,
+                'date_display': incident_date_display,
+                'date_raw': incident_date_raw,
+                'article_url': report_value('report_source_url', 'original_source_url'),
+                'incident_summary': report_value('report_summary', 'summary'),
+                'ij_entry_label': report_value('report_source_title', 'source_title'),
+                'correction_summary': '; '.join(correction_parts),
+            })
+    agency_article_appendix = pd.DataFrame(agency_article_appendix_rows)
+else:
+    agency_article_appendix = pd.DataFrame()
+    todo_note("Saginaw's IJ article matches have been reviewed (MISUSE_ARTICLE_REVIEW.md); the Novi matches do not apply", 'article-appendix')
 
 # %% [markdown]
 # ## Scope and sources
@@ -1818,219 +1873,257 @@ settings_and_review_events = parsed_events.loc[
 # This draft uses the current notebook's calculated values and figure exports. Edit slide order, copy, notes, and colors here. Reusable PowerPoint layout and file-writing logic lives in `flock/presentation.py`.
 
 # %% tags=["report_internal"]
-from flock.presentation import FlockDeck
-from flock.report_contract import PRESENTATION_FILENAME
+# TODO(saginaw): guarded by COUNCIL_ARTIFACTS_REWRITTEN: the council presentation, blog post, flyer and cheat sheet are rewritten for Saginaw; they are Novi's
+if COUNCIL_ARTIFACTS_REWRITTEN:
+    from flock.presentation import FlockDeck
+    from flock.report_contract import PRESENTATION_FILENAME
 
-PRESENTATION_OUTPUT = OUTPUT_ROOT / PRESENTATION_FILENAME
-PRESENTATION_TARGET_MINUTES = 3
-PRESENTATION_SPEAKING_RATE_WPM = 130
-PRESENTATION_TITLE = f'{LOCALITY_NAME} Flock Data: City Council Briefing'
-PRESENTATION_FOOTER_LABEL = f'{LOCALITY_NAME} Flock Data Analysis for {STUDY_PERIOD_LABEL}, {_study_end_date.year}'
-PRESENTATION_COLORS = {
-    'navy': '15354A',
-    'blue': '27658A',
-    'gold': 'E0B24F',
-    'gray': '66717D',
-    'pale': 'EEF4F7',
-    'white': 'FFFFFF',
-    'ink': '18242D',
-}
-presentation_deck = FlockDeck(
-    organization=LOCALITY_NAME,
-    period=STUDY_PERIOD_LABEL,
-    palette=PRESENTATION_COLORS,
-    presentation_title=PRESENTATION_TITLE,
-    footer_label=PRESENTATION_FOOTER_LABEL,
-)
-
-
-def presentation_figure(name):
-    """Resolve a chart generated by this notebook run by its semantic name."""
-    return figman.unnumbered_dir / f'{name}.png'
+    PRESENTATION_OUTPUT = OUTPUT_ROOT / PRESENTATION_FILENAME
+    PRESENTATION_TARGET_MINUTES = 3
+    PRESENTATION_SPEAKING_RATE_WPM = 130
+    PRESENTATION_TITLE = f'{LOCALITY_NAME} Flock Data: City Council Briefing'
+    PRESENTATION_FOOTER_LABEL = f'{LOCALITY_NAME} Flock Data Analysis for {STUDY_PERIOD_LABEL}, {_study_end_date.year}'
+    PRESENTATION_COLORS = {
+        'navy': '15354A',
+        'blue': '27658A',
+        'gold': 'E0B24F',
+        'gray': '66717D',
+        'pale': 'EEF4F7',
+        'white': 'FFFFFF',
+        'ink': '18242D',
+    }
+    presentation_deck = FlockDeck(
+        organization=LOCALITY_NAME,
+        period=STUDY_PERIOD_LABEL,
+        palette=PRESENTATION_COLORS,
+        presentation_title=PRESENTATION_TITLE,
+        footer_label=PRESENTATION_FOOTER_LABEL,
+    )
 
 
-PRESENTATION_REPORT_URL = 'https://docs.google.com/document/d/1wtev0DjScY9n2_FffBnEh-0UMh2KgkP6/edit#bookmark=id.56n8s0tth0zh'
-PRESENTATION_BLOG_URL = 'https://www.suspectclass.com/sgifford/takes/flock-novi-data/'
-PRESENTATION_QR_OUTPUT = OUTPUT_ROOT / 'presentation_blog_qr.png'
-PRESENTATION_QR_SIZE_INCHES = 2.0
-PRESENTATION_FOOTER_URL_FONT_SIZE_PT = 24
-PRESENTATION_BODY_QR_SIZE_INCHES = 2.3
-PRESENTATION_CONTENT_HEIGHT_INCHES = 4.45
-PRESENTATION_COVER_ART = inputs.file('novi/article-clippings/novi-cover-composite.png')
-PRESENTATION_SOURCE_URLS = {
-    'report': PRESENTATION_REPORT_URL,
-    'oakland_flock_agreement': 'https://drive.google.com/file/d/1iJePnPUWW5huxGRAdukq8YL2OjakAQ89/view',
-    'novi_flock_agreement': 'https://www.suspectclass.com/sgifford/documents/flock-novi/novi-flock-contract-2023.pdf',
-    'directive_581': 'https://public.powerdms.com/NOVI/documents/3182088',
-    'ij_database': 'https://ij.org/the-ij-database-of-alpr-abuse/',
-    'ice_287g': 'https://www.ice.gov/file-download/download/public/209716',
-    'elser': 'https://dockets.justia.com/docket/colorado/codce/1%3A2026cv04977/259953',
-    'murkerson': 'https://dockets.justia.com/docket/georgia/gandce/3%3A2026cv00223/366113',
-    'el_cajon': 'https://www.oag.ca.gov/news/press-releases/attorney-general-bonta-sues-el-cajon-illegally-sharing-license-plate-data-out',
-    'flock_terms': 'https://www.flocksafety.com/legal/terms-and-conditions',
-}
-PRESENTATION_OAKLAND_AGREEMENT_WORD_COUNT = 17067
-PRESENTATION_NOVI_AGREEMENT_WORD_COUNT = 536
-presentation_deck.set_blog_footer(
-    PRESENTATION_BLOG_URL,
-    PRESENTATION_QR_OUTPUT,
-    qr_size=PRESENTATION_QR_SIZE_INCHES,
-    url_size=PRESENTATION_FOOTER_URL_FONT_SIZE_PT,
-)
+    def presentation_figure(name):
+        """Resolve a chart generated by this notebook run by its semantic name."""
+        return figman.unnumbered_dir / f'{name}.png'
+
+
+    PRESENTATION_REPORT_URL = 'https://docs.google.com/document/d/1wtev0DjScY9n2_FffBnEh-0UMh2KgkP6/edit#bookmark=id.56n8s0tth0zh'
+    PRESENTATION_BLOG_URL = 'https://www.suspectclass.com/sgifford/takes/flock-novi-data/'
+    PRESENTATION_QR_OUTPUT = OUTPUT_ROOT / 'presentation_blog_qr.png'
+    PRESENTATION_QR_SIZE_INCHES = 2.0
+    PRESENTATION_FOOTER_URL_FONT_SIZE_PT = 24
+    PRESENTATION_BODY_QR_SIZE_INCHES = 2.3
+    PRESENTATION_CONTENT_HEIGHT_INCHES = 4.45
+    PRESENTATION_COVER_ART = inputs.file('novi/article-clippings/novi-cover-composite.png')
+    PRESENTATION_SOURCE_URLS = {
+        'report': PRESENTATION_REPORT_URL,
+        'oakland_flock_agreement': 'https://drive.google.com/file/d/1iJePnPUWW5huxGRAdukq8YL2OjakAQ89/view',
+        'novi_flock_agreement': 'https://www.suspectclass.com/sgifford/documents/flock-novi/novi-flock-contract-2023.pdf',
+        'directive_581': 'https://public.powerdms.com/NOVI/documents/3182088',
+        'ij_database': 'https://ij.org/the-ij-database-of-alpr-abuse/',
+        'ice_287g': 'https://www.ice.gov/file-download/download/public/209716',
+        'elser': 'https://dockets.justia.com/docket/colorado/codce/1%3A2026cv04977/259953',
+        'murkerson': 'https://dockets.justia.com/docket/georgia/gandce/3%3A2026cv00223/366113',
+        'el_cajon': 'https://www.oag.ca.gov/news/press-releases/attorney-general-bonta-sues-el-cajon-illegally-sharing-license-plate-data-out',
+        'flock_terms': 'https://www.flocksafety.com/legal/terms-and-conditions',
+    }
+    PRESENTATION_OAKLAND_AGREEMENT_WORD_COUNT = 17067
+    PRESENTATION_NOVI_AGREEMENT_WORD_COUNT = 536
+    presentation_deck.set_blog_footer(
+        PRESENTATION_BLOG_URL,
+        PRESENTATION_QR_OUTPUT,
+        qr_size=PRESENTATION_QR_SIZE_INCHES,
+        url_size=PRESENTATION_FOOTER_URL_FONT_SIZE_PT,
+    )
+else:
+    # TODO(saginaw): flock/report_contract.py requires this file for every report, so write a one-slide placeholder.
+    from pptx import Presentation as _Presentation
+    from flock.report_contract import PRESENTATION_FILENAME as _PRESENTATION_FILENAME
+    _placeholder = _Presentation()
+    _placeholder.slides.add_slide(_placeholder.slide_layouts[5]).shapes.title.text = 'TODO: council presentation for ' + LOCALITY_NAME
+    _placeholder.save(str(OUTPUT_ROOT / _PRESENTATION_FILENAME))
+    todo_note("the council presentation, blog post, flyer and cheat sheet are rewritten for Saginaw; they are Novi's")
 
 # %% [markdown] tags=["report_internal"]
 # ## NEEDS REVIEW: Who Is Using Saginaw Township's Flock Data?
 
 # %% tags=["report_internal"]
-PRESENTATION_COVER_TITLE = 'Who Is Using Novi’s Flock Data?'
-PRESENTATION_COVER_SUBTITLE = f'Report to {LOCALITY_NAME} City Council, November 23, 2026'
-PRESENTATION_COVER_ARTWORK_X = 2.84
-PRESENTATION_COVER_ARTWORK_Y = 2.38
+# TODO(saginaw): guarded by COUNCIL_ARTIFACTS_REWRITTEN: the council presentation, blog post, flyer and cheat sheet are rewritten for Saginaw; they are Novi's
+if COUNCIL_ARTIFACTS_REWRITTEN:
+    PRESENTATION_COVER_TITLE = 'Who Is Using Novi’s Flock Data?'
+    PRESENTATION_COVER_SUBTITLE = f'Report to {LOCALITY_NAME} City Council, November 23, 2026'
+    PRESENTATION_COVER_ARTWORK_X = 2.84
+    PRESENTATION_COVER_ARTWORK_Y = 2.38
 
 
-def add_presentation_cover(*, notes_text=None):
-    """Re-emit the shared cover design, with optional presenter notes."""
-    slide = presentation_deck.add_slide(
-        PRESENTATION_COVER_TITLE,
-        subtitle=PRESENTATION_COVER_SUBTITLE,
-        cover=True,
-    )
-    presentation_deck.image(
-        slide, PRESENTATION_COVER_ART,
-        PRESENTATION_COVER_ARTWORK_X, PRESENTATION_COVER_ARTWORK_Y, 7.65, 2.75,
-        'U.S. map, Flock camera, and City of Novi emblem',
-        crop=(0.0, 0.23, 0.0, 0.20),
-    )
-    presentation_deck.blog_callout(
-        slide, 0.72, 5.05, 11.9, 2.3, PRESENTATION_BODY_QR_SIZE_INCHES,
-        url_size=20, url_color=PRESENTATION_COLORS['white'], clickable=False,
-        qr_side='left',
-    )
-    presentation_deck.notes(
-        slide,
-        notes_text or 'Novi owns the data from its cameras. The logs show outside agencies used that data far more often than Novi users did.',
-        [],
-    )
-    return slide
+    def add_presentation_cover(*, notes_text=None):
+        """Re-emit the shared cover design, with optional presenter notes."""
+        slide = presentation_deck.add_slide(
+            PRESENTATION_COVER_TITLE,
+            subtitle=PRESENTATION_COVER_SUBTITLE,
+            cover=True,
+        )
+        presentation_deck.image(
+            slide, PRESENTATION_COVER_ART,
+            PRESENTATION_COVER_ARTWORK_X, PRESENTATION_COVER_ARTWORK_Y, 7.65, 2.75,
+            'U.S. map, Flock camera, and City of Novi emblem',
+            crop=(0.0, 0.23, 0.0, 0.20),
+        )
+        presentation_deck.blog_callout(
+            slide, 0.72, 5.05, 11.9, 2.3, PRESENTATION_BODY_QR_SIZE_INCHES,
+            url_size=20, url_color=PRESENTATION_COLORS['white'], clickable=False,
+            qr_side='left',
+        )
+        presentation_deck.notes(
+            slide,
+            notes_text or 'Novi owns the data from its cameras. The logs show outside agencies used that data far more often than Novi users did.',
+            [],
+        )
+        return slide
+else:
+    pass
 
 # %% tags=["report_internal", "presentation_slide"]
-slide = add_presentation_cover(
-    notes_text='Good evening, my name is Scott Gifford, I have been a Novi resident for 13 years, and have two children in college who drive by our Flock cameras in Novi every time they come home',
-)
+# TODO(saginaw): guarded by COUNCIL_ARTIFACTS_REWRITTEN: the council presentation, blog post, flyer and cheat sheet are rewritten for Saginaw; they are Novi's
+if COUNCIL_ARTIFACTS_REWRITTEN:
+    slide = add_presentation_cover(
+        notes_text='Good evening, my name is Scott Gifford, I have been a Novi resident for 13 years, and have two children in college who drive by our Flock cameras in Novi every time they come home',
+    )
+else:
+    pass
 
 # %% [markdown] tags=["report_internal"]
 # ## How FOIA Revealed the Records Behind This Report
 
 # %% tags=["report_internal", "presentation_slide"]
-slide = presentation_deck.add_slide('How FOIA Revealed the Records Behind This Report')
-presentation_deck.text(
-    slide, 'REQUEST', 0.9, 1.65, 3.5, 0.55, 22, PRESENTATION_COLORS['blue'], True,
-)
-presentation_deck.text(
-    slide,
-    'Flock search and audit logs, sharing records, policies, and agreements',
-    0.9, 2.25, 3.5, 1.65, 25, PRESENTATION_COLORS['ink'], valign='top',
-)
-presentation_deck.text(
-    slide, 'CITY RESPONSE', 4.9, 1.65, 3.5, 0.55, 22, PRESENTATION_COLORS['blue'], True,
-)
-presentation_deck.text(
-    slide,
-    'The City produced audit logs and a sharing export after requests and follow-up',
-    4.9, 2.25, 3.5, 1.65, 25, PRESENTATION_COLORS['ink'], valign='top',
-)
-presentation_deck.text(
-    slide, 'ANALYSIS', 8.9, 1.65, 3.5, 0.55, 22, PRESENTATION_COLORS['blue'], True,
-)
-presentation_deck.text(
-    slide,
-    f'We analyzed {STUDY_PERIOD_LABEL} searches and compared agencies with public misuse reports',
-    8.9, 2.25, 3.5, 1.65, 25, PRESENTATION_COLORS['ink'], valign='top',
-)
-presentation_deck.notes(
-    slide,
-    'I spoke to this council in September regarding my concerns about Flock, and shortly after, I obtained Novi’s Flock logs under the Freedom of Information Act.  I want to thank Chief Zinser and his department for their helpful approach to transparency.  There was a lot in there, and I have published them on my Web site above.  Since I only have 3 minutes, I will share the highlights.',
-    [],
-)
+# TODO(saginaw): guarded by COUNCIL_ARTIFACTS_REWRITTEN: the council presentation, blog post, flyer and cheat sheet are rewritten for Saginaw; they are Novi's
+if COUNCIL_ARTIFACTS_REWRITTEN:
+    slide = presentation_deck.add_slide('How FOIA Revealed the Records Behind This Report')
+    presentation_deck.text(
+        slide, 'REQUEST', 0.9, 1.65, 3.5, 0.55, 22, PRESENTATION_COLORS['blue'], True,
+    )
+    presentation_deck.text(
+        slide,
+        'Flock search and audit logs, sharing records, policies, and agreements',
+        0.9, 2.25, 3.5, 1.65, 25, PRESENTATION_COLORS['ink'], valign='top',
+    )
+    presentation_deck.text(
+        slide, 'CITY RESPONSE', 4.9, 1.65, 3.5, 0.55, 22, PRESENTATION_COLORS['blue'], True,
+    )
+    presentation_deck.text(
+        slide,
+        'The City produced audit logs and a sharing export after requests and follow-up',
+        4.9, 2.25, 3.5, 1.65, 25, PRESENTATION_COLORS['ink'], valign='top',
+    )
+    presentation_deck.text(
+        slide, 'ANALYSIS', 8.9, 1.65, 3.5, 0.55, 22, PRESENTATION_COLORS['blue'], True,
+    )
+    presentation_deck.text(
+        slide,
+        f'We analyzed {STUDY_PERIOD_LABEL} searches and compared agencies with public misuse reports',
+        8.9, 2.25, 3.5, 1.65, 25, PRESENTATION_COLORS['ink'], valign='top',
+    )
+    presentation_deck.notes(
+        slide,
+        'I spoke to this council in September regarding my concerns about Flock, and shortly after, I obtained Novi’s Flock logs under the Freedom of Information Act.  I want to thank Chief Zinser and his department for their helpful approach to transparency.  There was a lot in there, and I have published them on my Web site above.  Since I only have 3 minutes, I will share the highlights.',
+        [],
+    )
+else:
+    pass
 
 # %% [markdown] tags=["report_internal"]
 # ## NEEDS REVIEW: 99.871% of Searches Were from Outside of Saginaw Township
 
 # %% tags=["report_internal", "presentation_slide"]
-slide = presentation_deck.add_slide(
-    f'{outside_agency_search_share_pct:.3%} of Searches Were from Outside of {LOCALITY_NAME}',
-)
-presentation_deck.image(
-    slide, presentation_figure('novi_vs_outside_searches_slide'),
-    1.45, 1.55, 10.4, 4.9,
-    'Notebook chart comparing Novi-user and outside-agency recorded searches.',
-)
-presentation_deck.notes(
-    slide,
-    'Our Flock investment mainly funds outside surveillance of Novi residents and visitors',
-    [PRESENTATION_SOURCE_URLS['report']],
-)
+# TODO(saginaw): guarded by COUNCIL_ARTIFACTS_REWRITTEN: the council presentation, blog post, flyer and cheat sheet are rewritten for Saginaw; they are Novi's
+if COUNCIL_ARTIFACTS_REWRITTEN:
+    slide = presentation_deck.add_slide(
+        f'{outside_agency_search_share_pct:.3%} of Searches Were from Outside of {LOCALITY_NAME}',
+    )
+    presentation_deck.image(
+        slide, presentation_figure('novi_vs_outside_searches_slide'),
+        1.45, 1.55, 10.4, 4.9,
+        'Notebook chart comparing Novi-user and outside-agency recorded searches.',
+    )
+    presentation_deck.notes(
+        slide,
+        'Our Flock investment mainly funds outside surveillance of Novi residents and visitors',
+        [PRESENTATION_SOURCE_URLS['report']],
+    )
+else:
+    pass
 
 # %% [markdown] tags=["report_internal"]
 # ## The Vast Majority of Searches Are from Other States
 
 # %% tags=["report_internal", "presentation_slide"]
-slide = presentation_deck.add_slide(
-    'The Vast Majority of Searches Are from Other States',
-)
-presentation_deck.image(
-    slide, presentation_figure('agency_searches_outside_oakland_county'),
-    0.62, 1.65, 5.9, PRESENTATION_CONTENT_HEIGHT_INCHES,
-    'Pie chart comparing identified-state agency searches inside and outside Oakland County.',
-)
-presentation_deck.image(
-    slide, presentation_figure('agency_searches_outside_michigan'),
-    6.82, 1.65, 5.9, PRESENTATION_CONTENT_HEIGHT_INCHES,
-    'Pie chart comparing identified-state agency searches inside and outside Michigan.',
-)
-presentation_deck.notes(
-    slide,
-    'Within those searches, 98% are from outside of Oakland County, and 87% are from outside of Michigan.',
-    [PRESENTATION_SOURCE_URLS['report']],
-)
+# TODO(saginaw): guarded by COUNCIL_ARTIFACTS_REWRITTEN: the council presentation, blog post, flyer and cheat sheet are rewritten for Saginaw; they are Novi's
+if COUNCIL_ARTIFACTS_REWRITTEN:
+    slide = presentation_deck.add_slide(
+        'The Vast Majority of Searches Are from Other States',
+    )
+    presentation_deck.image(
+        slide, presentation_figure('agency_searches_outside_oakland_county'),
+        0.62, 1.65, 5.9, PRESENTATION_CONTENT_HEIGHT_INCHES,
+        'Pie chart comparing identified-state agency searches inside and outside Oakland County.',
+    )
+    presentation_deck.image(
+        slide, presentation_figure('agency_searches_outside_michigan'),
+        6.82, 1.65, 5.9, PRESENTATION_CONTENT_HEIGHT_INCHES,
+        'Pie chart comparing identified-state agency searches inside and outside Michigan.',
+    )
+    presentation_deck.notes(
+        slide,
+        'Within those searches, 98% are from outside of Oakland County, and 87% are from outside of Michigan.',
+        [PRESENTATION_SOURCE_URLS['report']],
+    )
+else:
+    pass
 
 # %% [markdown] tags=["report_internal"]
 # ## NEEDS REVIEW: Texas Uses Saginaw Township’s Camera Data More Than Michigan
 
 # %% tags=["report_internal", "presentation_slide"]
-slide = presentation_deck.add_slide(
-    f'{top_search_state} Uses Novi’s Camera Data More Than {HOME_STATE}',
-    subtitle='Top 12 identified agency home states.',
-)
-presentation_deck.image(
-    slide, presentation_figure('outside_agency_searches_by_state'),
-    2.7, 1.65, 10.0, PRESENTATION_CONTENT_HEIGHT_INCHES,
-    'Bar chart ranking outside-agency searches by identified agency home state.',
-)
-presentation_deck.notes(
-    slide,
-    'In fact, Texas is the largest user of our Flock camera data.  Why did Texas search Novi’s Flock camera logs 84,000 times in the month of August alone?  Your guess is as good as mine.',
-    [],
-)
+# TODO(saginaw): guarded by COUNCIL_ARTIFACTS_REWRITTEN: the council presentation, blog post, flyer and cheat sheet are rewritten for Saginaw; they are Novi's
+if COUNCIL_ARTIFACTS_REWRITTEN:
+    slide = presentation_deck.add_slide(
+        f'{top_search_state} Uses Novi’s Camera Data More Than {HOME_STATE}',
+        subtitle='Top 12 identified agency home states.',
+    )
+    presentation_deck.image(
+        slide, presentation_figure('outside_agency_searches_by_state'),
+        2.7, 1.65, 10.0, PRESENTATION_CONTENT_HEIGHT_INCHES,
+        'Bar chart ranking outside-agency searches by identified agency home state.',
+    )
+    presentation_deck.notes(
+        slide,
+        'In fact, Texas is the largest user of our Flock camera data.  Why did Texas search Novi’s Flock camera logs 84,000 times in the month of August alone?  Your guess is as good as mine.',
+        [],
+    )
+else:
+    pass
 
 # %% [markdown] tags=["report_internal"]
 # ## 1,445 Outside Agencies Are Approved to Access Our Camera Data
 
 # %% tags=["report_internal", "presentation_slide"]
-slide = presentation_deck.add_slide(
-    f'{outward_sharing_agency_count:,} Outside Agencies Are Approved to Access Our Camera Data',
-    subtitle=f'Access recorded in the {share_event_log_period_label}.',
-)
-presentation_deck.image(
-    slide, presentation_figure('sharing_access_timeline'),
-    2.7, 1.72, 10.0, PRESENTATION_CONTENT_HEIGHT_INCHES,
-    'Notebook chart showing the reconstructed count of agencies with access over time.',
-)
-presentation_deck.notes(
-    slide,
-    'Nearly 1,500 outside agencies have access to search Novi’s Flock data. Novi has configured our Flock system to automatically approve any agency within Michigan or within 500 miles, and the majority of agencies are approved by this rule, with no apparent human oversight.',
-    [PRESENTATION_SOURCE_URLS['report']],
-)
+# TODO(saginaw): guarded by COUNCIL_ARTIFACTS_REWRITTEN: the council presentation, blog post, flyer and cheat sheet are rewritten for Saginaw; they are Novi's
+if COUNCIL_ARTIFACTS_REWRITTEN:
+    slide = presentation_deck.add_slide(
+        f'{outward_sharing_agency_count:,} Outside Agencies Are Approved to Access Our Camera Data',
+        subtitle=f'Access recorded in the {share_event_log_period_label}.',
+    )
+    presentation_deck.image(
+        slide, presentation_figure('sharing_access_timeline'),
+        2.7, 1.72, 10.0, PRESENTATION_CONTENT_HEIGHT_INCHES,
+        'Notebook chart showing the reconstructed count of agencies with access over time.',
+    )
+    presentation_deck.notes(
+        slide,
+        'Nearly 1,500 outside agencies have access to search Novi’s Flock data. Novi has configured our Flock system to automatically approve any agency within Michigan or within 500 miles, and the majority of agencies are approved by this rule, with no apparent human oversight.',
+        [PRESENTATION_SOURCE_URLS['report']],
+    )
+else:
+    pass
 
 # %% [markdown] tags=["report_internal"]
 #
@@ -2038,474 +2131,558 @@ presentation_deck.notes(
 # ## NEEDS REVIEW: 46 Agencies with Saginaw Township Access Have Reports of Flock Misuse
 
 # %% tags=["report_internal", "presentation_slide"]
-slide = presentation_deck.add_slide(
-    f'{outward_agency_with_accepted_ij_incident_count:,} Agencies with Novi Access Have Reports of Flock Misuse',
-    subtitle=f'Those matched agencies recorded {ij_matched_agency_search_count:,} searches in August.',
-)
-presentation_deck.image(
-    slide, presentation_figure('ij_novi_access_report_types'),
-    2.7, 1.72, 10.0, PRESENTATION_CONTENT_HEIGHT_INCHES,
-    'Notebook chart grouping distinct IJ incidents associated with Novi-access agencies by report type.',
-)
-presentation_deck.notes(
-    slide,
-    'With so little oversight of our sharing policies, what could go wrong?  In the list of agencies Novi has approved to access our Flock data, 46 had public reports of misusing similar data, including stalking, misidentification, and non law-enforcement use',
-    [PRESENTATION_SOURCE_URLS['ij_database'], PRESENTATION_SOURCE_URLS['report']],
-)
+# TODO(saginaw): guarded by COUNCIL_ARTIFACTS_REWRITTEN: the council presentation, blog post, flyer and cheat sheet are rewritten for Saginaw; they are Novi's
+if COUNCIL_ARTIFACTS_REWRITTEN:
+    slide = presentation_deck.add_slide(
+        f'{outward_agency_with_accepted_ij_incident_count:,} Agencies with Novi Access Have Reports of Flock Misuse',
+        subtitle=f'Those matched agencies recorded {ij_matched_agency_search_count:,} searches in August.',
+    )
+    presentation_deck.image(
+        slide, presentation_figure('ij_novi_access_report_types'),
+        2.7, 1.72, 10.0, PRESENTATION_CONTENT_HEIGHT_INCHES,
+        'Notebook chart grouping distinct IJ incidents associated with Novi-access agencies by report type.',
+    )
+    presentation_deck.notes(
+        slide,
+        'With so little oversight of our sharing policies, what could go wrong?  In the list of agencies Novi has approved to access our Flock data, 46 had public reports of misusing similar data, including stalking, misidentification, and non law-enforcement use',
+        [PRESENTATION_SOURCE_URLS['ij_database'], PRESENTATION_SOURCE_URLS['report']],
+    )
+else:
+    pass
 
 # %% tags=["report_internal"]
-LEGAL_CASE_SLIDES = {
-    'elser': {
-        'title': 'Lawsuit: Elser v. Flock Group',
-        'clipping': 'elser.png',
-        'article': 'https://www.kunc.org/news/2026-10-14/denver-woman-sues-police-flock-safety-after-being-falsely-accused-of-stealing-package-from-porch',
-        'case_source': 'https://dockets.justia.com/docket/colorado/codce/1%3A2026cv04977/259953',
-        'presenter_note': 'A Denver resident is suing local police after being wrongly accused of theft based on faulty Flock records',
-    },
-    'murkerson': {
-        'title': 'Lawsuit: Murkerson v. Flock Group',
-        'clipping': 'murkerson.png',
-        'article': 'https://arstechnica.com/tech-policy/2026/10/georgia-man-sues-flock-sheriffs-office-over-alleged-alpr-fueled-retaliation/',
-        'case_source': PRESENTATION_SOURCE_URLS['murkerson'],
-        'additional_source': 'https://www.wsbtv.com/news/local/man-says-sheriffs-office-used-flock-against-him-retaliation-lawsuit/JYZNSJNE2JBBJPNX3NMFWTFQHI/',
-        'presenter_note': 'A Georgia man is suing his local Sheriff’s office for retaliating against him by monitoring his location with Flock',
-    },
-    'el_cajon': {
-        'title': 'Lawsuit: California v. City of El Cajon',
-        'clipping': 'el-cajon.png',
-        'article': 'https://www.kpbs.org/news/politics/2025/10/03/ca-attorney-general-sues-el-cajon-over-license-plate-reader-data-following-kpbs-story',
-        'case_source': PRESENTATION_SOURCE_URLS['el_cajon'],
-        'additional_source': 'https://www.oag.ca.gov/news/press-releases/attorney-general-bonta-continues-legal-challenge-stop-el-cajon-illegally-sharing',
-        'presenter_note': 'Other localities have seen legal and financial consequences for lack of care with their license plate data.  California’s Attorney General is suing the city of El Cajon for illegally sharing its license plate reader data',
-    },
-}
+# TODO(saginaw): guarded by COUNCIL_ARTIFACTS_REWRITTEN: the council presentation, blog post, flyer and cheat sheet are rewritten for Saginaw; they are Novi's
+if COUNCIL_ARTIFACTS_REWRITTEN:
+    LEGAL_CASE_SLIDES = {
+        'elser': {
+            'title': 'Lawsuit: Elser v. Flock Group',
+            'clipping': 'elser.png',
+            'article': 'https://www.kunc.org/news/2026-10-14/denver-woman-sues-police-flock-safety-after-being-falsely-accused-of-stealing-package-from-porch',
+            'case_source': 'https://dockets.justia.com/docket/colorado/codce/1%3A2026cv04977/259953',
+            'presenter_note': 'A Denver resident is suing local police after being wrongly accused of theft based on faulty Flock records',
+        },
+        'murkerson': {
+            'title': 'Lawsuit: Murkerson v. Flock Group',
+            'clipping': 'murkerson.png',
+            'article': 'https://arstechnica.com/tech-policy/2026/10/georgia-man-sues-flock-sheriffs-office-over-alleged-alpr-fueled-retaliation/',
+            'case_source': PRESENTATION_SOURCE_URLS['murkerson'],
+            'additional_source': 'https://www.wsbtv.com/news/local/man-says-sheriffs-office-used-flock-against-him-retaliation-lawsuit/JYZNSJNE2JBBJPNX3NMFWTFQHI/',
+            'presenter_note': 'A Georgia man is suing his local Sheriff’s office for retaliating against him by monitoring his location with Flock',
+        },
+        'el_cajon': {
+            'title': 'Lawsuit: California v. City of El Cajon',
+            'clipping': 'el-cajon.png',
+            'article': 'https://www.kpbs.org/news/politics/2025/10/03/ca-attorney-general-sues-el-cajon-over-license-plate-reader-data-following-kpbs-story',
+            'case_source': PRESENTATION_SOURCE_URLS['el_cajon'],
+            'additional_source': 'https://www.oag.ca.gov/news/press-releases/attorney-general-bonta-continues-legal-challenge-stop-el-cajon-illegally-sharing',
+            'presenter_note': 'Other localities have seen legal and financial consequences for lack of care with their license plate data.  California’s Attorney General is suing the city of El Cajon for illegally sharing its license plate reader data',
+        },
+    }
 
-def add_legal_case_slide(case_key):
-    """Show the published article clipping for one legal case."""
-    item = LEGAL_CASE_SLIDES[case_key]
-    slide = presentation_deck.add_slide(item['title'])
-    presentation_deck.image(
-        slide, inputs.file(f"novi/article-clippings/lawsuits/{item['clipping']}"),
-        0.66, 1.34, 12.0, 5.28,
-        f"News article clipping about {item['title']}",
-    )
-    note = item['presenter_note']
-    presentation_deck.notes(slide, note, [])
-    return slide
+    def add_legal_case_slide(case_key):
+        """Show the published article clipping for one legal case."""
+        item = LEGAL_CASE_SLIDES[case_key]
+        slide = presentation_deck.add_slide(item['title'])
+        presentation_deck.image(
+            slide, inputs.file(f"novi/article-clippings/lawsuits/{item['clipping']}"),
+            0.66, 1.34, 12.0, 5.28,
+            f"News article clipping about {item['title']}",
+        )
+        note = item['presenter_note']
+        presentation_deck.notes(slide, note, [])
+        return slide
+else:
+    pass
 
 # %% [markdown] tags=["report_internal"]
 # ## Lawsuit: California v. City of El Cajon
 
 # %% tags=["report_internal", "presentation_slide"]
-slide = add_legal_case_slide('el_cajon')
+# TODO(saginaw): guarded by COUNCIL_ARTIFACTS_REWRITTEN: the council presentation, blog post, flyer and cheat sheet are rewritten for Saginaw; they are Novi's
+if COUNCIL_ARTIFACTS_REWRITTEN:
+    slide = add_legal_case_slide('el_cajon')
+else:
+    pass
 
 # %% [markdown] tags=["report_internal"]
 # ## Lawsuit: Elser v. Flock Group
 
 # %% tags=["report_internal", "presentation_slide"]
-slide = add_legal_case_slide('elser')
+# TODO(saginaw): guarded by COUNCIL_ARTIFACTS_REWRITTEN: the council presentation, blog post, flyer and cheat sheet are rewritten for Saginaw; they are Novi's
+if COUNCIL_ARTIFACTS_REWRITTEN:
+    slide = add_legal_case_slide('elser')
+else:
+    pass
 
 # %% [markdown] tags=["report_internal"]
 # ## Lawsuit: Murkerson v. Flock Group
 
 # %% tags=["report_internal", "presentation_slide"]
-slide = add_legal_case_slide('murkerson')
+# TODO(saginaw): guarded by COUNCIL_ARTIFACTS_REWRITTEN: the council presentation, blog post, flyer and cheat sheet are rewritten for Saginaw; they are Novi's
+if COUNCIL_ARTIFACTS_REWRITTEN:
+    slide = add_legal_case_slide('murkerson')
+else:
+    pass
 
 # %% [markdown] tags=["report_internal"]
 # ## Who Is Left Holding the Bag?
 
 # %% tags=["report_internal", "presentation_slide"]
-def add_presentation_rich_text(slide, segments, x, y, w, h, size, color,
-                               *, valign='top'):
-    """Add editable inline-bold text while keeping slide wording in the notebook."""
-    first_text, first_bold = segments[0]
-    shape = presentation_deck.text(
-        slide, first_text, x, y, w, h, size, color, first_bold, valign=valign,
-    )
-    paragraph = shape.text_frame.paragraphs[0]
-    template_run = paragraph.runs[0]
-    for text, bold in segments[1:]:
-        run = paragraph.add_run()
-        run.text = text
-        run.font.name = template_run.font.name
-        run.font.size = template_run.font.size
-        run.font.color.rgb = template_run.font.color.rgb
-        run.font.bold = bold
-    return shape
+# TODO(saginaw): guarded by COUNCIL_ARTIFACTS_REWRITTEN: the council presentation, blog post, flyer and cheat sheet are rewritten for Saginaw; they are Novi's
+if COUNCIL_ARTIFACTS_REWRITTEN:
+    def add_presentation_rich_text(slide, segments, x, y, w, h, size, color,
+                                   *, valign='top'):
+        """Add editable inline-bold text while keeping slide wording in the notebook."""
+        first_text, first_bold = segments[0]
+        shape = presentation_deck.text(
+            slide, first_text, x, y, w, h, size, color, first_bold, valign=valign,
+        )
+        paragraph = shape.text_frame.paragraphs[0]
+        template_run = paragraph.runs[0]
+        for text, bold in segments[1:]:
+            run = paragraph.add_run()
+            run.text = text
+            run.font.name = template_run.font.name
+            run.font.size = template_run.font.size
+            run.font.color.rgb = template_run.font.color.rgb
+            run.font.bold = bold
+        return shape
 
-slide = presentation_deck.add_slide('Who Is Left Holding the Bag?')
-add_presentation_rich_text(
-    slide,
-    [
-        ('Flock’s cumulative, aggregate ', False),
-        ('liability ... will not exceed ', True),
-        ('the total amount paid by Customer to Flock in the twelve (12) months before such claim arose.', False),
-    ],
-    0.92, 2.925, 11.45, 1.65, 24, PRESENTATION_COLORS['ink'],
-)
-presentation_deck.text(
-    slide,
-    'Flock Terms and Conditions, Section 9 · Updated August 21, 2026',
-    0.92, 3.985, 11.4, 0.35, 14, PRESENTATION_COLORS['gray'], valign='top',
-)
-presentation_deck.notes(
-    slide,
-    'Our agreement with Flock says that Flock’s only liable for whatever we’ve paid them in the last 12 months, in Novi’s case about $12,000.  The lawsuits I discussed earlier will far exceed that, and those localities will be on the hook for whatever a jury awards.',
-    [PRESENTATION_SOURCE_URLS['flock_terms']],
-)
+    slide = presentation_deck.add_slide('Who Is Left Holding the Bag?')
+    add_presentation_rich_text(
+        slide,
+        [
+            ('Flock’s cumulative, aggregate ', False),
+            ('liability ... will not exceed ', True),
+            ('the total amount paid by Customer to Flock in the twelve (12) months before such claim arose.', False),
+        ],
+        0.92, 2.925, 11.45, 1.65, 24, PRESENTATION_COLORS['ink'],
+    )
+    presentation_deck.text(
+        slide,
+        'Flock Terms and Conditions, Section 9 · Updated August 21, 2026',
+        0.92, 3.985, 11.4, 0.35, 14, PRESENTATION_COLORS['gray'], valign='top',
+    )
+    presentation_deck.notes(
+        slide,
+        'Our agreement with Flock says that Flock’s only liable for whatever we’ve paid them in the last 12 months, in Novi’s case about $12,000.  The lawsuits I discussed earlier will far exceed that, and those localities will be on the hook for whatever a jury awards.',
+        [PRESENTATION_SOURCE_URLS['flock_terms']],
+    )
+else:
+    pass
 
 # %% [markdown] tags=["report_internal"]
 # ## NEEDS REVIEW: Saginaw Township Residents’ Privacy Is Important
 
 # %% tags=["report_internal", "presentation_slide"]
-slide = presentation_deck.add_slide('Novi Residents’ Privacy Is Important')
-add_presentation_rich_text(
-    slide,
-    [
-        ('Privacy is valuable ', True),
-        ('to Novi’s residents and visitors,\n', False),
-        ('not a low-value commodity ', True),
-        ('available to anyone who asks.', False),
-    ],
-    0.92, 1.8, 11.4, 3.0, 30, PRESENTATION_COLORS['ink'],
-)
-presentation_deck.notes(
-    slide,
-    'License plate data can reveal patterns in people’s daily lives. Novi should protect residents’ privacy when it collects and shares these records.',
-    [PRESENTATION_SOURCE_URLS['report']],
-)
+# TODO(saginaw): guarded by COUNCIL_ARTIFACTS_REWRITTEN: the council presentation, blog post, flyer and cheat sheet are rewritten for Saginaw; they are Novi's
+if COUNCIL_ARTIFACTS_REWRITTEN:
+    slide = presentation_deck.add_slide('Novi Residents’ Privacy Is Important')
+    add_presentation_rich_text(
+        slide,
+        [
+            ('Privacy is valuable ', True),
+            ('to Novi’s residents and visitors,\n', False),
+            ('not a low-value commodity ', True),
+            ('available to anyone who asks.', False),
+        ],
+        0.92, 1.8, 11.4, 3.0, 30, PRESENTATION_COLORS['ink'],
+    )
+    presentation_deck.notes(
+        slide,
+        'License plate data can reveal patterns in people’s daily lives. Novi should protect residents’ privacy when it collects and shares these records.',
+        [PRESENTATION_SOURCE_URLS['report']],
+    )
+else:
+    pass
 
 # %% [markdown] tags=["report_internal"]
 # ## City Council Should Govern Privacy
 
 # %% tags=["report_internal", "presentation_slide"]
-slide = presentation_deck.add_slide('City Council Should Govern Privacy')
-presentation_deck.text(
-    slide,
-    'Novi’s ordinances should protect our privacy',
-    0.92, 1.8, 11.4, 3.0, 32, PRESENTATION_COLORS['ink'], valign='top',
-)
-presentation_deck.notes(
-    slide,
-    'The privacy of Novi residents and visitors should be protected by ordinances passed by the City Council, an open process that includes public comment and makes the right tradeoffs between privacy and law enforcement.  We should not rely on internal policies, other agencies, and certainly not Flock to protect us.',
-    [],
-)
+# TODO(saginaw): guarded by COUNCIL_ARTIFACTS_REWRITTEN: the council presentation, blog post, flyer and cheat sheet are rewritten for Saginaw; they are Novi's
+if COUNCIL_ARTIFACTS_REWRITTEN:
+    slide = presentation_deck.add_slide('City Council Should Govern Privacy')
+    presentation_deck.text(
+        slide,
+        'Novi’s ordinances should protect our privacy',
+        0.92, 1.8, 11.4, 3.0, 32, PRESENTATION_COLORS['ink'], valign='top',
+    )
+    presentation_deck.notes(
+        slide,
+        'The privacy of Novi residents and visitors should be protected by ordinances passed by the City Council, an open process that includes public comment and makes the right tradeoffs between privacy and law enforcement.  We should not rely on internal policies, other agencies, and certainly not Flock to protect us.',
+        [],
+    )
+else:
+    pass
 
 # %% [markdown] tags=["report_internal"]
 # ## Suspend External Flock Access in the Meantime
 
 # %% tags=["report_internal", "presentation_slide"]
-slide = presentation_deck.add_slide('Suspend External Flock Access in the Meantime')
-add_presentation_rich_text(
-    slide,
-    [
-        ('Until we have an ordinance in place, we should\n', False),
-        ('suspend external sharing ', True),
-        ('of our Flock data.', False),
-    ],
-    0.92, 1.8, 11.4, 3.0, 32, PRESENTATION_COLORS['ink'],
-)
-presentation_deck.notes(
-    slide,
-    'Until we have done this, we should suspend external access to our Flock data.  It is too risky to allow 1400 agencies, and growing, to use our Flock data without effective oversight.',
-    [],
-)
+# TODO(saginaw): guarded by COUNCIL_ARTIFACTS_REWRITTEN: the council presentation, blog post, flyer and cheat sheet are rewritten for Saginaw; they are Novi's
+if COUNCIL_ARTIFACTS_REWRITTEN:
+    slide = presentation_deck.add_slide('Suspend External Flock Access in the Meantime')
+    add_presentation_rich_text(
+        slide,
+        [
+            ('Until we have an ordinance in place, we should\n', False),
+            ('suspend external sharing ', True),
+            ('of our Flock data.', False),
+        ],
+        0.92, 1.8, 11.4, 3.0, 32, PRESENTATION_COLORS['ink'],
+    )
+    presentation_deck.notes(
+        slide,
+        'Until we have done this, we should suspend external access to our Flock data.  It is too risky to allow 1400 agencies, and growing, to use our Flock data without effective oversight.',
+        [],
+    )
+else:
+    pass
 
 # %% [markdown] tags=["report_internal"]
 # ## Investigate Reported Flock Misuse
 
 # %% tags=["report_internal", "presentation_slide"]
-slide = presentation_deck.add_slide('Investigate Reported Flock Misuse')
-add_presentation_rich_text(
-    slide,
-    [
-        ('Was any ', False),
-        ('Novi data misused', True),
-        (' by the the 46 agencies with a history of misusing similar data?', False),
-    ],
-    0.92, 1.8, 11.4, 0.9, 34, PRESENTATION_COLORS['ink'],
-)
-presentation_deck.notes(
-    slide,
-    'Starting with the unauthorized searches reported by the Oakland County Sheriff’s Office, direct Novi Police to ask Flock and the agencies involved to preserve relevant records and review each reported incident involving an agency that had access to Novi’s license-plate reader data at the time. Report publicly whether Novi’s records were accessed, exported, or shared, what the review found about any impact on residents and visitors, and what corrective action was taken.',
-    [PRESENTATION_SOURCE_URLS['report']],
-)
+# TODO(saginaw): guarded by COUNCIL_ARTIFACTS_REWRITTEN: the council presentation, blog post, flyer and cheat sheet are rewritten for Saginaw; they are Novi's
+if COUNCIL_ARTIFACTS_REWRITTEN:
+    slide = presentation_deck.add_slide('Investigate Reported Flock Misuse')
+    add_presentation_rich_text(
+        slide,
+        [
+            ('Was any ', False),
+            ('Novi data misused', True),
+            (' by the the 46 agencies with a history of misusing similar data?', False),
+        ],
+        0.92, 1.8, 11.4, 0.9, 34, PRESENTATION_COLORS['ink'],
+    )
+    presentation_deck.notes(
+        slide,
+        'Starting with the unauthorized searches reported by the Oakland County Sheriff’s Office, direct Novi Police to ask Flock and the agencies involved to preserve relevant records and review each reported incident involving an agency that had access to Novi’s license-plate reader data at the time. Report publicly whether Novi’s records were accessed, exported, or shared, what the review found about any impact on residents and visitors, and what corrective action was taken.',
+        [PRESENTATION_SOURCE_URLS['report']],
+    )
+else:
+    pass
 
 # %% [markdown] tags=["report_internal"]
 # ## NEEDS REVIEW: Who Is Using Saginaw Township's Flock Data (reprise)
 
 # %% tags=["report_internal", "presentation_slide"]
-slide = add_presentation_cover(notes_text='Thank you for your time and attention')
+# TODO(saginaw): guarded by COUNCIL_ARTIFACTS_REWRITTEN: the council presentation, blog post, flyer and cheat sheet are rewritten for Saginaw; they are Novi's
+if COUNCIL_ARTIFACTS_REWRITTEN:
+    slide = add_presentation_cover(notes_text='Thank you for your time and attention')
+else:
+    pass
 
 # %% [markdown] tags=["report_internal"]
 # ## Kokomo Police Department
 
 # %% tags=["report_internal", "presentation_slide"]
-FLOCK_INCIDENT_SLIDES = {
-    'Kokomo IN PD': {
-        'agency': 'Kokomo Police Department', 'clipping': 'kokomo.png',
-        'article': 'https://fox59.com/news/prosecutor-kokomo-police-officer-charged-with-misuse-of-flock-cameras-to-track-spouse/',
-        'clipping_source': 'https://www.aol.com/articles/kokomo-police-officer-charged-tracking-181508000.html',
-        'article_summary': (
-            'FOX59 reports that a Kokomo police officer was charged with a felony and two misdemeanors '
-            'after allegedly using Flock cameras to track his spouse. The article describes the alleged '
-            'searches as personal use of license plate reader data.'
-        ),
-        'presenter_note': (
-            "FOX59 reports that a Kokomo (IN) police officer was charged with a felony and two misdemeanors "
-            "after allegedly using Flock cameras for personal use. The department announced that officer Jeffery "
-            "Bornes searched for his now-ex-wife's license plate 18 times in February 2026. This was the same "
-            "month their divorce proceedings began. Howard County prosecutors charged Bornes with one count "
-            "of official misconduct and two counts of fraud, the department said in a news release on October 7, 2026.\n\n"
-            "In addition to Bornes, seven Indiana police officers have been publicly charged with making unauthorized "
-            "searches using Flock cameras and other ALPR cameras. The officers often searched for and tracked "
-            "partners, exes, and romantic interests.\n\n"
-            "There were {search_count:,} searches of Novi's Flock data by this agency in the data we looked at "
-            "(August 1-27 2026)."
-        ),
-    },
-    'Little Rock AR PD': {
-        'agency': 'Little Rock Police Department', 'clipping': 'little-rock.png',
-        'article': 'https://www.arkansasonline.com/news/2026/oct/09/documents-show-fired-little-rock-police-officer/',
-        'clipping_source': 'https://www.arkansasonline.com/news/2026/oct/09/documents-show-fired-little-rock-police-officer/',
-        'article_summary': (
-            'The Arkansas Democrat-Gazette reports that former Little Rock officer Kyle Dishman was fired '
-            'after an audit found 28 searches of his ex-girlfriend’s license plates over 10 days. The '
-            'article says the searches were made through the Flock system.'
-        ),
-        'presenter_note': (
-            "The Arkansas Democrat-Gazette reports that former Little Rock officer Kyle Dishman was fired after "
-            "an audit found 28 searches of his ex-girlfriend’s license plates over 10 days. The article says the "
-            "searches were made through the Flock system.\n\n"
-            "Kyle Dishman is facing an administrative decertification process in Arkansas, but there is no evidence "
-            "from the provided sources that he is being charged with a crime at this time.\n\n"
-            "There were {search_count:,} searches of Novi's Flock data by this agency in the data we looked at "
-            "(August 1-27 2026)."
-        ),
-    },
-    'Georgetown IN PD': {
-        'agency': 'Georgetown Police Department', 'clipping': 'georgetown.png',
-        'article': 'https://www.wlky.com/article/georgetown-police-officer-misuse-flock-cameras/74223096',
-        'clipping_source': 'https://www.wlky.com/article/georgetown-police-officer-misuse-flock-cameras/74223096',
-        'article_summary': (
-            'WLKY reports that Georgetown officer Justin Craig was arrested and charged after allegedly '
-            'looking up his wife and one of her acquaintances using Flock cameras. The article says the '
-            'case drew attention after a Washington Post reporter noticed unusual search patterns in '
-            'public data.'
-        ),
-        'presenter_note': (
-            "WLKY reports that Georgetown (IN) officer Justin Craig was arrested and charged after allegedly "
-            "looking up his wife and one of her acquaintances using Flock cameras. Officer Craig is accused of "
-            "making more than two hundred searches. He was one of three full-time police officers in the "
-            "community and was put on administrative leave in August 2026. The article says the case drew "
-            "attention after a Washington Post reporter noticed unusual search patterns in public data.\n\n"
-            "There were {search_count:,} searches of Novi's Flock data by this agency in the data we looked at "
-            "(August 1-27 2026)."
-        ),
-    },
-    'Hancock County IN SO': {
-        'agency': "Hancock County Sheriff's Office", 'clipping': 'hancock-county.png',
-        'article': 'https://fox59.com/news/indynews/indiana-sheriffs-deputy-arrested-for-flock-camera-misuse-intimidation-and-official-misconduct/',
-        'clipping_source': 'https://wibc.com/897748/indiana-sheriffs-deputy-arrested-for-flock-camera-misuse/',
-        'article_summary': (
-            'FOX59 reports that Hancock County Sheriff’s deputy James Heneghan faces 441 criminal charges '
-            'after investigators said he misused Flock cameras. The reported allegations include tracking '
-            'his wife, former girlfriend, and other people he knew.'
-        ),
-        'presenter_note': (
-            "Fox59 reports that Hancock (IN) County Sheriff’s Deputy James Heneghan faces four hundred and "
-            "forty-one criminal charges after investigators discovered his misuse of Flock data. Allegations "
-            "include tracking his wife, a former girlfriend, and other people he knew.\n\n"
-            "There were {search_count:,} searches of Novi's Flock data by this agency in the data we looked at "
-            "(August 1-27 2026)."
-        ),
-    },
-    'Brentwood MO PD': {
-        'agency': 'Brentwood Police Department', 'clipping': 'brentwood.png',
-        'article': 'https://www.firstalert4.com/2026/08/03/brentwood-officer-accused-using-license-plate-reader-stalk-ex-wife/',
-        'clipping_source': 'https://www.firstalert4.com/2026/08/03/brentwood-officer-accused-using-license-plate-reader-stalk-ex-wife/',
-        'article_summary': (
-            'First Alert 4 reports that an outside investigation found a Brentwood officer committed '
-            'sustained policy violations by using a Flock system to track his ex-wife during their divorce. '
-            'The article describes the tracking as a misuse of the department’s license plate reader system.'
-        ),
-        'presenter_note': (
-            "First Alert 4 reports that an outside investigation found a Brentwood (MO) officer committed "
-            "sustained policy violations by using a Flock system to track his ex-wife during their divorce. "
-            "The department’s internal investigation determined that nothing criminal had taken place.\n\n"
-            "There were {search_count:,} searches of Novi's Flock data by this agency in the data we looked at "
-            "(August 1-27 2026)."
-        ),
-    },
-    'Lufkin TX PD': {
-        'agency': 'Lufkin Police Department', 'clipping': 'lufkin.png',
-        'article': 'https://lufkindailynews.com/news/local/grand-jury-indicts-lufkin-police-officer-on-100-felony-counts-for-alleged-misuse-of-flock/article_c661c9a3-f3fc-442a-8be5-88326cc65cb7.html',
-        'clipping_source': 'https://lufkindailynews.com/news/local/grand-jury-indicts-lufkin-police-officer-on-100-felony-counts-for-alleged-misuse-of-flock/article_c661c9a3-f3fc-442a-8be5-88326cc65cb7.html',
-        'article_summary': (
-            'The Lufkin Daily News reports that officer Zachary Klein was indicted on 100 felony counts '
-            'related to alleged misuse of Flock cameras. The allegations include searches involving his '
-            'ex-girlfriend and people she knew, after which the department disabled its Flock cameras.'
-        ),
-        'presenter_note': (
-            "The Lufkin (TX) Daily News reports that officer Zachary Klein was indicted on 100 felony counts "
-            "related to alleged misuse of Flock cameras. He has now been sentenced to five years in prison. "
-            "The allegations include searches involving his ex-girlfriend and people she knew, after which the "
-            "department disabled its Flock cameras.\n\n"
-            "The department’s internal review found at least 25,000 misuses of official information across "
-            "multiple databases.\n\n"
-            "There were {search_count:,} searches of Novi's Flock data by this agency in the data we looked at "
-            "(August 1-27 2026)."
-        ),
-    },
-    'Mooresville NC PD': {
-        'agency': 'Mooresville Police Department', 'clipping': 'mooresville.png',
-        'article': 'https://www.wdbj7.com/2026/08/07/police-officer-accused-using-flock-cameras-track-boyfriends-ex-wife/',
-        'clipping_source': 'https://www.wdbj7.com/2026/08/07/police-officer-accused-using-flock-cameras-track-boyfriends-ex-wife/',
-        'article_summary': (
-            'WDBJ7 reports that Mooresville officer Elizabeth Snowman was charged with using Flock cameras '
-            'to track her boyfriend’s ex-wife. Police said she accessed the system 31 times for personal '
-            'reasons, with searches listed for motor vehicle infractions, burglary, or robbery.'
-        ),
-        'presenter_note': (
-            "WDBJ7 reports that Mooresville (NC) officer Elizabeth Snowman was charged with using Flock cameras "
-            "to track her boyfriend’s ex-wife. Police said she accessed the system 31 times for personal reasons, "
-            "with searches listed for motor vehicle infractions, burglary, or robbery. She was arrested and paid "
-            "a $5,000 bond for a misdemeanor charge of accessing computers. The department is following 10 other "
-            "cases of misuse.\n\n"
-            "There were {search_count:,} searches of Novi's Flock data by this agency in the data we looked at "
-            "(August 1-27 2026)."
-        ),
-    },
-    'Pinellas County FL SO': {
-        'agency': "Pinellas County Sheriff's Office", 'clipping': 'pinellas.png',
-        'article': 'https://www.tampabay28.com/news/region-pinellas/pinellas-sheriff-acknowledges-gaps-in-flock-style-camera-oversight-after-deputys-arrest',
-        'clipping_source': 'https://www.tampabay28.com/news/region-pinellas/pinellas-sheriff-acknowledges-gaps-in-flock-style-camera-oversight-after-deputys-arrest',
-        'article_summary': (
-            'Tampa Bay 28 reports that a Pinellas County deputy was arrested after allegedly using an '
-            'automated license plate reader to search 300 times for a woman. The sheriff acknowledged '
-            'oversight gaps after reporters identified unusual search activity in the department’s audit data.'
-        ),
-        'presenter_note': (
-            "A report from Tampa Bay 28 states that Pinellas County deputy Karl Gwynee was arrested after "
-            "allegedly using an automated license plate reader to search 300 times for a woman he wanted to date. "
-            "The charges against Gwynee have since been dropped. The sheriff acknowledged oversight gaps after "
-            "reporters identified unusual search activity in the department’s audit data. An updated report from "
-            "WUSF on November 10 states that former Deputy Ronald Scott was arrested and charged with four felonies "
-            "(he resigned) related to misuse of Flock. Deputy Scott started the illegal activity in February while "
-            "he and his ex-wife were in the process of a divorce. State Attorney Bruce Bartlett plans to charge a "
-            "third deputy, Travis Stanton, with harassment by use of personal information after Stanton accessed "
-            "the databases to find a 17-year-old’s address and photos. Stanton visited her at a restaurant where "
-            "she worked.\n\n"
-            "There were {search_count:,} searches of Novi's Flock data by this agency in the data we looked at "
-            "(August 1-27 2026)."
-        ),
-    },
-}
+# TODO(saginaw): guarded by COUNCIL_ARTIFACTS_REWRITTEN: the council presentation, blog post, flyer and cheat sheet are rewritten for Saginaw; they are Novi's
+if COUNCIL_ARTIFACTS_REWRITTEN:
+    FLOCK_INCIDENT_SLIDES = {
+        'Kokomo IN PD': {
+            'agency': 'Kokomo Police Department', 'clipping': 'kokomo.png',
+            'article': 'https://fox59.com/news/prosecutor-kokomo-police-officer-charged-with-misuse-of-flock-cameras-to-track-spouse/',
+            'clipping_source': 'https://www.aol.com/articles/kokomo-police-officer-charged-tracking-181508000.html',
+            'article_summary': (
+                'FOX59 reports that a Kokomo police officer was charged with a felony and two misdemeanors '
+                'after allegedly using Flock cameras to track his spouse. The article describes the alleged '
+                'searches as personal use of license plate reader data.'
+            ),
+            'presenter_note': (
+                "FOX59 reports that a Kokomo (IN) police officer was charged with a felony and two misdemeanors "
+                "after allegedly using Flock cameras for personal use. The department announced that officer Jeffery "
+                "Bornes searched for his now-ex-wife's license plate 18 times in February 2026. This was the same "
+                "month their divorce proceedings began. Howard County prosecutors charged Bornes with one count "
+                "of official misconduct and two counts of fraud, the department said in a news release on October 7, 2026.\n\n"
+                "In addition to Bornes, seven Indiana police officers have been publicly charged with making unauthorized "
+                "searches using Flock cameras and other ALPR cameras. The officers often searched for and tracked "
+                "partners, exes, and romantic interests.\n\n"
+                "There were {search_count:,} searches of Novi's Flock data by this agency in the data we looked at "
+                "(August 1-27 2026)."
+            ),
+        },
+        'Little Rock AR PD': {
+            'agency': 'Little Rock Police Department', 'clipping': 'little-rock.png',
+            'article': 'https://www.arkansasonline.com/news/2026/oct/09/documents-show-fired-little-rock-police-officer/',
+            'clipping_source': 'https://www.arkansasonline.com/news/2026/oct/09/documents-show-fired-little-rock-police-officer/',
+            'article_summary': (
+                'The Arkansas Democrat-Gazette reports that former Little Rock officer Kyle Dishman was fired '
+                'after an audit found 28 searches of his ex-girlfriend’s license plates over 10 days. The '
+                'article says the searches were made through the Flock system.'
+            ),
+            'presenter_note': (
+                "The Arkansas Democrat-Gazette reports that former Little Rock officer Kyle Dishman was fired after "
+                "an audit found 28 searches of his ex-girlfriend’s license plates over 10 days. The article says the "
+                "searches were made through the Flock system.\n\n"
+                "Kyle Dishman is facing an administrative decertification process in Arkansas, but there is no evidence "
+                "from the provided sources that he is being charged with a crime at this time.\n\n"
+                "There were {search_count:,} searches of Novi's Flock data by this agency in the data we looked at "
+                "(August 1-27 2026)."
+            ),
+        },
+        'Georgetown IN PD': {
+            'agency': 'Georgetown Police Department', 'clipping': 'georgetown.png',
+            'article': 'https://www.wlky.com/article/georgetown-police-officer-misuse-flock-cameras/74223096',
+            'clipping_source': 'https://www.wlky.com/article/georgetown-police-officer-misuse-flock-cameras/74223096',
+            'article_summary': (
+                'WLKY reports that Georgetown officer Justin Craig was arrested and charged after allegedly '
+                'looking up his wife and one of her acquaintances using Flock cameras. The article says the '
+                'case drew attention after a Washington Post reporter noticed unusual search patterns in '
+                'public data.'
+            ),
+            'presenter_note': (
+                "WLKY reports that Georgetown (IN) officer Justin Craig was arrested and charged after allegedly "
+                "looking up his wife and one of her acquaintances using Flock cameras. Officer Craig is accused of "
+                "making more than two hundred searches. He was one of three full-time police officers in the "
+                "community and was put on administrative leave in August 2026. The article says the case drew "
+                "attention after a Washington Post reporter noticed unusual search patterns in public data.\n\n"
+                "There were {search_count:,} searches of Novi's Flock data by this agency in the data we looked at "
+                "(August 1-27 2026)."
+            ),
+        },
+        'Hancock County IN SO': {
+            'agency': "Hancock County Sheriff's Office", 'clipping': 'hancock-county.png',
+            'article': 'https://fox59.com/news/indynews/indiana-sheriffs-deputy-arrested-for-flock-camera-misuse-intimidation-and-official-misconduct/',
+            'clipping_source': 'https://wibc.com/897748/indiana-sheriffs-deputy-arrested-for-flock-camera-misuse/',
+            'article_summary': (
+                'FOX59 reports that Hancock County Sheriff’s deputy James Heneghan faces 441 criminal charges '
+                'after investigators said he misused Flock cameras. The reported allegations include tracking '
+                'his wife, former girlfriend, and other people he knew.'
+            ),
+            'presenter_note': (
+                "Fox59 reports that Hancock (IN) County Sheriff’s Deputy James Heneghan faces four hundred and "
+                "forty-one criminal charges after investigators discovered his misuse of Flock data. Allegations "
+                "include tracking his wife, a former girlfriend, and other people he knew.\n\n"
+                "There were {search_count:,} searches of Novi's Flock data by this agency in the data we looked at "
+                "(August 1-27 2026)."
+            ),
+        },
+        'Brentwood MO PD': {
+            'agency': 'Brentwood Police Department', 'clipping': 'brentwood.png',
+            'article': 'https://www.firstalert4.com/2026/08/03/brentwood-officer-accused-using-license-plate-reader-stalk-ex-wife/',
+            'clipping_source': 'https://www.firstalert4.com/2026/08/03/brentwood-officer-accused-using-license-plate-reader-stalk-ex-wife/',
+            'article_summary': (
+                'First Alert 4 reports that an outside investigation found a Brentwood officer committed '
+                'sustained policy violations by using a Flock system to track his ex-wife during their divorce. '
+                'The article describes the tracking as a misuse of the department’s license plate reader system.'
+            ),
+            'presenter_note': (
+                "First Alert 4 reports that an outside investigation found a Brentwood (MO) officer committed "
+                "sustained policy violations by using a Flock system to track his ex-wife during their divorce. "
+                "The department’s internal investigation determined that nothing criminal had taken place.\n\n"
+                "There were {search_count:,} searches of Novi's Flock data by this agency in the data we looked at "
+                "(August 1-27 2026)."
+            ),
+        },
+        'Lufkin TX PD': {
+            'agency': 'Lufkin Police Department', 'clipping': 'lufkin.png',
+            'article': 'https://lufkindailynews.com/news/local/grand-jury-indicts-lufkin-police-officer-on-100-felony-counts-for-alleged-misuse-of-flock/article_c661c9a3-f3fc-442a-8be5-88326cc65cb7.html',
+            'clipping_source': 'https://lufkindailynews.com/news/local/grand-jury-indicts-lufkin-police-officer-on-100-felony-counts-for-alleged-misuse-of-flock/article_c661c9a3-f3fc-442a-8be5-88326cc65cb7.html',
+            'article_summary': (
+                'The Lufkin Daily News reports that officer Zachary Klein was indicted on 100 felony counts '
+                'related to alleged misuse of Flock cameras. The allegations include searches involving his '
+                'ex-girlfriend and people she knew, after which the department disabled its Flock cameras.'
+            ),
+            'presenter_note': (
+                "The Lufkin (TX) Daily News reports that officer Zachary Klein was indicted on 100 felony counts "
+                "related to alleged misuse of Flock cameras. He has now been sentenced to five years in prison. "
+                "The allegations include searches involving his ex-girlfriend and people she knew, after which the "
+                "department disabled its Flock cameras.\n\n"
+                "The department’s internal review found at least 25,000 misuses of official information across "
+                "multiple databases.\n\n"
+                "There were {search_count:,} searches of Novi's Flock data by this agency in the data we looked at "
+                "(August 1-27 2026)."
+            ),
+        },
+        'Mooresville NC PD': {
+            'agency': 'Mooresville Police Department', 'clipping': 'mooresville.png',
+            'article': 'https://www.wdbj7.com/2026/08/07/police-officer-accused-using-flock-cameras-track-boyfriends-ex-wife/',
+            'clipping_source': 'https://www.wdbj7.com/2026/08/07/police-officer-accused-using-flock-cameras-track-boyfriends-ex-wife/',
+            'article_summary': (
+                'WDBJ7 reports that Mooresville officer Elizabeth Snowman was charged with using Flock cameras '
+                'to track her boyfriend’s ex-wife. Police said she accessed the system 31 times for personal '
+                'reasons, with searches listed for motor vehicle infractions, burglary, or robbery.'
+            ),
+            'presenter_note': (
+                "WDBJ7 reports that Mooresville (NC) officer Elizabeth Snowman was charged with using Flock cameras "
+                "to track her boyfriend’s ex-wife. Police said she accessed the system 31 times for personal reasons, "
+                "with searches listed for motor vehicle infractions, burglary, or robbery. She was arrested and paid "
+                "a $5,000 bond for a misdemeanor charge of accessing computers. The department is following 10 other "
+                "cases of misuse.\n\n"
+                "There were {search_count:,} searches of Novi's Flock data by this agency in the data we looked at "
+                "(August 1-27 2026)."
+            ),
+        },
+        'Pinellas County FL SO': {
+            'agency': "Pinellas County Sheriff's Office", 'clipping': 'pinellas.png',
+            'article': 'https://www.tampabay28.com/news/region-pinellas/pinellas-sheriff-acknowledges-gaps-in-flock-style-camera-oversight-after-deputys-arrest',
+            'clipping_source': 'https://www.tampabay28.com/news/region-pinellas/pinellas-sheriff-acknowledges-gaps-in-flock-style-camera-oversight-after-deputys-arrest',
+            'article_summary': (
+                'Tampa Bay 28 reports that a Pinellas County deputy was arrested after allegedly using an '
+                'automated license plate reader to search 300 times for a woman. The sheriff acknowledged '
+                'oversight gaps after reporters identified unusual search activity in the department’s audit data.'
+            ),
+            'presenter_note': (
+                "A report from Tampa Bay 28 states that Pinellas County deputy Karl Gwynee was arrested after "
+                "allegedly using an automated license plate reader to search 300 times for a woman he wanted to date. "
+                "The charges against Gwynee have since been dropped. The sheriff acknowledged oversight gaps after "
+                "reporters identified unusual search activity in the department’s audit data. An updated report from "
+                "WUSF on November 10 states that former Deputy Ronald Scott was arrested and charged with four felonies "
+                "(he resigned) related to misuse of Flock. Deputy Scott started the illegal activity in February while "
+                "he and his ex-wife were in the process of a divorce. State Attorney Bruce Bartlett plans to charge a "
+                "third deputy, Travis Stanton, with harassment by use of personal information after Stanton accessed "
+                "the databases to find a 17-year-old’s address and photos. Stanton visited her at a restaurant where "
+                "she worked.\n\n"
+                "There were {search_count:,} searches of Novi's Flock data by this agency in the data we looked at "
+                "(August 1-27 2026)."
+            ),
+        },
+    }
 
-def add_flock_incident_slide(department):
-    """Pair a published article clipping with the agency's Novi audit count."""
-    item = FLOCK_INCIDENT_SLIDES[department]
-    matched = agency_article_records.loc[
-        agency_article_records.matched_department.eq(department), 'august_search_rows'
-    ].dropna().astype(int).unique()
-    if len(matched) != 1:
-        raise ValueError(f'Expected one August Novi count for {department}; got {matched!r}')
-    search_count = int(matched[0])
-    slide = presentation_deck.add_slide(item['agency'])
-    presentation_deck.text(
-        slide, 'NOVI DATA SEARCHES', 0.91, 1.84, 3.8, 0.26, 11,
-        PRESENTATION_COLORS['blue'], bold=True,
-    )
-    presentation_deck.shape(
-        slide, 0.66, 1.62, 4.05, 3.65, PRESENTATION_COLORS['pale'], rounded=True,
-    )
-    presentation_deck.text(
-        slide, f'{search_count:,}', 0.88, 2.32, 3.62, 1.28, 52,
-        PRESENTATION_COLORS['navy'], bold=True,
-    )
-    presentation_deck.text(
-        slide, 'searches attributed to this agency', 0.91, 3.64, 3.52, 0.66, 17,
-        PRESENTATION_COLORS['ink'], bold=True, valign='top',
-    )
-    presentation_deck.text(
-        slide, 'August 1–27, 2026', 0.91, 4.46, 3.52, 0.32, 14,
-        PRESENTATION_COLORS['gray'],
-    )
-    presentation_deck.text(
-        slide, 'Agency-level Novi audit activity', 0.91, 4.94, 3.52, 0.28, 11,
-        PRESENTATION_COLORS['gray'],
-    )
-    presentation_deck.image(
-        slide, inputs.file(f"novi/article-clippings/{item['clipping']}"),
-        5.0, 1.34, 7.67, 5.28,
-        f"News article clipping about reported Flock misuse by {item['agency']}",
-    )
-    note = item['presenter_note'].format(search_count=search_count)
-    presentation_deck.notes(slide, note, [
-        item['article'], item['clipping_source'], PRESENTATION_SOURCE_URLS['report'],
-    ], include_in_timing=False)
-    return slide
+    def add_flock_incident_slide(department):
+        """Pair a published article clipping with the agency's Novi audit count."""
+        item = FLOCK_INCIDENT_SLIDES[department]
+        matched = agency_article_records.loc[
+            agency_article_records.matched_department.eq(department), 'august_search_rows'
+        ].dropna().astype(int).unique()
+        if len(matched) != 1:
+            raise ValueError(f'Expected one August Novi count for {department}; got {matched!r}')
+        search_count = int(matched[0])
+        slide = presentation_deck.add_slide(item['agency'])
+        presentation_deck.text(
+            slide, 'NOVI DATA SEARCHES', 0.91, 1.84, 3.8, 0.26, 11,
+            PRESENTATION_COLORS['blue'], bold=True,
+        )
+        presentation_deck.shape(
+            slide, 0.66, 1.62, 4.05, 3.65, PRESENTATION_COLORS['pale'], rounded=True,
+        )
+        presentation_deck.text(
+            slide, f'{search_count:,}', 0.88, 2.32, 3.62, 1.28, 52,
+            PRESENTATION_COLORS['navy'], bold=True,
+        )
+        presentation_deck.text(
+            slide, 'searches attributed to this agency', 0.91, 3.64, 3.52, 0.66, 17,
+            PRESENTATION_COLORS['ink'], bold=True, valign='top',
+        )
+        presentation_deck.text(
+            slide, 'August 1–27, 2026', 0.91, 4.46, 3.52, 0.32, 14,
+            PRESENTATION_COLORS['gray'],
+        )
+        presentation_deck.text(
+            slide, 'Agency-level Novi audit activity', 0.91, 4.94, 3.52, 0.28, 11,
+            PRESENTATION_COLORS['gray'],
+        )
+        presentation_deck.image(
+            slide, inputs.file(f"novi/article-clippings/{item['clipping']}"),
+            5.0, 1.34, 7.67, 5.28,
+            f"News article clipping about reported Flock misuse by {item['agency']}",
+        )
+        note = item['presenter_note'].format(search_count=search_count)
+        presentation_deck.notes(slide, note, [
+            item['article'], item['clipping_source'], PRESENTATION_SOURCE_URLS['report'],
+        ], include_in_timing=False)
+        return slide
 
-slide = add_flock_incident_slide('Kokomo IN PD')
+    slide = add_flock_incident_slide('Kokomo IN PD')
+else:
+    pass
 
 # %% [markdown] tags=["report_internal"]
 # ## Little Rock Police Department
 
 # %% tags=["report_internal", "presentation_slide"]
-slide = add_flock_incident_slide('Little Rock AR PD')
+# TODO(saginaw): guarded by COUNCIL_ARTIFACTS_REWRITTEN: the council presentation, blog post, flyer and cheat sheet are rewritten for Saginaw; they are Novi's
+if COUNCIL_ARTIFACTS_REWRITTEN:
+    slide = add_flock_incident_slide('Little Rock AR PD')
+else:
+    pass
 
 # %% [markdown] tags=["report_internal"]
 # ## Georgetown Police Department
 
 # %% tags=["report_internal", "presentation_slide"]
-slide = add_flock_incident_slide('Georgetown IN PD')
+# TODO(saginaw): guarded by COUNCIL_ARTIFACTS_REWRITTEN: the council presentation, blog post, flyer and cheat sheet are rewritten for Saginaw; they are Novi's
+if COUNCIL_ARTIFACTS_REWRITTEN:
+    slide = add_flock_incident_slide('Georgetown IN PD')
+else:
+    pass
 
 # %% [markdown] tags=["report_internal"]
 # ## Hancock County Sheriff's Office
 
 # %% tags=["report_internal", "presentation_slide"]
-slide = add_flock_incident_slide('Hancock County IN SO')
+# TODO(saginaw): guarded by COUNCIL_ARTIFACTS_REWRITTEN: the council presentation, blog post, flyer and cheat sheet are rewritten for Saginaw; they are Novi's
+if COUNCIL_ARTIFACTS_REWRITTEN:
+    slide = add_flock_incident_slide('Hancock County IN SO')
+else:
+    pass
 
 # %% [markdown] tags=["report_internal"]
 # ## Brentwood Police Department
 
 # %% tags=["report_internal", "presentation_slide"]
-slide = add_flock_incident_slide('Brentwood MO PD')
+# TODO(saginaw): guarded by COUNCIL_ARTIFACTS_REWRITTEN: the council presentation, blog post, flyer and cheat sheet are rewritten for Saginaw; they are Novi's
+if COUNCIL_ARTIFACTS_REWRITTEN:
+    slide = add_flock_incident_slide('Brentwood MO PD')
+else:
+    pass
 
 # %% [markdown] tags=["report_internal"]
 # ## Lufkin Police Department
 
 # %% tags=["report_internal", "presentation_slide"]
-slide = add_flock_incident_slide('Lufkin TX PD')
+# TODO(saginaw): guarded by COUNCIL_ARTIFACTS_REWRITTEN: the council presentation, blog post, flyer and cheat sheet are rewritten for Saginaw; they are Novi's
+if COUNCIL_ARTIFACTS_REWRITTEN:
+    slide = add_flock_incident_slide('Lufkin TX PD')
+else:
+    pass
 
 # %% [markdown] tags=["report_internal"]
 # ## Mooresville Police Department
 
 # %% tags=["report_internal", "presentation_slide"]
-slide = add_flock_incident_slide('Mooresville NC PD')
+# TODO(saginaw): guarded by COUNCIL_ARTIFACTS_REWRITTEN: the council presentation, blog post, flyer and cheat sheet are rewritten for Saginaw; they are Novi's
+if COUNCIL_ARTIFACTS_REWRITTEN:
+    slide = add_flock_incident_slide('Mooresville NC PD')
+else:
+    pass
 
 # %% [markdown] tags=["report_internal"]
 # ## Pinellas County Sheriff's Office
 
 # %% tags=["report_internal", "presentation_slide"]
-slide = add_flock_incident_slide('Pinellas County FL SO')
+# TODO(saginaw): guarded by COUNCIL_ARTIFACTS_REWRITTEN: the council presentation, blog post, flyer and cheat sheet are rewritten for Saginaw; they are Novi's
+if COUNCIL_ARTIFACTS_REWRITTEN:
+    slide = add_flock_incident_slide('Pinellas County FL SO')
+else:
+    pass
 
 # %% [markdown] tags=["report_internal"]
 # ## NEEDS REVIEW: Who Is Using Saginaw Township's Flock Data (rereprise)
 
 # %% tags=["report_internal", "presentation_slide"]
-slide = add_presentation_cover(notes_text='Thank you for your time and attention')
+# TODO(saginaw): guarded by COUNCIL_ARTIFACTS_REWRITTEN: the council presentation, blog post, flyer and cheat sheet are rewritten for Saginaw; they are Novi's
+if COUNCIL_ARTIFACTS_REWRITTEN:
+    slide = add_presentation_cover(notes_text='Thank you for your time and attention')
+else:
+    pass
 
 # %% tags=["report_internal"]
-presentation_path = presentation_deck.save(PRESENTATION_OUTPUT)
-logger.info(
-    'Council presentation written to %s (%d slides, %d spoken words, %.1f estimated minutes; target %.1f minutes)',
-    presentation_path,
-    len(presentation_deck.presentation.slides),
-    presentation_deck.narration_word_count,
-    presentation_deck.estimated_minutes(PRESENTATION_SPEAKING_RATE_WPM),
-    PRESENTATION_TARGET_MINUTES,
-)
+# TODO(saginaw): guarded by COUNCIL_ARTIFACTS_REWRITTEN: the council presentation, blog post, flyer and cheat sheet are rewritten for Saginaw; they are Novi's
+if COUNCIL_ARTIFACTS_REWRITTEN:
+    presentation_path = presentation_deck.save(PRESENTATION_OUTPUT)
+    logger.info(
+        'Council presentation written to %s (%d slides, %d spoken words, %.1f estimated minutes; target %.1f minutes)',
+        presentation_path,
+        len(presentation_deck.presentation.slides),
+        presentation_deck.narration_word_count,
+        presentation_deck.estimated_minutes(PRESENTATION_SPEAKING_RATE_WPM),
+        PRESENTATION_TARGET_MINUTES,
+    )
+else:
+    pass
 
 # %% [markdown] tags=["report_internal"]
 # # Internal: Write final report
@@ -2628,53 +2805,61 @@ logger.info('Report written to %s', _report_paths)
 # staged tree mirrors Jekyll paths, so it can be reviewed before it is synced.
 
 # %% tags=["report_internal"]
-BLOG_AUTO_APPROVAL_RADIUS_MILES = 500
-BLOG_OUTSIDE_NOVI_SEARCH_SHARE_FLOOR_PERCENT = int(
-    outside_agency_search_share_pct * 100
-)
-BLOG_STUDY_PERIOD_SHORT = (
-    f'{_study_start_date:%B} {_study_start_date.day}-{_study_end_date.day}'
-)
-BLOG_STUDY_MONTH = _study_start_date.strftime('%B')
-BLOG_STUDY_PERIOD_DISPLAY = (
-    f'{_study_start_date:%B} {_study_start_date.day}–{_study_end_date.day}, '
-    f'{_study_start_date.year}'
-)
-BLOG_POST_BODY = notebook_markdown_template(
-    'flock-blog-post', globals(), notebook_path=NOTEBOOK_PATH,
-)
-
-BLOG_PUBLISH_STAGE_DIR = OUTPUT_ROOT / 'blog-publish'
-BLOG_BODY_STAGE_PATH = (
-    BLOG_PUBLISH_STAGE_DIR / '_includes' / 'generated' / 'flock-novi-data-body.md'
-)
-BLOG_IMAGE_STAGE_DIR = (
-    BLOG_PUBLISH_STAGE_DIR / 'sgifford' / 'images' / 'flock-novi-data'
-)
-BLOG_BODY_STAGE_PATH.parent.mkdir(parents=True, exist_ok=True)
-BLOG_BODY_STAGE_PATH.write_text(BLOG_POST_BODY, encoding='utf-8')
-
-BLOG_FIGURE_EXPORTS = {
-    'novi_vs_outside_searches_slide': 'novi-vs-outside-searches.png',
-    'agency_searches_outside_oakland_county': 'outside-oakland-county.png',
-    'agency_searches_outside_michigan': 'outside-michigan.png',
-    'sharing_access_timeline': 'sharing-access-timeline.png',
-    'ij_novi_access_report_types': 'ij-novi-access-report-types.png',
-}
-for _figure_name, _blog_filename in BLOG_FIGURE_EXPORTS.items():
-    figman.export_unnumbered(
-        _figure_name, BLOG_IMAGE_STAGE_DIR / _blog_filename,
+# TODO(saginaw): guarded by COUNCIL_ARTIFACTS_REWRITTEN: the council presentation, blog post, flyer and cheat sheet are rewritten for Saginaw; they are Novi's
+if COUNCIL_ARTIFACTS_REWRITTEN:
+    BLOG_AUTO_APPROVAL_RADIUS_MILES = 500
+    BLOG_OUTSIDE_NOVI_SEARCH_SHARE_FLOOR_PERCENT = int(
+        outside_agency_search_share_pct * 100
+    )
+    BLOG_STUDY_PERIOD_SHORT = (
+        f'{_study_start_date:%B} {_study_start_date.day}-{_study_end_date.day}'
+    )
+    BLOG_STUDY_MONTH = _study_start_date.strftime('%B')
+    BLOG_STUDY_PERIOD_DISPLAY = (
+        f'{_study_start_date:%B} {_study_start_date.day}–{_study_end_date.day}, '
+        f'{_study_start_date.year}'
+    )
+    BLOG_POST_BODY = notebook_markdown_template(
+        'flock-blog-post', globals(), notebook_path=NOTEBOOK_PATH,
     )
 
-logger.info(
-    'Generated Jekyll blog staging files under %s (%d figures)',
-    BLOG_PUBLISH_STAGE_DIR,
-    len(BLOG_FIGURE_EXPORTS),
-)
+    BLOG_PUBLISH_STAGE_DIR = OUTPUT_ROOT / 'blog-publish'
+    BLOG_BODY_STAGE_PATH = (
+        BLOG_PUBLISH_STAGE_DIR / '_includes' / 'generated' / 'flock-novi-data-body.md'
+    )
+    BLOG_IMAGE_STAGE_DIR = (
+        BLOG_PUBLISH_STAGE_DIR / 'sgifford' / 'images' / 'flock-novi-data'
+    )
+    BLOG_BODY_STAGE_PATH.parent.mkdir(parents=True, exist_ok=True)
+    BLOG_BODY_STAGE_PATH.write_text(BLOG_POST_BODY, encoding='utf-8')
+
+    BLOG_FIGURE_EXPORTS = {
+        'novi_vs_outside_searches_slide': 'novi-vs-outside-searches.png',
+        'agency_searches_outside_oakland_county': 'outside-oakland-county.png',
+        'agency_searches_outside_michigan': 'outside-michigan.png',
+        'sharing_access_timeline': 'sharing-access-timeline.png',
+        'ij_novi_access_report_types': 'ij-novi-access-report-types.png',
+    }
+    for _figure_name, _blog_filename in BLOG_FIGURE_EXPORTS.items():
+        figman.export_unnumbered(
+            _figure_name, BLOG_IMAGE_STAGE_DIR / _blog_filename,
+        )
+
+    logger.info(
+        'Generated Jekyll blog staging files under %s (%d figures)',
+        BLOG_PUBLISH_STAGE_DIR,
+        len(BLOG_FIGURE_EXPORTS),
+    )
+else:
+    todo_note("the council presentation, blog post, flyer and cheat sheet are rewritten for Saginaw; they are Novi's")
 
 # %% tags=["report_internal"]
-from IPython.display import Markdown, display
-display(Markdown(BLOG_POST_BODY))
+# TODO(saginaw): guarded by COUNCIL_ARTIFACTS_REWRITTEN: the council presentation, blog post, flyer and cheat sheet are rewritten for Saginaw; they are Novi's
+if COUNCIL_ARTIFACTS_REWRITTEN:
+    from IPython.display import Markdown, display
+    display(Markdown(BLOG_POST_BODY))
+else:
+    pass
 
 # %% [markdown] tags=["report_internal"]
 # ## Flyer Content and Layout
@@ -2683,199 +2868,203 @@ display(Markdown(BLOG_POST_BODY))
 # packages these pages, styles, and image assets into reviewable HTML files.
 
 # %% tags=["report_internal"]
-FLYER_TITLE = 'Who Is Using Novi’s Flock Data?'
-FLYER_PUBLICATION_DATE = 'Nov 20, 2026'
-FLYER_ARTICLE_URL = PRESENTATION_BLOG_URL
-FLYER_TERMS_URL = 'https://drive.google.com/file/d/1Rbyeojdp0Wvi4F_Hpn6j1LUJXLwCj292/view'
-FLYER_COUNCIL_MINUTES_URL = 'https://www.cityofnovi.org/agendas-minutes/city-council/2026/sep-14-2026/'
-FLYER_LOG_PERIOD = f'{_study_start_date:%B} {_study_start_date.day}-{_study_end_date.day}'
-FLYER_QR_INSTRUCTION = 'Reading a printed copy? Scan to read this article online and follow its links.'
-FLYER_OUTPUT_DIR = OUTPUT_ROOT / 'Novi_Flock_Flyer_HTML'
-FLYER_HTML_PATH = FLYER_OUTPUT_DIR / 'index.html'
-FLYER_CSS_PATH = FLYER_OUTPUT_DIR / 'flyer.css'
+# TODO(saginaw): guarded by COUNCIL_ARTIFACTS_REWRITTEN: the council presentation, blog post, flyer and cheat sheet are rewritten for Saginaw; they are Novi's
+if COUNCIL_ARTIFACTS_REWRITTEN:
+    FLYER_TITLE = 'Who Is Using Novi’s Flock Data?'
+    FLYER_PUBLICATION_DATE = 'Nov 20, 2026'
+    FLYER_ARTICLE_URL = PRESENTATION_BLOG_URL
+    FLYER_TERMS_URL = 'https://drive.google.com/file/d/1Rbyeojdp0Wvi4F_Hpn6j1LUJXLwCj292/view'
+    FLYER_COUNCIL_MINUTES_URL = 'https://www.cityofnovi.org/agendas-minutes/city-council/2026/sep-14-2026/'
+    FLYER_LOG_PERIOD = f'{_study_start_date:%B} {_study_start_date.day}-{_study_end_date.day}'
+    FLYER_QR_INSTRUCTION = 'Reading a printed copy? Scan to read this article online and follow its links.'
+    FLYER_OUTPUT_DIR = OUTPUT_ROOT / 'Novi_Flock_Flyer_HTML'
+    FLYER_HTML_PATH = FLYER_OUTPUT_DIR / 'index.html'
+    FLYER_CSS_PATH = FLYER_OUTPUT_DIR / 'flyer.css'
 
-# The flyer has a deliberately specific two-page composition. Edit its prose,
-# image placements, and page ordering here without changing helper functions.
-FLYER_PAGE_ONE_HTML = f'''<header class="opening">
-  <aside class="qr-block qr-opening">
-    <img class="qr" src="assets/article-qr.png" alt="QR code linking to the article">
-    <p class="qr-caption">{FLYER_QR_INSTRUCTION}</p>
-  </aside>
-  <h1>{FLYER_TITLE}</h1>
-  <p class="date">{FLYER_PUBLICATION_DATE}</p>
-  <p class="intro">In October, I requested Novi’s Flock logs under the Freedom of Information Act. The logs were from {FLYER_LOG_PERIOD}, and contained Flock searches by the Novi Police Department, as well as other agencies Novi has approved to search our Flock camera data. I’d like to thank Chief Zinser and the Novi Police Department for being friendly, helpful, and responsive to my questions.</p>
-</header>
+    # The flyer has a deliberately specific two-page composition. Edit its prose,
+    # image placements, and page ordering here without changing helper functions.
+    FLYER_PAGE_ONE_HTML = f'''<header class="opening">
+      <aside class="qr-block qr-opening">
+        <img class="qr" src="assets/article-qr.png" alt="QR code linking to the article">
+        <p class="qr-caption">{FLYER_QR_INSTRUCTION}</p>
+      </aside>
+      <h1>{FLYER_TITLE}</h1>
+      <p class="date">{FLYER_PUBLICATION_DATE}</p>
+      <p class="intro">In October, I requested Novi’s Flock logs under the Freedom of Information Act. The logs were from {FLYER_LOG_PERIOD}, and contained Flock searches by the Novi Police Department, as well as other agencies Novi has approved to search our Flock camera data. I’d like to thank Chief Zinser and the Novi Police Department for being friendly, helpful, and responsive to my questions.</p>
+    </header>
 
-<section>
-  <h2>How Much Are Outside Agencies Using Novi’s Flock Data?</h2>
-  <div class="feature feature-searches">
-    <figure><img src="assets/search-volume.png" alt="Comparison of Novi and outside-agency searches"></figure>
-    <div>
-      <p>Novi has approved {outward_sharing_agency_count:,} other agencies to search our Flock camera data, and these agencies have performed {outside_agency_search_count:,} searches, {outside_searches_per_novi_search:,.0f} times more than the {novi_search_count:,} searches Novi itself performed.</p>
-      <p>From this data it is clear that nearly all of our Flock investment is in support of other agencies surveilling Novi residents and visitors.</p>
-    </div>
-  </div>
-</section>
+    <section>
+      <h2>How Much Are Outside Agencies Using Novi’s Flock Data?</h2>
+      <div class="feature feature-searches">
+        <figure><img src="assets/search-volume.png" alt="Comparison of Novi and outside-agency searches"></figure>
+        <div>
+          <p>Novi has approved {outward_sharing_agency_count:,} other agencies to search our Flock camera data, and these agencies have performed {outside_agency_search_count:,} searches, {outside_searches_per_novi_search:,.0f} times more than the {novi_search_count:,} searches Novi itself performed.</p>
+          <p>From this data it is clear that nearly all of our Flock investment is in support of other agencies surveilling Novi residents and visitors.</p>
+        </div>
+      </div>
+    </section>
 
-<section>
-  <h2>How Are We Vetting Agencies for Access?</h2>
-  <div class="feature feature-access">
-    <figure><img src="assets/agency-access.png" alt="Agencies with Novi Flock access over time"></figure>
-    <p><a href="https://public.powerdms.com/NOVI/documents/3182088">Novi Police Directive 581</a> is Novi’s policy for Flock cameras, providing safeguards against Novi officers misusing Flock cameras. But, it does not have rules for which outside agencies get access, and Novi’s Flock automatically approves any agency within 500 miles or within Michigan, with {auto_approved_share_creation_pct:.0%} of agencies auto-approved.</p>
-  </div>
-</section>
+    <section>
+      <h2>How Are We Vetting Agencies for Access?</h2>
+      <div class="feature feature-access">
+        <figure><img src="assets/agency-access.png" alt="Agencies with Novi Flock access over time"></figure>
+        <p><a href="https://public.powerdms.com/NOVI/documents/3182088">Novi Police Directive 581</a> is Novi’s policy for Flock cameras, providing safeguards against Novi officers misusing Flock cameras. But, it does not have rules for which outside agencies get access, and Novi’s Flock automatically approves any agency within 500 miles or within Michigan, with {auto_approved_share_creation_pct:.0%} of agencies auto-approved.</p>
+      </div>
+    </section>
 
-<section>
-  <h2>What Could Possibly Go Wrong?</h2>
-  <div class="feature feature-misuse">
-    <p>I cross-referenced a database of public reports of Flock or other license-plate reader misuse against agencies that have access to Novi’s Flock, and found that we have allowed {outward_agency_with_accepted_ij_incident_count:,} of these agencies to search our Flock data, and these agencies performed {ij_matched_agency_search_count:,} searches just during the month of August.</p>
-    <figure><img src="assets/misuse-reports.png" alt="Types of Flock misuse by agencies with access to Novi Flock data"></figure>
-  </div>
-</section>'''
+    <section>
+      <h2>What Could Possibly Go Wrong?</h2>
+      <div class="feature feature-misuse">
+        <p>I cross-referenced a database of public reports of Flock or other license-plate reader misuse against agencies that have access to Novi’s Flock, and found that we have allowed {outward_agency_with_accepted_ij_incident_count:,} of these agencies to search our Flock data, and these agencies performed {ij_matched_agency_search_count:,} searches just during the month of August.</p>
+        <figure><img src="assets/misuse-reports.png" alt="Types of Flock misuse by agencies with access to Novi Flock data"></figure>
+      </div>
+    </section>'''
 
-FLYER_PAGE_TWO_HTML = f'''<section class="risk">
-  <h2>Hmm, Sounds Risky</h2>
-  <p>Looking at Novi’s Flock data, it is clear that our city is placing a very low value on the privacy of its residents and visitors, treating their license plate data as a low-value commodity, available to nearly any agency for the asking.</p>
-  <p>In addition to privacy risks, there are financial and legal risks for Novi when our Flock data is collected or shared without effective safeguards. Several lawsuits are in progress around the country against localities who have not adequately protected their Flock data.</p>
-  <p>Flock’s Terms assign Novi responsibility for approving access and limit its liability what we paid them in the last year, leaving Novi holding the bag if any lawsuit were to occur.</p>
-  <blockquote>FLOCK’S CUMULATIVE, AGGREGATE LIABILITY IN CONNECTION WITH, OR ARISING IN ANY WAY OR IN ANY DEGREE FROM, THE AGREEMENT, FROM THE FLOCK SERVICES, OR OTHERWISE FROM THE ACTS OR OMISSIONS OF FLOCK WILL NOT EXCEED THE TOTAL AMOUNT PAID BY CUSTOMER TO FLOCK IN THE TWELVE (12) MONTHS BEFORE SUCH CLAIM AROSE.</blockquote>
-  <p class="source">— Section 9, <a href="{FLYER_TERMS_URL}">Flock Terms and Conditions</a>, updated August 21, 2026.</p>
-</section>
+    FLYER_PAGE_TWO_HTML = f'''<section class="risk">
+      <h2>Hmm, Sounds Risky</h2>
+      <p>Looking at Novi’s Flock data, it is clear that our city is placing a very low value on the privacy of its residents and visitors, treating their license plate data as a low-value commodity, available to nearly any agency for the asking.</p>
+      <p>In addition to privacy risks, there are financial and legal risks for Novi when our Flock data is collected or shared without effective safeguards. Several lawsuits are in progress around the country against localities who have not adequately protected their Flock data.</p>
+      <p>Flock’s Terms assign Novi responsibility for approving access and limit its liability what we paid them in the last year, leaving Novi holding the bag if any lawsuit were to occur.</p>
+      <blockquote>FLOCK’S CUMULATIVE, AGGREGATE LIABILITY IN CONNECTION WITH, OR ARISING IN ANY WAY OR IN ANY DEGREE FROM, THE AGREEMENT, FROM THE FLOCK SERVICES, OR OTHERWISE FROM THE ACTS OR OMISSIONS OF FLOCK WILL NOT EXCEED THE TOTAL AMOUNT PAID BY CUSTOMER TO FLOCK IN THE TWELVE (12) MONTHS BEFORE SUCH CLAIM AROSE.</blockquote>
+      <p class="source">— Section 9, <a href="{FLYER_TERMS_URL}">Flock Terms and Conditions</a>, updated August 21, 2026.</p>
+    </section>
 
-<section class="asks">
-  <h2>What Should Novi Do?</h2>
-  <p>Based on the data above, I’m refining the asks I presented at the City Council’s <a href="{FLYER_COUNCIL_MINUTES_URL}">September 14 meeting</a> for the Novi Police and City Council:</p>
-  <ol>
-    <li>The City Council should adopt an ordinance governing Flock and similar technologies, based on best practices and community input.</li>
-    <li>The Novi Police Department should suspend external sharing of Flock data until the ordinance is in place, especially for agencies with evidence of possible ALPR misuse or 287(g) ICE agreements.</li>
-    <li>Investigate whether reported Flock misuse from other agencies involved Novi’s data.</li>
-  </ol>
-</section>
+    <section class="asks">
+      <h2>What Should Novi Do?</h2>
+      <p>Based on the data above, I’m refining the asks I presented at the City Council’s <a href="{FLYER_COUNCIL_MINUTES_URL}">September 14 meeting</a> for the Novi Police and City Council:</p>
+      <ol>
+        <li>The City Council should adopt an ordinance governing Flock and similar technologies, based on best practices and community input.</li>
+        <li>The Novi Police Department should suspend external sharing of Flock data until the ordinance is in place, especially for agencies with evidence of possible ALPR misuse or 287(g) ICE agreements.</li>
+        <li>Investigate whether reported Flock misuse from other agencies involved Novi’s data.</li>
+      </ol>
+    </section>
 
-<section class="learn-more">
-  <aside class="qr-block qr-learn">
-    <img class="qr" src="assets/article-qr.png" alt="QR code linking to the article">
-  </aside>
-  <h2>Where Can I Learn More</h2>
-  <p>You can see a longer version of this post and a link to the full report on my Web site by scanning this QR code to or navigating to:<br><a href="{FLYER_ARTICLE_URL}">{FLYER_ARTICLE_URL}</a></p>
-  <p>If you are interested in the underlying data or methodology, please contact me at <a href="mailto:sgifford@suspectclass.com">sgifford@suspectclass.com</a>.</p>
-</section>'''
+    <section class="learn-more">
+      <aside class="qr-block qr-learn">
+        <img class="qr" src="assets/article-qr.png" alt="QR code linking to the article">
+      </aside>
+      <h2>Where Can I Learn More</h2>
+      <p>You can see a longer version of this post and a link to the full report on my Web site by scanning this QR code to or navigating to:<br><a href="{FLYER_ARTICLE_URL}">{FLYER_ARTICLE_URL}</a></p>
+      <p>If you are interested in the underlying data or methodology, please contact me at <a href="mailto:sgifford@suspectclass.com">sgifford@suspectclass.com</a>.</p>
+    </section>'''
 
-# Styling is also kept here because these measurements and placements are part
-# of the flyer a user may want to customize.
-FLYER_CSS = r'''@page {
-  size: letter;
-  margin: 0;
-}
+    # Styling is also kept here because these measurements and placements are part
+    # of the flyer a user may want to customize.
+    FLYER_CSS = r'''@page {
+      size: letter;
+      margin: 0;
+    }
 
-:root {
-  --ink: #171717;
-  --blue: #15536d;
-  --link: #176c91;
-  --page-width: 8.5in;
-  --page-height: 11in;
-  --page-pad-x: 0.48in;
-  --page-pad-y: 0.46in;
-}
+    :root {
+      --ink: #171717;
+      --blue: #15536d;
+      --link: #176c91;
+      --page-width: 8.5in;
+      --page-height: 11in;
+      --page-pad-x: 0.48in;
+      --page-pad-y: 0.46in;
+    }
 
-* { box-sizing: border-box; }
-html { background: #e8ebed; }
-body { margin: 0; color: var(--ink); font-family: Arial, Helvetica, sans-serif; font-size: 10.25pt; line-height: 1.34; }
-.flyer { padding: 22px 0; }
-.page { position: relative; width: var(--page-width); height: var(--page-height); margin: 0 auto 22px; padding: var(--page-pad-y) var(--page-pad-x); overflow: hidden; background: #fff; box-shadow: 0 3px 16px #0002; }
-h1, h2 { color: var(--blue); font-weight: 400; line-height: 1.12; margin: 0; }
-h1 { font-size: 20pt; margin-bottom: 0.13in; }
-h2 { font-size: 15.4pt; margin: 0 0 0.13in; }
-p { margin: 0 0 0.11in; }
-a { color: var(--link); text-decoration: underline; }
-.opening { display: flow-root; }
-.date { font-size: 10.5pt; margin-bottom: 0.14in; }
-.qr-block { text-align: left; }
-.qr-opening { float: right; width: 1.42in; margin: 0.08in 0 0.12in 0.2in; }
-.qr { display: block; width: 1.05in; height: 1.05in; }
-.qr-caption { width: 100%; margin: 0.04in 0 0; font-size: 8.4pt; font-weight: 700; line-height: 1.15; }
-section { margin-top: 0.16in; }
-.feature { display: grid; align-items: center; gap: 0.18in; }
-.feature figure { margin: 0; min-width: 0; }
-.feature img { display: block; width: 100%; height: auto; }
-.feature-searches { grid-template-columns: 2.25in 1fr; min-height: 1.85in; }
-.feature-searches figure { width: 2.25in; }
-.feature-access { grid-template-columns: 4.15in 1fr; min-height: 1.8in; }
-.feature-access p { margin: 0; }
-.feature-misuse { grid-template-columns: 1fr 3in; min-height: 1.6in; }
-.feature-misuse figure { width: 3in; }
-.page-2 { padding-top: 0.55in; }
-.page-2 section { margin-top: 0; margin-bottom: 0.23in; }
-.page-2 h2 { margin-bottom: 0.16in; }
-.page-2 p { margin-bottom: 0.13in; }
-blockquote { margin: 0.12in 0 0.08in 0.24in; font-size: 9.5pt; line-height: 1.3; }
-.source { margin-left: 0.24in; }
-.asks { margin-top: 0.23in !important; }
-ol { margin: 0.1in 0 0 0.26in; padding-left: 0.22in; }
-li { padding-left: 0.05in; margin-bottom: 0.08in; }
-.learn-more { position: relative; margin-top: 0.24in !important; min-height: 1.25in; }
-.learn-more p { max-width: 6.25in; }
-.qr-learn { float: right; width: 1.08in; margin: 0.08in 0 0.1in 0.2in; }
-@media screen and (max-width: 8.5in) {
-  .flyer { padding: 0; }
-  .page { width: 100%; height: auto; min-height: 11in; margin-bottom: 14px; }
-}
-@media print {
-  html, body { background: #fff; }
-  body { font-size: 10.25pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  .flyer { padding: 0; }
-  .page { width: var(--page-width); height: var(--page-height); margin: 0; box-shadow: none; break-after: page; page-break-after: always; }
-  .page:last-child { break-after: auto; page-break-after: auto; }
-}'''
+    * { box-sizing: border-box; }
+    html { background: #e8ebed; }
+    body { margin: 0; color: var(--ink); font-family: Arial, Helvetica, sans-serif; font-size: 10.25pt; line-height: 1.34; }
+    .flyer { padding: 22px 0; }
+    .page { position: relative; width: var(--page-width); height: var(--page-height); margin: 0 auto 22px; padding: var(--page-pad-y) var(--page-pad-x); overflow: hidden; background: #fff; box-shadow: 0 3px 16px #0002; }
+    h1, h2 { color: var(--blue); font-weight: 400; line-height: 1.12; margin: 0; }
+    h1 { font-size: 20pt; margin-bottom: 0.13in; }
+    h2 { font-size: 15.4pt; margin: 0 0 0.13in; }
+    p { margin: 0 0 0.11in; }
+    a { color: var(--link); text-decoration: underline; }
+    .opening { display: flow-root; }
+    .date { font-size: 10.5pt; margin-bottom: 0.14in; }
+    .qr-block { text-align: left; }
+    .qr-opening { float: right; width: 1.42in; margin: 0.08in 0 0.12in 0.2in; }
+    .qr { display: block; width: 1.05in; height: 1.05in; }
+    .qr-caption { width: 100%; margin: 0.04in 0 0; font-size: 8.4pt; font-weight: 700; line-height: 1.15; }
+    section { margin-top: 0.16in; }
+    .feature { display: grid; align-items: center; gap: 0.18in; }
+    .feature figure { margin: 0; min-width: 0; }
+    .feature img { display: block; width: 100%; height: auto; }
+    .feature-searches { grid-template-columns: 2.25in 1fr; min-height: 1.85in; }
+    .feature-searches figure { width: 2.25in; }
+    .feature-access { grid-template-columns: 4.15in 1fr; min-height: 1.8in; }
+    .feature-access p { margin: 0; }
+    .feature-misuse { grid-template-columns: 1fr 3in; min-height: 1.6in; }
+    .feature-misuse figure { width: 3in; }
+    .page-2 { padding-top: 0.55in; }
+    .page-2 section { margin-top: 0; margin-bottom: 0.23in; }
+    .page-2 h2 { margin-bottom: 0.16in; }
+    .page-2 p { margin-bottom: 0.13in; }
+    blockquote { margin: 0.12in 0 0.08in 0.24in; font-size: 9.5pt; line-height: 1.3; }
+    .source { margin-left: 0.24in; }
+    .asks { margin-top: 0.23in !important; }
+    ol { margin: 0.1in 0 0 0.26in; padding-left: 0.22in; }
+    li { padding-left: 0.05in; margin-bottom: 0.08in; }
+    .learn-more { position: relative; margin-top: 0.24in !important; min-height: 1.25in; }
+    .learn-more p { max-width: 6.25in; }
+    .qr-learn { float: right; width: 1.08in; margin: 0.08in 0 0.1in 0.2in; }
+    @media screen and (max-width: 8.5in) {
+      .flyer { padding: 0; }
+      .page { width: 100%; height: auto; min-height: 11in; margin-bottom: 14px; }
+    }
+    @media print {
+      html, body { background: #fff; }
+      body { font-size: 10.25pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .flyer { padding: 0; }
+      .page { width: var(--page-width); height: var(--page-height); margin: 0; box-shadow: none; break-after: page; page-break-after: always; }
+      .page:last-child { break-after: auto; page-break-after: auto; }
+    }'''
 
-# The full-report chart includes a title and a legend sized for a report page.
-# This compact flyer version uses the same notebook calculations and claims.
-FLYER_SEARCH_FIGURE_SOURCE = FLYER_OUTPUT_DIR / 'assets' / 'search-volume.png'
-FLYER_SEARCH_FIGURE_SOURCE.parent.mkdir(parents=True, exist_ok=True)
-fig, ax = plt.subplots(figsize=(4.2, 4.45), layout='constrained')
-flyer_search_wedges, _ = ax.pie(
-    [novi_search_count, outside_agency_search_count],
-    startangle=90,
-    colors=[GOLD, BLUE],
-    wedgeprops={'edgecolor': 'white', 'linewidth': 1},
-    radius=1.08,
-)
-ax.text(
-    0, 0, f'{combined_recorded_search_count:,}\nrecorded searches',
-    ha='center', va='center', fontsize=13, fontweight='bold',
-)
-ax.annotate(
-    f'{LOCALITY_NAME} slice is too small to see at this scale',
-    xy=(.02, .05), xytext=(-1.2, .68),
-    arrowprops={'arrowstyle': '->', 'color': GOLD},
-    color=GOLD, fontweight='bold', fontsize=10,
-)
-ax.legend(
-    flyer_search_wedges,
-    [
-        f'{LOCALITY_NAME} users: {novi_search_count:,} ({novi_search_share_pct:.3%})',
-        f'Other agencies: {outside_agency_search_count:,} ({outside_agency_search_share_pct:.3%})',
-    ],
-    loc='lower center', bbox_to_anchor=(.5, -.13), frameon=False, fontsize=10,
-)
-ax.set(aspect='equal')
-fig.savefig(FLYER_SEARCH_FIGURE_SOURCE, bbox_inches='tight')
-plt.close(fig)
+    # The full-report chart includes a title and a legend sized for a report page.
+    # This compact flyer version uses the same notebook calculations and claims.
+    FLYER_SEARCH_FIGURE_SOURCE = FLYER_OUTPUT_DIR / 'assets' / 'search-volume.png'
+    FLYER_SEARCH_FIGURE_SOURCE.parent.mkdir(parents=True, exist_ok=True)
+    fig, ax = plt.subplots(figsize=(4.2, 4.45), layout='constrained')
+    flyer_search_wedges, _ = ax.pie(
+        [novi_search_count, outside_agency_search_count],
+        startangle=90,
+        colors=[GOLD, BLUE],
+        wedgeprops={'edgecolor': 'white', 'linewidth': 1},
+        radius=1.08,
+    )
+    ax.text(
+        0, 0, f'{combined_recorded_search_count:,}\nrecorded searches',
+        ha='center', va='center', fontsize=13, fontweight='bold',
+    )
+    ax.annotate(
+        f'{LOCALITY_NAME} slice is too small to see at this scale',
+        xy=(.02, .05), xytext=(-1.2, .68),
+        arrowprops={'arrowstyle': '->', 'color': GOLD},
+        color=GOLD, fontweight='bold', fontsize=10,
+    )
+    ax.legend(
+        flyer_search_wedges,
+        [
+            f'{LOCALITY_NAME} users: {novi_search_count:,} ({novi_search_share_pct:.3%})',
+            f'Other agencies: {outside_agency_search_count:,} ({outside_agency_search_share_pct:.3%})',
+        ],
+        loc='lower center', bbox_to_anchor=(.5, -.13), frameon=False, fontsize=10,
+    )
+    ax.set(aspect='equal')
+    fig.savefig(FLYER_SEARCH_FIGURE_SOURCE, bbox_inches='tight')
+    plt.close(fig)
 
-FLYER_HTML_ASSETS = {
-    'article-qr.png': PRESENTATION_QR_OUTPUT,
-    'search-volume.png': FLYER_SEARCH_FIGURE_SOURCE,
-    'agency-access.png': presentation_figure('sharing_access_timeline'),
-    'misuse-reports.png': presentation_figure('ij_novi_access_report_types'),
-}
-FLYER_HTML_PATH, FLYER_CSS_PATH = write_html_flyer(
-    FLYER_OUTPUT_DIR,
-    title=FLYER_TITLE,
-    pages=(FLYER_PAGE_ONE_HTML, FLYER_PAGE_TWO_HTML),
-    stylesheet=FLYER_CSS,
-    assets=FLYER_HTML_ASSETS,
-)
-logger.info('Two-page HTML flyer written to %s and %s', FLYER_HTML_PATH, FLYER_CSS_PATH)
+    FLYER_HTML_ASSETS = {
+        'article-qr.png': PRESENTATION_QR_OUTPUT,
+        'search-volume.png': FLYER_SEARCH_FIGURE_SOURCE,
+        'agency-access.png': presentation_figure('sharing_access_timeline'),
+        'misuse-reports.png': presentation_figure('ij_novi_access_report_types'),
+    }
+    FLYER_HTML_PATH, FLYER_CSS_PATH = write_html_flyer(
+        FLYER_OUTPUT_DIR,
+        title=FLYER_TITLE,
+        pages=(FLYER_PAGE_ONE_HTML, FLYER_PAGE_TWO_HTML),
+        stylesheet=FLYER_CSS,
+        assets=FLYER_HTML_ASSETS,
+    )
+    logger.info('Two-page HTML flyer written to %s and %s', FLYER_HTML_PATH, FLYER_CSS_PATH)
+else:
+    pass
 
 # %% [markdown] tags=["report_internal"]
 # ## Presentation Cheat Sheet
@@ -2883,35 +3072,40 @@ logger.info('Two-page HTML flyer written to %s and %s', FLYER_HTML_PATH, FLYER_C
 # Export the presentation headings and speaker remarks as a quick reference.
 
 # %% tags=["report_internal"]
-PRESENTATION_CHEAT_SHEET_MARKDOWN_PATH = OUTPUT_ROOT / 'Novi_Flock_Presentation_Cheat_Sheet.md'
-PRESENTATION_CHEAT_SHEET_DOCX_PATH = OUTPUT_ROOT / 'Novi_Flock_Presentation_Cheat_Sheet.docx'
+# TODO(saginaw): guarded by COUNCIL_ARTIFACTS_REWRITTEN: the council presentation, blog post, flyer and cheat sheet are rewritten for Saginaw; they are Novi's
+if COUNCIL_ARTIFACTS_REWRITTEN:
+    PRESENTATION_CHEAT_SHEET_MARKDOWN_PATH = OUTPUT_ROOT / 'Novi_Flock_Presentation_Cheat_Sheet.md'
+    PRESENTATION_CHEAT_SHEET_DOCX_PATH = OUTPUT_ROOT / 'Novi_Flock_Presentation_Cheat_Sheet.docx'
 
-_cheat_sheet_sections = ['# Presentation Cheat Sheet']
-for _slide_number, _slide in enumerate(presentation_deck.presentation.slides, start=1):
-    _slide_titles = [
-        shape.text.strip()
-        for shape in _slide.shapes
-        if shape.has_text_frame
-        and shape.text.strip()
-        and 0.35 <= shape.top / 914400 <= 0.5
-    ]
-    if not _slide_titles:
-        raise ValueError(f'Could not find a title for presentation slide {_slide_number}')
-    _speaker_remarks = _slide.notes_slide.notes_text_frame.text.strip()
-    _speaker_remarks = _speaker_remarks.split('\n\nSources:', maxsplit=1)[0].strip()
-    _cheat_sheet_sections.append(
-        f'## Slide {_slide_number}: {_slide_titles[0]}\n\n{_speaker_remarks}'
+    _cheat_sheet_sections = ['# Presentation Cheat Sheet']
+    for _slide_number, _slide in enumerate(presentation_deck.presentation.slides, start=1):
+        _slide_titles = [
+            shape.text.strip()
+            for shape in _slide.shapes
+            if shape.has_text_frame
+            and shape.text.strip()
+            and 0.35 <= shape.top / 914400 <= 0.5
+        ]
+        if not _slide_titles:
+            raise ValueError(f'Could not find a title for presentation slide {_slide_number}')
+        _speaker_remarks = _slide.notes_slide.notes_text_frame.text.strip()
+        _speaker_remarks = _speaker_remarks.split('\n\nSources:', maxsplit=1)[0].strip()
+        _cheat_sheet_sections.append(
+            f'## Slide {_slide_number}: {_slide_titles[0]}\n\n{_speaker_remarks}'
+        )
+
+    PRESENTATION_CHEAT_SHEET_MARKDOWN = '\n\n'.join(_cheat_sheet_sections) + '\n'
+    write_markdown_docx(
+        PRESENTATION_CHEAT_SHEET_MARKDOWN,
+        PRESENTATION_CHEAT_SHEET_MARKDOWN_PATH,
+        PRESENTATION_CHEAT_SHEET_DOCX_PATH,
+        resource_path=OUTPUT_ROOT,
     )
+    logger.info(
+        'Presentation cheat sheet written to %s and %s',
+        PRESENTATION_CHEAT_SHEET_MARKDOWN_PATH,
+        PRESENTATION_CHEAT_SHEET_DOCX_PATH,
+    )
+else:
+    pass
 
-PRESENTATION_CHEAT_SHEET_MARKDOWN = '\n\n'.join(_cheat_sheet_sections) + '\n'
-write_markdown_docx(
-    PRESENTATION_CHEAT_SHEET_MARKDOWN,
-    PRESENTATION_CHEAT_SHEET_MARKDOWN_PATH,
-    PRESENTATION_CHEAT_SHEET_DOCX_PATH,
-    resource_path=OUTPUT_ROOT,
-)
-logger.info(
-    'Presentation cheat sheet written to %s and %s',
-    PRESENTATION_CHEAT_SHEET_MARKDOWN_PATH,
-    PRESENTATION_CHEAT_SHEET_DOCX_PATH,
-)

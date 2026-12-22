@@ -98,5 +98,5 @@ def test_the_real_registry_has_the_report_and_its_just_the_facts_variant():
     assert adapter.run_parameters("novi-analysis/default") == {"INCLUDE_COMMENTARY": True, "REPRODUCE_PUBLICATION": ""}
     assert adapter.run_parameters("novi-just-the-facts/default") == {"INCLUDE_COMMENTARY": False, "REPRODUCE_PUBLICATION": ""}
     assert adapter.reports[1].parameters == {"INCLUDE_COMMENTARY": False}
-    assert adapter.run_parameters("saginaw-twp-analysis/default")["LOCALITY_DIR"] == "saginaw-twp"
+    assert adapter.run_parameters("saginaw-twp-analysis/default") == {"INCLUDE_COMMENTARY": True, "REPRODUCE_PUBLICATION": ""}
     assert len({entry.output_dir for entry in adapter.reports}) == 3  # each report has its own exports folder
