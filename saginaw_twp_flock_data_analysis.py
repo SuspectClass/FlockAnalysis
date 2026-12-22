@@ -13,6 +13,16 @@
 #     name: python3
 # ---
 
+# %% [markdown] tags=["report_internal"]
+# # TODO
+#
+# - [ ] De-Novify
+#   - [ ] Replace Novi's Oakland County agency list behind the county breakdown
+#   - [ ] Council artifacts (presentation, blog, flyer, cheat sheet)
+# - [ ] Reframe around sharing changes
+# - [ ] Get & review policies from FOIA
+# - [ ] IJ review
+
 # %% [markdown]
 # # NEEDS REVIEW: Who Is Using Saginaw Township's Flock Data?
 #
@@ -2803,7 +2813,7 @@ preview_deferred_markdown('data-methods-guide', guide_template.format_map(global
 _report_paths = interactive_report.write(OUTPUT_ROOT)
 logger.info('Report written to %s', _report_paths)
 
-# %% [markdown]
+# %% [markdown] tags=["report_internal"]
 # # Internal: Blog Post
 
 # %% [markdown] tags=["markdown-template:flock-blog-post", "report_internal"]
