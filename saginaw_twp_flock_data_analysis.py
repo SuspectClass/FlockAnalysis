@@ -1024,21 +1024,9 @@ figman.render(fig, 'ij_all_reports_by_month',
 # **NEEDS REVIEW:** Protecting Saginaw Township residents' license plate data requires rules for how police use the system, requirements for how Flock protects the data, and a process for checking that both are followed.
 
 # %% [markdown]
-# ## NEEDS REVIEW: Saginaw Township's Policies
+# ## Saginaw Township's Policies
 #
-# **NEEDS REVIEW:** [Saginaw Township Police Directive 581, Flock Cameras](https://public.powerdms.com/NOVI/documents/3182088) restricts searches to authorized law enforcement purposes, prohibits personal use and searches based solely on protected characteristics, requires individual credentials and search documentation, and requires officers to verify alerts before taking enforcement action.
-#
-# **NEEDS REVIEW:** Broader department policies add protections beyond Directive 581. [Directive 856, Computer Passwords](https://public.powerdms.com/NOVI/documents/436162) establishes password standards for systems storing non-public Saginaw Township Police information. [Directive 850, Computers](https://public.powerdms.com/NOVI/documents/436155) permits quarterly computer-system audits. [Directive 895, User Account–Access Validation](https://public.powerdms.com/NOVI/documents/436179) requires annual account reviews and immediate deactivation after separation for the criminal-justice systems within its scope. [Directive 891, Media Protection Policy](https://public.powerdms.com/NOVI/documents/436172) and [Directive 894, Physical Protection Policy](https://public.powerdms.com/NOVI/documents/436177) address protection of Criminal Justice Information (CJI), including security and dissemination controls. The FAQ describes these policies and the remaining questions about their application to Flock.
-#
-# **NEEDS REVIEW:** However, Directive 581 does not require a recurring program of search audits, and I saw no evidence such audits were occurring. Sections V.B and VII.A establish that searches and users can be audited at any time, but do not specify how often reviews must occur, who must conduct them, which searches must be examined, or how findings must be addressed. Directive 850, §IV.F permits quarterly computer-system audits, but does not require them or establish a review of Flock search justifications.
-#
-# **NEEDS REVIEW:** Directive 581 does not establish a policy to ensure we only share Saginaw Township's Flock data with agencies who have policies ensuring its protection, or any policy at all setting standards for which agencies can search our camera data.
-#
-# **NEEDS REVIEW:** Directive 581 also does not specify approval, documented justification, expiration, or periodic review requirements for locally created hotlist entries. It requires verification of alerts before enforcement action, but that is a different safeguard from reviewing why a plate was placed on a hotlist and whether it should remain there.
-#
-# The policies reviewed do not require multi-factor authentication, a standard IT safeguard for accessing privacy-sensitive data.
-#
-# No policy provided by the city requires that the effectiveness of Flock be periodically reevaluated, and I saw no evidence an evaluation of its effectiveness has been performed.
+# **TODO:** Look into Saginaw Township's Flock policies. This section was Novi's Directive 581 and the policies around it, which do not apply here. The Township's FOIA response of Dec 2, 2026 (request 228291) included "PP 50A Automated License Plate and Vehicle Recognition Reader Policy" and the Flock agreement; read PP 50A for search use, audits, sharing with other agencies and retention, then rewrite this section and the other places that cite Directive 581 (executive summary, documentation requirements, safeguards commentary, sharing, conclusion, Appendix A and the methods guide).
 
 # %% [markdown]
 # ## Agreements with Flock
