@@ -16,8 +16,6 @@ CONFIG = """
 [[reports]]
 id = "demo"
 source = "demo.py"
-slug = "Demo"
-title = "Demo"
 input_root = "../data"
 output_dir = "../exports/demo"
 

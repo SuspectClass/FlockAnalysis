@@ -23,8 +23,6 @@ def make_project(root: Path, *, cleanup=True):
         """[[reports]]
 id = "test-report"
 source = "novi_flock_data_analysis.py"
-slug = "Test_Report"
-title = "Test Report"
 input_root = "../data"
 output_dir = "../exports/test-report"
 
@@ -39,7 +37,7 @@ keep_newest = 3
         encoding="utf-8",
     )
     (root / "novi_flock_data_analysis.py").write_text(
-        "# %% tags=[\"parameters\"]\nINCLUDE_COMMENTARY = True\nINPUT_DIR = '../data'\nOUTPUT_DIR = ''\nTEMPLATE_NOTEBOOK_PATH = ''\n", encoding="utf-8")
+        "# %% tags=[\"report-declaration\"]\nREPORT_STEM = 'Novi_Flock_Analysis'\n\n# %% tags=[\"parameters\"]\nINCLUDE_COMMENTARY = True\nINPUT_DIR = '../data'\nOUTPUT_DIR = ''\nTEMPLATE_NOTEBOOK_PATH = ''\n", encoding="utf-8")
     (root / "pyproject.toml").write_text("[tool.poetry]\n", encoding="utf-8")
     (root / "poetry.lock").write_text("", encoding="utf-8")
     (root / "jupytext.toml").write_text("", encoding="utf-8")
@@ -292,14 +290,14 @@ def test_linked_report_media_directory_is_derived_from_report_slug(tmp_path):
     run = tmp_path / "run"
     exports = run / "exports"
     exports.mkdir(parents=True)
-    (exports / "Test_Report.md").write_text(
-        "![chart](Test_Report_files/chart.png)\n", encoding="utf-8"
+    (exports / "Novi_Flock_Analysis.md").write_text(
+        "![chart](Novi_Flock_Analysis_files/chart.png)\n", encoding="utf-8"
     )
-    linked = {"exports/Test_Report_files/chart.png"}
+    linked = {"exports/Novi_Flock_Analysis_files/chart.png"}
 
     assert adapter.linked_report_images(run) == linked
-    assert adapter.ignore_png_copy("exports/Test_Report_files/chart.png", linked) is False
-    assert adapter.ignore_png_copy("exports/Test_Report_files/other.png", linked) is True
+    assert adapter.ignore_png_copy("exports/Novi_Flock_Analysis_files/chart.png", linked) is False
+    assert adapter.ignore_png_copy("exports/Novi_Flock_Analysis_files/other.png", linked) is True
 
 
 def test_manifest_path_traversal_is_rejected(tmp_path, monkeypatch):
@@ -371,13 +369,13 @@ def test_comparator_detects_changed_report_output(tmp_path):
     for capture in (baseline, candidate):
         (capture / label / "exports").mkdir(parents=True)
         (capture / "manifest.json").write_text(json.dumps({"runs": {label: {}}}), encoding="utf-8")
-    (baseline / label / "exports" / "Test_Report.md").write_text("before\n", encoding="utf-8")
-    (candidate / label / "exports" / "Test_Report.md").write_text("after\n", encoding="utf-8")
+    (baseline / label / "exports" / "Novi_Flock_Analysis.md").write_text("before\n", encoding="utf-8")
+    (candidate / label / "exports" / "Novi_Flock_Analysis.md").write_text("after\n", encoding="utf-8")
 
     result = BaselineRunner.compare(adapter, baseline, candidate)
 
     assert result["equal"] is False
-    assert result["differences"] == [f"{label}/exports/Test_Report.md: differs"]
+    assert result["differences"] == [f"{label}/exports/Novi_Flock_Analysis.md: differs"]
 
 
 def test_html_report_verifies_both_captures(tmp_path, monkeypatch):
@@ -449,3 +447,18 @@ def test_an_existing_capture_lacking_an_export_required_since_is_still_verified(
     adapter.verify(capture)  # an existing capture is held to what it recorded
     with pytest.raises(ValueError, match="Required artifact is missing or empty: new.tsv"):
         adapter.verify(capture, complete=True)  # a capture being made or accepted is held to the code's list
+
+
+def test_a_capture_without_code_reads_its_declaration_from_the_executed_notebook(tmp_path):
+    import nbformat
+    live = SnapshotAdapter(make_project(tmp_path / "live"))
+    capture = tmp_path / "capture"
+    (capture / "project" / "config").mkdir(parents=True)
+    (capture / "project" / "config" / "reports.toml").write_bytes(live.config_path.read_bytes())
+    notebook = nbformat.v4.new_notebook(cells=[nbformat.v4.new_code_cell(
+        "REPORT_STEM = 'Other_Report'", metadata={"tags": ["report-declaration"]})])
+    folder = capture / "test-report" / "default" / "notebooks"
+    folder.mkdir(parents=True)
+    nbformat.write(notebook, folder / "novi_flock_data_analysis.ipynb")
+    saved = SnapshotAdapter(capture / "project", read_defaults=False, capture=capture)
+    assert saved.reports[0].slug == "Other_Report"

@@ -6,7 +6,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 from .report_contract import (
-    OUTPUT_KEY, REPORT_STEM, TEMPLATES, COMMENTARY_TEMPLATES,
+    OUTPUT_KEY, read_declaration, required_markdown,
     safe_name, validate_templates, validate_artifacts, validate_parameters,
 )
 
@@ -252,13 +252,10 @@ def validate_report_outputs(notebook):
               if 'executive-summary' in output.get('data', {}).get(DEFERRED_MARKDOWN_MIME, {})]
     if len(values) != 1 or not isinstance(values[0], str):
         raise ValueError('Require exactly one final executive-summary value')
-    optional_markdown = {'agency-state-summary'}
-    required_markdown = set(TEMPLATES) - {'executive-summary'} - optional_markdown
-    if not values[0]:
-        required_markdown -= COMMENTARY_TEMPLATES
-    required_markdown.add('article-appendix')
-    required = {('markdown', name) for name in required_markdown}
-    allowed = required | {('markdown', name) for name in optional_markdown} | {('markdown', 'immigration-agencies-note')}
+    required_markdown_names, allowed_markdown = required_markdown(
+        notebook, read_declaration(notebook), with_commentary=bool(values[0]))
+    required = {('markdown', name) for name in required_markdown_names}
+    allowed = {('markdown', name) for name in allowed_markdown}
     seen = set()
     for cell in notebook.cells:
         if 'report_internal' in cell.metadata.get('tags', []):
@@ -378,8 +375,10 @@ def write_data_methods_guide(notebook, output_dir):
 def _write_report(notebook, output_dir, *, deferred_markdown=None):
     output_dir = Path(output_dir)
     if shutil.which('pandoc') is None:
-        raise RuntimeError(f'Pandoc is required to create {REPORT_STEM}.docx.')
-    validate_templates(notebook, include_blog=True)
+        raise RuntimeError('Pandoc is required to create the report .docx.')
+    declaration = read_declaration(notebook)
+    stem = declaration.stem
+    validate_templates(notebook)
     validate_parameters(notebook)
     validate_report_outputs(notebook)
 
@@ -399,7 +398,7 @@ def _write_report(notebook, output_dir, *, deferred_markdown=None):
     markdown, resources = exporter.from_notebook_node(notebook)
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    media_dir_name = f"{REPORT_STEM}_files"
+    media_dir_name = f"{stem}_files"
     media_dir = output_dir / media_dir_name
     media_dir.mkdir(parents=True, exist_ok=True)
     geography_images = {
@@ -427,9 +426,9 @@ def _write_report(notebook, output_dir, *, deferred_markdown=None):
     if markdown.count(geography_pair_marker) != 1:
         raise ValueError('Require exactly one agency geography chart-pair marker')
     geography_pair = (
-        '| ![Searches outside Oakland County](Novi_Flock_Analysis_files/'
+        f'| ![Searches outside Oakland County]({media_dir_name}/'
         'outside-oakland-county.png){width=3in} | '
-        '![Searches outside Michigan](Novi_Flock_Analysis_files/'
+        f'![Searches outside Michigan]({media_dir_name}/'
         'outside-michigan.png){width=3in} |\n'
         '|:---:|:---:|\n\n'
         'Agency home location'
@@ -445,8 +444,8 @@ def _write_report(notebook, output_dir, *, deferred_markdown=None):
         markdown,
     )
 
-    markdown_path = output_dir / f"{REPORT_STEM}.md"
-    docx_path = output_dir / f"{REPORT_STEM}.docx"
+    markdown_path = output_dir / f"{stem}.md"
+    docx_path = output_dir / f"{stem}.docx"
     write_markdown_docx(
         markdown,
         markdown_path,
@@ -454,5 +453,5 @@ def _write_report(notebook, output_dir, *, deferred_markdown=None):
         resource_path=output_dir,
         markdown_format="markdown+raw_html+pipe_tables+table_captions-implicit_figures",
     )
-    validate_artifacts(output_dir)
+    validate_artifacts(output_dir, declaration)
     return markdown_path, docx_path

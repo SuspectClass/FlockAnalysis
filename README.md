@@ -795,11 +795,20 @@ poetry run pre-commit run --all-files --hook-stage pre-push
 
 ## Report and export requirements
 
-`flock/report_contract.py` is the Novi report's small, explicit inventory:
-parameter names, required Markdown templates, and the report's own files (the
-report, the presentation and `SCHEMAS.md`). Figures and tables are not listed
-there: each is written where the notebook renders it. Keep the inventory aligned
-with intentional changes to notebook sections.
+A report notebook declares its own contract, and `flock/report_contract.py` only checks the notebook against it.
+Nothing about one report is listed in the library. The notebook has:
+
+- a cell tagged `report-declaration` of literal assignments: `REPORT_STEM` (the name of its `.md`, `.docx` and image
+  folder), `EXTRA_REPORT_FILES` (files it writes besides those and `SCHEMAS.md`, such as a presentation), and
+  `REQUIRED_OUTPUTS` / `OPTIONAL_OUTPUTS` (named `report_markdown` outputs that no template cell stands behind);
+- Markdown cells tagged `markdown-template:<name>`, each name unique. A template cell is a required output unless it
+  also carries `optional`; one also tagged `commentary` is left out of the data-only report; one also tagged
+  `report_internal` is notebook-only prose (the blog post);
+- a `parameters` cell with at least the names a run supplies (`INCLUDE_COMMENTARY`, `REPRODUCE_PUBLICATION`,
+  `INPUT_DIR`, `OUTPUT_DIR`, `TEMPLATE_NOTEBOOK_PATH`), plus any of its own.
+
+Figures and tables are not listed anywhere: each is written where the notebook renders it. `config/reports.toml` only
+says which notebook is which report and where its data, exports and publications go.
 
 Dynamic report narrative uses `report_markdown(text, name)`. Report tables use
 `ReportDisplay.display_table(..., name=...)` or an explicitly named bounded

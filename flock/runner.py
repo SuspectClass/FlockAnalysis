@@ -92,6 +92,7 @@ def execute(*, input_dir: Path = BASE_DIR / 'data',
     named = preflight(kernel_name, timeout)
     adapter = make_adapter(inputs, timeout, report_id, publication_for(publication, report_id))
     label = f'{report_id}/default'
+    declaration = adapter.members[label][0].need_declaration()
     kernel = named or adapter.default_kernel_name
     run = parent / (datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ') + '-' + uuid4().hex[:10])
     run.mkdir(parents=True, exist_ok=False)
@@ -109,7 +110,7 @@ def execute(*, input_dir: Path = BASE_DIR / 'data',
             shutil.copytree(ran.exports, run / 'exports')
             shutil.copyfile(scratch / f'{label}-materialized' / notebook_name, run / 'source.ipynb')
             shutil.copyfile(dict(ran.executed)[notebook_name], run / 'executed.ipynb')
-            validate_artifacts(run / 'exports', sealed=True)  # execute_run sealed it
+            validate_artifacts(run / 'exports', declaration, sealed=True)  # execute_run sealed it
             record['status'] = 'complete'
         except Exception as error:
             record.update(status='failed', error_type=type(error).__name__)
@@ -155,6 +156,7 @@ def refresh_exports(*, input_dir: Path = BASE_DIR / 'data', report_id: str = DEF
     named = preflight(kernel_name, timeout)
     adapter = make_adapter(inputs, timeout, report_id, publication_for(publication, report_id))
     label = f'{report_id}/default'
+    declaration = adapter.members[label][0].need_declaration()
     kernel = named or adapter.default_kernel_name
     destination = output_folder(adapter)
     previous = read_manifest(destination)
@@ -166,7 +168,7 @@ def refresh_exports(*, input_dir: Path = BASE_DIR / 'data', report_id: str = DEF
         try:
             adapter.prepare_kernel(scratch / 'jupyter')
             ran = adapter.execute_run(label, kernel, scratch)
-            validate_artifacts(ran.exports, sealed=True)
+            validate_artifacts(ran.exports, declaration, sealed=True)
             manifest = read_manifest(ran.exports)
             if manifest is None:
                 raise RuntimeError('The run did not seal its exports (no manifest.json)')

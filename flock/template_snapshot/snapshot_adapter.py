@@ -20,7 +20,7 @@ from .snapshot_base import (
 from ..git_provenance import git_state as read_git_state, warn_if_unclean
 from ..project_root import find as find_project_root
 from ..report_parameters import RESERVED, effective_parameters
-from ..report_contract import REPORT_FILES, SEALED_ARTIFACTS
+from ..report_contract import Declaration, read_declaration, read_declaration_file
 from ..seal import seal_exports
 
 
@@ -28,11 +28,20 @@ from ..seal import seal_exports
 class Report:
     id: str
     source: str
-    slug: str
-    title: str
     input_root: str
     output_dir: str  # the report's own exports folder, measured from the project root
     parameters: dict  # only what differs from the notebook's defaults (see report_parameters)
+    declaration: Declaration | None = None  # what the notebook declares about its files (see report_contract)
+
+    @property
+    def slug(self) -> str:
+        """The name of the report's files, which the notebook declares."""
+        return self.need_declaration().stem
+
+    def need_declaration(self) -> Declaration:
+        if self.declaration is None:
+            raise ValueError(f"Report {self.id}: its notebook {self.source} is not available to say how its files are named")
+        return self.declaration
 
     @property
     def report_files(self) -> tuple[str, ...]:
@@ -41,7 +50,7 @@ class Report:
         Figures and tables are not listed: each is written where the notebook renders it, and the snapshot
         comparison shows a file added, removed or changed.
         """
-        return SEALED_ARTIFACTS
+        return self.need_declaration().sealed_artifacts
 
 
 DEFAULT_CELL_TIMEOUT = 60  # seconds a notebook cell may run; the slowest cell of a full run takes about 6
@@ -50,8 +59,9 @@ DEFAULT_CELL_TIMEOUT = 60  # seconds a notebook cell may run; the slowest cell o
 class SnapshotAdapter(SnapshotBase):
     """Bind the shared runner to FlockData's report, inputs, and export contract."""
 
-    def __init__(self, root: Path, config="config/reports.toml", report=None, *, read_defaults=True):
+    def __init__(self, root: Path, config="config/reports.toml", report=None, *, read_defaults=True, capture=None):
         self.root = root.resolve()
+        self.capture_dir = capture  # a saved capture's folder: its executed notebooks tell how each report names its files
         # Where relative report paths (input_root = "../data") are measured from; the
         # checkout itself, unless this is a worktree of another (found from Git, or named by
         # NOTEBOOK_PROJECT_ROOT). The snapshots are kept there too, so a worktree compares
@@ -69,7 +79,7 @@ class SnapshotAdapter(SnapshotBase):
         if "timeout" in settings:  # else the class default, DEFAULT_CELL_TIMEOUT
             self.execution_timeout = snapshot_timeout(settings)
 
-        reports = [self.read_report(entry) for entry in data.get("reports", [])]
+        reports = [self.read_report(entry) for entry in data.get("reports", [])]  # the notebook is read for its declaration
         if not reports:
             raise ValueError("Configure at least one report")
         check_report_ids(entry.id for entry in reports)
@@ -86,8 +96,7 @@ class SnapshotAdapter(SnapshotBase):
                                     if read_defaults else dict(entry.parameters), {})
             for entry in reports}
 
-    @staticmethod
-    def read_report(entry):
+    def read_report(self, entry):
         if "inputs" in entry:
             raise ValueError(f"Report {entry['id']} has `inputs`, which the notebook now records as it reads them "
                              "(flock.input_files.InputFiles): delete the key")
@@ -96,16 +105,37 @@ class SnapshotAdapter(SnapshotBase):
                              "that shares the notebook and sets the parameters that differ")
         if reserved := sorted(RESERVED & set(entry.get("parameters", {}))):
             raise ValueError(f"Report {entry['id']} sets {', '.join(reserved)}, which the run supplies")
+        source = self.root / entry["source"]
+        # The notebook names its own files. A capture keeps no code, so a report there may name them itself (`slug`).
+        declaration = read_declaration_file(source) if source.is_file() else (
+            self.saved_declaration(entry) or
+            (Declaration(entry["slug"], ("flock_council_highlights.pptx",)) if "slug" in entry else None))
+        if "slug" in entry and declaration is not None and entry["slug"] != declaration.stem:
+            raise ValueError(f"Report {entry['id']} sets slug {entry['slug']!r}, but its notebook declares "
+                             f"REPORT_STEM {declaration.stem!r}: delete the slug")
         return Report(
-            id=entry["id"], source=entry["source"], slug=entry["slug"], title=entry["title"],
-            input_root=entry["input_root"],
-            output_dir=entry["output_dir"], parameters=entry.get("parameters", {}))
+            id=entry["id"], source=entry["source"], input_root=entry["input_root"],
+            output_dir=entry["output_dir"], parameters=entry.get("parameters", {}), declaration=declaration)
+
+    def saved_declaration(self, entry):
+        """The declaration in the notebook a capture executed (it keeps no source), if there is one."""
+        if self.capture_dir is None:
+            return None
+        import nbformat
+        path = self.capture_dir / entry["id"] / "default" / "notebooks" / Path(entry["source"]).with_suffix(".ipynb").name
+        if not path.is_file():
+            return None
+        notebook = nbformat.read(path, as_version=4)
+        # A capture from before notebooks declared their files has no such cell; its registry names them (`slug`).
+        return read_declaration(notebook) if any(
+            "report-declaration" in cell.metadata.get("tags", []) for cell in notebook.cells) else None
 
     def saved_adapter(self, saved_root, data):
         # A capture keeps the registry but no code, and the notebooks hold the parameters' defaults. So
         # verification expects only what the registry itself sets; each run's manifest and the executed
         # notebook record the full parameters it used.
-        return type(self)(saved_root, data["config"], read_defaults=False, **saved_selection(data))
+        return type(self)(saved_root, data["config"], read_defaults=False, capture=saved_root.parent,
+                          **saved_selection(data))
 
     @property
     def base_dir(self):
@@ -241,7 +271,9 @@ class SnapshotAdapter(SnapshotBase):
         without writing it.
         """
         exports = self.exports_directory(mirror)
-        absent = [name for name in REPORT_FILES
+        import nbformat
+        declaration = read_declaration(nbformat.read(executed, as_version=4))
+        absent = [name for name in declaration.report_files
                   if not (exports / name).is_file() or not (exports / name).stat().st_size]
         if absent:
             raise RuntimeError(f"The notebook did not write the report ({', '.join(absent)} missing or empty). "

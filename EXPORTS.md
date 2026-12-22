@@ -42,9 +42,9 @@ See the notebook’s Methods and FAQ for the full definitions, limitations, and 
 
 ## Enforced export inventory
 
-`flock/report_contract.py` declares the required templates, the parameters and
-the report's own files (the report, the presentation and `SCHEMAS.md`). It does
-not list figures or tables: each is written where the notebook renders it, under
+The report notebook declares its own files, named outputs and sections (the `report-declaration` cell and the tags on
+its template cells; see the README), and `flock/report_contract.py` checks the report against that. The files every run
+writes are the report and its `.docx`, any `EXTRA_REPORT_FILES` and `SCHEMAS.md`. The declaration does not list figures or tables: each is written where the notebook renders it, under
 a safe name and once, a figure with alt text, and the analytical tables are the
 ones the notebook exports. A figure or table added or removed shows in the
 snapshot comparison. Report output metadata is `flock_report_v1`; unmarked code

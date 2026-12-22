@@ -40,6 +40,17 @@ INPUT_DIR = '../data'
 OUTPUT_DIR = '../exports/novi-analysis'
 TEMPLATE_NOTEBOOK_PATH = ''
 
+# %% tags=["report-declaration", "report_internal"]
+# What this report says about its own files; read without running the notebook (flock/report_contract.py).
+# REPORT_STEM names the .md, the .docx and the image folder.
+REPORT_STEM = 'Novi_Flock_Analysis'
+# Files the report writes besides those and SCHEMAS.md.
+EXTRA_REPORT_FILES = ('flock_council_highlights.pptx',)
+# Named report_markdown outputs with no template cell behind them: the report needs the first, may have the second.
+# A template cell is itself an output unless it is tagged `optional` (or `commentary`, which the data-only report omits).
+REQUIRED_OUTPUTS = ('article-appendix',)
+OPTIONAL_OUTPUTS = ('immigration-agencies-note',)
+
 # %% tags=["report_internal"]
 # Reload locally edited modules automatically during interactive notebook work.
 # %load_ext autoreload
@@ -610,7 +621,7 @@ for ax, chart in zip(axes, geography_pies):
 display(fig)
 plt.close(fig)
 
-# %% [markdown] tags=["markdown-template:agency-state-summary"]
+# %% [markdown] tags=["markdown-template:agency-state-summary", "optional"]
 # {HOME_STATE} is not even the top searcher of Novi's Flock data; {state_above_home} performed {state_above_home_count:,} searches, {state_above_home_pct_more:.0%} more than {HOME_STATE}'s {home_state_search_count:,}. Other top states include {other_top_states[0]}, {other_top_states[1]}, {other_top_states[2]}, and {other_top_states[3]}.
 
 # %%
@@ -955,7 +966,7 @@ ax.set_aspect('equal')
 figman.render(fig, 'novi_directive_documentation',
               alt_text='Recorded Novi searches grouped by whether a case number or reason was present under Directive 581.')
 
-# %% [markdown] tags=["markdown-template:novi-safeguards-commentary"]
+# %% [markdown] tags=["markdown-template:novi-safeguards-commentary", "commentary"]
 # ## Novi Safeguards Commentary
 # Novi has meaningful written safeguards, but those rules need a defined process for checking compliance. For example, the audit records show {documentation_missing_case_and_reason_search_count:,} searches ({documentation_gap_pct:.1%}) with neither a case field nor added reason text, in apparent violation of Directive 581's documentation requirement.
 #
@@ -1357,7 +1368,7 @@ report_markdown(notebook_markdown_template('287g-network-context', globals(), no
 #
 # We applied that match to the outward-sharing snapshot for the agency count and to the outside searches in the study window for the search count. The immigration-related subset uses the reason rule in Section 3. The reported match uses the full downloaded roster, including agreements signed after the search window. It measures activity by agencies appearing on that roster. The signing dates support separate comparisons when timing matters.
 
-# %% [markdown] tags=["markdown-template:external-agency-commentary"]
+# %% [markdown] tags=["markdown-template:external-agency-commentary", "commentary"]
 # ## External Agency Safeguards Commentary
 # Looking at the above data, it appears that Novi is placing a very low value on the privacy of its residents and visitors, treating their license plate data as a low-value commodity, available to nearly any agency for the asking; the risks of these low standards are apparent from the {outward_agency_with_accepted_ij_incident_count:,} agencies who continue to have access to our data despite reports of Flock misuse.  Novi has policies which offer some protections for its own use of Flock, but the policies reviewed do not establish a requirement that Flock partner agencies demonstrate equivalent safeguards as a condition of access, or undergo recurring review to retain that access.  The privacy of Novi residents deserves serious protection, not an automatic approval of any agency who wants access for any purpose based only on their location.
 
@@ -1387,7 +1398,7 @@ if INCLUDE_COMMENTARY:
 #
 # In short, this is an area of the law which is still unsettled, and there is a risk of expensive lawsuits for misuse of data collected by our Flock systems, regardless of whether it's misused by Novi or one of the hundreds of agents we share our data with.
 
-# %% [markdown] tags=["markdown-template:conclusion-and-asks"]
+# %% [markdown] tags=["markdown-template:conclusion-and-asks", "commentary"]
 # # Conclusion and Asks (Commentary)
 # While Flock may offer some public safety advantages, its privacy risks are well documented (for more information see [Privacy Protections for Flock Cameras in Novi](https://www.suspectclass.com/sgifford/takes/flock-novi/)), and having these cameras in our community requires controls to protect the privacy of our residents and visitors. These privacy protections should be created by the City Council, who play an oversight role in our city government, trading the risks and benefits of policy choices among all of the city's stakeholders.
 #
@@ -1708,8 +1719,7 @@ novi_documentation = query('''SELECT case_status,
 
 # %% tags=["report_internal"]
 from flock.presentation import FlockDeck
-from flock.report_contract import PRESENTATION_FILENAME
-
+PRESENTATION_FILENAME = EXTRA_REPORT_FILES[0]
 PRESENTATION_OUTPUT = OUTPUT_ROOT / PRESENTATION_FILENAME
 PRESENTATION_TARGET_MINUTES = 3
 PRESENTATION_SPEAKING_RATE_WPM = 130
@@ -2432,7 +2442,7 @@ logger.info('Report written to %s', _report_paths)
 # %% [markdown]
 # # Internal: Blog Post
 
-# %% [markdown] tags=["markdown-template:flock-blog-post"]
+# %% [markdown] tags=["markdown-template:flock-blog-post", "report_internal"]
 # ### Who Is Using Novi's Flock Data?
 #
 # Back in September, I presented to Novi City Council [my concerns about Flock cameras](/sgifford/takes/flock-novi/), and the lack of adequate protections for the privacy of our residents and visitors.  Thinking about the risks got me curious about what was actually happening with our Flock data, and so in October I requested Novi's Flock logs under the Freedom of Information Act.  The logs were from {BLOG_STUDY_PERIOD_SHORT}, and contained Flock searches by the Novi Police Department, as well as other agencies Novi has approved to search our Flock camera data.  I'd like to thank Chief Zinser and the Novi Police Department for being friendly, helpful, and responsive to my questions.

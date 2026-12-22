@@ -290,7 +290,7 @@ def notebook_markdown_template(tag, values=None, notebook_path=None):
     notebook = json.loads(Path(notebook_path).read_text(encoding="utf-8"))
     from .report_contract import validate_templates
     import nbformat
-    validate_templates(nbformat.from_dict(notebook), include_blog=True)
+    validate_templates(nbformat.from_dict(notebook))
     target = f"markdown-template:{tag}"
     for cell in notebook.get("cells", []):
         if target in cell.get("metadata", {}).get("tags", []):
