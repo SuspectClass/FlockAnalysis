@@ -900,7 +900,9 @@ report_display.preview_table(
 #
 # **{ij_non_law_enforcement_use_count:,} incidents nationwide**, including:
 #
-# **NEEDS REVIEW:** - **{HOME_COUNTY} MI SO** — [CBS Detroit reported that](https://www.cbsnews.com/detroit/news/oakland-county-sheriffs-office-investigate-flock-misuse/) officials are investigating a former deputy’s access to Flock after his employment ended; they have not disclosed what was accessed or how it was used, and said criminal charges are possible.
+# **NEEDS REVIEW:**
+#
+# - **{HOME_COUNTY} MI SO** — [CBS Detroit reported that](https://www.cbsnews.com/detroit/news/oakland-county-sheriffs-office-investigate-flock-misuse/) officials are investigating a former deputy’s access to Flock after his employment ended; they have not disclosed what was accessed or how it was used, and said criminal charges are possible.
 # - **Eastpointe MI PD** — [The Detroit News reported that](https://www.detroitnews.com/story/news/local/macomb-county/2026/09/16/eastpointe-police-officers-investigated-over-improper-flock-use/91762813007/) an officer searched for one vehicle more than 600 times in ten months for personal reasons, resulting in severe discipline; the officer and the person searched for were not publicly identified.
 # - **Oak Ridge TN PD** — [WATE reported that](https://www.wate.com/news/anderson-county-news/indictment-fmr-oak-ridge-police-officer-used-official-systems-for-personal-use/) indictments accuse former officer Zachary Gauthier of personal use of law-enforcement databases; 18 of 23 official-misconduct counts involved Flock, but reports do not identify whom he searched for.
 # - **Sharonville OH PD** — [WLWT reported that](https://www.wlwt.com/article/sharonville-police-lieutenant-indicted-felony-flock-misuse/74123168) Lt. Walter Cordes admitted searching 29 times for someone he knew for personal reasons between December 2024 and April 2026; the searches surfaced in a department audit, and he was indicted on a felony unauthorized-use charge.
@@ -911,7 +913,9 @@ report_display.preview_table(
 #
 # **{ij_other_or_unspecified_count:,} incidents nationwide**, including:
 #
-# **NEEDS REVIEW:** - **Johnson County TX SO** — [404 Media reported that](https://www.404media.co/a-texas-cop-searched-license-plate-cameras-nationwide-for-a-woman-who-got-an-abortion/) authorities searched across more than 83,000 Flock cameras nationwide for a woman who had self-administered an abortion; the sheriff said her family feared for her safety, while experts raised concerns about police in one state searching cameras in states where abortion is legal.
+# **NEEDS REVIEW:**
+#
+# - **Johnson County TX SO** — [404 Media reported that](https://www.404media.co/a-texas-cop-searched-license-plate-cameras-nationwide-for-a-woman-who-got-an-abortion/) authorities searched across more than 83,000 Flock cameras nationwide for a woman who had self-administered an abortion; the sheriff said her family feared for her safety, while experts raised concerns about police in one state searching cameras in states where abortion is legal.
 # - **Akron OH PD** — [Signal Akron reported that](https://signalakron.org/akron-flock-cameras-part-of-controversial-nationwide-network/) records showed officers tracked activist Autumn Riddle, a critic of police; one search listed “activist recording” as its reason. An auditor found no documented crime or public-safety need, though an internal investigation said the searches were not retaliatory.
 # - **Dayton PD - OH** — [Dayton Daily News reported that](https://www.daytondailynews.com/local/dayton-releases-flock-camera-data-here-s-how-system-was-used-for-immigration-enforcement/article_fa86a69c-4aaf-5b48-9647-c77b1178c598.html) more than 140 agencies nationwide accessed Dayton’s Flock cameras for immigration-related searches over several years, despite city policy prohibiting those searches.
 # - **Richmond VA PD** — [the City of Richmond said that](https://www.rva.gov/press-releases-and-announcements/news/atf-access-rpd-license-plate-readers-terminated) an administrator gave an ATF analyst access to the department’s system; an audit found immigration-enforcement queries and two searches that inadvertently accessed Illinois vehicle data with “ICE” in the query field. Richmond terminated access; ATF said most searches related to criminal investigations and no apprehension relied solely on the results.
@@ -1054,7 +1058,9 @@ figman.render(fig, 'ij_all_reports_by_month',
 #
 # **NEEDS REVIEW:** For comparison, [Saginaw County's signed contract 010599 for license plate readers for Parks and Recreation](https://drive.google.com/file/d/1iJePnPUWW5huxGRAdukq8YL2OjakAQ89/view) contains extensive County contract terms and exhibits, including explicit protections concerning security and oversight:
 #
-# **NEEDS REVIEW:** - **Security oversight**: Saginaw County’s contract gives the County the right to audit, inspect, and test Flock’s network and system security.
+# **NEEDS REVIEW:**
+#
+# - **Security oversight**: Saginaw County’s contract gives the County the right to audit, inspect, and test Flock’s network and system security.
 # - **Suspension right**: The County may require Flock to suspend performance, without penalty to the County, if Flock fails to comply with law or contract requirements (§13.7).
 # - **Breach notification and investigation**: Saginaw County’s contract requires Flock to report suspected unauthorized access, acquisition, disclosure, or theft of County Data as soon as practicable and within 48 hours of discovery, and to cooperate with the County’s investigation by providing relevant records and logs on request. Flock’s Information Security Addendum instead requires only notice within 72 hours of a confirmed incident affecting Customer Data, and no explicit agreement to cooperate.
 # - **Limits on data use and handling**: Saginaw County’s contract limits Flock’s use of County Data to what is necessary to provide the contracted services, restricts other use or disclosure without the County’s written consent, and allows the County to direct Flock to return or securely dispose of the data when the contract ends. It also restricts where data may be processed and sets conditions for use on portable devices.
@@ -1602,7 +1608,9 @@ if INCLUDE_COMMENTARY:
 #
 # **NEEDS REVIEW:** Based on the data above, I'm refining the asks I presented at the City Council's [September 14 meeting](https://www.cityofnovi.org/agendas-minutes/city-council/2026/sep-14-2026/) to these asks for the {LOCALITY_NAME} Police and City Council:
 #
-# **NEEDS REVIEW:** 1. The City Council should adopt an ordinance governing Flock and similar technologies, based on best practices and community input.
+# **NEEDS REVIEW:**
+#
+# 1. The City Council should adopt an ordinance governing Flock and similar technologies, based on best practices and community input.
 #     * Require recurring internal and independent audits, standard IT controls, and clear safeguards for internal use and partner-agency access.
 #     * Before sharing with an agency, require evidence that it has protections equivalent to or stronger than {LOCALITY_NAME}’s and accepts liability for misuse of {LOCALITY_NAME} data.
 #     * Include input from groups at particular risk from privacy breaches, such as domestic violence survivors and immigrants, when developing the ordinance. [Detroit’s Community Input Over Government Surveillance ordinance](https://detroitmi.gov/sites/detroitmi.localhost/files/2022-10/CIOGS%20Final.pdf) is a starting point.
@@ -1624,7 +1632,9 @@ if INCLUDE_COMMENTARY:
 # %% [markdown]
 # **NEEDS REVIEW:** **Do other Saginaw Township policies provide safeguards beyond the Flock directive?** Yes. [Directive 581, Flock Cameras](https://public.powerdms.com/NOVI/documents/3182088) should be read alongside Saginaw Township PD's broader policies, available through the [public policy directory](https://public.powerdms.com/NOVI/tree).  Some additional related policies:
 #
-# **NEEDS REVIEW:** - **[Directive 856, Computer Passwords](https://public.powerdms.com/NOVI/documents/436162), §§III–IV:** Requires at least eight characters, upper- and lowercase letters, changes every 90 days, and password confidentiality. It does not establish a requirement for MFA on every Flock account.
+# **NEEDS REVIEW:**
+#
+# - **[Directive 856, Computer Passwords](https://public.powerdms.com/NOVI/documents/436162), §§III–IV:** Requires at least eight characters, upper- and lowercase letters, changes every 90 days, and password confidentiality. It does not establish a requirement for MFA on every Flock account.
 # - **[Directive 895, User Account–Access Validation](https://public.powerdms.com/NOVI/documents/436179), §II and §III.C–F:** Requires annual account reviews, assigns account-management responsibility, requires notification of changed access needs, and requires immediate removal or disablement of accounts following separation. Its scope concerns criminal-justice networks and systems containing Criminal Justice Information (CJI). Directive 856, §III also requires termination of network access upon separation or retirement.
 # - **[Directive 850, Computers](https://public.powerdms.com/NOVI/documents/436155), §IV.F:** Provides that computer-system audits may occur quarterly. This is discretionary and does not establish mandatory quarterly Flock search audits, sampling criteria, or review of search justifications.
 # - **[Directive 894, Physical Protection Policy](https://public.powerdms.com/NOVI/documents/436177), §V.E:** Adds provisions for patching, malware protection, event logging, account controls, firewalls, network segmentation, encryption, and advanced authentication.
@@ -1809,7 +1819,9 @@ else:
 # ## Scope and sources
 
 # %% [markdown] tags=["markdown-template:scope-and-sources"]
-# **NEEDS REVIEW:** - Primary comparison: {STUDY_PERIOD_RANGE}, {STUDY_YEAR}, {STUDY_TIMEZONE}. {LOCALITY_NAME}'s count comes from the organization audit; the outside count comes from the network audit for the same days.
+# **NEEDS REVIEW:**
+#
+# - Primary comparison: {STUDY_PERIOD_RANGE}, {STUDY_YEAR}, {STUDY_TIMEZONE}. {LOCALITY_NAME}'s count comes from the organization audit; the outside count comes from the network audit for the same days.
 # - The organization export contains {org_export_search_count:,} {LOCALITY_NAME} searches; {novi_search_count:,} are dated within the study period.
 # - The {GUIDE_SUPPLEMENTAL_EXPORT_WINDOW} Network Audit Log is kept separate from the study period. The report uses it only for separately labeled figures.
 # - For the Michigan breakdown, agencies on a reviewed list are identified as {HOME_COUNTY}. We assume the list includes every {HOME_COUNTY} agency; unlisted Michigan agencies are counted outside the county.
@@ -2875,7 +2887,9 @@ logger.info('Report written to %s', _report_paths)
 # #### NEEDS REVIEW: What Should {LOCALITY_NAME} Do?
 # Based on the data above, I'm refining the asks I presented at the City Council's [September 14 meeting](https://www.cityofnovi.org/agendas-minutes/city-council/2026/sep-14-2026/) for the {LOCALITY_NAME} Police and City Council:
 #
-# **NEEDS REVIEW:** 1. The City Council should adopt an ordinance governing Flock and similar technologies, based on best practices and community input.
+# **NEEDS REVIEW:**
+#
+# 1. The City Council should adopt an ordinance governing Flock and similar technologies, based on best practices and community input.
 #    * Require recurring internal and independent audits, standard IT controls, and clear safeguards for internal use and partner-agency access.
 #    * Before sharing with an agency, require evidence that it has protections equivalent to or stronger than {LOCALITY_NAME}’s and accepts liability for misuse of {LOCALITY_NAME} data.
 #    * Include input from groups at particular risk from privacy breaches, such as domestic violence survivors and immigrants, when developing the ordinance. [Detroit’s Community Input Over Government Surveillance ordinance](https://detroitmi.gov/sites/detroitmi.localhost/files/2022-10/CIOGS%20Final.pdf) is a starting point.
