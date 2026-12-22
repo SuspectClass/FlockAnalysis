@@ -27,7 +27,7 @@
 # # NEEDS REVIEW: Who Is Using Saginaw Township's Flock Data?
 #
 # # NEEDS REVIEW: Introduction
-# To better understand who is using Saginaw Township's Flock system and why, and what safeguards are in place, I made several FOIA requests for Saginaw Township's Flock usage, search, and audit records.  This report presents an analysis of that data, along with my own interpretation and commentary, for the study period given under Scope and sources.  It also incorporates an [ICE list of agencies with 287(g) agreements](https://www.ice.gov/file-download/download/public/209716), the Institute for Justice’s [Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/), and [Saginaw Township Police Directive 581](https://public.powerdms.com/NOVI/documents/3182088).
+# To better understand who is using Saginaw Township's Flock system and why, and what safeguards are in place, I made several FOIA requests for Saginaw Township's Flock usage, search, and audit records.  This report presents an analysis of that data, along with my own interpretation and commentary, for the study period given under Scope and sources.  It also incorporates an [ICE list of agencies with 287(g) agreements](https://www.ice.gov/file-download/download/public/209716), and the Institute for Justice’s [Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/).
 #
 #
 # **NEEDS REVIEW:** According to the Flock user agreement, Saginaw Township owns the data collected by our Flock cameras, so requests to access this data must be allowed by Saginaw Township, and these requests and any searches are logged by Flock.  In this document we look at which agencies are allowed to search the Saginaw Township-owned Flock data, the searches they do, and the self-reported reasons for those searches.  The data we have does not tell us how many results were returned for these searches, but in analyzing the privacy implications and safeguards, the ability to search is what matters, not whether that search returns results.  Nonetheless, if Saginaw Township PD or Flock provides more detailed data, we will happily incorporate it.
@@ -99,18 +99,13 @@ SHARING_SNAPSHOT_DATE = '2026-12-18'  # TODO confirm: this is only the date the 
 HOME_STATE = 'Michigan'
 HOME_COUNTY = 'Saginaw County'
 LOCAL_POLICE_DEPARTMENT_NAME = 'Saginaw Township Police Department'
-GUIDE_AUDIT_FOIA = 'N000516-092926'
-GUIDE_SHARING_FOIA = 'N000517-092926'
-GUIDE_EVENT_FOIA = 'N000518-092926'
-GUIDE_CONTRACT_FOIA = 'N000433-082326'
-GUIDE_LOCAL_FOIA_TRACKER = 'https://docs.google.com/document/d/13OIKJsUKPPOreV17hzUSDyuOBFsEEm8vGT1KRYQHR_s/edit?usp=sharing'
-GUIDE_COUNTY_FOIA_TRACKER = 'https://docs.google.com/document/d/1dLzdO3O7ZzLCDfo6RlOh30K0bG898YKLMy9cWsW36Eg/edit?tab=t.0#heading=h.f07nrhgufu0k'
+# The Township's responses came through MuckRock. TODO(saginaw): fill in the request numbers for the sharing snapshot and event log.
+GUIDE_AUDIT_FOIA = 'MuckRock request 228290'
+GUIDE_SHARING_FOIA = 'TODO'
+GUIDE_EVENT_FOIA = 'TODO'
+GUIDE_CONTRACT_FOIA = 'MuckRock request 228291'
 GUIDE_ICE_CAPTURE = 'October 20, 2026'
 GUIDE_IJ_CAPTURE = 'October 27, 2026'
-GUIDE_DIRECTIVE = 'Directive 581'
-GUIDE_DIRECTIVE_URL = 'https://public.powerdms.com/NOVI/documents/3182088'
-GUIDE_POLICY_DIRECTORY = 'https://public.powerdms.com/NOVI/tree'
-GUIDE_COMPARISON_CONTRACT = 'Oakland County’s signed contract 010599'
 GUIDE_SETTINGS_EVENT_DATE = 'July 22, 2026'
 GUIDE_SHARING_DATE = date.fromisoformat(SHARING_SNAPSHOT_DATE).strftime('%B %-d, %Y')
 # Automated runs supply the materialized source; interactive runs use the saved notebook.
@@ -312,9 +307,8 @@ report_display = ReportDisplay()
 #
 # ### Sources
 #
-# - **{LOCALITY_NAME} FOIA records.** The Flock Organization and Network Audit Logs came from request {GUIDE_AUDIT_FOIA}, the SharedNetworks Snapshot from {GUIDE_SHARING_FOIA}, the Flock Event Log from {GUIDE_EVENT_FOIA}, and the Flock agreement from {GUIDE_CONTRACT_FOIA}. [{LOCALITY_NAME} public FOIA tracker]({GUIDE_LOCAL_FOIA_TRACKER})
-# - **{HOME_COUNTY} FOIA records.** The county provided its signed Flock agreement. [{HOME_COUNTY} FOIA tracker entry]({GUIDE_COUNTY_FOIA_TRACKER})
-# - **{LOCAL_POLICE_DEPARTMENT_NAME} policy directory.** We used the department’s published Flock directive and related policies. [Public policy directory]({GUIDE_POLICY_DIRECTORY})
+# - **{LOCALITY_NAME} FOIA records.** The Flock Organization and Network Audit Logs came from request {GUIDE_AUDIT_FOIA}, the SharedNetworks Snapshot from {GUIDE_SHARING_FOIA}, the Flock Event Log from {GUIDE_EVENT_FOIA}, and the Flock agreement and policy from {GUIDE_CONTRACT_FOIA}.
+# - **{LOCAL_POLICE_DEPARTMENT_NAME} policy.** TODO: the Flock policy (PP 50A) came with {GUIDE_CONTRACT_FOIA} and has not been reviewed yet.
 # - **Institute for Justice Database of ALPR Abuse.** We used the database and the articles it cites. [Institute for Justice database](https://ij.org/the-ij-database-of-alpr-abuse/)
 # - **ICE 287(g) Participating Agencies.** We used ICE’s published list of agencies with 287(g) agreements. [ICE workbook](https://www.ice.gov/file-download/download/public/209716)
 #
@@ -433,7 +427,7 @@ EXPORTS_DIR.mkdir(parents=True, exist_ok=True)
 #
 # **NEEDS REVIEW:** {LOCALITY_NAME}'s Flock system is primarily used as a tool for outside agencies to surveil {LOCALITY_NAME} residents and visitors.  During {STUDY_PERIOD_LABEL}, outside agencies performed {outside_agency_search_count:,} searches involving {LOCALITY_NAME}’s Flock data, compared with {novi_search_count:,} searches by {LOCALITY_NAME} PD; **outside agencies account for {outside_agency_search_share_pct:.1%} of {LOCALITY_NAME} Flock searches**.
 #
-# **NEEDS REVIEW:** Protections for {LOCALITY_NAME}'s use of Flock data need stronger oversight. [{LOCALITY_NAME} Police Directive 581, Flock Cameras](https://public.powerdms.com/NOVI/documents/3182088) and broader department policies establish meaningful safeguards, but the policies reviewed do not establish a mandatory recurring Flock search-audit program.  {LOCALITY_NAME}'s policy requires that all searches have either a case number or an explanation, but audit records show that policy was not followed consistently, with {documentation_gap_pct:.1%} of records missing both fields.
+# **TODO:** Saginaw Township Police's Flock policy (PP 50A) has not been reviewed yet. The paragraph on protections for the Township's own use of Flock data goes here once it has.
 #
 # **NEEDS REVIEW:** {LOCALITY_NAME}'s Flock data was open to other agencies, and then it was not. The event log records {SHARES_CREATED_COUNT:,} network shares created ({SHARES_CREATED_DATE_LABEL}) and {SHARES_REMOVED_COUNT:,} removed ({SHARES_REMOVED_DATE_LABEL}). During {STUDY_PERIOD_LABEL}, {OUTSIDE_SEARCHING_AGENCY_COUNT:,} other agencies searched {LOCALITY_NAME}'s data; the last of their searches was on {LAST_OUTSIDE_SEARCH_LABEL}, and none follow. The list of shared networks printed {GUIDE_SHARING_DATE} shows no agencies with outward access. The records do not say why sharing ended; the Township's own public statements are summarized below, and we take them at face value but not as the whole story. {SHARING_CHECKS_SENTENCE}
 #
@@ -711,6 +705,8 @@ figman.render(fig, 'novi_vs_outside_searches',
 
 # %% [markdown] tags=["markdown-template:agency-geography-summary"]
 #
+# **TODO:** the county split below uses Novi's reviewed list of Oakland County agencies, so the {HOME_COUNTY} figures are not valid until a {HOME_COUNTY} list replaces it.
+#
 # **NEEDS REVIEW:** {outside_oakland_county_identified_search_share_pct:.0%} of searches were from agencies outside of {HOME_COUNTY}, and {outside_michigan_identified_search_share_pct:.0%} were from outside of Michigan.
 #
 # <!-- FLOCK_GEOGRAPHY_PIE_PAIR -->
@@ -902,7 +898,7 @@ report_display.preview_table(
 #
 # **NEEDS REVIEW:**
 #
-# - **{HOME_COUNTY} MI SO** — [CBS Detroit reported that](https://www.cbsnews.com/detroit/news/oakland-county-sheriffs-office-investigate-flock-misuse/) officials are investigating a former deputy’s access to Flock after his employment ended; they have not disclosed what was accessed or how it was used, and said criminal charges are possible.
+# - **Oakland County MI SO** — [CBS Detroit reported that](https://www.cbsnews.com/detroit/news/oakland-county-sheriffs-office-investigate-flock-misuse/) officials are investigating a former deputy’s access to Flock after his employment ended; they have not disclosed what was accessed or how it was used, and said criminal charges are possible.
 # - **Eastpointe MI PD** — [The Detroit News reported that](https://www.detroitnews.com/story/news/local/macomb-county/2026/09/16/eastpointe-police-officers-investigated-over-improper-flock-use/91762813007/) an officer searched for one vehicle more than 600 times in ten months for personal reasons, resulting in severe discipline; the officer and the person searched for were not publicly identified.
 # - **Oak Ridge TN PD** — [WATE reported that](https://www.wate.com/news/anderson-county-news/indictment-fmr-oak-ridge-police-officer-used-official-systems-for-personal-use/) indictments accuse former officer Zachary Gauthier of personal use of law-enforcement databases; 18 of 23 official-misconduct counts involved Flock, but reports do not identify whom he searched for.
 # - **Sharonville OH PD** — [WLWT reported that](https://www.wlwt.com/article/sharonville-police-lieutenant-indicted-felony-flock-misuse/74123168) Lt. Walter Cordes admitted searching 29 times for someone he knew for personal reasons between December 2024 and April 2026; the searches surfaced in a department audit, and he was indicted on a felony unauthorized-use charge.
@@ -1045,33 +1041,13 @@ figman.render(fig, 'ij_all_reports_by_month',
 # %% [markdown]
 # ## Agreements with Flock
 #
-# **NEEDS REVIEW:** In FOIA request N000433-082326, I obtained [Saginaw Township's 2023 agreement with Flock](https://www.suspectclass.com/sgifford/documents/flock-novi/novi-flock-contract-2023.pdf). Saginaw Township signed a single-page acceptance of Flock's online [Terms and Conditions](https://drive.google.com/file/d/1Rbyeojdp0Wvi4F_Hpn6j1LUJXLwCj292/view), accompanied by a cover page, pricing and billing schedules, and product descriptions; Flocks Terms and Conditions incorporates a [Customer InfoSec Addendum](https://www.flocksafety.com/legal/customer-infosec-addendum) with some limited safeguards.
-#
-# ### InfoSec Assessment and Notification Clause
-#
-# Section 8.2 of the Flock Customer InfoSec Addendum promises that:
-# > Flock will promptly investigate all reported or detected security issues and assess the impact. If a confirmed incident affects Customer Data, Flock will notify Customer within the timeframe required by Applicable Law, and in any event within seventy-two (72) hours, at the email address provided by Customer for reporting security incidents.
-#
-# **NEEDS REVIEW:** This provides an avenue for Saginaw Township to find out if its data was involved in the Flock misuses and failures reported above, particularly the recent reported misuse by the Saginaw County Sheriff's department.
-#
-# ### NEEDS REVIEW: Comparison to Saginaw County Flock agreement
-#
-# **NEEDS REVIEW:** For comparison, [Saginaw County's signed contract 010599 for license plate readers for Parks and Recreation](https://drive.google.com/file/d/1iJePnPUWW5huxGRAdukq8YL2OjakAQ89/view) contains extensive County contract terms and exhibits, including explicit protections concerning security and oversight:
-#
-# **NEEDS REVIEW:**
-#
-# - **Security oversight**: Saginaw County’s contract gives the County the right to audit, inspect, and test Flock’s network and system security.
-# - **Suspension right**: The County may require Flock to suspend performance, without penalty to the County, if Flock fails to comply with law or contract requirements (§13.7).
-# - **Breach notification and investigation**: Saginaw County’s contract requires Flock to report suspected unauthorized access, acquisition, disclosure, or theft of County Data as soon as practicable and within 48 hours of discovery, and to cooperate with the County’s investigation by providing relevant records and logs on request. Flock’s Information Security Addendum instead requires only notice within 72 hours of a confirmed incident affecting Customer Data, and no explicit agreement to cooperate.
-# - **Limits on data use and handling**: Saginaw County’s contract limits Flock’s use of County Data to what is necessary to provide the contracted services, restricts other use or disclosure without the County’s written consent, and allows the County to direct Flock to return or securely dispose of the data when the contract ends. It also restricts where data may be processed and sets conditions for use on portable devices.
-# - **CJIS requirements**: Saginaw County’s contract includes a CJIS exhibit requiring Flock to comply with the current FBI CJIS Security Policy if Flock has access to CJIS data. The Information Security Addendum does not include that requirement.
-# - **Control over contract terms**: Saginaw County’s contract says its core terms take precedence over conflicting contract documents and that website or click-through terms cannot change the contract. This gives the County clearer control over which terms govern.
-#
-# **NEEDS REVIEW:** This comparison shows that a local government can put specific security obligations, evidence requirements, and oversight rights directly into its agreement with Flock. Saginaw Township's short order form instead relies on incorporated vendor terms.
+# **TODO:** Review "Saginaw Township PD & Flock Safety Agreement", received in the Dec 2, 2026 FOIA response (request 228291), and write this section from it: what Flock's terms say about data ownership, security notification, liability and access. This section was Novi's 2023 agreement and its comparison with Oakland County's contract, which do not apply here.
 
 # %% [markdown] tags=["markdown-template:documentation-requirements"]
 # ## NEEDS REVIEW: Recorded adherence to documentation requirements
-# [{LOCALITY_NAME} Police Directive 581, Flock Cameras](https://public.powerdms.com/NOVI/documents/3182088) requires that Flock users record an offense type, a case number when available, and a brief reason when no such number is available.  While that policy is often followed, analysis of {LOCALITY_NAME}'s Flock logs did not show either a case number or a reason for {documentation_missing_case_and_reason_search_count:,} cases ({documentation_gap_pct:.1%}), in apparent violation of our policy.
+# We checked each search by {LOCALITY_NAME} PD for a case number or a reason. Analysis of {LOCALITY_NAME}'s Flock logs did not show either a case number or a reason for {documentation_missing_case_and_reason_search_count:,} searches ({documentation_gap_pct:.1%}).
+#
+# **TODO:** compare this with the documentation requirements in Saginaw Township Police's Flock policy (PP 50A) once it has been reviewed.
 
 # %%
 has_case = novi_documentation_detail.case_status.ne('Blank')
@@ -1112,19 +1088,11 @@ ax.set_title(
 )
 ax.set_aspect('equal')
 figman.render(fig, 'novi_directive_documentation',
-              alt_text=f'Recorded {LOCALITY_NAME} searches grouped by whether a case number or reason was present under Directive 581.')
+              alt_text=f'Recorded {LOCALITY_NAME} searches grouped by whether a case number or reason was present.')
 
 # %% [markdown] tags=["markdown-template:novi-safeguards-commentary", "commentary"]
-# **NEEDS REVIEW:** Written about Novi's policies; {LOCALITY_NAME}'s policies have not been reviewed.
-#
-# ## NEEDS REVIEW: {LOCALITY_NAME} Safeguards Commentary
-# {LOCALITY_NAME} has meaningful written safeguards, but those rules need a defined process for checking compliance. For example, the audit records show {documentation_missing_case_and_reason_search_count:,} searches ({documentation_gap_pct:.1%}) with neither a case field nor added reason text, in apparent violation of Directive 581's documentation requirement.
-#
-# The policies reviewed allow audits without establishing a recurring Flock search-audit program. Our policies should require them, identify who is responsible, define how searches are selected and assessed, and require correction of problems. Independent audits should also test whether the process works to protect residents' privacy, much as external financial audits help protect the residents' tax dollars.
-#
-# **NEEDS REVIEW:** Broader password, account-management, and security policies should be explicitly applied to Flock where appropriate. The City should confirm that Flock accounts are included in access reviews and departure procedures, and identify the authentication and data-protection requirements that apply to the platform and exported records. The agreement with Flock should also give {LOCALITY_NAME} clear rights to obtain security evidence and inspect compliance.
-#
-# **NEEDS REVIEW:** These safeguards should be subject to City Council oversight and public input. Law enforcement operates the system, while City Council must weigh its public-safety benefits against the privacy risks to residents and visitors. Mandatory reviews, clear contractual protections, and public reporting would make that oversight more effective.
+# ## {LOCALITY_NAME} Safeguards Commentary
+# **TODO:** The commentary on safeguards was Novi's, and rests on Novi's policies. Rewrite it for {LOCALITY_NAME} after reviewing Saginaw Township Police's Flock policy (PP 50A) and its agreement with Flock. The audit records show {documentation_missing_case_and_reason_search_count:,} searches ({documentation_gap_pct:.1%}) with neither a case field nor added reason text.
 
 # %%
 if INCLUDE_COMMENTARY:
@@ -1133,7 +1101,7 @@ if INCLUDE_COMMENTARY:
 # %% [markdown] tags=["data-methods-guide", "report_internal"]
 # ## 5. Policies, agreements, and recorded documentation
 #
-# We read [{LOCAL_POLICE_DEPARTMENT_NAME} {GUIDE_DIRECTIVE}]({GUIDE_DIRECTIVE_URL}) for its search documentation requirements. We found related policies by browsing and searching [the police department’s public policy directory]({GUIDE_POLICY_DIRECTORY}) and read them for safeguards relevant to Flock. We obtained {LOCALITY_NAME}’s agreement through FOIA request {GUIDE_CONTRACT_FOIA} and compared its incorporated terms with the provisions of {GUIDE_COMPARISON_CONTRACT}, obtained through a [county FOIA request]({GUIDE_COUNTY_FOIA_TRACKER}).
+# TODO: the department's Flock policy (PP 50A) and its agreement with Flock, both received in {GUIDE_CONTRACT_FOIA}, have not been reviewed yet; describe how they were read here.
 #
 # We checked each local search row from Section 1 for a case entry or an added explanation in the reason field. We classified each row according to whether the case field was nonblank and whether the reason contained nonblank text after the first spaced dash. Masked case values counted as present. The “documentation gap” percentage is the number of searches with neither a case entry nor additional reason text divided by all searches in that {LOCALITY_NAME} cohort. This measures what is visible in the export.
 
@@ -1224,8 +1192,7 @@ report_markdown(notebook_markdown_template('township-statements', globals(), not
 # - Discoverability enabled within **50 miles**, within **Michigan**, and **nationwide**.
 # - Automatic permissions listed as **Search, Alerts, Analytics**.
 #
-# **NEEDS REVIEW:** Directive 581 does not establish criteria or a recurring review process for external sharing. Directive 891 restricts dissemination of CJI, but does not establish a complete process for approving, reviewing, and terminating Flock partner-agency access or requiring equivalent safeguards from recipients.
-#
+# **TODO:** the auto-approval date and settings above are Novi's. Replace them with Saginaw's once the event log's share details are recovered, and add what Saginaw Township's policy says about approving partner agencies.
 
 # %% alt="Pie chart of recorded share-creation events by actor label, with counts and shares."
 AUTO_APPROVED_ACTOR = 'Auto-approved'
@@ -1326,7 +1293,7 @@ else:
 # ## NEEDS REVIEW: Saginaw Township-Approved Agencies with reports in public ALPR abuse databases
 
 # %% [markdown] tags=["markdown-template:misuse-sharing-summary"]
-# **NEEDS REVIEW:** As discussed above, the [Institute for Justice Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/) collects public reports of misuse or failures of Flock, such as officers using Flock to [spy on romantic partners](https://www.firstalert4.com/2026/08/03/brentwood-officer-accused-using-license-plate-reader-stalk-ex-wife/), [accessing Flock after their employment ended (as in {HOME_COUNTY})](https://www.cbsnews.com/detroit/news/oakland-county-sheriffs-office-investigate-flock-misuse/), or [wrongly detaining people based on Flock data](https://abc13.com/post/cypress-neighborhood-arrest-men-wrongfully-arrested-harris-county-sheriffs-office-investigation-deputies-wrong-suspects/13614720/).
+# **NEEDS REVIEW:** As discussed above, the [Institute for Justice Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/) collects public reports of misuse or failures of Flock, such as officers using Flock to [spy on romantic partners](https://www.firstalert4.com/2026/08/03/brentwood-officer-accused-using-license-plate-reader-stalk-ex-wife/), [accessing Flock after their employment ended (as in Oakland County)](https://www.cbsnews.com/detroit/news/oakland-county-sheriffs-office-investigate-flock-misuse/), or [wrongly detaining people based on Flock data](https://abc13.com/post/cypress-neighborhood-arrest-men-wrongfully-arrested-harris-county-sheriffs-office-investigation-deputies-wrong-suspects/13614720/).
 #
 # **NEEDS REVIEW:** Of the agencies {LOCALITY_NAME} has approved for sharing, {outward_agency_with_accepted_ij_incident_count:,} had at least one Flock misuse or failure report in this database. Those reports cover {ij_novi_access_incident_count:,} distinct incidents, and the matched agencies performed {ij_matched_agency_search_count:,} searches.
 #
@@ -1565,10 +1532,8 @@ report_markdown(notebook_markdown_template('287g-network-context', globals(), no
 # We applied that match to the outward-sharing snapshot for the agency count and to the outside searches in the study window for the search count. The immigration-related subset uses the reason rule in Section 3. The reported match uses the full downloaded roster, including agreements signed after the search window. It measures activity by agencies appearing on that roster. The signing dates support separate comparisons when timing matters.
 
 # %% [markdown] tags=["markdown-template:external-agency-commentary", "commentary"]
-# **NEEDS REVIEW:** Commentary was written for Novi's data; confirm it holds for {LOCALITY_NAME}.
-#
-# ## NEEDS REVIEW: External Agency Safeguards Commentary
-# Looking at the above data, it appears that {LOCALITY_NAME} is placing a very low value on the privacy of its residents and visitors, treating their license plate data as a low-value commodity, available to nearly any agency for the asking; the risks of these low standards are apparent from the {outward_agency_with_accepted_ij_incident_count:,} agencies who continue to have access to our data despite reports of Flock misuse.  {LOCALITY_NAME} has policies which offer some protections for its own use of Flock, but the policies reviewed do not establish a requirement that Flock partner agencies demonstrate equivalent safeguards as a condition of access, or undergo recurring review to retain that access.  The privacy of {LOCALITY_NAME} residents deserves serious protection, not an automatic approval of any agency who wants access for any purpose based only on their location.
+# ## External Agency Safeguards Commentary
+# **TODO:** The commentary on partner-agency safeguards was Novi's and assumed sharing was still open. Rewrite it around what the records show: sharing was removed on {SHARES_REMOVED_DATE_LABEL}.
 
 # %%
 if INCLUDE_COMMENTARY:
@@ -1588,25 +1553,21 @@ if INCLUDE_COMMENTARY:
 #
 # Separately, [Tan v. San Jose](https://clearinghouse-umich-production.s3.amazonaws.com/media/doc/170060.pdf) challenges San Jose's ALPR collection and retention as warrantless tracking.
 #
-# **NEEDS REVIEW:** [Flock's Terms and Conditions](https://drive.google.com/file/d/1Rbyeojdp0Wvi4F_Hpn6j1LUJXLwCj292/view) assign ownership of data and responsibility for approving access to Saginaw Township, and cap Flock’s aggregate liability at the total amount Saginaw Township paid Flock in the 12 months before the claim arose.
-#
-# > FLOCK’S CUMULATIVE, AGGREGATE LIABILITY IN CONNECTION WITH, OR ARISING IN ANY WAY OR IN ANY DEGREE FROM, THE AGREEMENT, FROM THE FLOCK SERVICES, OR OTHERWISE FROM THE ACTS OR OMISSIONS OF FLOCK WILL NOT EXCEED THE TOTAL AMOUNT PAID BY CUSTOMER TO FLOCK IN THE TWELVE (12) MONTHS BEFORE SUCH CLAIM AROSE.
-# >
-# > — Section 9, [Flock Terms and Conditions](https://drive.google.com/file/d/1Rbyeojdp0Wvi4F_Hpn6j1LUJXLwCj292/view), updated August 21, 2026.
+# **TODO:** Say what Flock's terms and Saginaw Township's agreement provide on data ownership, responsibility for approving access, and Flock's liability, once the agreement (request 228291) has been reviewed. This paragraph and the liability quotation were Novi's.
 #
 # **NEEDS REVIEW:** In short, this is an area of the law which is still unsettled, and there is a risk of expensive lawsuits for misuse of data collected by our Flock systems, regardless of whether it's misused by Saginaw Township or one of the hundreds of agents we share our data with.
 
 # %% [markdown] tags=["markdown-template:conclusion-and-asks", "commentary"]
-# **NEEDS REVIEW:** The asks were written for Novi's City Council; rewrite for {LOCALITY_NAME}.
+# **NEEDS REVIEW:** The asks were written for Novi's City Council; rewrite them for {LOCALITY_NAME}, and for sharing having ended.
 #
 # # NEEDS REVIEW: Conclusion and Asks (Commentary)
-# While Flock may offer some public safety advantages, its privacy risks are well documented (for more information see [Privacy Protections for Flock Cameras in {LOCALITY_NAME}](https://www.suspectclass.com/sgifford/takes/flock-novi/)), and having these cameras in our community requires controls to protect the privacy of our residents and visitors. These privacy protections should be created by the City Council, who play an oversight role in our city government, trading the risks and benefits of policy choices among all of the city's stakeholders.
+# While Flock may offer some public safety advantages, its privacy risks are well documented, and having these cameras in our community requires controls to protect the privacy of our residents and visitors. These privacy protections should be created by the City Council, who play an oversight role in our city government, trading the risks and benefits of policy choices among all of the city's stakeholders.
 #
-# **NEEDS REVIEW:** {LOCALITY_NAME}'s Flock directive and broader department policies are a starting point, but important oversight requirements remain unspecified. The City should require recurring internal and independent audits of Flock searches, define controls for custom hotlists and partner-agency sharing, and explicitly identify how its account-management and security policies apply to Flock. Its agreement with Flock should provide clear security reporting and inspection rights. These protections should be developed with public input and adopted by City Council in an ordinance.
+# **NEEDS REVIEW:** **TODO:** revise after reviewing Saginaw Township Police's Flock policy (PP 50A) and its agreement with Flock. The City should require recurring internal and independent audits of Flock searches, define controls for custom hotlists and partner-agency sharing, and explicitly identify how its account-management and security policies apply to Flock. Its agreement with Flock should provide clear security reporting and inspection rights. These protections should be developed with public input and adopted by City Council in an ordinance.
 #
 # **NEEDS REVIEW:** We should hold the same high bar for other agencies we share our data with.  Before approving a share request, we should ensure that agencies have policies offering protections for our data equivalent to or better than our own, review their external audits of compliance with their policies, and have a formal agreement that they accept liability for any unintended disclosure of {LOCALITY_NAME} data via their systems.
 #
-# **NEEDS REVIEW:** Based on the data above, I'm refining the asks I presented at the City Council's [September 14 meeting](https://www.cityofnovi.org/agendas-minutes/city-council/2026/sep-14-2026/) to these asks for the {LOCALITY_NAME} Police and City Council:
+# **NEEDS REVIEW:** Based on the data above, I suggest these asks for the {LOCALITY_NAME} Police and City Council:
 #
 # **NEEDS REVIEW:**
 #
@@ -1616,7 +1577,7 @@ if INCLUDE_COMMENTARY:
 #     * Include input from groups at particular risk from privacy breaches, such as domestic violence survivors and immigrants, when developing the ordinance. [Detroit’s Community Input Over Government Surveillance ordinance](https://detroitmi.gov/sites/detroitmi.localhost/files/2022-10/CIOGS%20Final.pdf) is a starting point.
 #     * Ensure {LOCALITY_NAME}’s Flock agreement reflects the ordinance.
 # 1. The {LOCAL_POLICE_DEPARTMENT_NAME} should suspend external sharing of Flock data until the ordinance is in place, especially for agencies with evidence of possible ALPR misuse or 287(g) ICE agreements.
-# 1. Investigate whether reported Flock misuse from other agencies involved {LOCALITY_NAME}’s data. Starting with the unauthorized searches reported by the {HOME_COUNTY} Sheriff’s Office, direct {LOCALITY_NAME} Police to ask Flock and the agencies involved to preserve relevant records and review each reported incident involving an agency that had access to {LOCALITY_NAME}’s license-plate reader data at the time. Report back publicly on whether {LOCALITY_NAME}’s records were accessed, exported, or shared, what the review found about any impact on residents and visitors, and what corrective action was taken.
+# 1. Investigate whether reported Flock misuse from other agencies involved {LOCALITY_NAME}’s data. Direct {LOCALITY_NAME} Police to ask Flock and the agencies involved to preserve relevant records and review each reported incident involving an agency that had access to {LOCALITY_NAME}’s license-plate reader data at the time. Report back publicly on whether {LOCALITY_NAME}’s records were accessed, exported, or shared, what the review found about any impact on residents and visitors, and what corrective action was taken.
 #
 
 # %%
@@ -1630,38 +1591,7 @@ if INCLUDE_COMMENTARY:
 # ## Frequently asked questions
 
 # %% [markdown]
-# **NEEDS REVIEW:** **Do other Saginaw Township policies provide safeguards beyond the Flock directive?** Yes. [Directive 581, Flock Cameras](https://public.powerdms.com/NOVI/documents/3182088) should be read alongside Saginaw Township PD's broader policies, available through the [public policy directory](https://public.powerdms.com/NOVI/tree).  Some additional related policies:
-#
-# **NEEDS REVIEW:**
-#
-# - **[Directive 856, Computer Passwords](https://public.powerdms.com/NOVI/documents/436162), §§III–IV:** Requires at least eight characters, upper- and lowercase letters, changes every 90 days, and password confidentiality. It does not establish a requirement for MFA on every Flock account.
-# - **[Directive 895, User Account–Access Validation](https://public.powerdms.com/NOVI/documents/436179), §II and §III.C–F:** Requires annual account reviews, assigns account-management responsibility, requires notification of changed access needs, and requires immediate removal or disablement of accounts following separation. Its scope concerns criminal-justice networks and systems containing Criminal Justice Information (CJI). Directive 856, §III also requires termination of network access upon separation or retirement.
-# - **[Directive 850, Computers](https://public.powerdms.com/NOVI/documents/436155), §IV.F:** Provides that computer-system audits may occur quarterly. This is discretionary and does not establish mandatory quarterly Flock search audits, sampling criteria, or review of search justifications.
-# - **[Directive 894, Physical Protection Policy](https://public.powerdms.com/NOVI/documents/436177), §V.E:** Adds provisions for patching, malware protection, event logging, account controls, firewalls, network segmentation, encryption, and advanced authentication.
-# - **[Directive 891, Media Protection Policy](https://public.powerdms.com/NOVI/documents/436172), §IV.C–E:** Addresses recipient eligibility and restrictions on dissemination, transfer, and access to CJI. It does not establish a complete process for approving, periodically reviewing, requiring equivalent safeguards from, or terminating Flock partner-agency sharing.
-#
-# The related IT policies reviewed did not establish approval, documented justification, expiration, or periodic review requirements for locally created Flock hotlists. Confirming Flock's account inventory, MFA settings, access-review records, departure procedures, and completed search audits would help establish which safeguards are applied in practice.
-#
-# **NEEDS REVIEW:** **What does a network-audit entry mean?** It records a search involving Saginaw Township’s shared Flock system. Searching the shared network is surveillance whether or not the log records a returned result. The supplied logs do not show results or identify the specific person targeted.
-#
-# **NEEDS REVIEW:** **Why do the Saginaw Township and outside counts use different audit files?** The organization audit records searches by Saginaw Township users; the network audit records searches by other agencies involving Saginaw Township’s shared system. The counts use the same dates but describe different audit populations.
-#
-# **Why does the August 287(g) search count use the full downloaded agency list?** The downloaded ICE file is dated October 20, 2026. We matched August agency labels against the full file and counted all matches, without filtering by the signing date shown for an entry. This reports searches by agencies on the later list; it does not establish that an agreement was active on each search date.
-#
-# **Does a match to the ICE agency list mean ICE searched or received data?** No. It means an agency label matched an entry using conservative, state-aware name matching. The audit does not indicate whether the agency received information.
-#
-# **NEEDS REVIEW:** **Does an IJ match mean an agency misused Saginaw Township’s system?** No. It means an accepted agency match to a reported ALPR incident also appears in Saginaw Township’s later outward-sharing snapshot. The incident is not linked to a search of Saginaw Township’s shared system, and some reports postdate the search window.
-#
-# **NEEDS REVIEW:** **How does the exported `Reason` field likely map to Flock’s fields?** Flock’s [product description](https://www.flocksafety.com/blog/offense-type-dropdown-a-simpler-more-accurate-audit) presents Offense Type as a standardized required category and Search Reason as separate added detail. Saginaw Township values such as `Larceny/Theft Offenses - Parents Vehicle (possibly used for LFA)` suggest the category precedes the first ` - ` and free text follows it. This is an inference, not a confirmed export schema.
-#
-# **NEEDS REVIEW:** **What automatic approval rule did Saginaw Township’s Flock settings record?** The July 22 event records these automatic-approval settings verbatim:
-#
-# > Automatically Approve Requests By Radius: Enabled within 500 miles
-# > Automatically Approve Requests Within My State: Enabled
-#
-# The event records the setting values; it does not show a complete request-by-request approval history.
-#
-# **Can the event log tell us how many sharing requests were denied?** No. The supplied exports do not provide a complete request or denial history, so no denial rate can be calculated.
+# **TODO:** The questions here were Novi's: its policies, its July 22 auto-approval rule, the format of its search reasons and its denial history. Rewrite them for Saginaw Township from PP 50A, the Flock agreement and the recovered event log.
 
 # %% [markdown]
 # ## NEEDS REVIEW: Agencies classified as Saginaw County
@@ -1900,7 +1830,7 @@ report_markdown(notebook_markdown_template('scope-and-sources', globals(), noteb
 #
 # ### FOIA, policy, and contract documents
 #
-# The report links the FOIA responses and the policies, agreements, and articles used to support its analysis. FOIA responses identify which records {LOCALITY_NAME} supplied. The policy and contract documents provide the written provisions compared in Section 5. We use the event records and audit data for claims about activity visible in the supplied exports. [{LOCALITY_NAME} FOIA tracker]({GUIDE_LOCAL_FOIA_TRACKER}) · [{HOME_COUNTY} FOIA tracker entry]({GUIDE_COUNTY_FOIA_TRACKER})
+# The report links the FOIA responses and the policies, agreements, and articles used to support its analysis. FOIA responses identify which records {LOCALITY_NAME} supplied. We use the event records and audit data for claims about activity visible in the supplied exports.
 #
 # ## Appendix B. Institute for Justice source corrections
 #
@@ -2805,7 +2735,7 @@ if SHARING_DETAILS_AVAILABLE and IJ_REVIEW_AVAILABLE:
     IJ_PRESERVE_PARAGRAPH = (
         f'**NEEDS REVIEW:** For the {outward_agency_with_accepted_ij_incident_count:,} which have at least one report of Flock misuse or failure to see if '
         f'{LOCALITY_NAME} data was involved, {LOCALITY_NAME} Police should ask Flock and the agencies involved to preserve relevant records and review each '
-        f'documented misuse case where the agency had access to {LOCALITY_NAME}’s license-plate reader data, starting with {HOME_COUNTY}, to determine if '
+        f'documented misuse case where the agency had access to {LOCALITY_NAME}’s license-plate reader data to determine if '
         f'{LOCALITY_NAME} residents or visitors were impacted.')
 else:
     # TODO(saginaw): how many agencies had access, and how many of them are in the IJ database or have 287(g) agreements, needs the
