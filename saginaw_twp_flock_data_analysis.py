@@ -17,7 +17,7 @@
 # # NEEDS REVIEW: Who Is Using Saginaw Township's Flock Data?
 #
 # # NEEDS REVIEW: Introduction
-# To better understand who is using Saginaw Township's Flock system and why, and what safeguards are in place, I made several FOIA requests for Saginaw Township's Flock usage, search, and audit records.  This report presents an analysis of that data, along with my own interpretation and commentary, for August 1–31, 2026.  It also incorporates an [ICE list of agencies with 287(g) agreements](https://www.ice.gov/file-download/download/public/209716), the Institute for Justice’s [Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/), and [Saginaw Township Police Directive 581](https://public.powerdms.com/NOVI/documents/3182088).
+# To better understand who is using Saginaw Township's Flock system and why, and what safeguards are in place, I made several FOIA requests for Saginaw Township's Flock usage, search, and audit records.  This report presents an analysis of that data, along with my own interpretation and commentary, for the study period given under Scope and sources.  It also incorporates an [ICE list of agencies with 287(g) agreements](https://www.ice.gov/file-download/download/public/209716), the Institute for Justice’s [Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/), and [Saginaw Township Police Directive 581](https://public.powerdms.com/NOVI/documents/3182088).
 #
 #
 # **NEEDS REVIEW:** According to the Flock user agreement, Saginaw Township owns the data collected by our Flock cameras, so requests to access this data must be allowed by Saginaw Township, and these requests and any searches are logged by Flock.  In this document we look at which agencies are allowed to search the Saginaw Township-owned Flock data, the searches they do, and the self-reported reasons for those searches.  The data we have does not tell us how many results were returned for these searches, but in analyzing the privacy implications and safeguards, the ability to search is what matters, not whether that search returns results.  Nonetheless, if Saginaw Township PD or Flock provides more detailed data, we will happily incorporate it.
@@ -74,15 +74,13 @@ LOCALITY_DIR = 'saginaw-twp'
 # Novi folder until they move.
 IJ_DATA_DIR = 'novi'
 STUDY_START = '2026-08-01'
-# TODO(saginaw): the Introduction and 'Scope and sources' Markdown cells are untagged, so they cannot use STUDY_PERIOD_LABEL and
-# carry the dates as literal text. Templating them means adding tags to flock/report_contract.py, which Novi shares.
 STUDY_END = '2026-09-01'  # Exclusive; includes August 1 through 31 in Detroit.
 SUPPLEMENTAL_START = '2026-09-01'
 SUPPLEMENTAL_END = '2026-10-01'  # Exclusive; includes September 1 through 30.
-# The supplemental Network Audit export as the locality received it, which may reach beyond the supplemental period.
-# TODO(saginaw): these are Novi's export dates; confirm them against Saginaw's September file.
-SUPPLEMENTAL_EXPORT_START = '2026-08-31'
-SUPPLEMENTAL_EXPORT_END = '2026-09-30'  # Exclusive
+# Saginaw's exports are whole calendar months that do not overlap, so the September export is the supplemental period
+# exactly (Novi's reached back a day into August).
+SUPPLEMENTAL_EXPORT_START = SUPPLEMENTAL_START
+SUPPLEMENTAL_EXPORT_END = SUPPLEMENTAL_END
 STUDY_TIMEZONE = DEFAULT_TIMEZONE
 LOCAL_AGENCY_LABEL = 'Saginaw Township MI PD'
 LOCALITY_NAME = 'Saginaw Township'
@@ -97,7 +95,6 @@ GUIDE_EVENT_FOIA = 'N000518-092926'
 GUIDE_CONTRACT_FOIA = 'N000433-082326'
 GUIDE_LOCAL_FOIA_TRACKER = 'https://docs.google.com/document/d/13OIKJsUKPPOreV17hzUSDyuOBFsEEm8vGT1KRYQHR_s/edit?usp=sharing'
 GUIDE_COUNTY_FOIA_TRACKER = 'https://docs.google.com/document/d/1dLzdO3O7ZzLCDfo6RlOh30K0bG898YKLMy9cWsW36Eg/edit?tab=t.0#heading=h.f07nrhgufu0k'
-GUIDE_SUPPLEMENTAL_EXPORT_WINDOW = 'August 31–September 29, 2026'
 GUIDE_ICE_CAPTURE = 'October 20, 2026'
 GUIDE_IJ_CAPTURE = 'October 27, 2026'
 GUIDE_DIRECTIVE = 'Directive 581'
@@ -171,12 +168,11 @@ STUDY_PERIOD_LABEL = (
     if (_study_start_date.year, _study_start_date.month) == (_study_end_date.year, _study_end_date.month)
     else f'{_study_start_date:%B} {_study_start_date.day}-{_study_end_date:%B} {_study_end_date.day}, {_study_end_date.year}'
 )
-_supplemental_start_date = date.fromisoformat(SUPPLEMENTAL_START)
-_supplemental_end_date = date.fromisoformat(SUPPLEMENTAL_END) - timedelta(days=1)
-SUPPLEMENTAL_PERIOD_LABEL = f'{_supplemental_start_date:%B} {_supplemental_start_date.day}-{_supplemental_end_date.day}'
 # The same periods as table labels, with en dashes.
 STUDY_PERIOD_RANGE = STUDY_PERIOD_LABEL.replace('-', '–')
 SUPPLEMENTAL_PERIOD_RANGE = SUPPLEMENTAL_PERIOD_LABEL.replace('-', '–')
+STUDY_YEAR = _study_end_date.year
+GUIDE_SUPPLEMENTAL_EXPORT_WINDOW = f'{SUPPLEMENTAL_PERIOD_RANGE}, {_supplemental_end_date.year}'
 # The whole calendar month of the study period.
 STUDY_MONTH_START = _study_start_date.replace(day=1).isoformat()
 STUDY_MONTH_END = (_study_start_date.replace(day=28) + timedelta(days=4)).replace(day=1).isoformat()  # Exclusive
@@ -328,7 +324,7 @@ report_display = ReportDisplay()
 #
 # #### Flock Network Audit Log
 #
-# These exports come from the {LOCALITY_NAME} FOIA records. We combined the {GUIDE_NETWORK_PARTS} exports to count outside-agency searches during the same study window as local searches. We kept the {GUIDE_SUPPLEMENTAL_EXPORT_WINDOW} export separate because the exports overlap. We used it to check for shared search IDs and to calculate separate September figures, including comparisons with the ICE list. We removed personally identifiable information from the copies used for analysis.
+# These exports come from the {LOCALITY_NAME} FOIA records. We combined the {GUIDE_NETWORK_PARTS} exports to count outside-agency searches during the same study window as local searches. We kept the {GUIDE_SUPPLEMENTAL_EXPORT_WINDOW} export separate from the study period. We used it to calculate separate September figures, including comparisons with the ICE list. We removed personally identifiable information from the copies used for analysis.
 #
 # Each row records a search involving {LOCALITY_NAME}’s shared network. The export provides no search results.
 #
@@ -429,11 +425,11 @@ EXPORTS_DIR.mkdir(parents=True, exist_ok=True)
 #
 # **NEEDS REVIEW:** Protections for {LOCALITY_NAME}'s use of Flock data need stronger oversight. [{LOCALITY_NAME} Police Directive 581, Flock Cameras](https://public.powerdms.com/NOVI/documents/3182088) and broader department policies establish meaningful safeguards, but the policies reviewed do not establish a mandatory recurring Flock search-audit program.  {LOCALITY_NAME}'s policy requires that all searches have either a case number or an explanation, but audit records show that policy was not followed consistently, with {documentation_gap_pct:.1%} of records missing both fields.
 #
-# **NEEDS REVIEW:** Protections for sharing {LOCALITY_NAME}'s Flock data with other agencies appear to be even more inadequate.  We share {LOCALITY_NAME}'s data with {outward_sharing_agency_count:,} other agencies, with {auto_approved_share_creation_pct:.1%} approved automatically, possibly under the automatic approval rule for any agency within Michigan and/or within 500 miles. Of those agencies, {outward_agency_with_accepted_ij_incident_count:,} have at least one report of Flock misuse or failure in the Institute for Justice (IJ) [Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/), and {outward_agency_with_ice_287g_match_count:,} have 287(g) immigration enforcement agreements with ICE, whose illegal detention of legal immigrants and citizens has been widely reported.  In addition to putting the privacy of our residents and visitors at risk, our lack of care with Flock data may create legal risk for the City.
+# **NEEDS REVIEW:** {LOCALITY_NAME}'s Flock data was open to other agencies, and then it was not. The event log records {SHARES_CREATED_COUNT:,} network shares created ({SHARES_CREATED_DATE_LABEL}) and {SHARES_REMOVED_COUNT:,} removed ({SHARES_REMOVED_DATE_LABEL}). During {STUDY_PERIOD_LABEL}, {OUTSIDE_SEARCHING_AGENCY_COUNT:,} other agencies searched {LOCALITY_NAME}'s data; the last of their searches was on {LAST_OUTSIDE_SEARCH_LABEL}, and none follow. The list of shared networks printed {GUIDE_SHARING_DATE} shows no agencies with outward access. The records do not say why sharing ended; the Township's own public statements are summarized below, and we take them at face value but not as the whole story. {SHARING_CHECKS_SENTENCE}
 #
 # **NEEDS REVIEW:** {LOCALITY_NAME} City Council should establish rules governing the collection and sharing of license plate data, and an audit poilcy to ensure they are followed.  Until this is done, we should suspend sharing license plate data with any external agencies, especially the ones with a record of misuse.
 #
-# **NEEDS REVIEW:** For the {outward_agency_with_accepted_ij_incident_count:,} which have at least one report of Flock misuse or failure to see if {LOCALITY_NAME} data was involved, {LOCALITY_NAME} Police should ask Flock and the agencies involved to preserve relevant records and review each documented misuse case where the agency had access to {LOCALITY_NAME}’s license-plate reader data, starting with {HOME_COUNTY}, to determine if {LOCALITY_NAME} residents or visitors were impacted.
+# {IJ_PRESERVE_PARAGRAPH}
 
 # %%
 # The executive summary is resolved in finalization, after its section metrics exist.
@@ -570,6 +566,29 @@ outside_agency_search_count = int(outside_agencies.rows.sum())
 study_period_label = STUDY_PERIOD_LABEL
 combined_recorded_search_count = outside_agency_search_count + novi_search_count
 outside_agency_search_share_pct = outside_agency_search_count / combined_recorded_search_count
+org_export_search_count = int(query('SELECT count(*) AS n FROM novi_searches', audit_db_con).n.iloc[0])
+
+# %% tags=["report_internal"]
+# How the sharing story reads in the records: network shares created, when they were removed, and who searched until then.
+sharing_events = query('''SELECT event_type, count(*) AS events, min(event_at_local) AS first_at, max(event_at_local) AS last_at
+      FROM events WHERE entity_type='networkShare' GROUP BY 1''', audit_db_con).set_index('event_type')
+
+
+def _day_label(first, last):
+    first, last = pd.Timestamp(first), pd.Timestamp(last)
+    if first.date() == last.date():
+        return f'{first:%B} {first.day}'
+    return f'{first:%B} {first.day}–{last.day}' if first.month == last.month else f'{first:%B} {first.day}–{last:%B} {last.day}'
+
+
+SHARES_CREATED_COUNT = int(sharing_events.events.get('create', 0))
+SHARES_REMOVED_COUNT = int(sharing_events.events.get('delete', 0))
+if not (SHARES_CREATED_COUNT and SHARES_REMOVED_COUNT):
+    raise ValueError(f'Expected networkShare create and delete events, found {list(sharing_events.index)}')
+SHARES_CREATED_DATE_LABEL = _day_label(sharing_events.first_at['create'], sharing_events.last_at['create'])
+SHARES_REMOVED_DATE_LABEL = _day_label(sharing_events.first_at['delete'], sharing_events.last_at['delete'])
+OUTSIDE_SEARCHING_AGENCY_COUNT = len(outside_agencies)
+LAST_OUTSIDE_SEARCH_LABEL = _day_label(last_outside_search_date, last_outside_search_date)
 
 # %% [markdown] tags=["data-methods-guide", "data-methods-source", "report_internal"]
 # #### Agency geography lookup
@@ -1175,6 +1194,20 @@ else:
     todo_values('outward_agencies_added_during_event_log_period_count', text=('share_event_log_period_label',))
     todo_note("the event log lost the share details (network, recipient, permissions) and the snapshot lists no outward agencies, since sharing ended 2026-08-17; needs Saginaw's original event-log CSV", 'sharing-access-overview')
 
+# %% [markdown] tags=["markdown-template:township-statements"]
+# ## What the Township has said
+#
+# **NEEDS REVIEW:** New text, not carried over from Novi. These are the Township's own public statements, as reported by the news media. We take them at face value but not as the whole story, and set them beside what the records show.
+#
+# - On May 29, 2026, [WNEM reported](https://www.wnem.com/2026/05/29/saginaw-township-approves-flock-camera-system/) that the Township's board of trustees had approved 34 Flock cameras. It quoted Police Chief Scott Malace: "We're not going to share data with anybody that doesn't have a criminal case, that they're looking for information," and "We're going to have quarterly audits." The article does not say which agencies could search. The audit records show {OUTSIDE_SEARCHING_AGENCY_COUNT:,} other agencies performing {outside_agency_search_count:,} searches of {LOCALITY_NAME}'s data during {STUDY_PERIOD_LABEL}; we have not assessed whether each had a criminal case.
+# - On August 24, 2026, [WNEM reported](https://www.wnem.com/2026/08/24/new-portal-shows-how-saginaw-twp-police-use-flock-safety-cameras/) that the department had launched a [public Flock transparency portal](https://transparency.flocksafety.com/saginaw-township-mi-pd) showing when searches were conducted, the type of offense they were tied to, and how many cameras were searched. The article does not mention sharing with other agencies. In the event log, the network shares were removed on {SHARES_REMOVED_DATE_LABEL}.
+# - On August 14, 2026, [WILX reported](https://www.wilx.com/2026/08/14/flock-safety-overhauls-privacy-policy-license-plate-reader-cameras-used-by-michigan-law-enforcement/) that Flock was adding "offense filtering", which lets cities choose which types of offenses permit other agencies to access their cameras. This is Flock's announcement, not the Township's. Its timing is close to the removals in the event log, but nothing we have shows a connection.
+#
+# We found no public statement, press release or meeting minutes from the Township saying that it ended or changed its sharing; township board minutes were not searched directly.
+
+# %%
+report_markdown(notebook_markdown_template('township-statements', globals(), notebook_path=NOTEBOOK_PATH), 'township-statements')
+
 # %% [markdown]
 # ## How are agencies approved?
 
@@ -1398,7 +1431,7 @@ else:
 # %% [markdown] tags=["markdown-template:287g-network-context"]
 # An ICE 287(g) agreement is an agreement that a state or local law enforcement agency will assist ICE with immigration enforcement.  There have been multiple reported incidents of agencies sharing Flock data with ICE with or without a 287(g) agreement (e.g. [this article from Minnesota](https://www.startribune.com/police-search-immigration-twin-cities-flock-license-plate-cameras-ice-dhs-metro-surge/601807825)), and of ICE engaging in illegal detentions (e.g. [Reuters reports at least 4,400 incidents of ICE jailing people illegally](https://kelo.com/2026/02/14/courts-have-ruled-4400-times-that-ice-jailed-people-illegally-it-hasnt-stopped/) and [Politico reported that courts have ruled challenged ICE detentions were illegal 90% of the time](https://www.politico.com/news/2026/05/13/10k-rulings-ice-mandatory-detention-trump-analysis-00914195).
 #
-# **NEEDS REVIEW:** Cross-referencing an [ICE list of agencies with 287(g) agreements](https://www.ice.gov/file-download/download/public/209716) with {LOCALITY_NAME}'s sharing data shows that **{LOCALITY_NAME} has approved {outward_agency_with_ice_287g_match_count:,} agencies with ICE 287(g) agreements to access our Flock camera data**.  These agencies used their access to perform {ice_287g_matched_outside_search_count:,} searches of {LOCALITY_NAME}'s Flock data during {STUDY_PERIOD_LABEL}, {ice_287g_matched_outside_immigration_search_count:,} of which were tagged as immigration-related.
+# **NEEDS REVIEW:** Cross-referencing an [ICE list of agencies with 287(g) agreements](https://www.ice.gov/file-download/download/public/209716) with the agencies that searched {LOCALITY_NAME}'s Flock data shows that **agencies with ICE 287(g) agreements performed {ice_287g_matched_outside_search_count:,} searches of {LOCALITY_NAME}'s Flock data** during {STUDY_PERIOD_LABEL}, {ice_287g_matched_outside_immigration_search_count:,} of which were tagged as immigration-related.  {ICE_287G_ACCESS_SENTENCE}
 
 # %%
 # Match exact Flock labels once; one crosswalk row per source label.
@@ -1510,8 +1543,12 @@ if SHARING_DETAILS_AVAILABLE:
     outward_agency_with_ice_287g_match_share_pct = (
         outward_agency_with_ice_287g_match_count / outward_sharing_agency_count
     )
+    ICE_287G_ACCESS_SENTENCE = (f'{LOCALITY_NAME} approved {outward_agency_with_ice_287g_match_count:,} agencies with ICE 287(g) '
+                                'agreements to access our Flock camera data.')
 else:
     todo_values('outward_agency_with_ice_287g_match_count', 'outward_agency_with_ice_287g_match_share_pct')
+    ICE_287G_ACCESS_SENTENCE = ('**TODO:** how many agencies with 287(g) agreements were approved to search needs the share recipients '
+                                'from the original event-log CSV.')
 ice_287g_matched_outside_search_count = int(ice_287g_searches.roster_matched_rows)
 ice_287g_matched_outside_immigration_search_count = int(ice_287g_searches.roster_matched_immigration_rows)
 report_markdown(notebook_markdown_template('287g-network-context', globals(), notebook_path=NOTEBOOK_PATH), '287g-network-context')
@@ -1773,15 +1810,16 @@ else:
 # %% [markdown]
 # ## Scope and sources
 
-# %% [markdown]
-# **NEEDS REVIEW:** - Primary comparison: August 1–31, 2026, America/Detroit. Saginaw Township’s count comes from the organization audit; the outside count comes from the August network audit.
-# - The organization export contains 834 Saginaw Township searches; 832 are dated within the matched window. Two August 28 searches fall outside that comparison.
-# - No organization-audit records dated August 29–30 appear in the local exports. This could mean no searches occurred or that coverage is missing; the export alone does not resolve which. These dates are outside the August 1–27 reporting window.
-# - The Aug 31–Sep 29 Network Audit Log is distinct from the Organization Audit Log. Its CSV headers and sample rows for other agencies support that classification.
-# - The August and September network exports overlap on August 31 and are not concatenated. The report uses September records only for separately labeled settings and event evidence.
-# - For the Michigan breakdown, agencies on a reviewed list are identified as Saginaw County. We assume the list includes every Saginaw County agency; unlisted Michigan agencies are counted outside the county.
-# - The October 5 sharing snapshot and August search audit are separate populations. The ICE file was downloaded October 20; August search counts use all agency-name matches to that file, without a signing-date filter.
-#
+# %% [markdown] tags=["markdown-template:scope-and-sources"]
+# **NEEDS REVIEW:** - Primary comparison: {STUDY_PERIOD_RANGE}, {STUDY_YEAR}, {STUDY_TIMEZONE}. {LOCALITY_NAME}'s count comes from the organization audit; the outside count comes from the network audit for the same days.
+# - The organization export contains {org_export_search_count:,} {LOCALITY_NAME} searches; {novi_search_count:,} are dated within the study period.
+# - The {GUIDE_SUPPLEMENTAL_EXPORT_WINDOW} Network Audit Log is kept separate from the study period. The report uses it only for separately labeled figures.
+# - For the Michigan breakdown, agencies on a reviewed list are identified as {HOME_COUNTY}. We assume the list includes every {HOME_COUNTY} agency; unlisted Michigan agencies are counted outside the county.
+# - The shared-networks list was printed {GUIDE_SHARING_DATE}, after outward sharing had ended, and the event log and the search audit cover earlier dates, so they are separate populations. The ICE file was downloaded {GUIDE_ICE_CAPTURE}; search counts use all agency-name matches to that file, without a signing-date filter.
+
+# %%
+report_markdown(notebook_markdown_template('scope-and-sources', globals(), notebook_path=NOTEBOOK_PATH), 'scope-and-sources')
+
 
 # %% [markdown] tags=["data-methods-guide", "report_internal"]
 # ## Appendix A. Data sources and schemas
@@ -2747,6 +2785,24 @@ logger.info('Analysis outputs written to %s', output_dir)
 from flock.report_export import data_methods_markdown, preview_deferred_markdown
 
 import nbformat
+
+if SHARING_DETAILS_AVAILABLE and IJ_REVIEW_AVAILABLE:
+    SHARING_CHECKS_SENTENCE = (
+        f'Of the agencies that had access, {outward_agency_with_accepted_ij_incident_count:,} have at least one report of Flock misuse or failure in the '
+        'Institute for Justice (IJ) [Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/), and '
+        f'{outward_agency_with_ice_287g_match_count:,} have 287(g) immigration enforcement agreements with ICE, whose illegal detention of legal '
+        'immigrants and citizens has been widely reported.')
+    IJ_PRESERVE_PARAGRAPH = (
+        f'**NEEDS REVIEW:** For the {outward_agency_with_accepted_ij_incident_count:,} which have at least one report of Flock misuse or failure to see if '
+        f'{LOCALITY_NAME} data was involved, {LOCALITY_NAME} Police should ask Flock and the agencies involved to preserve relevant records and review each '
+        f'documented misuse case where the agency had access to {LOCALITY_NAME}’s license-plate reader data, starting with {HOME_COUNTY}, to determine if '
+        f'{LOCALITY_NAME} residents or visitors were impacted.')
+else:
+    # TODO(saginaw): how many agencies had access, and how many of them are in the IJ database or have 287(g) agreements, needs the
+    # share recipients, which the PDF event log lost; Saginaw's original event-log CSV would supply them.
+    SHARING_CHECKS_SENTENCE = ('**TODO:** which of the agencies that had access appear in the IJ database or have 287(g) agreements '
+                               'cannot be told until the share recipients are recovered from the original event-log CSV.')
+    IJ_PRESERVE_PARAGRAPH = ''
 
 executive_summary_text = (
     notebook_markdown_template('executive-summary', globals(), notebook_path=NOTEBOOK_PATH)
