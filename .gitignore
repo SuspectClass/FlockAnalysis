@@ -3,6 +3,7 @@ __pycache__/
 *.py[cod]
 .ipynb_checkpoints/
 novi_flock_data_analysis.ipynb
+saginaw_twp_flock_data_analysis.ipynb
 .pytest_cache/
 .mypy_cache/
 .env

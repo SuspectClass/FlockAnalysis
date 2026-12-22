@@ -37,7 +37,9 @@ INCLUDE_COMMENTARY = True
 # What the guide tells readers to reproduce (a Drive id or a URL); empty leaves the section out.
 REPRODUCE_PUBLICATION = ''
 INPUT_DIR = '../data'
-OUTPUT_DIR = '../exports/novi-analysis'
+OUTPUT_DIR = '../exports/saginaw-twp-analysis'
+# The folder under INPUT_DIR holding this locality's FOIA exports; their files are found by role (flock/sources.py).
+LOCALITY_DIR = 'saginaw-twp'
 TEMPLATE_NOTEBOOK_PATH = ''
 
 # %% tags=["report_internal"]
@@ -47,10 +49,9 @@ TEMPLATE_NOTEBOOK_PATH = ''
 
 # %% tags=["report_internal"]
 from flock.config import (
-    BASE_DIR, CODE_DIR, PROJECT_ROOT, DATASET_FILES as DEFAULT_DATASET_FILES,
-    NOVI as DEFAULT_NOVI, NOVI_NETWORK_NAME as DEFAULT_NOVI_NETWORK_NAME,
-    TIMEZONE as DEFAULT_TIMEZONE, SUPPLEMENTAL_AGENCY_DATA, SHARING_SNAPSHOT_DATE,
+    BASE_DIR, CODE_DIR, PROJECT_ROOT, TIMEZONE as DEFAULT_TIMEZONE, SUPPLEMENTAL_AGENCY_DATA,
 )
+from flock.sources import discover
 from flock.agreements import ALIASES_FILE as ROSTER_ALIASES_FILE, ROSTER as DEFAULT_ROSTER, SOURCES_FILE as ROSTER_SOURCES_FILE
 from flock.input_files import InputFiles
 
@@ -58,16 +59,17 @@ from flock.input_files import InputFiles
 from datetime import date, timedelta
 
 STUDY_START = '2026-08-01'
-STUDY_END = '2026-08-28'  # Exclusive; includes August 1 through 27 in Detroit.
+STUDY_END = '2026-09-01'  # Exclusive; includes August 1 through 31 in Detroit.
 SUPPLEMENTAL_START = '2026-09-01'
-SUPPLEMENTAL_END = '2026-09-28'  # Exclusive; includes September 1 through 27.
+SUPPLEMENTAL_END = '2026-10-01'  # Exclusive; includes September 1 through 30.
 STUDY_TIMEZONE = DEFAULT_TIMEZONE
-LOCAL_AGENCY_LABEL = DEFAULT_NOVI
-LOCALITY_NAME = 'Novi'
-LOCAL_FLOCK_NETWORK_NAME = DEFAULT_NOVI_NETWORK_NAME
+LOCAL_AGENCY_LABEL = 'Saginaw Township MI PD'
+LOCALITY_NAME = 'Saginaw Township'
+LOCAL_FLOCK_NETWORK_NAME = 'Saginaw Township MI PD'  # TODO confirm: the network name is in the event details, which the PDFs clipped
+SHARING_SNAPSHOT_DATE = '2026-12-18'  # TODO confirm: this is only the date the shared-networks PDF was printed
 HOME_STATE = 'Michigan'
-HOME_COUNTY = 'Oakland County'
-LOCAL_POLICE_DEPARTMENT_NAME = 'Novi Police Department'
+HOME_COUNTY = 'Saginaw County'
+LOCAL_POLICE_DEPARTMENT_NAME = 'Saginaw Township Police Department'
 GUIDE_AUDIT_FOIA = 'N000516-092926'
 GUIDE_SHARING_FOIA = 'N000517-092926'
 GUIDE_EVENT_FOIA = 'N000518-092926'
@@ -87,7 +89,7 @@ GUIDE_SETTINGS_EVENT_DATE = 'July 22, 2026'
 GUIDE_SHARING_DATE = date.fromisoformat(SHARING_SNAPSHOT_DATE).strftime('%B %-d, %Y')
 # Automated runs supply the materialized source; interactive runs use the saved notebook.
 from pathlib import Path
-NOTEBOOK_PATH = Path(TEMPLATE_NOTEBOOK_PATH) if TEMPLATE_NOTEBOOK_PATH else CODE_DIR / 'novi_flock_data_analysis.ipynb'
+NOTEBOOK_PATH = Path(TEMPLATE_NOTEBOOK_PATH) if TEMPLATE_NOTEBOOK_PATH else CODE_DIR / 'saginaw_twp_flock_data_analysis.ipynb'
 
 from flock.report_export import InteractiveReport, write_markdown_docx
 from flock.html_flyer import write_html_flyer
@@ -133,10 +135,12 @@ DEFAULT_DATA_DIR = BASE_DIR / 'data'
 # run's manifest. Files used by the whole report are asked for here; the rest where a section first uses them.
 inputs = InputFiles(INPUT_ROOT, OUTPUT_ROOT if TEMPLATE_NOTEBOOK_PATH else None)
 AUDIT_SOURCES = {
-    name: inputs.file(path.relative_to(DEFAULT_DATA_DIR).as_posix())
-    for name, path in DEFAULT_DATASET_FILES.items()
+    name: inputs.file(path.relative_to(INPUT_ROOT).as_posix())
+    for name, path in discover(
+        INPUT_ROOT / LOCALITY_DIR, study=(STUDY_START, STUDY_END), supplemental=(SUPPLEMENTAL_START, SUPPLEMENTAL_END)
+    ).items()
 }
-FOIA_RECORD_FILES = tuple(inputs.files('novi/foia/N*.md'))
+FOIA_RECORD_FILES = ()  # TODO: Saginaw's FOIA response arrived as PDFs, not the Markdown records Novi's did
 
 _study_start_date = date.fromisoformat(STUDY_START)
 _study_end_date = date.fromisoformat(STUDY_END) - timedelta(days=1)
@@ -193,7 +197,7 @@ from flock.ij_matches import load_ij_matches
 from flock.misuse import load_misuse
 
 logging.basicConfig(level=logging.INFO, format='%(levelname)s: %(message)s')
-logger = logging.getLogger('novi_analysis')
+logger = logging.getLogger('saginaw_twp_analysis')
 logger.setLevel(logging.WARNING)
 pd.set_option('display.max_columns', 20)
 pd.set_option('display.max_colwidth', 120)
@@ -204,6 +208,34 @@ figman = FigureManager(EXPORTS_DIR)
 # %%
 
 report_display = ReportDisplay()
+
+# %% [markdown] tags=["report_internal"]
+# ## Preparing the Saginaw Township input files
+#
+# Saginaw Township's FOIA response came as PDFs printed from Flock's CSV exports (only the August Network
+# Audit Log is a real CSV). The notebook reads redacted CSVs from `../data/saginaw-twp/`, so the PDFs are
+# converted and redacted first. Run these from `code/`:
+#
+# 1. **Rebuild the CSVs from the PDFs**, into the unredacted folder (the tool never overwrites):
+#    ```
+#    poetry install --with pdf
+#    poetry run poe pdflock saginaw-twp "../unredacted-data/saginaw-twp/<folder with the PDFs>" ../unredacted-data/saginaw-twp
+#    ```
+#    Copy the August Network Audit CSV that came with the response into `../unredacted-data/saginaw-twp/` too.
+# 2. **Read the report it prints, and the `.pdflock.json` file beside each CSV.** Any `PROBLEM` line means the
+#    extraction is wrong; do not go on. "Clipped fields" are information the print cut off and the PDF does not
+#    contain (Time Frame's second line, the rest of the event log's Entity Details). The sidecar names each
+#    source PDF and its hash.
+# 3. **Redact into a fresh folder, then copy the result into `../redacted-data/saginaw-twp/`:**
+#    ```
+#    poetry install --with redaction
+#    poetry run python scripts/redact_data_tree.py --input-root ../unredacted-data --output-root <new folder> --redact-glob 'saginaw-twp/*.csv'
+#    ```
+# 4. **Run this notebook.** `flock.sources.discover` finds the files by their Flock names and the study windows
+#    set above. If a window matches no file, or two, it stops and says which.
+#
+# `flock/pdflock/saginaw_twp.py` holds what is particular to Saginaw's PDFs. Another department whose PDFs
+# differ gets its own subclass of `FlockPdf` there, registered in `flock/pdflock/__init__.py`.
 
 # %% [markdown] tags=["report_internal"]
 # ## Load Data
@@ -269,7 +301,7 @@ audit_db_con = get_db(AUDIT_SOURCES)
 prepare(audit_db_con, start=STUDY_START, end=STUDY_END,
         timezone=STUDY_TIMEZONE, novi_agency=LOCAL_AGENCY_LABEL)
 
-source_manifest = manifest(audit_db_con, AUDIT_SOURCES, provenance_files=FOIA_RECORD_FILES)
+source_manifest = manifest(audit_db_con, AUDIT_SOURCES, provenance_files=FOIA_RECORD_FILES, source_ids={})
 
 # %% [markdown] tags=["data-methods-guide", "data-methods-source", "report_internal"]
 # #### ICE 287(g) Participating Agencies
