@@ -567,7 +567,7 @@ version = "2.1.1"
 description = "Foreign Function Interface for Python calling C code."
 optional = false
 python-versions = ">=3.10"
-groups = ["main", "dev", "notebook", "redaction", "storage"]
+groups = ["main", "dev", "notebook", "pdf", "redaction", "storage"]
 files = [
     {file = "cffi-2.1.1-cp310-cp310-macosx_10_15_x86_64.whl", hash = "sha256:baed1e86cc735622097354b9d1281406caf42ff42a886d29faa8e8d1630333be"},
     {file = "cffi-2.1.1-cp310-cp310-macosx_11_0_arm64.whl", hash = "sha256:ca82be1a1d406ecfe1d25dc16cb33488e5a16bf4438c9fb590484ea29d92478b"},
@@ -670,7 +670,7 @@ files = [
     {file = "cffi-2.1.1-cp315-cp315t-win_arm64.whl", hash = "sha256:d18e5ac0f2f03f4f518d3e23db0f0cad7faa1da8620e9c09461d443bbf6e6692"},
     {file = "cffi-2.1.1.tar.gz", hash = "sha256:dd31f52ea1086513bb9df30f8fcee9b8918323ae067a3d5b78bc826a000712be"},
 ]
-markers = {main = "implementation_name == \"pypy\"", dev = "implementation_name == \"pypy\"", redaction = "platform_python_implementation != \"PyPy\"", storage = "platform_python_implementation != \"PyPy\""}
+markers = {main = "implementation_name == \"pypy\"", dev = "implementation_name == \"pypy\"", pdf = "platform_python_implementation != \"PyPy\"", redaction = "platform_python_implementation != \"PyPy\"", storage = "platform_python_implementation != \"PyPy\""}
 
 [package.dependencies]
 pycparser = {version = "*", markers = "implementation_name != \"PyPy\""}
@@ -693,7 +693,7 @@ version = "3.5.2"
 description = "The Real First Universal Charset Detector. Open, modern and actively maintained alternative to Chardet."
 optional = false
 python-versions = ">=3.7"
-groups = ["dev", "notebook", "redaction", "storage"]
+groups = ["dev", "notebook", "pdf", "redaction", "storage"]
 files = [
     {file = "charset_normalizer-3.5.2-cp310-cp310-macosx_10_9_universal2.whl", hash = "sha256:195c26fb65950f8fce54e26349852b7bdd7c5f120aeefbcc440b8a20faaed4a3"},
     {file = "charset_normalizer-3.5.2-cp310-cp310-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:9373ad13ef0d2c0fb761e04e55bfdee5a08b52cef2c882c8fbe9935b1517152e"},
@@ -1129,7 +1129,7 @@ version = "50.0.2"
 description = "cryptography is a package which provides cryptographic recipes and primitives to Python developers."
 optional = false
 python-versions = "!=3.9.0,!=3.9.1,>=3.9"
-groups = ["redaction", "storage"]
+groups = ["pdf", "redaction", "storage"]
 files = [
     {file = "cryptography-50.0.2-cp311-abi3-macosx_11_0_arm64.whl", hash = "sha256:fa8f5efb344d6908a1ce62f4a24e2e5780f825d6f53f5f50ec5ffacac72936cb"},
     {file = "cryptography-50.0.2-cp311-abi3-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:79def8d059362e7831389ed3be0ecdf58a89386e1271e35dd9f5af84e81bffd0"},
@@ -4045,6 +4045,42 @@ optional = ["typing-extensions (>=4)"]
 re2 = ["google-re2 (>=1.1)"]
 
 [[package]]
+name = "pdfminer-six"
+version = "20260107"
+description = "PDF parser and analyzer"
+optional = false
+python-versions = ">=3.10"
+groups = ["pdf"]
+files = [
+    {file = "pdfminer_six-20260107-py3-none-any.whl", hash = "sha256:366585ba97e80dffa8f00cebe303d2f381884d8637af4ce422f1df3ef38111a9"},
+    {file = "pdfminer_six-20260107.tar.gz", hash = "sha256:96bfd431e3577a55a0efd25676968ca4ce8fd5b53f14565f85716ff363889602"},
+]
+
+[package.dependencies]
+charset-normalizer = ">=2.0.0"
+cryptography = ">=36.0.0"
+
+[package.extras]
+image = ["Pillow"]
+
+[[package]]
+name = "pdfplumber"
+version = "0.11.11"
+description = "Plumb a PDF for detailed information about each char, rectangle, and line."
+optional = false
+python-versions = ">=3.8"
+groups = ["pdf"]
+files = [
+    {file = "pdfplumber-0.11.11-py3-none-any.whl", hash = "sha256:81fd7c493ac69a0645a68da49320e4e2cace05d99824439accc7b5b3d955f3bc"},
+    {file = "pdfplumber-0.11.11.tar.gz", hash = "sha256:e38eb7d3a4c822f93067cf6694dcec655f032619f4bd41ebd34f882fc22fbb87"},
+]
+
+[package.dependencies]
+"pdfminer.six" = "20260107"
+Pillow = ">=13.0.0"
+pypdfium2 = ">=5.15.2"
+
+[[package]]
 name = "pexpect"
 version = "4.9.0"
 description = "Pexpect allows easy control of interactive console applications."
@@ -4078,7 +4114,7 @@ version = "13.0.0"
 description = "Python Imaging Library (fork)"
 optional = false
 python-versions = ">=3.11"
-groups = ["main"]
+groups = ["main", "pdf"]
 files = [
     {file = "pillow-13.0.0-cp311-cp311-macosx_10_10_x86_64.whl", hash = "sha256:6f38f3f885a09cafc93fd667b1173a92f379e43785d635e7983c893f0da319fb"},
     {file = "pillow-13.0.0-cp311-cp311-macosx_11_0_arm64.whl", hash = "sha256:37290fbef0c73e2d51d594eb78fded7dc7170d1c3ad0a890269e6fd8c8c4e061"},
@@ -4726,12 +4762,12 @@ version = "3.12"
 description = "C parser in Python"
 optional = false
 python-versions = ">=3.11"
-groups = ["main", "dev", "notebook", "redaction", "storage"]
+groups = ["main", "dev", "notebook", "pdf", "redaction", "storage"]
 files = [
     {file = "pycparser-3.12-py3-none-any.whl", hash = "sha256:a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e"},
     {file = "pycparser-3.12.tar.gz", hash = "sha256:f03387877eab82ce01bbdfd0ba7252ee55a90b1c708d5129e2ce915475cf1db6"},
 ]
-markers = {main = "implementation_name == \"pypy\"", dev = "implementation_name == \"pypy\"", notebook = "implementation_name != \"PyPy\"", redaction = "platform_python_implementation != \"PyPy\" and implementation_name != \"PyPy\"", storage = "platform_python_implementation != \"PyPy\" and implementation_name != \"PyPy\""}
+markers = {main = "implementation_name == \"pypy\"", dev = "implementation_name == \"pypy\"", notebook = "implementation_name != \"PyPy\"", pdf = "platform_python_implementation != \"PyPy\" and implementation_name != \"PyPy\"", redaction = "platform_python_implementation != \"PyPy\" and implementation_name != \"PyPy\"", storage = "platform_python_implementation != \"PyPy\" and implementation_name != \"PyPy\""}
 
 [[package]]
 name = "pydantic"
@@ -4937,6 +4973,39 @@ files = [
 
 [package.extras]
 diagrams = ["jinja2", "railroad-diagrams"]
+
+[[package]]
+name = "pypdfium2"
+version = "5.16.0"
+description = "Python bindings to PDFium"
+optional = false
+python-versions = ">=3.6"
+groups = ["pdf"]
+files = [
+    {file = "pypdfium2-5.16.0-py3-none-android_23_arm64_v8a.whl", hash = "sha256:748d6fcfe242b4cd71c4997fc1daf6c5027eff87b04523b58cffef781f1edba6"},
+    {file = "pypdfium2-5.16.0-py3-none-android_23_armeabi_v7a.whl", hash = "sha256:9aad6b7a88d6ab2fc29aab5d077fa0be8a971d073b26353081cb8887d56a7b7c"},
+    {file = "pypdfium2-5.16.0-py3-none-macosx_13_0_arm64.whl", hash = "sha256:c5da8b7dda11331208dc5678f06184ed87444078dd3cdc9830aa56c4f9c427cc"},
+    {file = "pypdfium2-5.16.0-py3-none-macosx_13_0_x86_64.whl", hash = "sha256:65aeda7bb1baa9b445b4a5e0312ad2e753f0d0b54f3a44628f7fdbf7c2b1cdd1"},
+    {file = "pypdfium2-5.16.0-py3-none-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:eed3dcd8ca89a4333ba55900ff3ffa69489a09baf36a508828754b1f913134a9"},
+    {file = "pypdfium2-5.16.0-py3-none-manylinux_2_17_armv7l.manylinux2014_armv7l.whl", hash = "sha256:ae325bc581396903aa081fd4e96a4564bd48bbf59b3927cd6827dc3762dc40b4"},
+    {file = "pypdfium2-5.16.0-py3-none-manylinux_2_17_i686.manylinux2014_i686.whl", hash = "sha256:ac16aaea19c01a79da39dae2cab5445d6bdcb137ee394f9741d2acdfbd67690e"},
+    {file = "pypdfium2-5.16.0-py3-none-manylinux_2_17_ppc64le.manylinux2014_ppc64le.whl", hash = "sha256:f5c352bde326663be6b7189b4b6dd29b78f33aa1ebba81e88c5e1c7b397d9377"},
+    {file = "pypdfium2-5.16.0-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:0e3db86fab2a61f32fee081bad893fd7935bf2ff48f1dadd4d38d53d27058e75"},
+    {file = "pypdfium2-5.16.0-py3-none-manylinux_2_27_s390x.manylinux_2_28_s390x.whl", hash = "sha256:12de4d79191b6757d6e5c67f0f7d7e757ae53c1c72b32baffaa62d294ea40a38"},
+    {file = "pypdfium2-5.16.0-py3-none-manylinux_2_34_riscv64.manylinux_2_39_riscv64.whl", hash = "sha256:7b19f4190677034d9fe1f52b8d33f23fef8f770a90a61da621ad2cd7853253e8"},
+    {file = "pypdfium2-5.16.0-py3-none-musllinux_1_2_aarch64.whl", hash = "sha256:8abf568084614a8607d5efd60d313a894a693ad2e7de53c9e09c30deb9e4d1e8"},
+    {file = "pypdfium2-5.16.0-py3-none-musllinux_1_2_armv7l.whl", hash = "sha256:bb6336bf8d28dc1ab1e34af470256c3bc4e592bc78d00e8ca643b296410f7e68"},
+    {file = "pypdfium2-5.16.0-py3-none-musllinux_1_2_i686.whl", hash = "sha256:5a27a4cc9d8553d3da0da5cd6c786cba306adf2fa860df3136a33d13d445b7af"},
+    {file = "pypdfium2-5.16.0-py3-none-musllinux_1_2_ppc64le.whl", hash = "sha256:3650265a591f789e2ba80450f90f482db95bc9cf3aa8f1b77233f156e9276d75"},
+    {file = "pypdfium2-5.16.0-py3-none-musllinux_1_2_riscv64.whl", hash = "sha256:1f5924b841177275014fd0aa3f526a9cde049892fc0b85b332be0a83e0596edc"},
+    {file = "pypdfium2-5.16.0-py3-none-musllinux_1_2_s390x.whl", hash = "sha256:6a07acb108be09754c60dfb4738a0f9a94a171f3f0d71d440c016bc7cd003df9"},
+    {file = "pypdfium2-5.16.0-py3-none-musllinux_1_2_x86_64.whl", hash = "sha256:5a3d3dc7d80cec6fe947b6dbdb1f69c3fede10901b710f328d8049b3d3f8dc10"},
+    {file = "pypdfium2-5.16.0-py3-none-pyemscripten_2026_0_wasm32.whl", hash = "sha256:e330a6681cb0720e765df376dd734e5840e29d84af826cfae19384c089e68fa6"},
+    {file = "pypdfium2-5.16.0-py3-none-win32.whl", hash = "sha256:4e2467f514f3bf50273514f99430efcb743c2c6322c60aeb2e415f90782b7e28"},
+    {file = "pypdfium2-5.16.0-py3-none-win_amd64.whl", hash = "sha256:20b6c37a2e88c2f8a446f4c64fa782fb55851202026bff743583be7ea7be47dc"},
+    {file = "pypdfium2-5.16.0-py3-none-win_arm64.whl", hash = "sha256:b16e74ee74b5390c96d446d8cb56ebb4f7056c4755ec4ea6a16e637515a21e59"},
+    {file = "pypdfium2-5.16.0.tar.gz", hash = "sha256:01e75d8135831372b9dbce0ca35800d9782771a1197778f74ccbc72a9084c552"},
+]
 
 [[package]]
 name = "pytest"
@@ -6842,4 +6911,4 @@ propcache = ">=0.2.1"
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.11,<3.15"
-content-hash = "7cd608fd2239e3a048e7c33627c96d711deed188db644d24679a358c467bf876"
+content-hash = "20190a2be145b4ab9245bb035a1131e5baf8126e0fdda52b68c01c84a0936dcb"

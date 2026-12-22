@@ -33,6 +33,12 @@ optional = true
 presidio-analyzer = "2.2.366"
 presidio-anonymizer = "2.2.366"
 
+[tool.poetry.group.pdf]
+optional = true
+
+[tool.poetry.group.pdf.dependencies]
+pdfplumber = "0.11.11"
+
 [tool.poetry.group.dev.dependencies]
 pytest = "9.1.1"
 papermill = "2.7.0"
@@ -77,6 +83,7 @@ warn_redundant_casts = true
 warn_unused_ignores = true
 
 [tool.poe.tasks]
+pdflock = { cmd = "python -m flock.pdflock.cli", help = "Rebuild Flock CSV exports from a department's PDFs: pdflock LOCALITY PDF_FOLDER OUTPUT_FOLDER (needs `poetry install --with pdf`)" }
 lint = { cmd = "python scripts/lint.py", help = "Run Ruff lint checks" }
 typecheck = { cmd = "mypy", help = "Run MyPy type checks" }
 check-static = { sequence = ["lint", "typecheck"], help = "Run lint and type checks" }
