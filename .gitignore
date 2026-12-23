@@ -15,3 +15,4 @@ tmp/
 plans/
 config/reports.local.toml
 .claude
+.vscode
