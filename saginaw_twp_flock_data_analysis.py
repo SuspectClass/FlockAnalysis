@@ -94,8 +94,8 @@ IJ_DATA_DIR = 'novi'
 SHARING_END_DATE = '2026-08-17'
 # The "before" window runs from the start of the search data to the sharing end date; the report treats what follows
 # separately, because sharing was so different.
-STUDY_START = '2026-08-01'
-STUDY_END = (date.fromisoformat(SHARING_END_DATE) + timedelta(days=1)).isoformat()  # Exclusive; includes the sharing end date.
+NETWORK_SHARING_ACTIVE_START = '2026-08-01'
+NETWORK_SHARING_ACTIVE_END = (date.fromisoformat(SHARING_END_DATE) + timedelta(days=1)).isoformat()  # Exclusive; includes the sharing end date.
 SUPPLEMENTAL_START = '2026-09-01'
 SUPPLEMENTAL_END = '2026-10-01'  # Exclusive; includes September 1 through 30.
 # Saginaw's exports are whole calendar months that do not overlap, so the September export is the supplemental period
@@ -167,25 +167,25 @@ DEFAULT_DATA_DIR = BASE_DIR / 'data'
 # run's manifest. Files used by the whole report are asked for here; the rest where a section first uses them.
 inputs = InputFiles(INPUT_ROOT, OUTPUT_ROOT if TEMPLATE_NOTEBOOK_PATH else None)
 _found_sources = discover(
-    INPUT_ROOT / LOCALITY_DIR, study=(STUDY_START, STUDY_END), supplemental=(SUPPLEMENTAL_START, SUPPLEMENTAL_END))
+    INPUT_ROOT / LOCALITY_DIR, study=(NETWORK_SHARING_ACTIVE_START, NETWORK_SHARING_ACTIVE_END), supplemental=(SUPPLEMENTAL_START, SUPPLEMENTAL_END))
 # Months past those windows (the later organization audits, the October exports) are read too, for the "after" period.
 _found_sources.update(extra_audits(INPUT_ROOT / LOCALITY_DIR, _found_sources.values()))
 AUDIT_SOURCES = {name: inputs.file(path.relative_to(INPUT_ROOT).as_posix()) for name, path in _found_sources.items()}
 AUDIT_TABLES = tuple(name for name in AUDIT_SOURCES if name not in ('shared_networks', 'event_logs'))
 FOIA_RECORD_FILES = ()  # TODO: Saginaw's FOIA response arrived as PDFs, not the Markdown records Novi's did
 
-_study_start_date = date.fromisoformat(STUDY_START)
-_study_end_date = date.fromisoformat(STUDY_END) - timedelta(days=1)
+_study_start_date = date.fromisoformat(NETWORK_SHARING_ACTIVE_START)
+_study_end_date = date.fromisoformat(NETWORK_SHARING_ACTIVE_END) - timedelta(days=1)
 _supplemental_start_date = date.fromisoformat(SUPPLEMENTAL_START)
 _supplemental_end_date = date.fromisoformat(SUPPLEMENTAL_END) - timedelta(days=1)
 SUPPLEMENTAL_PERIOD_LABEL = f'{_supplemental_start_date:%B} {_supplemental_start_date.day}-{_supplemental_end_date.day}'
-STUDY_PERIOD_LABEL = (
+NETWORK_SHARING_ACTIVE_PERIOD_LABEL = (
     f'{_study_start_date:%B} {_study_start_date.day}-{_study_end_date.day}'
     if (_study_start_date.year, _study_start_date.month) == (_study_end_date.year, _study_end_date.month)
     else f'{_study_start_date:%B} {_study_start_date.day}-{_study_end_date:%B} {_study_end_date.day}, {_study_end_date.year}'
 )
 # The same periods as table labels, with en dashes.
-STUDY_PERIOD_RANGE = STUDY_PERIOD_LABEL.replace('-', '–')
+NETWORK_SHARING_ACTIVE_PERIOD_RANGE = NETWORK_SHARING_ACTIVE_PERIOD_LABEL.replace('-', '–')
 SUPPLEMENTAL_PERIOD_RANGE = SUPPLEMENTAL_PERIOD_LABEL.replace('-', '–')
 STUDY_YEAR = _study_end_date.year
 GUIDE_SUPPLEMENTAL_EXPORT_WINDOW = f'{SUPPLEMENTAL_PERIOD_RANGE}, {_supplemental_end_date.year}'
@@ -193,8 +193,8 @@ GUIDE_SUPPLEMENTAL_EXPORT_WINDOW = f'{SUPPLEMENTAL_PERIOD_RANGE}, {_supplemental
 STUDY_MONTH_START = _study_start_date.replace(day=1).isoformat()
 STUDY_MONTH_END = (_study_start_date.replace(day=28) + timedelta(days=4)).replace(day=1).isoformat()  # Exclusive
 
-GUIDE_ORG_EXPORT_WINDOW = f"{STUDY_PERIOD_LABEL.replace('-', '–')}, 2026"  # TODO(saginaw): confirm against the exports' own period
-GUIDE_NETWORK_PARTS = f"{STUDY_PERIOD_LABEL.replace('-', '–')}, 2026"  # TODO(saginaw): Saginaw's August Network Audit is one file
+GUIDE_ORG_EXPORT_WINDOW = f"{NETWORK_SHARING_ACTIVE_PERIOD_LABEL.replace('-', '–')}, 2026"  # TODO(saginaw): confirm against the exports' own period
+GUIDE_NETWORK_PARTS = f"{NETWORK_SHARING_ACTIVE_PERIOD_LABEL.replace('-', '–')}, 2026"  # TODO(saginaw): Saginaw's August Network Audit is one file
 
 # %% tags=["report_internal"]
 # TODO(saginaw): temporary guards. Each flag is False because an input is missing; search this file for
@@ -370,7 +370,7 @@ logger.info('Loading supplied audit sources')
 audit_db_con = get_db(AUDIT_SOURCES)
 # Audit sources are in-memory DuckDB tables with normalized full source columns.
 # For a quick source check: query('SELECT * FROM organization_audit LIMIT 5', audit_db_con)
-prepare(audit_db_con, start=STUDY_START, end=STUDY_END,
+prepare(audit_db_con, start=NETWORK_SHARING_ACTIVE_START, end=NETWORK_SHARING_ACTIVE_END,
         timezone=STUDY_TIMEZONE, novi_agency=LOCAL_AGENCY_LABEL, audits=AUDIT_TABLES)
 
 source_manifest = manifest(audit_db_con, AUDIT_SOURCES, provenance_files=FOIA_RECORD_FILES, source_ids={})
@@ -447,7 +447,7 @@ EXPORTS_DIR.mkdir(parents=True, exist_ok=True)
 #
 # On {SHARING_END_LABEL}, {LOCALITY_NAME} appeared to stop sharing its Flock data with other agencies. The event log records {SHARES_REMOVED_COUNT:,} network shares removed that day, the last search by another agency came the same afternoon, and the records show none from then until {DATA_LAST_LABEL}. The list of shared networks printed {GUIDE_SHARING_DATE} shows no external agencies with access to Saginaw Township's Flock data. The records do not say why sharing ended; the Township's own public statements are summarized in the report, and we take them at face value but not as the whole story.
 #
-# Prior to that, {LOCALITY_NAME}'s Flock system was primarily a tool for outside agencies to search {LOCALITY_NAME}'s data.  From {STUDY_PERIOD_LABEL}, {OUTSIDE_AGENCIES_BEFORE:,} outside agencies performed {outside_agency_search_count:,} searches involving {LOCALITY_NAME}’s Flock data, compared with {novi_search_count:,} searches by {LOCALITY_NAME} PD; **outside agencies accounted for {outside_agency_search_share_pct:.1%} of {LOCALITY_NAME} Flock searches**. {SHARING_CHECKS_SENTENCE}
+# Prior to that, {LOCALITY_NAME}'s Flock system was primarily a tool for outside agencies to search {LOCALITY_NAME}'s data.  From {NETWORK_SHARING_ACTIVE_PERIOD_LABEL}, {OUTSIDE_AGENCIES_BEFORE:,} outside agencies performed {outside_agency_search_count:,} searches involving {LOCALITY_NAME}’s Flock data, compared with {novi_search_count:,} searches by {LOCALITY_NAME} PD; **outside agencies accounted for {outside_agency_search_share_pct:.1%} of {LOCALITY_NAME} Flock searches**. {SHARING_CHECKS_SENTENCE}
 #
 # **TODO:** Saginaw Township Police's Flock policy (PP 50A) has not been reviewed yet. The paragraph on protections for the Township's own use of Flock data goes here once it has.
 #
@@ -509,7 +509,7 @@ OUTSIDE_AGENCIES_BEFORE = _count('all_network_searches', 'Outside', '<=', distin
 #
 # On {SHARING_END_LABEL}, {LOCALITY_NAME} appeared to stop sharing its Flock data with other agencies.
 #
-# **What the records show.** The administrative event log records {SHARES_CREATED_COUNT:,} network shares created ({SHARES_CREATED_DATE_LABEL}) and {SHARES_REMOVED_COUNT:,} removed. All of the removals are on {SHARES_REMOVED_DATE_LABEL}, between {SHARES_REMOVED_FIRST_TIME} and {SHARES_REMOVED_LAST_TIME}, by {SHARES_REMOVED_ACTOR_PHRASE}. The last search of {LOCALITY_NAME}'s data by another agency is at {LAST_OUTSIDE_SEARCH_TIME} that day. Before then, other agencies searched every day the search records cover: {OUTSIDE_SEARCHES_BEFORE:,} searches by {OUTSIDE_AGENCIES_BEFORE:,} agencies from {STUDY_PERIOD_LABEL}.
+# **What the records show.** The administrative event log records {SHARES_CREATED_COUNT:,} network shares created ({SHARES_CREATED_DATE_LABEL}) and {SHARES_REMOVED_COUNT:,} removed. All of the removals are on {SHARES_REMOVED_DATE_LABEL}, between {SHARES_REMOVED_FIRST_TIME} and {SHARES_REMOVED_LAST_TIME}, by {SHARES_REMOVED_ACTOR_PHRASE}. The last search of {LOCALITY_NAME}'s data by another agency is at {LAST_OUTSIDE_SEARCH_TIME} that day. Before then, other agencies searched every day the search records cover: {OUTSIDE_SEARCHES_BEFORE:,} searches by {OUTSIDE_AGENCIES_BEFORE:,} agencies from {NETWORK_SHARING_ACTIVE_PERIOD_LABEL}.
 
 # %%
 report_markdown(notebook_markdown_template('sharing-change-summary', globals(), notebook_path=NOTEBOOK_PATH), 'sharing-change-summary')
@@ -555,8 +555,8 @@ figman.render(fig, 'sharing_cutoff_daily_searches',
 
 # %% tags=["report_internal"]
 # The searches and the shared-networks snapshot since sharing ended.
-AFTER_START = (date.fromisoformat(SHARING_END_DATE) + timedelta(days=1)).isoformat()
-AFTER_PERIOD_LABEL = _day_label(AFTER_START, DATA_LAST_DATE).replace('–', ' to ') if pd.Timestamp(AFTER_START).month != pd.Timestamp(DATA_LAST_DATE).month else _day_label(AFTER_START, DATA_LAST_DATE)
+NETWORK_SHARING_ENDED_START = (date.fromisoformat(SHARING_END_DATE) + timedelta(days=1)).isoformat()
+NETWORK_SHARING_ENDED_PERIOD_LABEL = _day_label(NETWORK_SHARING_ENDED_START, DATA_LAST_DATE).replace('–', ' to ') if pd.Timestamp(NETWORK_SHARING_ENDED_START).month != pd.Timestamp(DATA_LAST_DATE).month else _day_label(NETWORK_SHARING_ENDED_START, DATA_LAST_DATE)
 OUTSIDE_SEARCHES_AFTER = _count('all_network_searches', 'Outside', '>')
 LOCAL_SEARCHES_BEFORE = _count('all_organization_searches', 'Local', '<=')
 LOCAL_SEARCHES_AFTER = _count('all_organization_searches', 'Local', '>')
@@ -570,7 +570,7 @@ SNAPSHOT_OUTWARD_COUNT = int(query("SELECT count(*) AS n FROM shared_networks WH
 # %% [markdown] tags=["markdown-template:sharing-since"]
 # ## Since {SHARING_END_LABEL}
 #
-# From {AFTER_PERIOD_LABEL}, the network audit records {OUTSIDE_SEARCHES_AFTER:,} searches by other agencies. {LOCALITY_NAME}'s own users made {LOCAL_SEARCHES_AFTER:,} searches in the same period, about {LOCAL_PER_DAY_AFTER:.1f} a day, compared with {LOCAL_PER_DAY_BEFORE:.1f} a day before {SHARING_END_LABEL}. The list of shared networks printed {GUIDE_SHARING_DATE} shows {SNAPSHOT_OUTWARD_COUNT:,} external agencies with the ability to search Saginaw Township's Flock data.
+# From {NETWORK_SHARING_ENDED_PERIOD_LABEL}, the network audit records {OUTSIDE_SEARCHES_AFTER:,} searches by other agencies. {LOCALITY_NAME}'s own users made {LOCAL_SEARCHES_AFTER:,} searches in the same period, about {LOCAL_PER_DAY_AFTER:.1f} a day, compared with {LOCAL_PER_DAY_BEFORE:.1f} a day before {SHARING_END_LABEL}. The list of shared networks printed {GUIDE_SHARING_DATE} shows {SNAPSHOT_OUTWARD_COUNT:,} external agencies with the ability to search Saginaw Township's Flock data.
 #
 # There are limits to what we can say:
 #
@@ -595,7 +595,7 @@ report_markdown(notebook_markdown_template('sharing-since', globals(), notebook_
 #
 # These are the Township's own public statements, as reported by the news media. We take them at face value but not as the whole story, and set them beside what the records show.
 #
-# - On May 29, 2026, [WNEM reported](https://www.wnem.com/2026/05/29/saginaw-township-approves-flock-camera-system/) that the Township's board of trustees had approved 34 Flock cameras. It quoted Police Chief Scott Malace: "We're not going to share data with anybody that doesn't have a criminal case, that they're looking for information," and "We're going to have quarterly audits." The article does not say which agencies could search. The audit records show {OUTSIDE_AGENCIES_BEFORE:,} other agencies performing {OUTSIDE_SEARCHES_BEFORE:,} searches of {LOCALITY_NAME}'s data from {STUDY_PERIOD_LABEL}; we have not assessed whether each had a criminal case.
+# - On May 29, 2026, [WNEM reported](https://www.wnem.com/2026/05/29/saginaw-township-approves-flock-camera-system/) that the Township's board of trustees had approved 34 Flock cameras. It quoted Police Chief Scott Malace: "We're not going to share data with anybody that doesn't have a criminal case, that they're looking for information," and "We're going to have quarterly audits." The article does not say which agencies could search. The audit records show {OUTSIDE_AGENCIES_BEFORE:,} other agencies performing {OUTSIDE_SEARCHES_BEFORE:,} searches of {LOCALITY_NAME}'s data from {NETWORK_SHARING_ACTIVE_PERIOD_LABEL}; we have not assessed whether each had a criminal case.
 # - On August 24, 2026, [WNEM reported](https://www.wnem.com/2026/08/24/new-portal-shows-how-saginaw-twp-police-use-flock-safety-cameras/) that the department had launched a [public Flock transparency portal](https://transparency.flocksafety.com/saginaw-township-mi-pd) showing when searches were conducted, the type of offense they were tied to, and how many cameras were searched. The article does not mention sharing with other agencies. In the event log, the network shares were removed on {SHARES_REMOVED_DATE_LABEL}.
 # - On August 14, 2026, [WILX reported](https://www.wilx.com/2026/08/14/flock-safety-overhauls-privacy-policy-license-plate-reader-cameras-used-by-michigan-law-enforcement/) that Flock was adding "offense filtering", which lets cities choose which types of offenses permit other agencies to access their cameras. This is Flock's announcement, not the Township's. Its timing is close to the removals in the event log, but nothing we have shows a connection.
 #
@@ -616,7 +616,7 @@ novi_documentation_detail = query(f'''SELECT {DETAIL_COLUMNS},
 novi_search_count = len(novi_documentation_detail)
 
 # %% [markdown] tags=["markdown-template:novi-flock-usage-intro"]
-# **NEEDS REVIEW:** From {STUDY_PERIOD_LABEL}, records show {novi_search_count:,} Flock searches by {LOCALITY_NAME} PD, between around 10 and 80 depending on the day.  Top reasons given for searches were theft (including vehicle theft), wanted persons, and property damage.
+# **NEEDS REVIEW:** From {NETWORK_SHARING_ACTIVE_PERIOD_LABEL}, records show {novi_search_count:,} Flock searches by {LOCALITY_NAME} PD, between around 10 and 80 depending on the day.  Top reasons given for searches were theft (including vehicle theft), wanted persons, and property damage.
 
 # %%
 report_markdown(notebook_markdown_template('novi-flock-usage-intro', globals(), notebook_path=NOTEBOOK_PATH), 'novi-flock-usage-intro')
@@ -628,20 +628,20 @@ novi_daily_activity = daily_activity.loc[
 ].copy()
 novi_daily_activity['local_date'] = pd.to_datetime(novi_daily_activity.local_date)
 novi_daily_activity = novi_daily_activity.loc[
-    novi_daily_activity.local_date.ge(pd.Timestamp(STUDY_START))
-    & novi_daily_activity.local_date.lt(pd.Timestamp(STUDY_END))
+    novi_daily_activity.local_date.ge(pd.Timestamp(NETWORK_SHARING_ACTIVE_START))
+    & novi_daily_activity.local_date.lt(pd.Timestamp(NETWORK_SHARING_ACTIVE_END))
 ]
 
 fig, ax = plt.subplots(figsize=(11, 4.8), layout='constrained')
 ax.plot(novi_daily_activity.local_date, novi_daily_activity.rows, color=GOLD, marker='o', markersize=3)
 ax.set(
-    title=f"Daily searches recorded by {LOCALITY_NAME} users · {STUDY_PERIOD_RANGE}",
+    title=f"Daily searches recorded by {LOCALITY_NAME} users · {NETWORK_SHARING_ACTIVE_PERIOD_RANGE}",
     ylabel='Recorded searches',
     ylim=(0, None),
 )
 ax.grid(axis='y', alpha=.2)
 ax.yaxis.set_major_formatter(StrMethodFormatter('{x:,.0f}'))
-ax.set_xlim(pd.Timestamp(STUDY_START), pd.Timestamp(STUDY_END) - pd.Timedelta(days=1))
+ax.set_xlim(pd.Timestamp(NETWORK_SHARING_ACTIVE_START), pd.Timestamp(NETWORK_SHARING_ACTIVE_END) - pd.Timedelta(days=1))
 ax.xaxis.set_major_locator(mdates.DayLocator(interval=3))
 ax.xaxis.set_major_formatter(mdates.DateFormatter('%b %d'))
 ax.set_xlabel(f'{STUDY_TIMEZONE} date')
@@ -670,7 +670,7 @@ figman.render(fig, 'novi_search_reasons',
 #
 # We used the [Flock Organization Audit Log](#flock-organization-audit-log) for the {LOCAL_POLICE_DEPARTMENT_NAME} search totals.
 #
-# We converted the recorded search timestamps from UTC to local time ({STUDY_TIMEZONE}), then selected entries labeled `{LOCAL_AGENCY_LABEL}` during the study window ({STUDY_PERIOD_LABEL}, inclusive). We used the same dates for the outside-agency comparison so both counts cover the same period. We counted each qualifying audit row as one recorded search, regardless of how many networks it queried. Grouping those rows by local calendar date produced the daily activity chart.
+# We converted the recorded search timestamps from UTC to local time ({STUDY_TIMEZONE}), then selected entries labeled `{LOCAL_AGENCY_LABEL}` during the study window ({NETWORK_SHARING_ACTIVE_PERIOD_LABEL}, inclusive). We used the same dates for the outside-agency comparison so both counts cover the same period. We counted each qualifying audit row as one recorded search, regardless of how many networks it queried. Grouping those rows by local calendar date produced the daily activity chart.
 #
 # For the search-reason chart, we grouped the same rows by the category recorded at the start of the `Reason` field. Where the entry contained a spaced dash (` - `), we treated the text before the first spaced dash as the category and the rest as additional detail. This reflects the pattern in the export. We omitted blank categories from the reason chart and kept those searches in the overall count. The chart shows the ten most frequent categories and includes any recorded immigration-related categories that fall outside the top ten.
 #
@@ -686,13 +686,12 @@ outside_agencies = query('''SELECT org_name,count(*) AS rows, count(*)*100.0/(SE
       FROM outside_primary GROUP BY org_name ORDER BY rows DESC,org_name''', audit_db_con)
 
 outside_agency_search_count = int(outside_agencies.rows.sum())
-study_period_label = STUDY_PERIOD_LABEL
 combined_recorded_search_count = outside_agency_search_count + novi_search_count
 outside_agency_search_share_pct = outside_agency_search_count / combined_recorded_search_count
 outside_searches_per_novi_search = outside_agency_search_count / novi_search_count
 
 # %% [markdown] tags=["markdown-template:comparison-share-note"]
-# **NEEDS REVIEW:** Outside agencies performed {outside_agency_search_count:,} searches during {study_period_label}, accounting for {outside_agency_search_share_pct:.1%} of all recorded searches, and making about {outside_searches_per_novi_search:,.0f} times as many as the {novi_search_count:,} searches as {LOCALITY_NAME} PD.
+# **NEEDS REVIEW:** Outside agencies performed {outside_agency_search_count:,} searches during {NETWORK_SHARING_ACTIVE_PERIOD_LABEL}, accounting for {outside_agency_search_share_pct:.1%} of all recorded searches, and making about {outside_searches_per_novi_search:,.0f} times as many as the {novi_search_count:,} searches as {LOCALITY_NAME} PD.
 
 
 # %%
@@ -708,7 +707,7 @@ share_wedges, _ = ax.pie(
     wedgeprops={'edgecolor': 'white', 'linewidth': 1},
 )
 ax.set_title(
-    f"Share of recorded searches in the matched {pd.Timestamp(STUDY_START):%B} comparison"
+    f"Share of recorded searches in the matched {pd.Timestamp(NETWORK_SHARING_ACTIVE_START):%B} comparison"
 )
 ax.legend(
     share_wedges,
@@ -946,7 +945,7 @@ outside_agency_immigration_search_count = int(immigration_summary.immigration_ro
 # %% [markdown] tags=["markdown-template:novi-immigration-summary"]
 # Use of Flock for immigration enforcement deserves special scrutiny because of the widely reported illegal detentions by ICE under the auspices of immigration enforcement (see e.g. [Reuters reports at least 4,400 incidents of ICE jailing people illegally](https://kelo.com/2026/02/14/courts-have-ruled-4400-times-that-ice-jailed-people-illegally-it-hasnt-stopped/) and [Politico reported that courts have ruled challenged ICE detentions were illegal 90% of the time](https://www.politico.com/news/2026/05/13/10k-rulings-ice-mandatory-detention-trump-analysis-00914195) and of Flock data being shared with ICE indirectly even when ICE sharing has not been approved (see e.g. [this article from Minnesota](https://www.startribune.com/police-search-immigration-twin-cities-flock-license-plate-cameras-ice-dhs-metro-surge/601807825)).
 #
-# **NEEDS REVIEW:** During {STUDY_PERIOD_LABEL}, {LOCALITY_NAME}'s Flock data shows that {LOCALITY_NAME} PD performed {novi_immigration_search_count:,} searches with an immigration-related reason, while outside agencies recorded {outside_agency_immigration_search_count:,} searches with an immigration-related reason.
+# **NEEDS REVIEW:** During {NETWORK_SHARING_ACTIVE_PERIOD_LABEL}, {LOCALITY_NAME}'s Flock data shows that {LOCALITY_NAME} PD performed {novi_immigration_search_count:,} searches with an immigration-related reason, while outside agencies recorded {outside_agency_immigration_search_count:,} searches with an immigration-related reason.
 
 # %%
 report_markdown(notebook_markdown_template('novi-immigration-summary', globals(), notebook_path=NOTEBOOK_PATH), 'novi-immigration-summary')
@@ -1274,7 +1273,7 @@ else:
 
 # %% [markdown] tags=["markdown-template:sharing-access-overview"]
 # ## NEEDS REVIEW: Which agencies have access?
-# As mentioned above, a total of {outward_sharing_agency_count:,} agencies have approved access to search {LOCALITY_NAME}'s Flock data, and those agencies used their access to perform {outside_agency_search_count:,} searches from {STUDY_PERIOD_LABEL}; {outward_agencies_added_during_event_log_period_count:,} of these agencies were newly added during the period we have logs for, {share_event_log_period_label}.
+# As mentioned above, a total of {outward_sharing_agency_count:,} agencies have approved access to search {LOCALITY_NAME}'s Flock data, and those agencies used their access to perform {outside_agency_search_count:,} searches from {NETWORK_SHARING_ACTIVE_PERIOD_LABEL}; {outward_agencies_added_during_event_log_period_count:,} of these agencies were newly added during the period we have logs for, {share_event_log_period_label}.
 
 # %%
 # TODO(saginaw): guarded by SHARING_DETAILS_AVAILABLE: the event log lost the share details (network, recipient, permissions) and the snapshot lists no outward agencies, since sharing ended 2026-08-17; needs Saginaw's original event-log CSV
@@ -1546,7 +1545,7 @@ ice_287g_sharing_summary = pd.DataFrame(ice_sharing_summaries)
 
 # The primary period follows notebook parameters; supplemental scopes stay separate.
 ice_search_periods = [
-    (STUDY_PERIOD_RANGE, 'network_august_typed', STUDY_START, STUDY_END),
+    (NETWORK_SHARING_ACTIVE_PERIOD_RANGE, 'network_august_typed', NETWORK_SHARING_ACTIVE_START, NETWORK_SHARING_ACTIVE_END),
     ('Full August', 'network_august_typed', STUDY_MONTH_START, STUDY_MONTH_END),
     (SUPPLEMENTAL_PERIOD_LABEL, 'network_september_typed', SUPPLEMENTAL_START, SUPPLEMENTAL_END),
     ('Full September export', 'network_september_typed', SUPPLEMENTAL_EXPORT_START, SUPPLEMENTAL_EXPORT_END),
@@ -1569,7 +1568,7 @@ for label, table, start, end in ice_search_periods:
     searches['signed_by_search'] = (
         searches.roster_match & searches.earliest_signed.le(pd.to_datetime(searches.local_date)))
     searches['immigration'] = (
-        searches.id.isin(outside_immigration_ids) if label == STUDY_PERIOD_RANGE
+        searches.id.isin(outside_immigration_ids) if label == NETWORK_SHARING_ACTIVE_PERIOD_RANGE
         else searches.reason.str.contains('immigration', case=False, na=False)
     )
     searches['civil'] = searches.reason.str.contains('Immigration (civil/administrative)', regex=False, na=False)
@@ -1606,7 +1605,7 @@ ice_287g_search_columns = [
 ice_287g_agencies = (
     ice_287g_crosswalk
     .merge(
-        ice_287g_search_agencies.loc[ice_287g_search_agencies.period.eq(STUDY_PERIOD_RANGE), ['org_name', *ice_287g_search_columns]],
+        ice_287g_search_agencies.loc[ice_287g_search_agencies.period.eq(NETWORK_SHARING_ACTIVE_PERIOD_RANGE), ['org_name', *ice_287g_search_columns]],
         on='org_name', how='left', validate='one_to_one')
     .merge(
         ice_287g_sharing_detail[['org_name', 'outgoing', 'incoming', 'signed_by_snapshot']]
@@ -1617,7 +1616,7 @@ ice_287g_agencies[ice_287g_search_columns] = ice_287g_agencies[ice_287g_search_c
 for flag in ['shared_outward', 'shared_inward', 'signed_by_snapshot']:
     ice_287g_agencies[flag] = ice_287g_agencies[flag].fillna(False).astype(bool)
 
-ice_287g_searches = ice_287g_search_summary.set_index('period').loc[STUDY_PERIOD_RANGE]
+ice_287g_searches = ice_287g_search_summary.set_index('period').loc[NETWORK_SHARING_ACTIVE_PERIOD_RANGE]
 # TODO(saginaw): guarded by SHARING_DETAILS_AVAILABLE: the snapshot lists no outward agencies (sharing ended 2026-08-17), so who had access must come from the event log's share details.
 if SHARING_DETAILS_AVAILABLE:
     ice_287g_outward_sharing = ice_287g_sharing_summary.set_index('population').loc[f'{LOCALITY_NAME} sharing outward']
@@ -1637,7 +1636,7 @@ ice_287g_matched_outside_immigration_search_count = int(ice_287g_searches.roster
 # %% [markdown] tags=["markdown-template:287g-network-context"]
 # An ICE 287(g) agreement is an agreement that a state or local law enforcement agency will assist ICE with immigration enforcement.  There have been multiple reported incidents of agencies sharing Flock data with ICE with or without a 287(g) agreement (e.g. [this article from Minnesota](https://www.startribune.com/police-search-immigration-twin-cities-flock-license-plate-cameras-ice-dhs-metro-surge/601807825)), and of ICE engaging in illegal detentions (e.g. [Reuters reports at least 4,400 incidents of ICE jailing people illegally](https://kelo.com/2026/02/14/courts-have-ruled-4400-times-that-ice-jailed-people-illegally-it-hasnt-stopped/) and [Politico reported that courts have ruled challenged ICE detentions were illegal 90% of the time](https://www.politico.com/news/2026/05/13/10k-rulings-ice-mandatory-detention-trump-analysis-00914195).
 #
-# **NEEDS REVIEW:** Cross-referencing an [ICE list of agencies with 287(g) agreements](https://www.ice.gov/file-download/download/public/209716) with the agencies that searched {LOCALITY_NAME}'s Flock data shows that **agencies with ICE 287(g) agreements performed {ice_287g_matched_outside_search_count:,} searches of {LOCALITY_NAME}'s Flock data** during {STUDY_PERIOD_LABEL}, {ice_287g_matched_outside_immigration_search_count:,} of which were tagged as immigration-related.  {ICE_287G_ACCESS_SENTENCE}
+# **NEEDS REVIEW:** Cross-referencing an [ICE list of agencies with 287(g) agreements](https://www.ice.gov/file-download/download/public/209716) with the agencies that searched {LOCALITY_NAME}'s Flock data shows that **agencies with ICE 287(g) agreements performed {ice_287g_matched_outside_search_count:,} searches of {LOCALITY_NAME}'s Flock data** during {NETWORK_SHARING_ACTIVE_PERIOD_LABEL}, {ice_287g_matched_outside_immigration_search_count:,} of which were tagged as immigration-related.  {ICE_287G_ACCESS_SENTENCE}
 
 # %%
 report_markdown(notebook_markdown_template('287g-network-context', globals(), notebook_path=NOTEBOOK_PATH), '287g-network-context')
@@ -1872,7 +1871,7 @@ org_export_search_count = int(query("SELECT count(*) AS n FROM all_organization_
 # %% [markdown] tags=["markdown-template:scope-and-sources"]
 # **NEEDS REVIEW:**
 #
-# - The report splits the searches at {SHARING_END_LABEL}, the last day another agency searched. "Before" is {STUDY_PERIOD_RANGE}, {STUDY_YEAR}, from the first day of the search data, and "since" is {AFTER_PERIOD_LABEL}, to the last day of the search data. Dates are {STUDY_TIMEZONE}. {LOCALITY_NAME}'s count comes from the organization audit; the outside count comes from the network audit for the same days.
+# - The report splits the searches at {SHARING_END_LABEL}, the last day another agency searched. "Before" is {NETWORK_SHARING_ACTIVE_PERIOD_RANGE}, {STUDY_YEAR}, from the first day of the search data, and "since" is {NETWORK_SHARING_ENDED_PERIOD_LABEL}, to the last day of the search data. Dates are {STUDY_TIMEZONE}. {LOCALITY_NAME}'s count comes from the organization audit; the outside count comes from the network audit for the same days.
 # - The organization audits contain {org_export_search_count:,} {LOCALITY_NAME} searches in all; {novi_search_count:,} are dated before sharing ended.
 # - The September and October network audits list only searches by {LOCAL_POLICE_DEPARTMENT_NAME}, as received. The August network audit is the only export that shows searches by other agencies.
 # - For the Michigan breakdown, agencies on a reviewed list are identified as {HOME_COUNTY}. We assume the list includes every {HOME_COUNTY} agency; unlisted Michigan agencies are counted outside the county.
@@ -1982,10 +1981,10 @@ agency_name_variants = query('''SELECT lower(trim(org_name)) AS normalized_name,
       string_agg(DISTINCT org_name,' | ' ORDER BY org_name) AS original_names
       FROM outside_primary GROUP BY 1 HAVING count(DISTINCT org_name)>1 ORDER BY rows DESC''', audit_db_con)
 
-network_period_comparison = query(f'''SELECT '{STUDY_PERIOD_LABEL}' AS period,count(*) AS outside_rows,
+network_period_comparison = query(f'''SELECT '{NETWORK_SHARING_ACTIVE_PERIOD_LABEL}' AS period,count(*) AS outside_rows,
       count(DISTINCT org_name) AS exact_agency_names,
       count(*) FILTER(WHERE contains(lower(reason),'immigration')) AS immigration_reason_rows
-      FROM network_august_typed WHERE local_date>=DATE '{STUDY_START}' AND local_date<DATE '{STUDY_END}' AND agency_group='Outside'
+      FROM network_august_typed WHERE local_date>=DATE '{NETWORK_SHARING_ACTIVE_START}' AND local_date<DATE '{NETWORK_SHARING_ACTIVE_END}' AND agency_group='Outside'
       UNION ALL SELECT '{SUPPLEMENTAL_PERIOD_LABEL}',count(*),count(DISTINCT org_name),count(*) FILTER(WHERE contains(lower(reason),'immigration'))
       FROM network_september_typed WHERE local_date>=DATE '{SUPPLEMENTAL_START}' AND local_date<DATE '{SUPPLEMENTAL_END}' AND agency_group='Outside' ''', audit_db_con)
 
@@ -2021,7 +2020,7 @@ if COUNCIL_ARTIFACTS_REWRITTEN:
     PRESENTATION_TARGET_MINUTES = 3
     PRESENTATION_SPEAKING_RATE_WPM = 130
     PRESENTATION_TITLE = f'{LOCALITY_NAME} Flock Data: City Council Briefing'
-    PRESENTATION_FOOTER_LABEL = f'{LOCALITY_NAME} Flock Data Analysis for {STUDY_PERIOD_LABEL}, {_study_end_date.year}'
+    PRESENTATION_FOOTER_LABEL = f'{LOCALITY_NAME} Flock Data Analysis for {NETWORK_SHARING_ACTIVE_PERIOD_LABEL}, {_study_end_date.year}'
     PRESENTATION_COLORS = {
         'navy': '15354A',
         'blue': '27658A',
@@ -2033,7 +2032,7 @@ if COUNCIL_ARTIFACTS_REWRITTEN:
     }
     presentation_deck = FlockDeck(
         organization=LOCALITY_NAME,
-        period=STUDY_PERIOD_LABEL,
+        period=NETWORK_SHARING_ACTIVE_PERIOD_LABEL,
         palette=PRESENTATION_COLORS,
         presentation_title=PRESENTATION_TITLE,
         footer_label=PRESENTATION_FOOTER_LABEL,
@@ -2158,7 +2157,7 @@ if COUNCIL_ARTIFACTS_REWRITTEN:
     )
     presentation_deck.text(
         slide,
-        f'We analyzed {STUDY_PERIOD_LABEL} searches and compared agencies with public misuse reports',
+        f'We analyzed {NETWORK_SHARING_ACTIVE_PERIOD_LABEL} searches and compared agencies with public misuse reports',
         8.9, 2.25, 3.5, 1.65, 25, PRESENTATION_COLORS['ink'], valign='top',
     )
     presentation_deck.notes(
@@ -2706,7 +2705,7 @@ if COUNCIL_ARTIFACTS_REWRITTEN:
             PRESENTATION_COLORS['ink'], bold=True, valign='top',
         )
         presentation_deck.text(
-            slide, f"{STUDY_PERIOD_LABEL.replace('-', '–')}, {pd.Timestamp(STUDY_START).year}", 0.91, 4.46, 3.52, 0.32, 14,
+            slide, f"{NETWORK_SHARING_ACTIVE_PERIOD_LABEL.replace('-', '–')}, {pd.Timestamp(NETWORK_SHARING_ACTIVE_START).year}", 0.91, 4.46, 3.52, 0.32, 14,
             PRESENTATION_COLORS['gray'],
         )
         presentation_deck.text(
@@ -2718,7 +2717,7 @@ if COUNCIL_ARTIFACTS_REWRITTEN:
             5.0, 1.34, 7.67, 5.28,
             f"News article clipping about reported Flock misuse by {item['agency']}",
         )
-        note = item['presenter_note'].format(search_count=search_count, period=STUDY_PERIOD_LABEL, year=pd.Timestamp(STUDY_START).year)
+        note = item['presenter_note'].format(search_count=search_count, period=NETWORK_SHARING_ACTIVE_PERIOD_LABEL, year=pd.Timestamp(NETWORK_SHARING_ACTIVE_START).year)
         presentation_deck.notes(slide, note, [
             item['article'], item['clipping_source'], PRESENTATION_SOURCE_URLS['report'],
         ], include_in_timing=False)
