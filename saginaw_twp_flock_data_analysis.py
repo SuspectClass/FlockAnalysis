@@ -32,9 +32,9 @@
 # - [✅] Ask the agency for the original CSV files (event log, shared networks) in place of the PDFs
 #   - [✅] Contact PD
 #   - [✅] Get Response
-# - [ ] Ask the agency to confirm that network sharing is disabled
-#   - [ ] Contact PD
-#   - [ ] Get Response
+# - [✅] Ask the agency to confirm that network sharing is disabled
+#   - [✅] Contact PD
+#   - [✅] Get Response
 # - [ ] Final review: clear the remaining NEEDS REVIEW markers
 #
 
