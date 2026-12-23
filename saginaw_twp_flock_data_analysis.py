@@ -16,17 +16,26 @@
 # %% [markdown] tags=["report_internal"]
 # # TODO
 #
-# - [ ] Reframe around sharing changes
+# - [✅] Reframe around sharing changes
 #   - [✅] "What changed" section first, then the "before" sections
 #   - [✅] Check the before-sections' present-tense text, and the report title
 #   - [✅] Methods guide: describe the before and since periods
+# - [ ] Rewrite the sharing sections around the agencies that searched, and drop the `SHARING_DETAILS_AVAILABLE` guard
 # - [ ] De-Novify
-#   - [ ] Use Saginaw County instead of Oakland County
+#   - [ ] Use Saginaw County instead of Oakland County (agency list, county table)
 #   - [ ] Council artifacts (presentation, blog, flyer, cheat sheet)
-# - [ ] IJ review
-# - [ ] Get & review policies from FOIA
-# - [ ] Remove/update asks
-# - [ ] Incorporate department comparison from scratch notebook
+# - [ ] IJ review (match the agencies that searched; drop the `IJ_REVIEW_AVAILABLE` guard)
+# - [ ] Get & review policies from FOIA (PP 50A, Flock agreement), then rewrite the policy, safeguards, legal-risk and FAQ sections
+#   - [ ] Decide what other VOIA docs to include and where
+# - [ ] Remove/update asks and the partner-agency commentary
+# - [ ] Incorporate department comparison from scratch notebook (We aren't even the largest agency to use this data!)
+# - [ ] Ask the agency for the original CSV files (event log, shared networks) in place of the PDFs
+#   - [✅] Contact PD
+#   - [ ] Get Response
+# - [ ] Ask the agency to confirm that network sharing is disabled
+#   - [ ] Contact PD
+#   - [ ] Get Response
+# - [ ] Final review: clear the remaining NEEDS REVIEW markers
 #
 
 # %% [markdown]
@@ -531,7 +540,7 @@ OUTSIDE_AGENCIES_BEFORE = _count('all_network_searches', 'Outside', '<=', distin
 report_markdown(notebook_markdown_template('sharing-change-summary', globals(), notebook_path=NOTEBOOK_PATH), 'sharing-change-summary')
 
 # %% alt="Two stacked daily charts for the whole period of the search data: searches by other agencies, which stop on one date, and searches by local users, which continue."
-# TODO(saginaw): the cutoff is read from the data (the last day with an outside-agency search). It is Saginaw's finding;
+# The cutoff is read from the data (the last day with an outside-agency search). It is Saginaw's finding;
 # generalize or drop this chart when another locality has no cutoff.
 outside_daily_activity = daily_activity.loc[
     daily_activity.source.eq('Network audit') & daily_activity.agency_group.eq('Outside')
