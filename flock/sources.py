@@ -73,3 +73,25 @@ def discover(directory, *, study, supplemental):
         'shared_networks': _only(sorted(directory.glob(SHARED_NETWORKS_PATTERN)), 'shared-networks snapshot', directory),
         'event_logs': _only([p for p in [directory / EVENT_LOGS_NAME] if p.is_file()], EVENT_LOGS_NAME, directory),
     }
+
+
+def extra_audits(directory, used):
+    """The audit exports in `directory` that `discover` did not assign to a window: {table name: path}.
+
+    A locality that supplied more months than the study and supplemental windows (Saginaw's October
+    exports, say) still wants them read. Each takes the name ``<role>_<year>_<month>`` of the month its
+    file name starts in, so the tables of an unusual locality are as predictable as the usual ones.
+    """
+    taken = {Path(p) for p in used}
+    found: dict[str, Path] = {}
+    for role, pattern in AUDIT_PATTERNS.items():
+        for path in sorted(Path(directory).glob(pattern)):
+            covered = period(path)
+            if path in taken or covered is None:
+                continue
+            name = f'{role}_{covered[0].year}_{covered[0].month:02d}'
+            if name in found:
+                raise FileNotFoundError(f'More than one {role} export starts in {covered[0]:%B %Y}: '
+                                        f'{found[name].name}, {path.name}. Combine them into a single CSV.')
+            found[name] = path
+    return found

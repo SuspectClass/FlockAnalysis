@@ -1,5 +1,5 @@
 import pytest
-from flock.sources import discover, period
+from flock.sources import discover, extra_audits, period
 
 NOVI = ['Flock Organization Audit Log8_1_2026-8_29_2026-Novi MI PD-Audit.csv',
         'Network Audit Log8_1_2026-8_31_2026-Novi MI PD-Network-Audit.csv',
@@ -49,3 +49,19 @@ def test_several_exports_in_one_window_are_refused(tmp_path):
 def test_missing_role_is_refused(tmp_path):
     with pytest.raises(FileNotFoundError, match=r'event-logs\.csv'):
         discover(folder(tmp_path, SAGINAW[:-1]), study=('2026-08-01', '2026-09-01'), supplemental=('2026-09-01', '2026-10-01'))
+
+
+def test_months_beyond_the_windows_are_named_by_role_and_month(tmp_path):
+    directory = folder(tmp_path, SAGINAW)
+    used = discover(directory, study=('2026-08-01', '2026-09-01'), supplemental=('2026-09-01', '2026-10-01')).values()
+    assert {k: v.name for k, v in extra_audits(directory, used).items()} == {
+        'organization_audit_2026_09': SAGINAW[1], 'organization_audit_2026_10': SAGINAW[2],
+        'network_audit_2026_10': SAGINAW[5]}
+
+
+def test_two_extra_exports_for_one_month_are_refused(tmp_path):
+    names = SAGINAW + ['10_1_2026-10_15_2026-Saginaw Township MI PD-Network-Audit.csv']
+    directory = folder(tmp_path, names)
+    used = discover(directory, study=('2026-08-01', '2026-09-01'), supplemental=('2026-09-01', '2026-10-01')).values()
+    with pytest.raises(FileNotFoundError, match='Combine them'):
+        extra_audits(directory, used)

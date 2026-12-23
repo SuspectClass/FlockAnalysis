@@ -35,3 +35,11 @@ def test_detroit_boundaries_and_masked_cases(tmp_path):
 
 def test_detail_parser_keeps_colons_inside_value():
     assert detail_fields('Network Name: Novi MI PD\nValue: A: B\n')['Value']=='A: B'
+
+
+def test_extra_audit_tables_are_typed_too(tmp_path):
+    files = make_inputs(tmp_path)
+    files['network_audit_2026_10'] = files['network_august']
+    with get_db(files) as con:
+        prepare(con, **STUDY, audits=(*AUDITS, 'network_audit_2026_10'))
+        assert query('SELECT count(*) AS n FROM network_audit_2026_10_typed', con).n.iloc[0] == 4
