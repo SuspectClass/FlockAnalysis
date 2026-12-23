@@ -675,9 +675,6 @@ figman.render(fig, 'novi_search_reasons',
 # %% [markdown]
 # # NEEDS REVIEW: How did other agencies use Saginaw Township's Flock data?
 
-# %% [markdown] tags=["markdown-template:comparison-share-note"]
-# **NEEDS REVIEW:** Outside agencies performed {outside_agency_search_count:,} searches during {study_period_label}, accounting for {outside_agency_search_share_pct:.1%} of all recorded searches, and making about {outside_searches_per_novi_search:,.0f} times as many as the {novi_search_count:,} searches as {LOCALITY_NAME} PD.
-
 # %% alt="Chart values and scope are described in the adjacent notebook text and exported tables."
 outside_agencies = query('''SELECT org_name,count(*) AS rows, count(*)*100.0/(SELECT count(*) FROM outside_primary) AS pct_of_outside_rows,
       count(DISTINCT name) AS distinct_exported_user_names,
@@ -689,6 +686,14 @@ study_period_label = STUDY_PERIOD_LABEL
 combined_recorded_search_count = outside_agency_search_count + novi_search_count
 outside_agency_search_share_pct = outside_agency_search_count / combined_recorded_search_count
 org_export_search_count = int(query("SELECT count(*) AS n FROM all_organization_searches WHERE agency_group='Local'", audit_db_con).n.iloc[0])
+outside_searches_per_novi_search = outside_agency_search_count / novi_search_count
+
+# %% [markdown] tags=["markdown-template:comparison-share-note"]
+# **NEEDS REVIEW:** Outside agencies performed {outside_agency_search_count:,} searches during {study_period_label}, accounting for {outside_agency_search_share_pct:.1%} of all recorded searches, and making about {outside_searches_per_novi_search:,.0f} times as many as the {novi_search_count:,} searches as {LOCALITY_NAME} PD.
+
+
+# %%
+report_markdown(notebook_markdown_template('comparison-share-note', globals(), notebook_path=NOTEBOOK_PATH), 'comparison-share-note')
 
 # %% [markdown] tags=["data-methods-guide", "data-methods-source", "report_internal"]
 # #### Agency geography lookup
@@ -709,7 +714,6 @@ agency_state_breakdown['pct_outside_rows'] = agency_state_breakdown.search_rows 
 # The exported agency table: the outside-agency counts with each agency's state and county classification.
 outside_agencies_classified = outside_agencies.merge(
     agency_geography.drop(columns='rows'), on='org_name', how='left', validate='one_to_one')
-outside_searches_per_novi_search = outside_agency_search_count / novi_search_count
 
 # State and county shares use outside-agency searches with an identified state.
 # TODO: Manual review found no Michigan agencies among these unresolved labels.
@@ -759,7 +763,6 @@ outside_michigan_identified_search_share_pct = (
     outside_searches_other_state_count / identified_state_search_count
 )
 
-report_markdown(notebook_markdown_template('comparison-share-note', globals(), notebook_path=NOTEBOOK_PATH), 'comparison-share-note')
 novi_search_share_pct = novi_search_count / combined_recorded_search_count
 fig, ax = plt.subplots(figsize=(8, 5.2), layout='constrained')
 share_wedges, _ = ax.pie(
