@@ -3,7 +3,7 @@ from pathlib import Path
 import re
 import shutil
 
-from IPython.display import display
+from IPython.display import Image, display
 import matplotlib.pyplot as plt
 from .report_contract import OUTPUT_KEY, safe_name
 
@@ -22,12 +22,27 @@ class FigureManager:
         self.numbers: dict[str, int] = {}  # a figure keeps its number when its cell is rerun
         self.names: set[str] = set()
 
-    def render(self, fig, name, *, alt_text):
+    def render(self, fig, name, *, alt_text, numbered=True, row=None):
         """Add the next figure number, then save and display by semantic name. `alt_text` describes the figure for
-        readers who cannot see it; it is given here, beside the plot."""
+        readers who cannot see it; it is given here, beside the plot.
+
+        A figure with `numbered=False` keeps its own title and takes no number, and is saved and shown exactly as
+        drawn, at the size the notebook gave it. Figures that share a `row` name and follow one another in the report
+        sit side by side in one row."""
         safe_name(name)
         if not isinstance(alt_text, str) or not alt_text.strip():
             raise ValueError(f'Missing alt text for figure {name!r}')
+        payload = {'kind': 'figure', 'name': name, 'alt': alt_text}
+        if row is not None:
+            payload['row'] = safe_name(row)
+        if not numbered:
+            self.unnumbered_dir.mkdir(parents=True, exist_ok=True)
+            path = self.unnumbered_dir / f'{name}.png'
+            fig.savefig(path, bbox_inches=None)
+            self.names.add(name)
+            display(Image(data=path.read_bytes()), metadata={'filename': path.name, OUTPUT_KEY: payload})
+            plt.close(fig)
+            return
         title_artist = fig._suptitle or next(
             (axis.title for axis in fig.axes if axis.get_title()), None)
         if title_artist is None:
@@ -45,8 +60,7 @@ class FigureManager:
         self.names.add(name)
         title_artist.set_text(f'Figure {self.numbers[name]}. {title}')
         fig.savefig(self.export_dir / image_name, bbox_inches='tight')
-        display(fig, metadata={'filename': image_name, OUTPUT_KEY: {
-            'kind': 'figure', 'name': name, 'alt': alt_text}})
+        display(fig, metadata={'filename': image_name, OUTPUT_KEY: payload})
         plt.close(fig)
 
     def save_unnumbered(self, fig, name, *, bbox_inches='tight'):

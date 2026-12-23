@@ -577,8 +577,6 @@ figman.render(fig, 'novi_vs_outside_searches',
 # %% [markdown] tags=["markdown-template:agency-geography-summary"]
 #
 # {outside_oakland_county_identified_search_share_pct:.0%} of searches were from agencies outside of Oakland County, and {outside_michigan_identified_search_share_pct:.0%} were from outside of Michigan.
-#
-# <!-- FLOCK_GEOGRAPHY_PIE_PAIR -->
 
 # %%
 report_markdown(notebook_markdown_template('agency-geography-summary', globals(), notebook_path=NOTEBOOK_PATH), 'agency-geography-summary')
@@ -631,7 +629,7 @@ for name, outside_count, outside_label, local_count, local_label, share, title i
         report_ax, outside_count, outside_label, local_count, local_label, share, title,
         title_size=11, legend_size=7.5,
     )
-    figman.save_unnumbered(report_fig, f'{name}_print', bbox_inches=None)
+    figman.render(report_fig, f'{name}_print', alt_text=f'Searches {title}', numbered=False, row='agency-geography')
 
 fig, axes = plt.subplots(1, 2, figsize=(13.2, 5), layout='constrained')
 for ax, chart in zip(axes, geography_pies):
@@ -639,6 +637,12 @@ for ax, chart in zip(axes, geography_pies):
     draw_agency_geography_pie(ax, outside_count, outside_label, local_count, local_label, share, title)
 display(fig)
 plt.close(fig)
+
+# %% [markdown] tags=["markdown-template:agency-geography-caption"]
+# Agency home location
+
+# %%
+report_markdown(notebook_markdown_template('agency-geography-caption', globals(), notebook_path=NOTEBOOK_PATH), 'agency-geography-caption')
 
 # %% [markdown] tags=["markdown-template:agency-state-summary", "optional"]
 # {HOME_STATE} is not even the top searcher of Novi's Flock data; {state_above_home} performed {state_above_home_count:,} searches, {state_above_home_pct_more:.0%} more than {HOME_STATE}'s {home_state_search_count:,}. Other top states include {other_top_states[0]}, {other_top_states[1]}, {other_top_states[2]}, and {other_top_states[3]}.
