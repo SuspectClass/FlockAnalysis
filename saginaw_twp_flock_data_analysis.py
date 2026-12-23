@@ -24,7 +24,7 @@
 # - [ ] De-Novify
 #   - [✅] Use Saginaw County instead of Oakland County (agency list, county table)
 #   - [ ] Council artifacts (presentation, blog, flyer, cheat sheet)
-# - [ ] IJ review (match the agencies that searched; drop the `IJ_REVIEW_AVAILABLE` guard)
+# - [✅] IJ review (match the agencies that searched; drop the `IJ_REVIEW_AVAILABLE` guard)
 # - [ ] Get & review policies from FOIA (PP 50A, Flock agreement), then rewrite the policy, safeguards, legal-risk and FAQ sections
 #   - [ ] Decide what other VOIA docs to include and where
 # - [ ] Remove/update asks and the partner-agency commentary
@@ -97,9 +97,9 @@ from datetime import date, timedelta
 
 # The folder under INPUT_DIR holding this locality's FOIA exports; their files are found by role (flock/sources.py).
 LOCALITY_DIR = 'saginaw-twp'
-# The folder under INPUT_DIR holding the IJ misuse files (`ij/`). They are national, not one locality's, so they stay in the
-# Novi folder until they move.
-IJ_DATA_DIR = 'novi'
+# The folder under INPUT_DIR holding the IJ misuse files (`ij/`): the IJ extract, and the matches made against the agencies
+# that searched this locality's data.
+IJ_DATA_DIR = 'saginaw-twp'
 # The last day on which another agency searched Saginaw Township's Flock data, and the day its network shares were removed.
 # A cell below checks this against the searches, so it fails if the data says otherwise.
 SHARING_END_DATE = '2026-08-17'
@@ -205,9 +205,8 @@ STUDY_MONTH_END = (_study_start_date.replace(day=28) + timedelta(days=4)).replac
 
 
 # %% tags=["report_internal"]
-# TODO(saginaw): temporary guards. Each flag is False because an input is missing; search this file for
-# "TODO(saginaw)" to find the cells it skips, and remove the guards when the condition in the comment is met.
-IJ_REVIEW_AVAILABLE = False  # needs IJ article matches for Saginaw's sharing list (MISUSE_ARTICLE_REVIEW.md); the Novi ones do not apply
+# TODO(saginaw): temporary guard. The flag is False until the council artifacts are rewritten; search this file for
+# "TODO(saginaw)" to find the cells it skips, and remove the guard when the condition in the comment is met.
 COUNCIL_ARTIFACTS_REWRITTEN = False  # the presentation, blog post, flyer and cheat sheet are Novi's; rewrite them for Saginaw
 
 from IPython.display import Markdown as _Markdown, display as _display
@@ -423,7 +422,7 @@ IJ_SOURCE = inputs.file(f'{IJ_DATA_DIR}/ij/ij_alpr_abuse.csv')
 ij_all_incidents = load_ij_misuse_incidents(IJ_SOURCE)
 
 # %% [markdown] tags=["data-methods-guide", "data-methods-source", "report_internal"]
-# **Preparation for agency matching.** We used AI tools to suggest matches between agencies in the linked articles and agencies on {LOCALITY_NAME}’s {GUIDE_SHARING_DATE} outward-sharing list. We accepted suggestions that met a confidence cutoff of 90%. Where we recorded a manual decision, it took precedence. We also recorded corrections where the source article clarified or contradicted the database entry. Appendix B lists the substantive edits in the manual corrections.
+# **NEEDS REVIEW: Preparation for agency matching.** We used AI tools to suggest matches between agencies in the linked articles and the agencies that searched {LOCALITY_NAME}’s Flock data (Section 2). A person reviewed every article with several possible agencies and every suggestion below a confidence cutoff of 90%. Suggestions at or above the cutoff that no person reviewed were accepted as the AI tool made them, so they are agent matches, not reviewed ones. Where we recorded a manual decision, it took precedence. We also recorded corrections where the source article clarified or contradicted the database entry. Appendix B lists the substantive edits in the manual corrections.
 
 # %%
 try:
@@ -932,6 +931,7 @@ figman.render(fig, 'outside_agency_searches_by_state',
 
 # %% [markdown]
 #
+
 # %% [markdown]
 # # NEEDS REVIEW: How was Saginaw Township's Flock system used for immigration enforcement?
 
@@ -1302,65 +1302,68 @@ report_markdown(notebook_markdown_template('share-approval-settings', globals(),
 # For the approval breakdown, we counted logged network-share creation events in the [Flock Event Log](#flock-event-log) and classified them by the recorded actor. Events labeled `Auto-approved` form the automatic count, and the remaining creation events were created by a named account. The log we have lost the network, recipient, and permissions of each share, so it cannot show which agencies a share was for.
 
 # %% [markdown]
-# ## NEEDS REVIEW: Saginaw Township-Approved Agencies with reports in public ALPR abuse databases
+# ## NEEDS REVIEW: Agencies that searched with reports in public ALPR abuse databases
 
 # %%
-# TODO(saginaw): guarded by IJ_REVIEW_AVAILABLE: Saginaw's IJ article matches have been reviewed (MISUSE_ARTICLE_REVIEW.md); the Novi matches do not apply
-if IJ_REVIEW_AVAILABLE:
-    ij_agency_activity = outside_agencies[['org_name', 'rows', 'immigration_reason_rows']].copy()
-    ij_agency_activity[['matched_state_code', 'matched_agency_key']] = pd.DataFrame(
-        [identity(name, None) for name in ij_agency_activity.org_name], index=ij_agency_activity.index)
-    ij_agency_activity = (
-        ij_agency_activity.groupby(['matched_state_code', 'matched_agency_key'], as_index=False)
-        .agg(august_search_rows=('rows', 'sum'), august_immigration_rows=('immigration_reason_rows', 'sum'))
-    )
-    misuse_snapshot_detail = misuse_detail_from_csv(misuse_articles, sharing_snapshot, ij_agency_activity)
-    misuse_shared_agency_summary = misuse_direction_summary(misuse_snapshot_detail, LOCALITY_NAME)
-    misuse_outward_sharing = misuse_shared_agency_summary.set_index('relationship_group').loc[f'{LOCALITY_NAME} sharing outward']
-    outward_agency_with_accepted_ij_incident_count = int(misuse_outward_sharing.agencies_with_accepted_incidents)
+ij_agency_activity = outside_agencies[['org_name', 'rows', 'immigration_reason_rows']].copy()
+ij_agency_activity[['matched_state_code', 'matched_agency_key']] = pd.DataFrame(
+    [identity(name, None) for name in ij_agency_activity.org_name], index=ij_agency_activity.index)
+ij_agency_activity = (
+    ij_agency_activity.groupby(['matched_state_code', 'matched_agency_key'], as_index=False)
+    .agg(august_search_rows=('rows', 'sum'), august_immigration_rows=('immigration_reason_rows', 'sum'))
+)
+# One row per agency identity among the agencies that searched; labels of one identity are joined so each is matched.
+searching_agency_identities = pd.DataFrame(
+    [(*identity(name, None), name) for name in outside_agencies.org_name],
+    columns=['snapshot_state_code', 'snapshot_agency_key', 'organization_name'],
+).groupby(['snapshot_state_code', 'snapshot_agency_key'], as_index=False).agg(
+    organization_name=('organization_name', lambda names: ' | '.join(sorted(set(names)))))
+searching_agency_identities['outgoing'] = True
+searching_agency_identities['incoming'] = False
+misuse_snapshot_detail = misuse_detail_from_csv(misuse_articles, searching_agency_identities, ij_agency_activity)
+misuse_shared_agency_summary = misuse_direction_summary(misuse_snapshot_detail, LOCALITY_NAME)
+misuse_outward_sharing = misuse_shared_agency_summary.set_index('relationship_group').loc[f'{LOCALITY_NAME} sharing outward']
+searching_agency_with_ij_report_count = int(misuse_outward_sharing.agencies_with_accepted_incidents)
 
-    ij_novi_access_agencies = set(
-        misuse_snapshot_detail.loc[
-            misuse_snapshot_detail.outgoing.astype(bool)
-            & pd.to_numeric(misuse_snapshot_detail.misuse_incident_rows, errors='coerce').fillna(0).gt(0),
-            'organization_name',
-        ].dropna().astype(str).str.strip()
-    )
-    ij_novi_access_incidents = misuse_articles.loc[
-        misuse_articles.matched_department.fillna('').astype(str).str.strip().isin(ij_novi_access_agencies)
-    ].drop_duplicates('incident_id').copy()
-    ij_novi_access_incidents['incident_type'] = (
-        ij_novi_access_incidents.report_incident_type.fillna(ij_novi_access_incidents.incident_type)
-        .fillna('Not specified').replace('', 'Not specified')
-        .replace({
-            'Error': 'Misidentification',
-            'Other Misuse': 'Other / Not Specified',
-            'Not specified': 'Other / Not Specified',
-        })
-    )
-    ij_novi_access_type_counts = ij_novi_access_incidents.incident_type.value_counts()
-    if ij_novi_access_type_counts.empty:
-        raise ValueError('No reviewed IJ incidents matched agencies in Novi’s outward-sharing snapshot')
-    ij_novi_access_incident_count = int(ij_novi_access_type_counts.sum())
+ij_searching_agency_agencies = set(
+    misuse_snapshot_detail.loc[
+        misuse_snapshot_detail.outgoing.astype(bool)
+        & pd.to_numeric(misuse_snapshot_detail.misuse_incident_rows, errors='coerce').fillna(0).gt(0),
+        'organization_name',
+    ].dropna().astype(str).str.strip()
+)
+ij_searching_agency_incidents = misuse_articles.loc[
+    misuse_articles.matched_department.fillna('').astype(str).str.strip().isin(ij_searching_agency_agencies)
+].drop_duplicates('incident_id').copy()
+ij_searching_agency_incidents['incident_type'] = (
+    ij_searching_agency_incidents.report_incident_type.fillna(ij_searching_agency_incidents.incident_type)
+    .fillna('Not specified').replace('', 'Not specified')
+    .replace({
+        'Error': 'Misidentification',
+        'Other Misuse': 'Other / Not Specified',
+        'Not specified': 'Other / Not Specified',
+    })
+)
+ij_searching_agency_type_counts = ij_searching_agency_incidents.incident_type.value_counts()
+if ij_searching_agency_type_counts.empty:
+    raise ValueError('No IJ incidents matched the agencies that searched')
+ij_searching_agency_incident_count = int(ij_searching_agency_type_counts.sum())
 
-    outward_agency_with_accepted_ij_report_pct = (
-        outward_agency_with_accepted_ij_incident_count / searching_agency_count
-    )
-    ij_matched_agency_search_count = int(misuse_outward_sharing.august_search_rows)
-    ij_matched_agency_search_share_pct = ij_matched_agency_search_count / outside_agency_search_count
-else:
-    todo_values('outward_agency_with_accepted_ij_incident_count', 'ij_novi_access_incident_count', 'outward_agency_with_accepted_ij_report_pct', 'ij_matched_agency_search_count', 'ij_matched_agency_search_share_pct')
+searching_agency_with_ij_report_pct = (
+    searching_agency_with_ij_report_count / searching_agency_count
+)
+ij_matched_agency_search_count = int(misuse_outward_sharing.august_search_rows)
+ij_matched_agency_search_share_pct = ij_matched_agency_search_count / outside_agency_search_count
 
 # %% [markdown] tags=["markdown-template:misuse-sharing-summary"]
 # **NEEDS REVIEW:** As discussed above, the [Institute for Justice Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/) collects public reports of misuse or failures of Flock, such as officers using Flock to [spy on romantic partners](https://www.firstalert4.com/2026/08/03/brentwood-officer-accused-using-license-plate-reader-stalk-ex-wife/), [accessing Flock after their employment ended (as in Oakland County)](https://www.cbsnews.com/detroit/news/oakland-county-sheriffs-office-investigate-flock-misuse/), or [wrongly detaining people based on Flock data](https://abc13.com/post/cypress-neighborhood-arrest-men-wrongfully-arrested-harris-county-sheriffs-office-investigation-deputies-wrong-suspects/13614720/).
 #
-# **NEEDS REVIEW:** Of the agencies {LOCALITY_NAME} had approved for sharing, {outward_agency_with_accepted_ij_incident_count:,} had at least one Flock misuse or failure report in this database. Those reports cover {ij_novi_access_incident_count:,} distinct incidents, and the matched agencies performed {ij_matched_agency_search_count:,} searches.
+# **NEEDS REVIEW:** Of the agencies that searched {LOCALITY_NAME}’s Flock data, {searching_agency_with_ij_report_count:,} had at least one Flock misuse or failure report in this database. Those reports cover {ij_searching_agency_incident_count:,} distinct incidents, and the matched agencies performed {ij_matched_agency_search_count:,} searches.
 #
 # The chart below shows distinct IJ incidents associated with those agencies, grouped by the reviewed incident type. An incident associated with more than one agency is counted once.
 #
-# Some additional examples from agencies on that sharing list:
+# Some additional examples from agencies that searched:
 #
-# - **Kettering OH PD** — [The Dayton Daily News reported](https://www.daytondailynews.com/local/use-of-kettering-flock-cameras-for-immigration-violates-prior-police-pledge/article_04815c0e-b328-5878-a561-f6e7f51ad906.html) that Kettering's Flock system was used 184 times for immigration-related searches in January 2026, despite the police chief's pledge that the cameras would not be used for that reason.
 # - **Matteson IL PD** — [Internal documents obtained by StopFlock](https://stopflock.org/foias/matteson-internal-investigation.pdf) indicate that Officer Jaila Cole-Clark ran hundreds of Flock searches involving a former domestic partner and that person's new partner; she resigned during the investigation.
 # - **Kenosha County WI SO** — The sheriff’s office said an internal investigation found that Deputy Frank McGrath allegedly used Flock to track a coworker for personal reasons. The criminal complaint says he searched the coworker’s plate without official cause and also monitored their live squad-car GPS and body-camera locations; prosecutors charged him with two felony counts. ([FOX6 Milwaukee](https://www.fox6now.com/news/flock-misuse-former-kenosha-county-sheriffs-deputy-charged.amp))
 #
@@ -1369,47 +1372,39 @@ else:
 #
 
 # %%
-# TODO(saginaw): guarded by IJ_REVIEW_AVAILABLE: Saginaw's IJ article matches have been reviewed (MISUSE_ARTICLE_REVIEW.md); the Novi matches do not apply
-if IJ_REVIEW_AVAILABLE:
-    report_markdown(notebook_markdown_template('misuse-sharing-summary', globals(), notebook_path=NOTEBOOK_PATH), 'misuse-sharing-summary')
-else:
-    todo_note("Saginaw's IJ article matches have been reviewed (MISUSE_ARTICLE_REVIEW.md); the Novi matches do not apply", 'misuse-sharing-summary')
+report_markdown(notebook_markdown_template('misuse-sharing-summary', globals(), notebook_path=NOTEBOOK_PATH), 'misuse-sharing-summary')
 
-# %% alt="Pie chart of distinct reviewed IJ incidents associated with agencies in Novi's outward-sharing snapshot, grouped by incident type."
-# TODO(saginaw): guarded by IJ_REVIEW_AVAILABLE: Saginaw's IJ article matches have been reviewed (MISUSE_ARTICLE_REVIEW.md); the Novi matches do not apply
-if IJ_REVIEW_AVAILABLE:
-    ij_novi_access_total = ij_novi_access_incident_count
-    fig, ax = plt.subplots(figsize=(8.4, 5.2), layout='constrained')
-    ij_novi_access_wedges, _ = ax.pie(
-        ij_novi_access_type_counts,
-        startangle=90,
-        colors=[ij_report_type_colors[index % len(ij_report_type_colors)]
-                for index in range(len(ij_novi_access_type_counts))],
-        wedgeprops={'edgecolor': 'white', 'linewidth': 1},
-    )
-    ij_novi_access_legend = [
-        f'{name}: {int(count):,} ({int(count) / ij_novi_access_total:.1%})'
-        for name, count in ij_novi_access_type_counts.items()
-    ]
-    ax.legend(
-        ij_novi_access_wedges, ij_novi_access_legend, title='Report Type',
-        loc='center left', bbox_to_anchor=(1, 0.5), frameon=False,
-    )
-    ax.set_title(
-        'Types of Flock Misuse by Agencies with Access to Novi Flock Data'
-    )
-    ax.set_aspect('equal')
-    figman.render(fig, 'ij_novi_access_report_types',
-                  alt_text='Pie chart of distinct reviewed IJ incidents associated with agencies in Novi’s outward-sharing snapshot, grouped by incident type, with counts and percentages in the legend.')
-else:
-    todo_note("Saginaw's IJ article matches have been reviewed (MISUSE_ARTICLE_REVIEW.md); the Novi matches do not apply")
+# %% alt="Pie chart of distinct IJ incidents associated with agencies that searched the locality's Flock data, grouped by incident type."
+ij_searching_agency_total = ij_searching_agency_incident_count
+fig, ax = plt.subplots(figsize=(8.4, 5.2), layout='constrained')
+ij_searching_agency_wedges, _ = ax.pie(
+    ij_searching_agency_type_counts,
+    startangle=90,
+    colors=[ij_report_type_colors[index % len(ij_report_type_colors)]
+            for index in range(len(ij_searching_agency_type_counts))],
+    wedgeprops={'edgecolor': 'white', 'linewidth': 1},
+)
+ij_searching_agency_legend = [
+    f'{name}: {int(count):,} ({int(count) / ij_searching_agency_total:.1%})'
+    for name, count in ij_searching_agency_type_counts.items()
+]
+ax.legend(
+    ij_searching_agency_wedges, ij_searching_agency_legend, title='Report Type',
+    loc='center left', bbox_to_anchor=(1, 0.5), frameon=False,
+)
+ax.set_title(
+    f'Types of Flock Misuse by Agencies That Searched {LOCALITY_NAME} Flock Data'
+)
+ax.set_aspect('equal')
+figman.render(fig, 'ij_searching_agency_report_types',
+              alt_text=f'Pie chart of distinct IJ incidents associated with agencies that searched {LOCALITY_NAME}’s Flock data, grouped by incident type, with counts and percentages in the legend.')
 
 # %% [markdown] tags=["data-methods-guide", "report_internal"]
 # ## 7. Which agencies that had {LOCALITY_NAME} access appear in abuse reports or on the ICE roster?
 #
 # ### Reported ALPR misuse or failures
 #
-# We used the agency matches prepared from the [Institute for Justice Database of ALPR Abuse](#institute-for-justice-database-of-alpr-abuse) to identify which organizations on the {GUIDE_SHARING_DATE} outward-sharing list were associated with reports in the Institute for Justice database. We counted each linked agency once and each distinct Institute for Justice incident once, even when an incident involved several agencies.
+# We used the agency matches prepared from the [Institute for Justice Database of ALPR Abuse](#institute-for-justice-database-of-alpr-abuse) to identify which of the agencies that searched {LOCALITY_NAME}’s Flock data (Section 2) were associated with reports in the Institute for Justice database. We counted each linked agency once and each distinct Institute for Justice incident once, even when an incident involved several agencies.
 #
 # To measure how often those agencies used {LOCALITY_NAME}’s network, we selected outside searches in the before period by the matched agencies and counted their search rows. We matched the agency using its state and standardized name. State helps distinguish agencies in different states that have the same name. The incidents can fall outside the before period.
 
@@ -1626,131 +1621,126 @@ report_display.display_table(
 # **NEEDS REVIEW:** The [Institute for Justice (IJ) Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/) catalogs reported ALPR incidents identified from media reports and public records. This section contains the subset of IJ articles with a "fuzzy match" against the agencies Saginaw Township is sharing Flock data with.
 
 # %%
-# TODO(saginaw): guarded by IJ_REVIEW_AVAILABLE: Saginaw's IJ article matches have been reviewed (MISUSE_ARTICLE_REVIEW.md); the Novi matches do not apply
-if IJ_REVIEW_AVAILABLE:
-    ARTICLE_SUMMARY_OVERRIDES = {
-        'https://www.msn.com/en-us/news/other/gbi-arrests-former-polk-county-police-officer-for-allegedly-misusing-flock-camera-system/ar-AA29CxTW': (
-            'A former Polk County officer with task-force access to Cedartown’s Flock system was accused of using it for non-law-enforcement purposes.'
-        ),
-    }
-    agency_article_records = article_records(
-        misuse_articles,
-        misuse_snapshot_detail,
-        summary_overrides=ARTICLE_SUMMARY_OVERRIDES,
-    )
-    article_bullets = []
-    for article_row in agency_article_records.itertuples(index=False):
-        department = article_row.matched_department
-        searches = int(article_row.august_search_rows)
-        if not article_row.source_url:
-            article_bullets.append(
-                f"- **{department}** — [Article details unavailable]({article_row.summary}) "
-                f"({int(article_row.agency_incident_count):,} incidents, {searches:,} Novi searches)"
-            )
-            continue
-
-        incident_count = int(article_row.incident_count)
-        count_label = f'{incident_count} reported incidents' if incident_count > 1 else ''
-        incident_parts = [
-            part for part in (count_label, article_row.incident_type, article_row.report_date)
-            if part
-        ]
-        if incident_parts and re.fullmatch(r'\d+ reported incidents?', incident_parts[0]):
-            incident_count = int(incident_parts.pop(0).split()[0])
-        category = incident_parts[0] if incident_parts else 'Category not specified'
-        month_year = incident_parts[1] if len(incident_parts) > 1 else 'Date not specified'
-        brief_description = article_row.summary.strip() or article_row.source_title
-        brief_description = brief_description.replace('[', r'\[').replace(']', r'\]')
-        bullet = (
-            f"- **{department}** — {month_year}, {category} "
-            f"[{brief_description}]({article_row.source_url}) "
-            f"({incident_count:,} "
-            f"{'incident' if incident_count == 1 else 'incidents'}, "
-            f"{searches:,} Novi searches)"
+ARTICLE_SUMMARY_OVERRIDES = {
+    'https://www.msn.com/en-us/news/other/gbi-arrests-former-polk-county-police-officer-for-allegedly-misusing-flock-camera-system/ar-AA29CxTW': (
+        'A former Polk County officer with task-force access to Cedartown’s Flock system was accused of using it for non-law-enforcement purposes.'
+    ),
+}
+agency_article_records = article_records(
+    misuse_articles,
+    misuse_snapshot_detail,
+    summary_overrides=ARTICLE_SUMMARY_OVERRIDES,
+)
+article_bullets = []
+for article_row in agency_article_records.itertuples(index=False):
+    department = article_row.matched_department
+    searches = int(article_row.august_search_rows)
+    if not article_row.source_url:
+        article_bullets.append(
+            f"- **{department}** — [Article details unavailable]({article_row.summary}) "
+            f"({int(article_row.agency_incident_count):,} incidents, {searches:,} {LOCALITY_NAME} searches)"
         )
-        for supplementary_source in article_row.supplementary_sources:
-            bullet += (
-                f" ([{supplementary_source['text']}]({supplementary_source['url']}))"
-            )
-        article_bullets.append(bullet)
-    report_markdown(chr(10).join(article_bullets), 'article-appendix')
+        continue
 
-    # Export one flat row per accepted incident–article–agency match. The IJ incident
-    # ID is the row's stable incident key; agency-level counts repeat on its rows.
-    # Supplementary citations are intentionally excluded from this table for now.
-    agency_article_appendix_rows = []
-    ij_date_display_by_id = dict(zip(
-        ij_all_incidents.incident_id.astype(str),
-        ij_all_incidents.date_display.fillna('').astype(str),
-    ))
-    for department, department_records in agency_article_records.groupby(
-        'matched_department', sort=False
-    ):
-        first_record = department_records.iloc[0]
-        department_names = {name.strip() for name in department.split(' | ') if name.strip()}
-        department_incidents = misuse_articles[
-            misuse_articles.matched_department.fillna('').astype(str).str.strip().isin(department_names)
-        ].drop_duplicates('incident_id')
-        for incident in department_incidents.itertuples(index=False):
-            def report_value(corrected_name, original_name):
-                corrected = getattr(incident, corrected_name, None)
-                if pd.notna(corrected) and str(corrected).strip():
-                    return str(corrected).strip()
-                original = getattr(incident, original_name, None)
-                return '' if pd.isna(original) else str(original).strip()
+    incident_count = int(article_row.incident_count)
+    count_label = f'{incident_count} reported incidents' if incident_count > 1 else ''
+    incident_parts = [
+        part for part in (count_label, article_row.incident_type, article_row.report_date)
+        if part
+    ]
+    if incident_parts and re.fullmatch(r'\d+ reported incidents?', incident_parts[0]):
+        incident_count = int(incident_parts.pop(0).split()[0])
+    category = incident_parts[0] if incident_parts else 'Category not specified'
+    month_year = incident_parts[1] if len(incident_parts) > 1 else 'Date not specified'
+    brief_description = article_row.summary.strip() or article_row.source_title
+    brief_description = brief_description.replace('[', r'\[').replace(']', r'\]')
+    bullet = (
+        f"- **{department}** — {month_year}, {category} "
+        f"[{brief_description}]({article_row.source_url}) "
+        f"({incident_count:,} "
+        f"{'incident' if incident_count == 1 else 'incidents'}, "
+        f"{searches:,} {LOCALITY_NAME} searches)"
+    )
+    for supplementary_source in article_row.supplementary_sources:
+        bullet += (
+            f" ([{supplementary_source['text']}]({supplementary_source['url']}))"
+        )
+    article_bullets.append(bullet)
+report_markdown(chr(10).join(article_bullets), 'article-appendix')
 
-            original_source_title = report_value('source_title', 'source_title')
-            reviewed_source_title = report_value('report_source_title', 'source_title')
-            original_source_url = report_value('original_source_url', 'original_source_url')
-            reviewed_source_url = report_value('report_source_url', 'original_source_url')
-            original_date_display = ij_date_display_by_id.get(str(incident.incident_id), '')
-            incident_date_display = (
-                report_value('report_date_display', 'date_display') or original_date_display
+# Export one flat row per accepted incident–article–agency match. The IJ incident
+# ID is the row's stable incident key; agency-level counts repeat on its rows.
+# Supplementary citations are intentionally excluded from this table for now.
+agency_article_appendix_rows = []
+ij_date_display_by_id = dict(zip(
+    ij_all_incidents.incident_id.astype(str),
+    ij_all_incidents.date_display.fillna('').astype(str),
+))
+for department, department_records in agency_article_records.groupby(
+    'matched_department', sort=False
+):
+    first_record = department_records.iloc[0]
+    department_names = {name.strip() for name in department.split(' | ') if name.strip()}
+    department_incidents = misuse_articles[
+        misuse_articles.matched_department.fillna('').astype(str).str.strip().isin(department_names)
+    ].drop_duplicates('incident_id')
+    for incident in department_incidents.itertuples(index=False):
+        def report_value(corrected_name, original_name):
+            corrected = getattr(incident, corrected_name, None)
+            if pd.notna(corrected) and str(corrected).strip():
+                return str(corrected).strip()
+            original = getattr(incident, original_name, None)
+            return '' if pd.isna(original) else str(original).strip()
+
+        original_source_title = report_value('source_title', 'source_title')
+        reviewed_source_title = report_value('report_source_title', 'source_title')
+        original_source_url = report_value('original_source_url', 'original_source_url')
+        reviewed_source_url = report_value('report_source_url', 'original_source_url')
+        original_date_display = ij_date_display_by_id.get(str(incident.incident_id), '')
+        incident_date_display = (
+            report_value('report_date_display', 'date_display') or original_date_display
+        )
+        incident_date_raw = report_value('date_raw', 'date_raw')
+        reviewed_incident_type = report_value('report_incident_type', 'incident_type')
+        incident_type = reviewed_incident_type
+        incident_type = {
+            'Error': 'Misidentification',
+            'Other Misuse': 'Other / Not Specified',
+            'Not specified': 'Other / Not Specified',
+        }.get(incident_type, incident_type)
+        correction_parts = []
+        if (reviewed_source_title != original_source_title
+                or reviewed_source_url != original_source_url):
+            correction_parts.append('source title/article URL updated')
+        if incident_date_display != original_date_display:
+            correction_parts.append(
+                f'date_display corrected from {original_date_display} to {incident_date_display}'
             )
-            incident_date_raw = report_value('date_raw', 'date_raw')
-            reviewed_incident_type = report_value('report_incident_type', 'incident_type')
-            incident_type = reviewed_incident_type
-            incident_type = {
-                'Error': 'Misidentification',
-                'Other Misuse': 'Other / Not Specified',
-                'Not specified': 'Other / Not Specified',
-            }.get(incident_type, incident_type)
-            correction_parts = []
-            if (reviewed_source_title != original_source_title
-                    or reviewed_source_url != original_source_url):
-                correction_parts.append('source title/article URL updated')
-            if incident_date_display != original_date_display:
-                correction_parts.append(
-                    f'date_display corrected from {original_date_display} to {incident_date_display}'
-                )
-            original_incident_type = report_value('incident_type', 'incident_type')
-            if reviewed_incident_type != original_incident_type:
-                correction_parts.append('incident_type updated')
-            original_summary = report_value('summary', 'summary')
-            reviewed_summary = report_value('report_summary', 'summary')
-            if reviewed_summary != original_summary:
-                correction_parts.append('incident_summary updated')
-            correction_reason = report_value('correction_notes', 'correction_notes')
-            if correction_parts and correction_reason:
-                correction_parts.append(correction_reason)
-            agency_article_appendix_rows.append({
-                'data_source': 'IJ',
-                'incident_id': str(incident.incident_id),
-                'flock_agency': department,
-                'state_code': str(incident.matched_state_code),
-                'novi_searches_august': int(first_record.august_search_rows),
-                'incident_type': incident_type,
-                'date_display': incident_date_display,
-                'date_raw': incident_date_raw,
-                'article_url': report_value('report_source_url', 'original_source_url'),
-                'incident_summary': report_value('report_summary', 'summary'),
-                'ij_entry_label': report_value('report_source_title', 'source_title'),
-                'correction_summary': '; '.join(correction_parts),
-            })
-    agency_article_appendix = pd.DataFrame(agency_article_appendix_rows)
-else:
-    agency_article_appendix = pd.DataFrame()
-    todo_note("Saginaw's IJ article matches have been reviewed (MISUSE_ARTICLE_REVIEW.md); the Novi matches do not apply", 'article-appendix')
+        original_incident_type = report_value('incident_type', 'incident_type')
+        if reviewed_incident_type != original_incident_type:
+            correction_parts.append('incident_type updated')
+        original_summary = report_value('summary', 'summary')
+        reviewed_summary = report_value('report_summary', 'summary')
+        if reviewed_summary != original_summary:
+            correction_parts.append('incident_summary updated')
+        correction_reason = report_value('correction_notes', 'correction_notes')
+        if correction_parts and correction_reason:
+            correction_parts.append(correction_reason)
+        agency_article_appendix_rows.append({
+            'data_source': 'IJ',
+            'incident_id': str(incident.incident_id),
+            'flock_agency': department,
+            'state_code': str(incident.matched_state_code),
+            'novi_searches_august': int(first_record.august_search_rows),
+            'incident_type': incident_type,
+            'date_display': incident_date_display,
+            'date_raw': incident_date_raw,
+            'article_url': report_value('report_source_url', 'original_source_url'),
+            'incident_summary': report_value('report_summary', 'summary'),
+            'ij_entry_label': report_value('report_source_title', 'source_title'),
+            'correction_summary': '; '.join(correction_parts),
+        })
+agency_article_appendix = pd.DataFrame(agency_article_appendix_rows)
 
 # %% [markdown]
 # ## Scope and sources
@@ -2155,6 +2145,7 @@ else:
 
 # %% [markdown] tags=["report_internal"]
 #
+
 # %% [markdown] tags=["report_internal"]
 # ## NEEDS REVIEW: 46 Agencies with Saginaw Township Access Have Reports of Flock Misuse
 
@@ -2162,11 +2153,11 @@ else:
 # TODO(saginaw): guarded by COUNCIL_ARTIFACTS_REWRITTEN: the council presentation, blog post, flyer and cheat sheet are rewritten for Saginaw; they are Novi's
 if COUNCIL_ARTIFACTS_REWRITTEN:
     slide = presentation_deck.add_slide(
-        f'{outward_agency_with_accepted_ij_incident_count:,} Agencies with Novi Access Have Reports of Flock Misuse',
+        f'{searching_agency_with_ij_report_count:,} Agencies with Novi Access Have Reports of Flock Misuse',
         subtitle=f'Those matched agencies recorded {ij_matched_agency_search_count:,} searches in August.',
     )
     presentation_deck.image(
-        slide, presentation_figure('ij_novi_access_report_types'),
+        slide, presentation_figure('ij_searching_agency_report_types'),
         2.7, 1.72, 10.0, PRESENTATION_CONTENT_HEIGHT_INCHES,
         'Notebook chart grouping distinct IJ incidents associated with Novi-access agencies by report type.',
     )
@@ -2738,22 +2729,15 @@ import nbformat
 
 SHARING_CHECKS_287G = (f'{ice_287g_matched_agency_count:,} have 287(g) immigration enforcement agreements with ICE, whose illegal '
                        'detention of legal immigrants and citizens has been widely reported')
-if IJ_REVIEW_AVAILABLE:
-    SHARING_CHECKS_SENTENCE = (
-        f'Of the agencies that searched, {outward_agency_with_accepted_ij_incident_count:,} have at least one report of Flock misuse or failure in the '
-        'Institute for Justice (IJ) [Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/), and '
-        f'{SHARING_CHECKS_287G}.')
-    IJ_PRESERVE_PARAGRAPH = (
-        f'**NEEDS REVIEW:** For the {outward_agency_with_accepted_ij_incident_count:,} which have at least one report of Flock misuse or failure to see if '
-        f'{LOCALITY_NAME} data was involved, {LOCALITY_NAME} Police should ask Flock and the agencies involved to preserve relevant records and review each '
-        f'documented misuse case where the agency had access to {LOCALITY_NAME}’s license-plate reader data to determine if '
-        f'{LOCALITY_NAME} residents or visitors were impacted.')
-else:
-    # TODO(saginaw): guarded by IJ_REVIEW_AVAILABLE: which of the agencies that searched are in the IJ database needs the IJ review.
-    SHARING_CHECKS_SENTENCE = (f'Of the agencies that searched, {SHARING_CHECKS_287G}. **TODO:** how many have reports of Flock misuse '
-                               'or failure in the Institute for Justice (IJ) Database of ALPR Abuse needs the IJ review.')
-    IJ_PRESERVE_PARAGRAPH = ''
-
+SHARING_CHECKS_SENTENCE = (
+    f'Of the agencies that searched, {searching_agency_with_ij_report_count:,} have at least one report of Flock misuse or failure in the '
+    'Institute for Justice (IJ) [Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/), and '
+    f'{SHARING_CHECKS_287G}.')
+IJ_PRESERVE_PARAGRAPH = (
+    f'**NEEDS REVIEW:** For the {searching_agency_with_ij_report_count:,} which have at least one report of Flock misuse or failure to see if '
+    f'{LOCALITY_NAME} data was involved, {LOCALITY_NAME} Police should ask Flock and the agencies involved to preserve relevant records and review each '
+    f'documented misuse case where the agency had access to {LOCALITY_NAME}’s license-plate reader data to determine if '
+    f'{LOCALITY_NAME} residents or visitors were impacted.')
 executive_summary_text = (
     notebook_markdown_template('executive-summary', globals(), notebook_path=NOTEBOOK_PATH)
     if INCLUDE_COMMENTARY else ''
@@ -2801,7 +2785,7 @@ logger.info('Report written to %s', _report_paths)
 # #### NEEDS REVIEW: What Could Possibly Go Wrong?
 # ![Institute for Justice ALPR abuse incidents associated with agencies in {LOCALITY_NAME}'s sharing list, grouped by report type.]({{{{ '/sgifford/images/flock-novi-data/ij-novi-access-report-types.png' | relative_url }}}})
 #
-# **NEEDS REVIEW:** The Institute for Justice maintains a database of public reports of Flock or other license-plate reader misuse that show up in the news, including stalking, misidentification, and non-law-enforcement use.  So far their database has collected {ij_all_incident_count:,} of these reports nationwide.  I cross-referenced these agencies against those who have access to {LOCALITY_NAME}'s Flock data, and found that we have allowed {outward_agency_with_accepted_ij_incident_count:,} of these agencies to search our Flock data, and these agencies performed {ij_matched_agency_search_count:,} searches just during the month of {BLOG_STUDY_MONTH}.
+# **NEEDS REVIEW:** The Institute for Justice maintains a database of public reports of Flock or other license-plate reader misuse that show up in the news, including stalking, misidentification, and non-law-enforcement use.  So far their database has collected {ij_all_incident_count:,} of these reports nationwide.  I cross-referenced these agencies against those who have access to {LOCALITY_NAME}'s Flock data, and found that we have allowed {searching_agency_with_ij_report_count:,} of these agencies to search our Flock data, and these agencies performed {ij_matched_agency_search_count:,} searches just during the month of {BLOG_STUDY_MONTH}.
 #
 # #### Well, at Least ICE Can't Access the Data, Right?
 # Reports of ICE breaking the law are widespread: [Reuters reported at least 4,400 incidents in which courts ruled ICE jailed people illegally](https://kelo.com/2026/02/14/courts-have-ruled-4400-times-that-ice-jailed-people-illegally-it-hasnt-stopped/), and [Politico reported that courts ruled challenged ICE detentions illegal 90% of the time](https://www.politico.com/news/2026/05/13/10k-rulings-ice-mandatory-detention-trump-analysis-00914195). There are also reports of agencies' Flock data reaching immigration authorities indirectly, including [Minnesota agencies sharing Flock data with ICE and DHS](https://www.startribune.com/police-search-immigration-twin-cities-flock-license-plate-cameras-ice-dhs-metro-surge/601807825).
@@ -2810,7 +2794,7 @@ logger.info('Report written to %s', _report_paths)
 #
 # #### Hmm, Sounds Risky
 #
-# **NEEDS REVIEW:** Looking at {LOCALITY_NAME}'s Flock data, it is clear that our city is placing a very low value on the privacy of its residents and visitors, treating their license plate data as a low-value commodity, available to nearly any agency for the asking; the risks of these low standards are apparent from the {outward_agency_with_accepted_ij_incident_count:,} agencies who continue to have access to our data despite reports of Flock misuse.  The privacy of {LOCALITY_NAME} residents deserves serious protection, not an automatic approval of any agency who wants access for any purpose based only on their location.
+# **NEEDS REVIEW:** Looking at {LOCALITY_NAME}'s Flock data, it is clear that our city is placing a very low value on the privacy of its residents and visitors, treating their license plate data as a low-value commodity, available to nearly any agency for the asking; the risks of these low standards are apparent from the {searching_agency_with_ij_report_count:,} agencies who continue to have access to our data despite reports of Flock misuse.  The privacy of {LOCALITY_NAME} residents deserves serious protection, not an automatic approval of any agency who wants access for any purpose based only on their location.
 #
 # **NEEDS REVIEW:** In addition to privacy risks, there are financial and legal risks for {LOCALITY_NAME} when our Flock data is collected or shared without effective safeguards. In the lawsuit [*Elser v. Flock Group*](https://dockets.justia.com/docket/colorado/codce/1%3A2026cv04977/259953), a woman alleges that a Columbine Valley police officer searched a month of her vehicle's location history while investigating a package theft, then issued her a theft summons because her vehicle had been in the area. The complaint also says that Columbine Valley officers could access cameras in nearby Bow Mar and that the towns had not set meaningful limits on these searches. In [*Murkerson v. Flock Group*](https://dockets.justia.com/docket/georgia/gandce/3%3A2026cv00223/366113), a man alleges that deputies used Flock to monitor his vehicle in retaliation for his earlier lawsuit.  California's Attorney General has also [sued the city of El Cajon over sharing ALPR data with out-of-state agencies](https://www.oag.ca.gov/news/press-releases/attorney-general-bonta-sues-el-cajon-illegally-sharing-license-plate-data-out).
 #
@@ -2886,7 +2870,7 @@ if COUNCIL_ARTIFACTS_REWRITTEN:
         'agency_searches_outside_home_county': 'outside-oakland-county.png',
         'agency_searches_outside_michigan': 'outside-michigan.png',
         'sharing_access_timeline': 'sharing-access-timeline.png',
-        'ij_novi_access_report_types': 'ij-novi-access-report-types.png',
+        'ij_searching_agency_report_types': 'ij-novi-access-report-types.png',
     }
     for _figure_name, _blog_filename in BLOG_FIGURE_EXPORTS.items():
         figman.export_unnumbered(
@@ -2963,7 +2947,7 @@ if COUNCIL_ARTIFACTS_REWRITTEN:
     <section>
       <h2>What Could Possibly Go Wrong?</h2>
       <div class="feature feature-misuse">
-        <p>I cross-referenced a database of public reports of Flock or other license-plate reader misuse against agencies that have access to Novi’s Flock, and found that we have allowed {outward_agency_with_accepted_ij_incident_count:,} of these agencies to search our Flock data, and these agencies performed {ij_matched_agency_search_count:,} searches just during the month of August.</p>
+        <p>I cross-referenced a database of public reports of Flock or other license-plate reader misuse against agencies that have access to Novi’s Flock, and found that we have allowed {searching_agency_with_ij_report_count:,} of these agencies to search our Flock data, and these agencies performed {ij_matched_agency_search_count:,} searches just during the month of August.</p>
         <figure><img src="assets/misuse-reports.png" alt="Types of Flock misuse by agencies with access to Novi Flock data"></figure>
       </div>
     </section>'''
@@ -3101,7 +3085,7 @@ if COUNCIL_ARTIFACTS_REWRITTEN:
         'article-qr.png': PRESENTATION_QR_OUTPUT,
         'search-volume.png': FLYER_SEARCH_FIGURE_SOURCE,
         'agency-access.png': presentation_figure('sharing_access_timeline'),
-        'misuse-reports.png': presentation_figure('ij_novi_access_report_types'),
+        'misuse-reports.png': presentation_figure('ij_searching_agency_report_types'),
     }
     FLYER_HTML_PATH, FLYER_CSS_PATH = write_html_flyer(
         FLYER_OUTPUT_DIR,
