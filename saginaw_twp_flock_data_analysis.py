@@ -22,7 +22,7 @@
 #   - [✅] Methods guide: describe the before and since periods
 # - [✅] Rewrite the sharing sections around the agencies that searched, and drop the `SHARING_DETAILS_AVAILABLE` guard
 # - [ ] De-Novify
-#   - [ ] Use Saginaw County instead of Oakland County (agency list, county table)
+#   - [✅] Use Saginaw County instead of Oakland County (agency list, county table)
 #   - [ ] Council artifacts (presentation, blog, flyer, cheat sheet)
 # - [ ] IJ review (match the agencies that searched; drop the `IJ_REVIEW_AVAILABLE` guard)
 # - [ ] Get & review policies from FOIA (PP 50A, Flock agreement), then rewrite the policy, safeguards, legal-risk and FAQ sections
@@ -120,6 +120,7 @@ LOCAL_FLOCK_NETWORK_NAME = 'Saginaw Township MI PD'  # TODO confirm: the network
 SHARING_SNAPSHOT_DATE = '2026-12-18'  # TODO confirm: this is only the date the shared-networks PDF was printed
 HOME_STATE = 'Michigan'
 HOME_COUNTY = 'Saginaw County'
+HOME_COUNTY_NAME = HOME_COUNTY.removesuffix(' County')  # as the agency file spells it
 LOCAL_POLICE_DEPARTMENT_NAME = 'Saginaw Township Police Department'
 # The Township's responses came through MuckRock. TODO(saginaw): fill in the request numbers for the sharing snapshot and event log.
 GUIDE_AUDIT_FOIA = 'MuckRock request 228290'
@@ -766,7 +767,7 @@ figman.render(fig, 'novi_vs_outside_searches',
 SUPPLEMENTAL_AGENCY_SOURCE = inputs.file(SUPPLEMENTAL_AGENCY_DATA.relative_to(DEFAULT_DATA_DIR).as_posix())
 supplemental_agency_data = pd.read_csv(
     SUPPLEMENTAL_AGENCY_SOURCE, dtype=str, keep_default_na=False)
-agency_geography = classify_agencies(outside_agencies, supplemental_agency_data)
+agency_geography = classify_agencies(outside_agencies, supplemental_agency_data, home_county=HOME_COUNTY_NAME)
 agency_state_breakdown = (
     agency_geography.groupby('state_group', as_index=False)
     .agg(agency_labels=('org_name', 'nunique'), search_rows=('rows', 'sum'))
@@ -802,24 +803,24 @@ michigan_agencies = agency_geography.loc[
     agency_geography.state_code.eq('MI')
 ]
 michigan_search_count = int(michigan_agencies.rows.sum())
-oakland_county_search_count = int(agency_geography.loc[
-    agency_geography.county_group.eq('Oakland County: reviewed'), 'rows'
+home_county_search_count = int(agency_geography.loc[
+    agency_geography.county_group.eq(f'{HOME_COUNTY}: reviewed'), 'rows'
 ].sum())
-outside_oakland_county_identified_search_count = identified_state_search_count - oakland_county_search_count
-outside_oakland_county_identified_search_share_pct = (
-    outside_oakland_county_identified_search_count / identified_state_search_count
+outside_home_county_identified_search_count = identified_state_search_count - home_county_search_count
+outside_home_county_identified_search_share_pct = (
+    outside_home_county_identified_search_count / identified_state_search_count
 )
 outside_michigan_identified_search_share_pct = (
     outside_searches_other_state_count / identified_state_search_count
 )
+# The county share is within a hair of 100% (the county's own agencies made few searches), so two decimals keep it honest.
+# Everything that quotes the shares uses these strings, so they always agree.
+OUTSIDE_HOME_COUNTY_SHARE_LABEL = f'{outside_home_county_identified_search_share_pct:.2%}'
+OUTSIDE_MICHIGAN_SHARE_LABEL = f'{outside_michigan_identified_search_share_pct:.0%}'
 
 # %% [markdown] tags=["markdown-template:agency-geography-summary"]
 #
-# **TODO:** the county split below uses Novi's reviewed list of Oakland County agencies, so the {HOME_COUNTY} figures are not valid until a {HOME_COUNTY} list replaces it.
-#
-# **NEEDS REVIEW:** {outside_oakland_county_identified_search_share_pct:.0%} of searches were from agencies outside of {HOME_COUNTY}, and {outside_michigan_identified_search_share_pct:.0%} were from outside of Michigan.
-#
-# <!-- FLOCK_GEOGRAPHY_PIE_PAIR -->
+# **NEEDS REVIEW:** {OUTSIDE_HOME_COUNTY_SHARE_LABEL} of searches were from agencies outside of {HOME_COUNTY}, and {OUTSIDE_MICHIGAN_SHARE_LABEL} were from outside of Michigan.
 
 # %%
 report_markdown(notebook_markdown_template('agency-geography-summary', globals(), notebook_path=NOTEBOOK_PATH), 'agency-geography-summary')
@@ -848,10 +849,10 @@ def draw_agency_geography_pie(
 
 geography_pies = [
     (
-        'agency_searches_outside_oakland_county',
-        outside_oakland_county_identified_search_count, 'Outside Oakland County',
-        oakland_county_search_count, 'Oakland County',
-        outside_oakland_county_identified_search_share_pct, 'outside Oakland County',
+        'agency_searches_outside_home_county',
+        outside_home_county_identified_search_count, f'Outside {HOME_COUNTY}',
+        home_county_search_count, HOME_COUNTY,
+        outside_home_county_identified_search_share_pct, f'outside {HOME_COUNTY}',
     ),
     (
         'agency_searches_outside_michigan',
@@ -872,7 +873,7 @@ for name, outside_count, outside_label, local_count, local_label, share, title i
         report_ax, outside_count, outside_label, local_count, local_label, share, title,
         title_size=11, legend_size=7.5,
     )
-    figman.save_unnumbered(report_fig, f'{name}_print', bbox_inches=None)
+    figman.render(report_fig, f'{name}_print', alt_text=f'Searches {title}', numbered=False, row='agency-geography')
 
 fig, axes = plt.subplots(1, 2, figsize=(13.2, 5), layout='constrained')
 for ax, chart in zip(axes, geography_pies):
@@ -880,6 +881,12 @@ for ax, chart in zip(axes, geography_pies):
     draw_agency_geography_pie(ax, outside_count, outside_label, local_count, local_label, share, title)
 display(fig)
 plt.close(fig)
+
+# %% [markdown] tags=["markdown-template:agency-geography-caption"]
+# Agency home location
+
+# %%
+report_markdown(notebook_markdown_template('agency-geography-caption', globals(), notebook_path=NOTEBOOK_PATH), 'agency-geography-caption')
 
 # %%
 states_above_home = identified_state_searches.loc[
@@ -1600,13 +1607,13 @@ if INCLUDE_COMMENTARY:
 # **NEEDS REVIEW:** This table lists the agencies counted as Saginaw County in the Michigan breakdown. We assume the list includes every Saginaw County agency; other Michigan agencies are counted outside the county.
 
 # %%
-oakland_agency_list = agency_geography.query("county_group == 'Oakland County: reviewed'").sort_values('org_name')
+home_county_agency_list = agency_geography.loc[agency_geography.county_group.eq(f'{HOME_COUNTY}: reviewed')].sort_values('org_name')
 report_display.display_table(
-    oakland_agency_list[['org_name', 'rows']].rename(
+    home_county_agency_list[['org_name', 'rows']].rename(
         columns={'org_name': 'Agency label', 'rows': 'Recorded searches'}
     ).reset_index(drop=True),
-    'Agency labels classified as Oakland County',
-    name='oakland-agencies',
+    f'Agency labels classified as {HOME_COUNTY}',
+    name='home-county-agencies',
 )
 
 # %% [markdown]
@@ -2083,7 +2090,7 @@ if COUNCIL_ARTIFACTS_REWRITTEN:
         'The Vast Majority of Searches Are from Other States',
     )
     presentation_deck.image(
-        slide, presentation_figure('agency_searches_outside_oakland_county'),
+        slide, presentation_figure('agency_searches_outside_home_county'),
         0.62, 1.65, 5.9, PRESENTATION_CONTENT_HEIGHT_INCHES,
         'Pie chart comparing identified-state agency searches inside and outside Oakland County.',
     )
@@ -2094,7 +2101,7 @@ if COUNCIL_ARTIFACTS_REWRITTEN:
     )
     presentation_deck.notes(
         slide,
-        'Within those searches, 98% are from outside of Oakland County, and 87% are from outside of Michigan.',
+        f'Within those searches, {OUTSIDE_HOME_COUNTY_SHARE_LABEL} are from outside of {HOME_COUNTY}, and {OUTSIDE_MICHIGAN_SHARE_LABEL} are from outside of Michigan.',
         [PRESENTATION_SOURCE_URLS['report']],
     )
 else:
@@ -2777,12 +2784,12 @@ logger.info('Report written to %s', _report_paths)
 # #### NEEDS REVIEW: Who Are These Other Agencies?
 # <table class="flock-geography-pair" style="width:100%; table-layout:fixed;">
 #   <tbody><tr>
-#     <td><img src="{{{{ '/sgifford/images/flock-novi-data/outside-oakland-county.png' | relative_url }}}}" alt="{outside_oakland_county_identified_search_share_pct:.0%} of identified-state searches were associated with agencies outside {HOME_COUNTY}." style="width:100%; height:auto;"></td>
-#     <td><img src="{{{{ '/sgifford/images/flock-novi-data/outside-michigan.png' | relative_url }}}}" alt="{outside_michigan_identified_search_share_pct:.0%} of identified-state searches were associated with agencies outside Michigan." style="width:100%; height:auto;"></td>
+#     <td><img src="{{{{ '/sgifford/images/flock-novi-data/outside-oakland-county.png' | relative_url }}}}" alt="{OUTSIDE_HOME_COUNTY_SHARE_LABEL} of identified-state searches were associated with agencies outside {HOME_COUNTY}." style="width:100%; height:auto;"></td>
+#     <td><img src="{{{{ '/sgifford/images/flock-novi-data/outside-michigan.png' | relative_url }}}}" alt="{OUTSIDE_MICHIGAN_SHARE_LABEL} of identified-state searches were associated with agencies outside Michigan." style="width:100%; height:auto;"></td>
 #   </tr></tbody>
 # </table>
 #
-# **NEEDS REVIEW:** I found that over {BLOG_OUTSIDE_NOVI_SEARCH_SHARE_FLOOR_PERCENT}% of searches of our Flock data were from outside of {LOCALITY_NAME}, {outside_oakland_county_identified_search_share_pct:.0%} were from outside of {HOME_COUNTY}, and {outside_michigan_identified_search_share_pct:.0%} were from outside of Michigan.
+# **NEEDS REVIEW:** I found that over {BLOG_OUTSIDE_NOVI_SEARCH_SHARE_FLOOR_PERCENT}% of searches of our Flock data were from outside of {LOCALITY_NAME}, {OUTSIDE_HOME_COUNTY_SHARE_LABEL} were from outside of {HOME_COUNTY}, and {OUTSIDE_MICHIGAN_SHARE_LABEL} were from outside of Michigan.
 #
 # In fact, {HOME_STATE} wasn't even the top state searching our Flock cameras. Why did {top_search_state} need to search our Flock cameras {top_search_count:,} times in {BLOG_STUDY_MONTH}? Your guess is as good as mine.
 #
@@ -2876,7 +2883,7 @@ if COUNCIL_ARTIFACTS_REWRITTEN:
 
     BLOG_FIGURE_EXPORTS = {
         'novi_vs_outside_searches_slide': 'novi-vs-outside-searches.png',
-        'agency_searches_outside_oakland_county': 'outside-oakland-county.png',
+        'agency_searches_outside_home_county': 'outside-oakland-county.png',
         'agency_searches_outside_michigan': 'outside-michigan.png',
         'sharing_access_timeline': 'sharing-access-timeline.png',
         'ij_novi_access_report_types': 'ij-novi-access-report-types.png',
