@@ -87,7 +87,9 @@ def build_matches(reports, agency_files, by_url, store, agent_results=None, min_
             agency_state=record['matched_state_code'], agency_key=record['matched_agency_key'],
             decision_source=source, agent_confidence=record['agent_confidence'], reviewer=record['reviewer'],
             reviewed_at=record['reviewed_at'], notes=record['notes']))
+    # Two accepted rows can name one agency (a reviewer changed the agency on an existing row); count it once.
     return (pd.DataFrame(rows, columns=MATCH_COLUMNS)
+            .drop_duplicates(['incident_id', 'agency_key'])
             .sort_values(['flock_agency_name', 'incident_id']).reset_index(drop=True))
 
 
