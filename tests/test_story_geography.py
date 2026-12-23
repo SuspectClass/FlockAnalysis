@@ -36,3 +36,13 @@ def test_one_file_can_list_several_counties_and_the_home_county_picks_one():
         'Flint MI PD': ('Outside Saginaw County by assumption', 'Other Michigan agencies'),
         'Houston TX PD': ('Not applicable', 'Not Michigan'),
     }
+
+
+def test_an_agency_listing_several_counties_is_in_the_home_county_if_any_matches():
+    reviewed = pd.concat([REVIEWED, pd.DataFrame([
+        {'department_name': 'Fenton MI PD', 'county': 'Genesee; Livingston; Oakland', 'state': 'MI', 'jurisdiction': ''}])])
+    searches = pd.concat([SEARCHES, pd.DataFrame({'org_name': ['Fenton MI PD'], 'rows': [6]})])
+    for home, expected in [('Oakland', 'Oakland County: reviewed'), ('Genesee', 'Genesee County: reviewed'),
+                           ('Saginaw', 'Outside Saginaw County by assumption')]:
+        result = classify_agencies(searches, reviewed, home_county=home).set_index('org_name')
+        assert result.county_group['Fenton MI PD'] == expected

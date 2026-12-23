@@ -33,7 +33,9 @@ def classify_agencies(outside_agencies, supplemental_agencies, home_county='Oakl
     The supplemental file is authoritative for listed departments. For an
     unlisted department, state is inferred from its exported label. The file can
     list agencies of several counties, and `home_county` (the county name as the
-    file spells it, without "County") picks the one the report is about. The
+    file spells it, without "County") picks the one the report is about. An
+    agency whose jurisdiction crosses a county line lists each county, separated
+    by `;`, and counts as in the home county if any of them is. The
     report assumes every home-county label in the data is listed; any other
     Michigan department, listed or not, is grouped outside the home county.
     """
@@ -60,7 +62,7 @@ def classify_agencies(outside_agencies, supplemental_agencies, home_county='Oakl
             basis = 'Supplemental agency data'
         if code == 'MI' and jurisdiction == 'statewide':
             county_group = 'Michigan: county not classified'
-        elif code == 'MI' and county == home_county:
+        elif code == 'MI' and home_county in [part.strip() for part in county.split(';')]:
             county_group = home_group
         elif code == 'MI':
             county_group = f'Outside {home_county} County by assumption'
