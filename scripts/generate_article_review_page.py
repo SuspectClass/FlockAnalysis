@@ -47,6 +47,7 @@ def main():
     parser.add_argument("--review-dir", type=Path, required=True,
                         help="Directory for the review page, queue CSV and (for non-IJ batches) the batch store.")
     parser.add_argument("--store", type=Path, help="Optional durable review store to preload.")
+    parser.add_argument("--notebook", help="Show only the store's decisions that apply to this notebook (see flock/article_review.py).")
     parser.add_argument("--no-store", action="store_true", help="Do not preload a durable store; use the input file only.")
     args = parser.parse_args()
     source = args.input.expanduser().resolve()
@@ -84,7 +85,7 @@ def main():
 
     store = args.store or (ARTICLE_REVIEW_STORE if source == SOURCE.resolve()
                            else review_dir / f"{name}-overrides.csv")
-    overrides = {} if args.no_store else load_review_overrides(store)
+    overrides = {} if args.no_store else load_review_overrides(store, notebook=args.notebook, agency_files=args.agencies)
     human_json = {}
     human_corrections = {}
     for article in articles:

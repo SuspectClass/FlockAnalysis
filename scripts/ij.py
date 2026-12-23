@@ -39,23 +39,25 @@ log = logging.getLogger('ij')
 def prepare(data_dir, statuses=None, min_agent_confidence=0.90):
     paths = IjPaths(data_dir)
     reports = load_ij_misuse_incidents(paths.incidents)
-    candidates = build_candidates(reports, [paths.agencies], paths.review_file)
+    candidates = build_candidates(reports, [paths.agencies], paths.review_file, paths.notebook)
     candidates.to_csv(paths.candidates, index=False, encoding='utf-8-sig')
     summaries = dict(zip(reports.incident_id.astype(str), reports.summary.fillna('')))
     queue = build_review_queue(candidates, summaries, statuses or DEFAULT_STATUSES)
     if paths.agent_results.is_file():
         agent_results = pd.read_csv(paths.agent_results, encoding='utf-8-sig', dtype=str).fillna('')
-        decided = {url for url, groups in load_review_overrides(paths.review_file).items() if 'association' in groups}
+        decided = {url for url, groups in load_review_overrides(
+            paths.review_file, notebook=paths.notebook, agency_files=[paths.agencies]).items() if 'association' in groups}
         weak = build_agent_review_queue(candidates, summaries, agent_results, [paths.agencies], decided,
                                         min_agent_confidence)
         queue = pd.concat([queue, weak[~weak.original_source_url.isin(queue.original_source_url)]],
                           ignore_index=True)
-    scope = build_scope_review_queue(candidates, summaries, paths.review_file)
+    scope = build_scope_review_queue(candidates, summaries, paths.review_file, paths.notebook, [paths.agencies])
     queue = pd.concat([queue, scope[~scope.original_source_url.isin(queue.original_source_url)]], ignore_index=True)
     queue.to_csv(paths.queue, sep='\t', index=False, encoding='utf-8-sig', quoting=csv.QUOTE_MINIMAL)
     log.info('%s incidents, %s candidate rows; %s articles queued for review.',
              candidates.incident_id.nunique(), len(candidates), len(queue))
-    generate_page([paths.agencies], paths.review_dir, paths.queue, REVIEW_NAME, paths.review_file)
+    generate_page([paths.agencies], paths.review_dir, paths.queue, REVIEW_NAME, paths.review_file,
+                  notebook=paths.notebook)
     print('Next: open this page in your browser, review the articles, then export your changes as a CSV.',
           file=sys.stderr, flush=True)
     print((paths.review_dir.resolve() / f'{REVIEW_NAME}.html').as_uri(), file=sys.stderr, flush=True)
@@ -64,11 +66,13 @@ def prepare(data_dir, statuses=None, min_agent_confidence=0.90):
 def import_changes(data_dir, changes_csv):
     paths = IjPaths(data_dir)
     result = import_review_csv(changes_csv, agency_files=[paths.agencies],
-                               store_path=paths.review_file, source_file=paths.queue)
+                               store_path=paths.review_file, source_file=paths.queue,
+                               notebook=paths.notebook)
     log.info('Review CSV: %s changed records, %s unchanged, across %s articles.',
              result['imported'], result['unchanged'], result['articles'])
     log.info('Merged into %s', paths.review_file)
-    generate_page([paths.agencies], paths.review_dir, paths.queue, REVIEW_NAME, paths.review_file)
+    generate_page([paths.agencies], paths.review_dir, paths.queue, REVIEW_NAME, paths.review_file,
+                  notebook=paths.notebook)
 
 
 def export(data_dir, min_agent_confidence=0.90):
@@ -76,7 +80,7 @@ def export(data_dir, min_agent_confidence=0.90):
     reports = load_ij_misuse_incidents(paths.incidents)
     agent_results = paths.agent_results if paths.agent_results.is_file() else None
     matches, corrections = build_exports(reports, [paths.agencies], paths.review_file,
-                                         agent_results, min_agent_confidence)
+                                         agent_results, min_agent_confidence, paths.notebook)
     matches.to_csv(paths.matches, index=False, encoding='utf-8-sig')
     corrections.to_csv(paths.corrections, index=False, encoding='utf-8-sig')
     print(f'Wrote {len(matches)} matches ({matches.incident_id.nunique()} incidents, '

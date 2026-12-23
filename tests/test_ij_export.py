@@ -185,3 +185,4 @@ def test_an_acceptance_with_no_incident_list_applies_to_every_incident_under_the
     store = _store(tmp_path / 'store.csv', [_accept('https://a', 'MI|adrian pd')])
     matches, _ = module.build_exports(reports, [agencies], store)
     assert list(matches.incident_id) == ['1', '2']
+

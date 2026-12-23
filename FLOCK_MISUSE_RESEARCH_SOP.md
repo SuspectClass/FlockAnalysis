@@ -27,13 +27,13 @@ FlockData checkout on the original workstation:
 - Derived agency roster: `exports/novi-analysis/misuse_shared_agency_detail.tsv`
 - Saved IJ source: `data/novi/ij/ij_alpr_abuse.csv`
 - IJ agency list: `data/novi/ij/agencies.txt`
-- IJ human decisions/corrections (the review file): `data/novi/ij/ij_review.csv`
+- IJ human decisions/corrections (the review file, shared by all projects): `data/ij/ij_review.csv`
 - Existing review guidance: `code/MISUSE_ARTICLE_REVIEW.md`
 - Existing generator: `code/scripts/generate_article_review_page.py`
 - Agent recommendations: `data/novi/ij/ij_agent_results.csv`
 - Commands: `poetry run poe ij prepare|import|export --data-dir data/<project>`
 
-Each project keeps its own copy of the IJ files in an `ij/` subdirectory of its own data directory, so that the directory is standalone. For this Novi work use `data/novi/ij/`. For any other project, copy the IJ export into `data/<project>/ij/`, write its `agencies.txt` there, and pass `--data-dir data/<project>` to the `ij` commands. Do not point a project at another project's `ij/` directory, and do not keep IJ files at the top of `data/`; the duplication is intended.
+Each project keeps its own IJ export, agency list and agent results in an `ij/` subdirectory of its own data directory. The review file is the exception: all projects share `data/ij/ij_review.csv`, so an article reviewed once is not reviewed again (see MISUSE_ARTICLE_REVIEW.md, "Sharing decisions between projects"). For this Novi work use `data/novi/ij/`. For any other project, copy the IJ export into `data/<project>/ij/`, write its `agencies.txt` there, and pass `--data-dir data/<project>` to the `ij` commands. Do not point a project at another project's `ij/` directory, and do not keep other IJ files at the top of `data/`; the duplication of the export and agency list is intended.
 
 Prior research workspace:
 

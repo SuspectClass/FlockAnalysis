@@ -565,7 +565,7 @@ The article-by-article process and review decisions are documented in [MISUSE_AR
 The notebook reads the IJ export and two files written from the review decisions,
 `../data/novi/ij/ij_flock_matches.csv` and `../data/novi/ij/ij_corrections.csv`, with
 `poetry run poe ij export --data-dir ../data/novi`; MISUSE_ARTICLE_REVIEW.md has the column
-definitions. Review decisions live in `../data/novi/ij/ij_review.csv`.
+definitions. Review decisions live in the file every project shares, `../data/ij/ij_review.csv`.
 
 ## Review IJ articles and record corrections
 
@@ -604,7 +604,7 @@ poetry run poe ij import --data-dir ../data/novi "$HOME/Downloads/ij_review-chan
 ```
 
 Import validates the whole CSV before writing, merges it into the durable
-`../data/novi/ij/ij_review.csv`, and backs up the previous file under
+`../data/ij/ij_review.csv` (shared by all projects; an unmatched decision is recorded for this project only), and backs up the previous file under
 `code/tmp/article-review-backups/`. Then write the files the notebook reads:
 
 ```bash

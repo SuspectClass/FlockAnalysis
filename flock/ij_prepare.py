@@ -24,14 +24,14 @@ QUEUE_COLUMNS = [
 ]
 
 
-def build_candidates(reports, agency_files, review_file):
+def build_candidates(reports, agency_files, review_file, notebook=None):
     """Return one row per incident and candidate Flock organization, with any saved decision."""
     names = load_agency_names(agency_files)
     no_roster = pd.DataFrame(columns=['state_code', 'LAW ENFORCEMENT AGENCY', 'agency_key'])
     matches = match_locations(reports, no_roster, names)
     frame = reports.merge(matches, on='incident_id', validate='one_to_one')
     decisions = {}
-    for url, groups in load_review_overrides(review_file).items():
+    for url, groups in load_review_overrides(review_file, notebook=notebook, agency_files=agency_files).items():
         for row in groups.get('association', []):
             decision, _ = normalize_decision(row.get('human_decision'), row.get('human_notes'))
             decisions[(url, row.get('agency_key', ''))] = (decision, row.get('human_reviewer', ''))
@@ -106,7 +106,7 @@ def build_review_queue(candidates, summaries_by_incident, statuses=None):
     return pd.DataFrame(rows, columns=QUEUE_COLUMNS)
 
 
-def build_scope_review_queue(candidates, summaries_by_incident, review_file):
+def build_scope_review_queue(candidates, summaries_by_incident, review_file, notebook=None, agency_files=None):
     """Return queue rows for multi-incident articles with several accepted agencies not yet limited to incidents.
 
     A human decision applies to every incident under the article unless the agency row lists
@@ -114,7 +114,7 @@ def build_scope_review_queue(candidates, summaries_by_incident, review_file):
     agency needs its incidents chosen on the review page.
     """
     rows = []
-    for url, groups in load_review_overrides(review_file).items():
+    for url, groups in load_review_overrides(review_file, notebook=notebook, agency_files=agency_files).items():
         accepted = [row for row in groups.get('association', [])
                     if normalize_decision(row.get('human_decision'), row.get('human_notes'))[0] == 'accepted']
         group = candidates[candidates.original_source_url == url]
