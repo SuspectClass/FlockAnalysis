@@ -103,6 +103,7 @@ reproduce = { cmd = "python -m flock.reproduce run", help = "Rerun a pulled run 
 compare-exports = { cmd = "python -m flock.compare", help = "Compare a published run's exports with a rerun's: compare-exports BASELINE [CANDIDATE] [--review FILE]" }
 verify = { cmd = "python scripts/verify_project_setup.py", help = "Check the local project setup" }
 versions = { cmd = "python scripts/project_tasks.py versions", help = "Show dependency and tool versions" }
+agency-county = { cmd = "python scripts/agency_county.py", help = "Agency county review: agency-county prepare EXPORTS_DIR WORKSHEET | apply WORKSHEET [--write]" }
 ij = { cmd = "python scripts/ij.py", help = "IJ review workflow: ij prepare|import|export --data-dir DIR" }
 prepare-article-review = { cmd = "python scripts/misuse_workflow.py prepare-article-review", help = "Generate the review page for an article batch (--agencies FILE --review-dir DIR --input TSV)" }
 import-article-review = { cmd = "python scripts/misuse_workflow.py import-article-review", help = "Import reviewed decisions for an article batch (--agencies FILE --review-dir DIR --input TSV)" }

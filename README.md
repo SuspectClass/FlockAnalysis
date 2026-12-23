@@ -650,6 +650,88 @@ corrections; it does not add articles or incidents to the notebook.
 
 The prior Google Doc used for numeric comparison is available at: https://docs.google.com/document/d/1yndDCXsbwjGoai9rYCRNW-Eo-nEMuo8hhHnzxsOyH6U/edit
 
+## Classify agencies by county
+
+A report that says how many searches came from outside its home county needs each Michigan agency label assigned to a county. The decisions live in `../data/supplemental_agency_data.csv` (columns `department_name`, `county`, `state`, `jurisdiction`), one file shared by every report; a report names its own home county. An agent takes a first pass in a spreadsheet, and a person decides each row. This follows the IJ article review (`MISUSE_ARTICLE_REVIEW.md`): the agent's recommendation and the human's decision are kept in separate fields, and only a human decision changes the agency file.
+
+### Objective and outputs
+
+Add the home county's agencies, and the statewide agencies, to the agency file. A Michigan label that is not listed there counts as outside the home county, so a missed home-county agency understates the county's share. For each batch keep: the worksheet (`../data/agency_county_review.csv`), the agent's searches and sources in its rows, and the updated agency file.
+
+### Inputs
+
+- A report's `outside_agencies.tsv` (its exported agency counts, with `state_code`).
+- The agency file, for decisions already made.
+- This procedure, given in full to each agent. Agents do not share conversation context.
+
+### Prepare the worksheet
+
+```bash
+poetry run poe agency-county prepare ../exports/REPORT ../data/agency_county_review.csv
+```
+
+This adds one `pending` row for every label whose state is Michigan or unresolved (an unresolved label can still be a Michigan agency), ordered by search count. Run it again for another report: existing rows and decisions are kept, and only new labels are added.
+
+### What to decide for each label
+
+County, state, and whether the agency is statewide. The county is the county of the agency's headquarters, written without "County" (`Saginaw`). A statewide agency, such as the State Police, has no county and `jurisdiction` `statewide`. A label with no Michigan agency behind it, such as an out-of-state or federal agency, is left unlisted.
+
+### Sources and identity
+
+Check, in order: the agency's own website, the county's website, then the state or county directory of law enforcement agencies. Match on the exact label and the state; the same agency name occurs in several counties and states. Do not infer a county from a name alone.
+
+### Ambiguous cases
+
+The agent proposes nothing and leaves `proposed_county` blank for these; a person decides them. Describe the ambiguity in `review_scope_note`.
+
+- An agency whose jurisdiction spans counties, or a regional authority or consortium.
+- Tribal, campus, airport and task-force agencies.
+- A deactivated agency, or a label that names a place in more than one county.
+- A label whose evidence conflicts.
+
+### Agent procedure
+
+Use a fresh agent for each batch of about 40 labels. For each label the agent searches the public web using only the agency's name and state. Searches never include anything about the requester, the project or the records the labels came from. The agent saves its result for the batch before starting the next, and records only what a source supports; it does not guess to fill a row.
+
+Agent fields, filled for each label:
+
+- `proposed_county`, `proposed_state`, `proposed_jurisdiction`: the proposal.
+- `review_confidence`: the agent's score from 0 to 1. It is a triage signal, not a probability.
+- `review_basis`: `agency website`, `directory`, `label only` (county read from the label itself) or `unresolved`.
+- `review_evidence`: a short reason with the source URL.
+- `review_scope_note`: any ambiguity or limitation.
+- `agent_model`: the model that made the proposal.
+
+### Human review
+
+Open the worksheet in a spreadsheet. A row's decision is `human_decision`:
+
+- `accepted`: use the agent's proposal as it stands.
+- `corrected`: use `human_county`, `human_state` and `human_jurisdiction` instead.
+- `unresolved`: leave the label unlisted for now.
+- `pending`: not yet reviewed.
+
+Record your name in `human_reviewer` and any reasoning in `human_notes`. Review every row below 0.9 confidence, every `label only` or `unresolved` basis, and every ambiguous row. Spot-check about one in ten of the rest. Also scan the whole list for labels that name the home county or its cities, because a missed one is the costly error.
+
+### Apply the decisions
+
+```bash
+poetry run poe agency-county apply ../data/agency_county_review.csv --exports-dir ../exports/REPORT
+poetry run poe agency-county apply ../data/agency_county_review.csv --exports-dir ../exports/REPORT --write
+```
+
+The first command shows what would change. Only `accepted` and `corrected` rows with a reviewer name are applied. The command refuses a label that is not in the report's data, a county written with "County", a state that is not two letters, and a statewide agency with a county.
+
+### Completion
+
+Before calling a batch complete:
+
+1. Every assigned label has a row, and no `pending` rows remain for the batch.
+2. The agency file's changes were shown and then written.
+3. The agency file still has one row per label.
+4. Every report that uses the file was re-run, and a county's counts changed only where expected. The Novi group counts are the check that classification stayed the same.
+5. The decisions are recorded for the report's methods guide, which says the list was reviewed manually.
+
 ## Validation
 
 Run `poetry run poe test` and execute the notebook after updating its source or analytical helpers. See [VALIDATION.md](VALIDATION.md) for the latest completed checks. See [EXPORTS.md](EXPORTS.md) for the intended report outputs and the purpose of supporting files.
