@@ -312,6 +312,12 @@ report_display = ReportDisplay()
 # 4. **Run this notebook.** `flock.sources.discover` finds the files by their Flock names and the study windows
 #    set above. If a window matches no file, or two, it stops and says which.
 #
+# **Update, Dec 23, 2026:** the Department re-sent the audit logs, Shared Networks and the Event Log as .xlsx files
+# with nothing clipped, in `../unredacted-data/saginaw-twp/Flock Audit 2026-08-01 to 2026-10-31 (xlsx re-send)/`. The
+# notebook now reads CSVs made from those (one sheet each; the monthly Event Log files joined, newest month first).
+# The CSVs built from the PDFs are kept in `../unredacted-data/saginaw-twp/pdf-derived/`. Redact the new CSVs as in
+# step 3. The results were the same as those from the PDFs.
+#
 # `flock/pdflock/saginaw_twp.py` holds what is particular to Saginaw's PDFs. Another department whose PDFs
 # differ gets its own subclass of `FlockPdf` there, registered in `flock/pdflock/__init__.py`.
 
@@ -1248,7 +1254,8 @@ if INCLUDE_COMMENTARY:
 # # What safeguards were in place to prevent misuse by agencies Saginaw Township shared with?
 
 # %%
-sharing_snapshot = query('''SELECT *, row_number() OVER ()+1 AS source_record,
+# Flock's own export pads some organization names with spaces; trim them so a name matches the same agency elsewhere.
+sharing_snapshot = query('''SELECT * REPLACE (trim(organization_name) AS organization_name), row_number() OVER ()+1 AS source_record,
       coalesce(length(trim(networks_i_m_sharing))>0,false) AS outgoing,
       coalesce(length(trim(networks_shared_with_me))>0,false) AS incoming
       FROM shared_networks ORDER BY organization_name''', audit_db_con)
