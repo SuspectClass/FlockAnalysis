@@ -71,7 +71,7 @@ OPTIONAL_OUTPUTS = ('immigration-agencies-note',)
 from flock.config import (
     BASE_DIR, CODE_DIR, PROJECT_ROOT, TIMEZONE as DEFAULT_TIMEZONE, SUPPLEMENTAL_AGENCY_DATA,
 )
-from flock.sources import discover
+from flock.sources import discover, extra_audits
 from flock.agreements import ALIASES_FILE as ROSTER_ALIASES_FILE, ROSTER as DEFAULT_ROSTER, SOURCES_FILE as ROSTER_SOURCES_FILE
 from flock.input_files import InputFiles
 
@@ -83,8 +83,13 @@ LOCALITY_DIR = 'saginaw-twp'
 # The folder under INPUT_DIR holding the IJ misuse files (`ij/`). They are national, not one locality's, so they stay in the
 # Novi folder until they move.
 IJ_DATA_DIR = 'novi'
+# The last day on which another agency searched Saginaw Township's Flock data, and the day its network shares were removed.
+# A cell below checks this against the searches, so it fails if the data says otherwise.
+SHARING_END_DATE = '2026-08-17'
+# The "before" window runs from the start of the search data to the sharing end date; the report treats what follows
+# separately, because sharing was so different.
 STUDY_START = '2026-08-01'
-STUDY_END = '2026-09-01'  # Exclusive; includes August 1 through 31 in Detroit.
+STUDY_END = (date.fromisoformat(SHARING_END_DATE) + timedelta(days=1)).isoformat()  # Exclusive; includes the sharing end date.
 SUPPLEMENTAL_START = '2026-09-01'
 SUPPLEMENTAL_END = '2026-10-01'  # Exclusive; includes September 1 through 30.
 # Saginaw's exports are whole calendar months that do not overlap, so the September export is the supplemental period
@@ -155,12 +160,12 @@ DEFAULT_DATA_DIR = BASE_DIR / 'data'
 # Every input is read through `inputs`: an automated run records each file it asks for (and its hash) in the
 # run's manifest. Files used by the whole report are asked for here; the rest where a section first uses them.
 inputs = InputFiles(INPUT_ROOT, OUTPUT_ROOT if TEMPLATE_NOTEBOOK_PATH else None)
-AUDIT_SOURCES = {
-    name: inputs.file(path.relative_to(INPUT_ROOT).as_posix())
-    for name, path in discover(
-        INPUT_ROOT / LOCALITY_DIR, study=(STUDY_START, STUDY_END), supplemental=(SUPPLEMENTAL_START, SUPPLEMENTAL_END)
-    ).items()
-}
+_found_sources = discover(
+    INPUT_ROOT / LOCALITY_DIR, study=(STUDY_START, STUDY_END), supplemental=(SUPPLEMENTAL_START, SUPPLEMENTAL_END))
+# Months past those windows (the later organization audits, the October exports) are read too, for the "after" period.
+_found_sources.update(extra_audits(INPUT_ROOT / LOCALITY_DIR, _found_sources.values()))
+AUDIT_SOURCES = {name: inputs.file(path.relative_to(INPUT_ROOT).as_posix()) for name, path in _found_sources.items()}
+AUDIT_TABLES = tuple(name for name in AUDIT_SOURCES if name not in ('shared_networks', 'event_logs'))
 FOIA_RECORD_FILES = ()  # TODO: Saginaw's FOIA response arrived as PDFs, not the Markdown records Novi's did
 
 _study_start_date = date.fromisoformat(STUDY_START)
@@ -360,9 +365,20 @@ audit_db_con = get_db(AUDIT_SOURCES)
 # Audit sources are in-memory DuckDB tables with normalized full source columns.
 # For a quick source check: query('SELECT * FROM organization_audit LIMIT 5', audit_db_con)
 prepare(audit_db_con, start=STUDY_START, end=STUDY_END,
-        timezone=STUDY_TIMEZONE, novi_agency=LOCAL_AGENCY_LABEL)
+        timezone=STUDY_TIMEZONE, novi_agency=LOCAL_AGENCY_LABEL, audits=AUDIT_TABLES)
 
 source_manifest = manifest(audit_db_con, AUDIT_SOURCES, provenance_files=FOIA_RECORD_FILES, source_ids={})
+
+# %% tags=["report_internal"]
+# Every search in every export, for the whole period of the data, not just the "before" window.
+for _kind, _view in (('network', 'all_network_searches'), ('organization', 'all_organization_searches')):
+    audit_db_con.execute(f'CREATE OR REPLACE VIEW {_view} AS ' + ' UNION ALL BY NAME '.join(
+        f'SELECT * FROM {table}_typed' for table in AUDIT_TABLES if table.startswith(_kind)))
+_search_span = query('''SELECT min(local_date) AS first_date, max(local_date) AS last_date FROM all_network_searches''', audit_db_con).iloc[0]
+DATA_FIRST_DATE, DATA_LAST_DATE = _search_span.first_date, _search_span.last_date
+_last_outside = query("SELECT max(local_date) AS last_date FROM all_network_searches WHERE agency_group='Outside'", audit_db_con).last_date.iloc[0]
+if str(_last_outside)[:10] != SHARING_END_DATE:
+    raise ValueError(f'SHARING_END_DATE is {SHARING_END_DATE}, but the last search by another agency is on {_last_outside}')
 
 # %% [markdown] tags=["data-methods-guide", "data-methods-source", "report_internal"]
 # #### ICE 287(g) Participating Agencies
@@ -400,7 +416,7 @@ misuse_articles = load_ij_matches(IJ_SOURCE, IJ_MATCHES_SOURCE, IJ_CORRECTIONS_S
 # ## Data Quality Check
 
 # %%
-audit_quality = quality(audit_db_con)
+audit_quality = quality(audit_db_con, AUDIT_TABLES)
 for field in ['missing_ids', 'repeated_id_rows', 'invalid_timestamps', 'unknown_agency_rows']:
     if audit_quality[field].sum():
         raise ValueError(f'Quality gate failed: {field}; inspect audit_quality before interpretation')
@@ -456,9 +472,8 @@ report_markdown(notebook_markdown_template('novi-flock-usage-intro', globals(), 
 
 # %% alt="Chart values and scope are described in the adjacent notebook text and exported tables."
 daily_activity = query('''SELECT 'Organization audit' AS source, agency_group, local_date,count(*) AS rows
-      FROM organization_audit_typed GROUP BY 1,2,3
-      UNION ALL SELECT 'August network audit',agency_group,local_date,count(*) FROM network_august_typed GROUP BY 1,2,3
-      UNION ALL SELECT 'September network audit',agency_group,local_date,count(*) FROM network_september_typed GROUP BY 1,2,3
+      FROM all_organization_searches GROUP BY 1,2,3
+      UNION ALL SELECT 'Network audit',agency_group,local_date,count(*) FROM all_network_searches GROUP BY 1,2,3
       ORDER BY source,agency_group,local_date''', audit_db_con)
 
 novi_daily_activity = daily_activity.loc[
@@ -487,20 +502,20 @@ ax.set_xlabel(f'{STUDY_TIMEZONE} date')
 figman.render(fig, 'novi_daily_activity',
               alt_text=f'Line chart of daily recorded {LOCALITY_NAME}-user searches in the primary local-date window.')
 
-# %% alt="Two stacked daily charts for the study period: searches by other agencies, which stop on one date, and searches by local users, which continue."
+# %% alt="Two stacked daily charts for the whole period of the search data: searches by other agencies, which stop on one date, and searches by local users, which continue."
 # TODO(saginaw): the cutoff is read from the data (the last day with an outside-agency search). It is Saginaw's finding;
 # generalize or drop this chart when another locality has no cutoff.
 outside_daily_activity = daily_activity.loc[
-    daily_activity.source.eq('August network audit') & daily_activity.agency_group.eq('Outside')
+    daily_activity.source.eq('Network audit') & daily_activity.agency_group.eq('Outside')
 ].copy()
 outside_daily_activity['local_date'] = pd.to_datetime(outside_daily_activity.local_date)
-outside_daily_activity = outside_daily_activity.loc[
-    outside_daily_activity.local_date.ge(pd.Timestamp(STUDY_START))
-    & outside_daily_activity.local_date.lt(pd.Timestamp(STUDY_END))
-].set_index('local_date').rows
-study_days = pd.date_range(STUDY_START, pd.Timestamp(STUDY_END) - pd.Timedelta(days=1))
+outside_daily_activity = outside_daily_activity.set_index('local_date').rows
+# The whole period of the search data, so the days after the cutoff show too.
+study_days = pd.date_range(DATA_FIRST_DATE, DATA_LAST_DATE)
 outside_daily_activity = outside_daily_activity.reindex(study_days, fill_value=0)
-local_daily_activity = novi_daily_activity.set_index('local_date').rows.reindex(study_days, fill_value=0)
+local_daily_activity = daily_activity.loc[
+    daily_activity.source.eq('Organization audit') & daily_activity.agency_group.eq('Local')
+].assign(local_date=lambda frame: pd.to_datetime(frame.local_date)).set_index('local_date').rows.reindex(study_days, fill_value=0)
 last_outside_search_date = outside_daily_activity[outside_daily_activity.gt(0)].index.max()
 
 fig, (ax_outside, ax_local) = plt.subplots(2, 1, figsize=(11, 7), sharex=True, layout='constrained')
@@ -519,12 +534,12 @@ ax_outside.annotate(
     xy=(last_outside_search_date + pd.Timedelta(hours=12), outside_daily_activity.max() * .9),
     xytext=(10, 0), textcoords='offset points', color='#b00020', fontweight='bold', va='center',
 )
-ax_local.set_xlim(pd.Timestamp(STUDY_START) - pd.Timedelta(days=.6), study_days[-1] + pd.Timedelta(days=.6))
-ax_local.xaxis.set_major_locator(mdates.DayLocator(interval=3))
+ax_local.set_xlim(study_days[0] - pd.Timedelta(days=.6), study_days[-1] + pd.Timedelta(days=.6))
+ax_local.xaxis.set_major_locator(mdates.WeekdayLocator(byweekday=mdates.MO, interval=1))
 ax_local.xaxis.set_major_formatter(mdates.DateFormatter('%b %d'))
 ax_local.set_xlabel(f'{STUDY_TIMEZONE} date')
 figman.render(fig, 'sharing_cutoff_daily_searches',
-              alt_text=f'Two stacked daily bar charts for {STUDY_PERIOD_LABEL}: searches by other agencies run in the thousands per day, then stop after {last_outside_search_date:%B} {last_outside_search_date.day}, while searches by local users continue to the end of the month.')
+              alt_text=f'Two stacked daily bar charts for {study_days[0]:%B} {study_days[0].day} to {study_days[-1]:%B} {study_days[-1].day}: searches by other agencies run in the thousands per day, then stop after {last_outside_search_date:%B} {last_outside_search_date.day}, while searches by local users continue to the end of the month.')
 
 # %% alt="Chart values and scope are described in the adjacent notebook text and exported tables."
 novi_reason_summary = summarize_novi_reasons(novi_documentation_detail)
