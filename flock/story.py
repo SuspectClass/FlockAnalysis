@@ -27,14 +27,17 @@ def state_for_agency_label(label):
     return "", "Unknown / multistate / federal", "No state resolved from agency label"
 
 
-def classify_agencies(outside_agencies, supplemental_agencies):
+def classify_agencies(outside_agencies, supplemental_agencies, home_county='Oakland'):
     """Join reviewed geography by exact department name, inferring other states.
 
     The supplemental file is authoritative for listed departments. For an
-    unlisted department, state is inferred from its exported label. The report
-    assumes every Oakland County label in the data is listed; an unlisted
-    Michigan department is consequently grouped outside Oakland County.
+    unlisted department, state is inferred from its exported label. The file can
+    list agencies of several counties, and `home_county` (the county name as the
+    file spells it, without "County") picks the one the report is about. The
+    report assumes every home-county label in the data is listed; any other
+    Michigan department, listed or not, is grouped outside the home county.
     """
+    home_group = f'{home_county} County: reviewed'
     required = {'department_name', 'county', 'state', 'jurisdiction'}
     missing = required - set(supplemental_agencies.columns)
     if missing:
@@ -57,10 +60,10 @@ def classify_agencies(outside_agencies, supplemental_agencies):
             basis = 'Supplemental agency data'
         if code == 'MI' and jurisdiction == 'statewide':
             county_group = 'Michigan: county not classified'
-        elif code == 'MI' and not county:
-            county_group = 'Outside Oakland County by assumption'
-        elif code == 'MI' and county == 'Oakland':
-            county_group = 'Oakland County: reviewed'
+        elif code == 'MI' and county == home_county:
+            county_group = home_group
+        elif code == 'MI':
+            county_group = f'Outside {home_county} County by assumption'
         else:
             county_group = 'Not applicable' if code else 'Unknown'
         rows.append({
@@ -73,7 +76,7 @@ def classify_agencies(outside_agencies, supplemental_agencies):
             "county_group": county_group,
             "michigan_jurisdiction_group": (
                 "Not Michigan" if code != "MI" else
-                "Oakland County" if county_group == "Oakland County: reviewed" else
+                f"{home_county} County" if county_group == home_group else
                 "State-wide" if jurisdiction == 'statewide' else
                 "Other Michigan agencies"
             ),

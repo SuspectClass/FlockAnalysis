@@ -425,7 +425,7 @@ The token lasts an hour; run `poe gdrive-token` again for a new one. The sign-in
 
 The repository expects the complete audit CSVs and supporting data in `../data/novi/`. Split copies of the oversized files are not used. Directive 581 is linked from its official [PowerDMS document page](https://public.powerdms.com/NOVI/tree/documents/3182088), so no local PDF is required. The analysis also uses the ICE 287(g) roster and the prepared misuse workflow input described in `MISUSE_ARTICLE_REVIEW.md`.
 
-Reviewed agency geography is maintained in `../data/supplemental_agency_data.csv`, keyed by exact department name. It records county, state, and optional statewide jurisdiction. The report assumes every Oakland County agency label in the data is listed there; a Michigan label absent from the file is treated as outside Oakland County. State is inferred from unlisted department labels.
+Reviewed agency geography is maintained in `../data/supplemental_agency_data.csv`, keyed by exact department name. It records county, state, and optional statewide jurisdiction, for the agencies of every county a report covers (the notebook names its home county). The report assumes every home-county agency label in the data is listed there; any other Michigan label, listed or not, is treated as outside the home county. State is inferred from unlisted department labels.
 
 Install Poetry 2.x once as a separate command-line tool (for example, with pipx). Use Python 3.14 for the tested environment; Python 3.11–3.14 are supported. Poetry reads dependencies from `pyproject.toml` and the committed `poetry.lock`. From `code/`, install the locked environment first; Poe then provides the project tasks:
 
