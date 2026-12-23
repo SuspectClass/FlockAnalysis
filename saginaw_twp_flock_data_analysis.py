@@ -29,9 +29,9 @@
 #   - [ ] Decide what other VOIA docs to include and where
 # - [ ] Remove/update asks and the partner-agency commentary
 # - [ ] Incorporate department comparison from scratch notebook (We aren't even the largest agency to use this data!)
-# - [ ] Ask the agency for the original CSV files (event log, shared networks) in place of the PDFs
+# - [✅] Ask the agency for the original CSV files (event log, shared networks) in place of the PDFs
 #   - [✅] Contact PD
-#   - [ ] Get Response
+#   - [✅] Get Response
 # - [ ] Ask the agency to confirm that network sharing is disabled
 #   - [ ] Contact PD
 #   - [ ] Get Response
@@ -116,7 +116,7 @@ SUPPLEMENTAL_EXPORT_END = SUPPLEMENTAL_END
 STUDY_TIMEZONE = DEFAULT_TIMEZONE
 LOCAL_AGENCY_LABEL = 'Saginaw Township MI PD'
 LOCALITY_NAME = 'Saginaw Township'
-LOCAL_FLOCK_NETWORK_NAME = 'Saginaw Township MI PD'  # TODO confirm: the network name is in the event details, which the PDFs clipped
+LOCAL_FLOCK_NETWORK_NAME = 'Saginaw Township MI PD'  # confirmed: the event details of every network share name this network
 SHARING_SNAPSHOT_DATE = '2026-12-18'  # TODO confirm: this is only the date the shared-networks PDF was printed
 HOME_STATE = 'Michigan'
 HOME_COUNTY = 'Saginaw County'
@@ -264,7 +264,7 @@ if _git_setup_check.returncode and _git_setup_check.stdout.strip():
 from flock.db import get_db, query
 from flock.report_display import ReportDisplay, report_markdown
 from flock.agreements import load_287g_agencies, load_aliases, crosswalk, identity
-from flock.rigor import prepare, quality, manifest
+from flock.rigor import prepare, quality, manifest, event_details
 from flock.study import DETAIL_COLUMNS
 from flock.delivery import write_outputs
 from flock.plots import BLUE, GOLD, GRAY, FigureManager, style
@@ -507,6 +507,22 @@ SHARES_REMOVED_LAST_TIME = f'{share_removals.event_at_local.max():%-I:%M %p}'
 _remover_count = share_removals.actor.nunique()
 SHARES_REMOVED_ACTOR_PHRASE = 'a single administrator account' if _remover_count == 1 else f'{_remover_count} administrator accounts'
 
+# Which agencies each share was for: the event log's details name the network, the receiving organization and the permissions.
+_share_events = event_details(audit_db_con)
+_share_events = _share_events[_share_events.entity_type.eq('networkShare')].copy()
+_share_events['receiving_organization'] = _share_events.receiving_organization.str.strip()  # some event details are padded with spaces
+if set(_share_events.network_name.dropna()) != {LOCAL_FLOCK_NETWORK_NAME}:
+    raise ValueError(f'Network shares for networks other than {LOCAL_FLOCK_NETWORK_NAME}: {sorted(set(_share_events.network_name.dropna()))}')
+_created_for = set(_share_events[_share_events.event_type.eq('create')].receiving_organization.dropna())
+_removed_for = set(_share_events[_share_events.event_type.eq('delete')].receiving_organization.dropna())
+if _removed_for - _created_for:
+    raise ValueError(f'Shares removed for agencies the log never shows created: {sorted(_removed_for - _created_for)}')
+SHARES_CREATED_AGENCY_COUNT = len(_created_for)
+SHARES_REMOVED_AGENCY_COUNT = len(_removed_for)
+_not_removed = sorted(_created_for - _removed_for)
+SHARES_NOT_REMOVED_COUNT = len(_not_removed)
+SHARES_NOT_REMOVED_LIST = ' and '.join(_not_removed) if len(_not_removed) < 3 else ', '.join(_not_removed[:-1]) + ', and ' + _not_removed[-1]
+
 SNAPSHOT_OUTWARD_COUNT = int(query("SELECT count(*) AS n FROM shared_networks WHERE length(trim(coalesce(networks_i_m_sharing, ''))) > 0",
                                    audit_db_con).n.iloc[0])
 if SNAPSHOT_OUTWARD_COUNT:
@@ -601,8 +617,8 @@ LOCAL_PER_DAY_AFTER = LOCAL_SEARCHES_AFTER / _days_after
 # There are limits to what we can say:
 #
 # - The search records end on {DATA_LAST_LABEL}, and the shared-networks list was printed {GUIDE_SHARING_DATE}. Nothing we have covers the time between.
-# - The network audit exports for September and October, as we received them, list only searches by {LOCAL_POLICE_DEPARTMENT_NAME}, so on their own they cannot show that other agencies did not search. The stop is clearer in the August export, where one file shows searches by other agencies through {SHARING_END_LABEL} and none after, and in the event log, which records the removals separately.
-# - {ALL_SHARES_REMOVED_SENTENCE} The event log we have lost the details of each share (the network, the recipient and the permissions), so it shows how many shares were removed but not which agencies lost access.
+# - **NEEDS REVIEW:** The network audit exports for September and October list only searches by {LOCAL_POLICE_DEPARTMENT_NAME}. The Department told us this is because it limited access to its own officers in those months, and we have no reason to think the exports are incomplete, but on their own they cannot show that other agencies did not search. The stop is clearer in the August export, where one file shows searches by other agencies through {SHARING_END_LABEL} and none after, and in the event log, which records the removals separately.
+# - **NEEDS REVIEW:** {ALL_SHARES_REMOVED_SENTENCE} The event log names the receiving agency for each share. It records {SHARES_CREATED_COUNT:,} shares created for {SHARES_CREATED_AGENCY_COUNT:,} agencies and removals for {SHARES_REMOVED_AGENCY_COUNT:,} of them. {SHARES_NOT_REMOVED_COUNT} agencies, {SHARES_NOT_REMOVED_LIST}, have no removal in the log, although the {GUIDE_SHARING_DATE} list shows no external agencies, so the log does not explain how their access ended.
 #
 # ## What might explain it
 #
@@ -611,6 +627,7 @@ LOCAL_PER_DAY_AFTER = LOCAL_SEARCHES_AFTER / _days_after
 # - **The Township chose to stop sharing.** An administrator account removed {SHARES_REMOVED_COUNT:,} shares between {SHARES_REMOVED_FIRST_TIME} and {SHARES_REMOVED_LAST_TIME} on {SHARES_REMOVED_DATE_LABEL}, and the last search by another agency was at {LAST_OUTSIDE_SEARCH_TIME} that day. This fits what the records show.
 # - **Flock changed something.** Flock [announced new sharing controls](https://www.wilx.com/2026/08/14/flock-safety-overhauls-privacy-policy-license-plate-reader-cameras-used-by-michigan-law-enforcement/) (offense filtering) on August 14. Nothing we have connects them to the removals.
 # - **A problem with the data.** The exports could be incomplete after {SHARING_END_LABEL}. Two different records, the event log and the search audit, agree, which makes this less likely.
+# - **NEEDS REVIEW: The Department's explanation.** The Department told us the network audit becomes much smaller after August because it limited access to its system to its own officers in September and October, so that officers searching the data would enter a case number, which the system did not require. It said Flock will require a case number from every agency from January. That describes September and October. It does not say why the shares were removed on {SHARES_REMOVED_DATE_LABEL}, and we have not asked.
 #
 
 # %%
