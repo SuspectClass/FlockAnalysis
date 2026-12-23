@@ -8,7 +8,7 @@
 #       format_version: '1.3'
 #       jupytext_version: 1.19.6
 #   kernelspec:
-#     display_name: .venv
+#     display_name: flock-data-TUYKKaph-py3.14
 #     language: python
 #     name: python3
 # ---
@@ -28,13 +28,15 @@
 # - [ ] IJ review
 
 # %% [markdown]
-# # NEEDS REVIEW: Who Is Using Saginaw Township's Flock Data?
+# # Who Is Using Saginaw Township's Flock Data?
 #
-# # NEEDS REVIEW: Introduction
-# To better understand who is using Saginaw Township's Flock system and why, and what safeguards are in place, I made several FOIA requests for Saginaw Township's Flock usage, search, and audit records.  This report presents an analysis of that data, along with my own interpretation and commentary. The records show that Saginaw Township stopped sharing its Flock data with other agencies partway through the period, so the report covers what changed first, and then how the data was used before.  It also incorporates an [ICE list of agencies with 287(g) agreements](https://www.ice.gov/file-download/download/public/209716), and the Institute for Justice’s [Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/).
+# # Introduction
+# To better understand who is using Saginaw Township's Flock system and why, and what safeguards are in place, we made several FOIA requests for Saginaw Township's Flock usage, search, and audit records.  This report presents an analysis of that data, along with our own interpretation and commentary. The records show that Saginaw Township stopped sharing its Flock data with other agencies partway through the period, so the report covers what changed first, and then how the data was used before.  It also incorporates an [ICE list of agencies with 287(g) agreements](https://www.ice.gov/file-download/download/public/209716), and the Institute for Justice’s [Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/).
 #
 #
-# **NEEDS REVIEW:** According to the Flock user agreement, Saginaw Township owns the data collected by our Flock cameras, so requests to access this data must be allowed by Saginaw Township, and these requests and any searches are logged by Flock.  In this document we look at which agencies are allowed to search the Saginaw Township-owned Flock data, the searches they do, and the self-reported reasons for those searches.  The data we have does not tell us how many results were returned for these searches, but in analyzing the privacy implications and safeguards, the ability to search is what matters, not whether that search returns results.  Nonetheless, if Saginaw Township PD or Flock provides more detailed data, we will happily incorporate it.
+# **TODO** Summarize user agreement , Novi summary: According to the Flock user agreement, Saginaw Township owns the data collected by our Flock cameras, so requests to access this data must be allowed by Saginaw Township, and these requests and any searches are logged by Flock.
+#
+# In this document we look at which agencies are allowed to search the Saginaw Township-owned Flock data, the searches they do, and the self-reported reasons for those searches.  The data we have does not tell us how many results were returned for these searches, but in analyzing the privacy implications and safeguards, the ability to search is what matters, not whether that search returns results.  Nonetheless, if Saginaw Township PD or Flock provides more detailed data, we will happily incorporate it.
 
 # %% [markdown] tags=["data-methods-guide", "report_internal"]
 # # {LOCALITY_NAME} Flock Data and Methods Guide
@@ -441,17 +443,13 @@ if (event_quality_row.invalid_timestamps or event_quality_row.missing_ids
 EXPORTS_DIR.mkdir(parents=True, exist_ok=True)
 
 # %% [markdown] tags=["markdown-template:executive-summary"]
-# **NEEDS REVIEW:** Conclusions and numbers were written for Novi; confirm each holds for {LOCALITY_NAME}.
-#
 # # Executive summary (commentary)
 #
-# **NEEDS REVIEW:** On {SHARING_END_LABEL}, {LOCALITY_NAME} appeared to stop sharing its Flock data with other agencies. The event log records {SHARES_REMOVED_COUNT:,} network shares removed that day, the last search by another agency came the same afternoon, and the records show none from then until {DATA_LAST_LABEL}. The list of shared networks printed {GUIDE_SHARING_DATE} shows no agencies with outward access. The records do not say why sharing ended; the Township's own public statements are summarized in the report, and we take them at face value but not as the whole story.
+# On {SHARING_END_LABEL}, {LOCALITY_NAME} appeared to stop sharing its Flock data with other agencies. The event log records {SHARES_REMOVED_COUNT:,} network shares removed that day, the last search by another agency came the same afternoon, and the records show none from then until {DATA_LAST_LABEL}. The list of shared networks printed {GUIDE_SHARING_DATE} shows no external agencies with access to Saginaw Township's Flock data. The records do not say why sharing ended; the Township's own public statements are summarized in the report, and we take them at face value but not as the whole story.
 #
-# **NEEDS REVIEW:** Before then, {LOCALITY_NAME}'s Flock system was primarily a tool for outside agencies to search {LOCALITY_NAME}'s data.  From {STUDY_PERIOD_LABEL}, {OUTSIDE_AGENCIES_BEFORE:,} outside agencies performed {outside_agency_search_count:,} searches involving {LOCALITY_NAME}’s Flock data, compared with {novi_search_count:,} searches by {LOCALITY_NAME} PD; **outside agencies accounted for {outside_agency_search_share_pct:.1%} of {LOCALITY_NAME} Flock searches**. {SHARING_CHECKS_SENTENCE}
+# Prior to that, {LOCALITY_NAME}'s Flock system was primarily a tool for outside agencies to search {LOCALITY_NAME}'s data.  From {STUDY_PERIOD_LABEL}, {OUTSIDE_AGENCIES_BEFORE:,} outside agencies performed {outside_agency_search_count:,} searches involving {LOCALITY_NAME}’s Flock data, compared with {novi_search_count:,} searches by {LOCALITY_NAME} PD; **outside agencies accounted for {outside_agency_search_share_pct:.1%} of {LOCALITY_NAME} Flock searches**. {SHARING_CHECKS_SENTENCE}
 #
 # **TODO:** Saginaw Township Police's Flock policy (PP 50A) has not been reviewed yet. The paragraph on protections for the Township's own use of Flock data goes here once it has.
-#
-# **NEEDS REVIEW:** {LOCALITY_NAME} City Council should establish rules governing the collection and sharing of license plate data, and an audit poilcy to ensure they are followed.  Until this is done, it should be made clear whether and when sharing with other agencies would resume, and on what terms.
 #
 # {IJ_PRESERVE_PARAGRAPH}
 
@@ -520,7 +518,7 @@ SNAPSHOT_OUTWARD_COUNT = int(query("SELECT count(*) AS n FROM shared_networks WH
 # %% [markdown] tags=["markdown-template:sharing-change-summary"]
 # # What changed on {SHARING_END_LABEL}
 #
-# **NEEDS REVIEW:** New text. On {SHARING_END_LABEL}, {LOCALITY_NAME} appeared to stop sharing its Flock data with other agencies.
+# On {SHARING_END_LABEL}, {LOCALITY_NAME} appeared to stop sharing its Flock data with other agencies.
 #
 # **What the records show.** The administrative event log records {SHARES_CREATED_COUNT:,} network shares created ({SHARES_CREATED_DATE_LABEL}) and {SHARES_REMOVED_COUNT:,} removed. All of the removals are on {SHARES_REMOVED_DATE_LABEL}, between {SHARES_REMOVED_FIRST_TIME} and {SHARES_REMOVED_LAST_TIME}, by {SHARES_REMOVED_ACTOR_PHRASE}. The last search of {LOCALITY_NAME}'s data by another agency is at {LAST_OUTSIDE_SEARCH_TIME} that day. Before then, other agencies searched every day the search records cover: {OUTSIDE_SEARCHES_BEFORE:,} searches by {OUTSIDE_AGENCIES_BEFORE:,} agencies from {STUDY_PERIOD_LABEL}.
 
@@ -569,7 +567,7 @@ figman.render(fig, 'sharing_cutoff_daily_searches',
 # %% [markdown] tags=["markdown-template:sharing-since"]
 # ## Since {SHARING_END_LABEL}
 #
-# **NEEDS REVIEW:** New text. From {AFTER_PERIOD_LABEL}, the network audit records {OUTSIDE_SEARCHES_AFTER:,} searches by other agencies. {LOCALITY_NAME}'s own users made {LOCAL_SEARCHES_AFTER:,} searches in the same period, about {LOCAL_PER_DAY_AFTER:.1f} a day, compared with {LOCAL_PER_DAY_BEFORE:.1f} a day before {SHARING_END_LABEL}. The list of shared networks printed {GUIDE_SHARING_DATE} shows {SNAPSHOT_OUTWARD_COUNT:,} agencies with outward access.
+# From {AFTER_PERIOD_LABEL}, the network audit records {OUTSIDE_SEARCHES_AFTER:,} searches by other agencies. {LOCALITY_NAME}'s own users made {LOCAL_SEARCHES_AFTER:,} searches in the same period, about {LOCAL_PER_DAY_AFTER:.1f} a day, compared with {LOCAL_PER_DAY_BEFORE:.1f} a day before {SHARING_END_LABEL}. The list of shared networks printed {GUIDE_SHARING_DATE} shows {SNAPSHOT_OUTWARD_COUNT:,} external agencies with the ability to search Saginaw Township's Flock data.
 #
 # There are limits to what we can say:
 #
@@ -579,21 +577,20 @@ figman.render(fig, 'sharing_cutoff_daily_searches',
 #
 # ## What might explain it
 #
-# **NEEDS REVIEW:** New text. The records show that sharing stopped, but not why. These are the explanations we considered:
+# The records show that sharing stopped, but not why. These are the explanations we considered:
 #
 # - **The Township chose to stop sharing.** An administrator account removed {SHARES_REMOVED_COUNT:,} shares between {SHARES_REMOVED_FIRST_TIME} and {SHARES_REMOVED_LAST_TIME} on {SHARES_REMOVED_DATE_LABEL}, and the last search by another agency was at {LAST_OUTSIDE_SEARCH_TIME} that day. This fits what the records show.
 # - **Flock changed something.** Flock [announced new sharing controls](https://www.wilx.com/2026/08/14/flock-safety-overhauls-privacy-policy-license-plate-reader-cameras-used-by-michigan-law-enforcement/) (offense filtering) on August 14. Nothing we have connects them to the removals.
 # - **A problem with the data.** The exports could be incomplete after {SHARING_END_LABEL}. Two different records, the event log and the search audit, agree, which makes this less likely.
 #
-# The Township could settle it by saying what happened and why.
 
 # %%
 report_markdown(notebook_markdown_template('sharing-since', globals(), notebook_path=NOTEBOOK_PATH), 'sharing-since')
 
 # %% [markdown] tags=["markdown-template:township-statements"]
-# ## What the Township has said
+# ## What the Township has said publicly
 #
-# **NEEDS REVIEW:** New text, not carried over from Novi. These are the Township's own public statements, as reported by the news media. We take them at face value but not as the whole story, and set them beside what the records show.
+# These are the Township's own public statements, as reported by the news media. We take them at face value but not as the whole story, and set them beside what the records show.
 #
 # - On May 29, 2026, [WNEM reported](https://www.wnem.com/2026/05/29/saginaw-township-approves-flock-camera-system/) that the Township's board of trustees had approved 34 Flock cameras. It quoted Police Chief Scott Malace: "We're not going to share data with anybody that doesn't have a criminal case, that they're looking for information," and "We're going to have quarterly audits." The article does not say which agencies could search. The audit records show {OUTSIDE_AGENCIES_BEFORE:,} other agencies performing {OUTSIDE_SEARCHES_BEFORE:,} searches of {LOCALITY_NAME}'s data from {STUDY_PERIOD_LABEL}; we have not assessed whether each had a criminal case.
 # - On August 24, 2026, [WNEM reported](https://www.wnem.com/2026/08/24/new-portal-shows-how-saginaw-twp-police-use-flock-safety-cameras/) that the department had launched a [public Flock transparency portal](https://transparency.flocksafety.com/saginaw-township-mi-pd) showing when searches were conducted, the type of offense they were tied to, and how many cameras were searched. The article does not mention sharing with other agencies. In the event log, the network shares were removed on {SHARES_REMOVED_DATE_LABEL}.
@@ -605,7 +602,7 @@ report_markdown(notebook_markdown_template('sharing-since', globals(), notebook_
 report_markdown(notebook_markdown_template('township-statements', globals(), notebook_path=NOTEBOOK_PATH), 'township-statements')
 
 # %% [markdown]
-# # NEEDS REVIEW: Before sharing ended: how did Saginaw Township use Flock data?
+# # Before sharing ended: how did Saginaw Township use Flock data?
 
 # %% [markdown] tags=["markdown-template:novi-flock-usage-intro"]
 # **NEEDS REVIEW:** From {STUDY_PERIOD_LABEL}, records show {novi_search_count:,} Flock searches by {LOCALITY_NAME} PD, between around 10 and 80 depending on the day.  Top reasons given for searches were theft (including vehicle theft), wanted persons, and property damage.
