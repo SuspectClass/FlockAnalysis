@@ -297,6 +297,59 @@ def figure_alt_texts(notebook):
     return found
 
 
+def figure_rows(notebook):
+    """The row each figure belongs to, for the figures that sit side by side with others."""
+    found = {}
+    for cell in notebook.cells:
+        for output in cell.get('outputs', []):
+            payload = output.get('metadata', {}).get(OUTPUT_KEY)
+            if isinstance(payload, dict) and payload.get('kind') == 'figure' and payload.get('row'):
+                found[payload['name']] = payload['row']
+    return found
+
+
+PAGE_WIDTH_INCHES = 6
+
+
+def lay_out_figure_rows(markdown, rows):
+    """Turn each run of consecutive figures that share a row into one table row, side by side.
+
+    `markdown` holds each figure as an image on a line of its own; `rows` maps a figure's name to its row. Only blank
+    lines may separate the figures of a row.
+    """
+    lines = markdown.split('\n')
+    result: list[str] = []
+    index = 0
+
+    def figure(line):
+        image = re.fullmatch(r'\s*(!\[[^\]]*\]\(([^)]+)\))\s*', line)
+        return (image.group(1), rows.get(Path(image.group(2)).stem)) if image else (None, None)
+
+    while index < len(lines):
+        image, row = figure(lines[index])
+        if row is None:
+            result.append(lines[index])
+            index += 1
+            continue
+        images, end = [image], index
+        for position in range(index + 1, len(lines)):
+            if not lines[position].strip():
+                continue
+            next_image, next_row = figure(lines[position])
+            if next_row != row:
+                break
+            images.append(next_image)
+            end = position
+        if len(images) == 1:
+            result.append(lines[index])
+        else:
+            width = PAGE_WIDTH_INCHES / len(images)
+            cells = [f'{image}{{width={width:g}in}}' for image in images]
+            result += ['| ' + ' | '.join(cells) + ' |', '|' + ':---:|' * len(images)]
+        index = end + 1
+    return '\n'.join(result)
+
+
 def write_markdown_docx(markdown_text, markdown_path, docx_path, *, resource_path,
                         margin=None, font_size=None,
                         markdown_format='markdown+pipe_tables-implicit_figures'):
@@ -401,15 +454,6 @@ def _write_report(notebook, output_dir, *, deferred_markdown=None):
     media_dir_name = f"{stem}_files"
     media_dir = output_dir / media_dir_name
     media_dir.mkdir(parents=True, exist_ok=True)
-    geography_images = {
-        'agency_searches_outside_oakland_county_print': 'outside-oakland-county.png',
-        'agency_searches_outside_michigan_print': 'outside-michigan.png',
-    }
-    for source_name, image_name in geography_images.items():
-        source_path = output_dir / 'figures-unnumbered' / f'{source_name}.png'
-        if not source_path.is_file():
-            raise FileNotFoundError(f'Missing report chart asset: {source_path}')
-        shutil.copyfile(source_path, media_dir / image_name)
     for name, data in resources.get("outputs", {}).items():
         (media_dir / Path(name).name).write_bytes(data)
 
@@ -422,18 +466,7 @@ def _write_report(notebook, output_dir, *, deferred_markdown=None):
         return f'![{alt_texts[name]}]({media_dir_name}/{name}.png)'
 
     markdown = re.sub(r"!\[png\]\(([^)]+)\)", image_link, markdown)
-    geography_pair_marker = '<!-- FLOCK_GEOGRAPHY_PIE_PAIR -->'
-    if markdown.count(geography_pair_marker) != 1:
-        raise ValueError('Require exactly one agency geography chart-pair marker')
-    geography_pair = (
-        f'| ![Searches outside Oakland County]({media_dir_name}/'
-        'outside-oakland-county.png){width=3in} | '
-        f'![Searches outside Michigan]({media_dir_name}/'
-        'outside-michigan.png){width=3in} |\n'
-        '|:---:|:---:|\n\n'
-        'Agency home location'
-    )
-    markdown = markdown.replace(geography_pair_marker, geography_pair)
+    markdown = lay_out_figure_rows(markdown, figure_rows(notebook))
     # HTML table styling is notebook-specific and otherwise bloats the Markdown.
     markdown = re.sub(r"(?is)<style\b[^>]*>.*?</style\s*>", "", markdown)
     # Convert rendered Styler tables to pipe tables so Markdown readers show

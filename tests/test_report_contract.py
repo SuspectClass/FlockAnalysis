@@ -11,7 +11,8 @@ from flock.report_contract import (
 )
 from flock.report_display import ReportDisplay
 from flock.report_export import (
-    DEFERRED_MARKDOWN_MIME, figure_alt_texts, filter_report_outputs, validate_report_outputs,
+    DEFERRED_MARKDOWN_MIME, figure_alt_texts, figure_rows, filter_report_outputs, lay_out_figure_rows,
+    validate_report_outputs,
 )
 from flock.plots import FigureManager
 
@@ -299,3 +300,65 @@ def test_rerunning_a_table_cell_keeps_its_number(monkeypatch):
     for caption, name in (('First', 'first'), ('Second', 'second'), ('First, rerun', 'first'), ('Third', 'third')):
         renderer.display_table(frame, caption, name=name)
     assert shown == ['Table 1. First', 'Table 2. Second', 'Table 1. First, rerun', 'Table 3. Third']
+
+
+def test_an_unnumbered_figure_keeps_its_title_and_can_name_a_row(tmp_path, monkeypatch):
+    captured = []
+    monkeypatch.setattr('flock.plots.display', lambda fig, **kwargs: captured.append(kwargs))
+    manager = FigureManager(tmp_path)
+    fig = Figure()
+    ax = fig.subplots()
+    ax.set_title('60% outside the county')
+
+    manager.render(fig, 'county_pie', alt_text='Searches outside the county', numbered=False, row='geography')
+
+    assert ax.get_title() == '60% outside the county'  # no figure number is added
+    assert manager.number == 0 and manager.numbers == {}
+    assert captured[0]['metadata'][OUTPUT_KEY] == {
+        'kind': 'figure', 'name': 'county_pie', 'alt': 'Searches outside the county', 'row': 'geography'}
+    assert (tmp_path / 'figures-unnumbered' / 'county_pie.png').is_file()
+    assert not (tmp_path / 'county_pie.png').exists()  # only numbered figures are copied to the export folder
+    fig_without_title = Figure()
+    fig_without_title.subplots()
+    manager.render(fig_without_title, 'plain', alt_text='No title needed', numbered=False)  # and no row is needed
+    assert 'row' not in captured[1]['metadata'][OUTPUT_KEY]
+    with pytest.raises(ValueError, match='Invalid'):
+        manager.render(Figure(), 'bad_row', alt_text='x', numbered=False, row='Not Safe')
+
+
+def test_figure_rows_come_from_the_figures_own_outputs():
+    nb = nbformat.v4.new_notebook()
+    out = output('figure', 'one')
+    out.metadata[OUTPUT_KEY]['row'] = 'pair'
+    nb.cells = [nbformat.v4.new_code_cell('x', outputs=[out, output('figure', 'two')])]
+    assert figure_rows(nb) == {'one': 'pair'}
+
+
+def test_consecutive_figures_of_one_row_become_a_table_row():
+    # nbconvert puts each image on its own line, between lines holding only spaces
+    markdown = '\n'.join([
+        'Text before.', '',
+        '    ', '![Alt one](r_files/one.png)', '    ', '', '',
+        '    ', '![Alt two](r_files/two.png)', '    ', '',
+        'Caption.', '',
+        '![Alone](r_files/solo.png)', '',
+        '![Other row](r_files/three.png)',
+    ])
+    result = lay_out_figure_rows(markdown, {'one': 'pair', 'two': 'pair', 'three': 'other'})
+    assert result.split('\n') == [
+        'Text before.', '',
+        '    ',
+        '| ![Alt one](r_files/one.png){width=3in} | ![Alt two](r_files/two.png){width=3in} |',
+        '|:---:|:---:|',
+        '    ', '',
+        'Caption.', '',
+        '![Alone](r_files/solo.png)', '',
+        '![Other row](r_files/three.png)',
+    ]
+
+
+def test_a_figure_row_is_split_where_the_row_name_changes():
+    markdown = '![A](f/a.png)\n\n![B](f/b.png)\n\n![C](f/c.png)'
+    result = lay_out_figure_rows(markdown, {'a': 'x', 'b': 'x', 'c': 'y'})
+    assert result.split('\n') == [
+        '| ![A](f/a.png){width=3in} | ![B](f/b.png){width=3in} |', '|:---:|:---:|', '', '![C](f/c.png)']
