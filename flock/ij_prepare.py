@@ -54,9 +54,14 @@ def build_candidates(reports, agency_files, review_file):
 def _details(group, summaries_by_incident):
     """The article's incidents as JSON, in the form the review page lists and corrects them."""
     incidents = group.drop_duplicates('incident_id').sort_values('incident_id')
-    return json.dumps([dict(incident_id=str(row.incident_id), location=row.location, date_display=row.date_display,
-                            incident_type=row.incident_type, summary=summaries_by_incident.get(str(row.incident_id), ''))
-                       for row in incidents.itertuples()], ensure_ascii=False)
+
+    def text(value):  # IJ leaves some fields blank (a few incidents have no type); NaN is not valid JSON
+        return '' if pd.isna(value) else str(value)
+
+    return json.dumps([dict(incident_id=text(row.incident_id), location=text(row.location),
+                            date_display=text(row.date_display), incident_type=text(row.incident_type),
+                            summary=summaries_by_incident.get(str(row.incident_id), ''))
+                       for row in incidents.itertuples()], ensure_ascii=False, allow_nan=False)
 
 
 def _joined(values):

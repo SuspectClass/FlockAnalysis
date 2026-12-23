@@ -116,3 +116,10 @@ def test_it_is_not_queued_once_the_acceptances_are_limited_or_there_is_one_agenc
     assert module.build_scope_review_queue(_two_incidents(), {}, limited).empty
     single = _review_file(tmp_path, [('MI|adrian pd', '')])
     assert module.build_scope_review_queue(_two_incidents(), {}, single).empty
+
+
+def test_an_incident_with_no_type_is_listed_with_a_blank_one():
+    candidates = _candidates()
+    candidates.loc[candidates.incident_id == '1', 'incident_type'] = float('nan')  # as read from a blank CSV field
+    row = module.build_review_queue(candidates, {}, ['Ambiguous location candidates']).iloc[0]
+    assert json.loads(row.incident_details)[0]['incident_type'] == ''  # valid JSON, so the review page can parse it
