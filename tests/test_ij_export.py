@@ -185,3 +185,13 @@ def test_an_acceptance_with_no_incident_list_applies_to_every_incident_under_the
     store = _store(tmp_path / 'store.csv', [_accept('https://a', 'MI|adrian pd')])
     matches, _ = module.build_exports(reports, [agencies], store)
     assert list(matches.incident_id) == ['1', '2']
+
+
+def test_an_agency_accepted_on_two_rows_of_one_article_is_matched_once(tmp_path):
+    agencies = _agencies(tmp_path, 'Adrian MI PD\n')
+    store = _store(tmp_path / 'store.csv', [
+        _accept('https://a', 'MI|adrian pd'),
+        dict(_accept('https://a', 'MI|adrian pd'), association_id='https://a#MI|adrian so'),
+    ])
+    matches, _ = module.build_exports(_reports(), [agencies], store)
+    assert list(matches.incident_id) == ['1']

@@ -30,7 +30,8 @@ def _batch_store(review_dir, source_file, review_name=None):
     return Path(review_dir).expanduser().resolve() / f'{name}-overrides.csv'
 
 
-def generate_page(agency_files, review_dir, source_file=None, review_name=None, store=None, no_store=False):
+def generate_page(agency_files, review_dir, source_file=None, review_name=None, store=None, no_store=False,
+                  notebook=None):
     """Run the page generator; with no source_file it builds the default IJ queue."""
     command = [sys.executable, str(CODE_DIR / 'scripts' / 'generate_article_review_page.py'),
                '--review-dir', str(Path(review_dir).expanduser().resolve())]
@@ -44,6 +45,8 @@ def generate_page(agency_files, review_dir, source_file=None, review_name=None, 
         command += ['--store', str(store)]
     if no_store:
         command += ['--no-store']
+    if notebook:
+        command += ['--notebook', notebook]
     subprocess.run(command, check=True)
 
 

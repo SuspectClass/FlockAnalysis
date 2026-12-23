@@ -26,7 +26,7 @@ COPY_FILES = (
     "novi/ij/ij_flock_matches.csv",
     "novi/ij/ij_corrections.csv",
     "supplemental_agency_data.csv",
-    "novi/ij/ij_review.csv",
+    "ij/ij_review.csv",
 )
 
 

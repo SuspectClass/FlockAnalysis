@@ -27,7 +27,7 @@ FIELDS = [
     "base_revision", "correction_source_title", "correction_source_url",
     "correction_notes", "corrected_incident_type", "corrected_date_display",
     "corrected_summary", "supplementary_url", "supplementary_text",
-    "supplementary_source_count", "applies_to_incidents",
+    "supplementary_source_count", "applies_to_incidents", "notebooks",
 ]
 DECISION_ALIASES = {
     "proposed": "pending", "unreviewed": "pending", "uncertain": "pending",
@@ -51,7 +51,7 @@ def normalize_decision(value, notes=""):
 def _record_key(row):
     kind, url = row.get("record_type", ""), row.get("original_source_url", "")
     if kind == "association":
-        return kind, url, row.get("association_id", "")
+        return kind, url, row.get("association_id", ""), row.get("notebooks", "")
     if kind == "incident_correction":
         return kind, url, row.get("incident_id", "")
     if kind == "supplementary_source":
@@ -179,8 +179,14 @@ def _validate(rows, *, agency_files, source_file=MISUSE_SOURCE_FILE):
     return rows_by_url
 
 
-def import_review_csv(path, *, agency_files, dry_run=False, store_path=ARTICLE_REVIEW_STORE, source_file=MISUSE_SOURCE_FILE):
-    """Validate and merge one exported review CSV into the durable store."""
+def import_review_csv(path, *, agency_files, dry_run=False, store_path=ARTICLE_REVIEW_STORE, source_file=MISUSE_SOURCE_FILE,
+                      notebook=None):
+    """Validate and merge one exported review CSV into the durable store.
+
+    The store is shared by every notebook. Given the importing notebook, an "unmatched" decision
+    is recorded for that notebook only (its ``notebooks`` column), and the association rows of an
+    imported article that belong to other notebooks are kept rather than replaced.
+    """
     incoming = _read_csv(path)
     by_url = _validate(incoming, agency_files=agency_files, source_file=source_file)
     store_path = Path(store_path)
@@ -188,7 +194,14 @@ def import_review_csv(path, *, agency_files, dry_run=False, store_path=ARTICLE_R
     incoming_urls = set(by_url)
     # Per-URL association/correction/source sets are snapshots. Omitted URLs are unchanged.
     merged = [row for row in existing if row.get("original_source_url", "") not in incoming_urls]
+    if notebook is not None:
+        keys = set(agency_names_by_key(agency_files))
+        merged.extend(row for row in existing if row.get("original_source_url", "") in incoming_urls
+                      and not _visible(row, notebook, keys))
     for url, group in by_url.items():
+        for row in group:
+            if notebook is not None and row["record_type"] == "association" and row["human_decision"] == "unmatched":
+                row["notebooks"] = notebook
         merged.extend(group)
     old_map = {_record_key(r): r for r in existing}
     new_map = {_record_key(r): r for r in merged}
@@ -273,12 +286,35 @@ def merge_review_into_input(review_csv, source_file, *, agency_files, backup_dir
     return {"articles": len(by_url), "path": source_file, "backup": backup}
 
 
-def load_review_overrides(store_path=ARTICLE_REVIEW_STORE):
-    """Return stored review rows grouped by URL and record type."""
+def _visible(row, notebook, agency_keys):
+    """True when an association row applies to this notebook.
+
+    The review file is shared by every notebook. A row whose ``notebooks`` column is blank
+    applies to all of them; otherwise it names the notebooks (separated by ``;``) it applies to.
+    A row that picks an agency also applies only where that agency is on the notebook's list.
+    """
+    if row.get("record_type") != "association":
+        return True
+    listed = [part.strip() for part in row.get("notebooks", "").split(";") if part.strip()]
+    if listed and notebook not in listed:
+        return False
+    key = row.get("agency_key", "").strip()
+    return not key or key in agency_keys
+
+
+def load_review_overrides(store_path=ARTICLE_REVIEW_STORE, *, notebook=None, agency_files=None):
+    """Return stored review rows grouped by URL and record type.
+
+    With a notebook and its agency files, association rows that do not apply to that notebook
+    are left out (see ``_visible``); without them every row is returned.
+    """
     if not Path(store_path).is_file():
         return {}
+    keys = set(agency_names_by_key(agency_files)) if notebook is not None else set()
     grouped: dict[str, dict[str, list[dict[str, str]]]] = {}
     for row in _read_csv(store_path):
+        if notebook is not None and not _visible(row, notebook, keys):
+            continue
         grouped.setdefault(row.get("original_source_url", ""), {}).setdefault(row.get("record_type", ""), []).append(row)
     return grouped
 
@@ -289,13 +325,13 @@ def _applies_to(scope, incident_id):
     return not ids or str(incident_id) in ids
 
 
-def apply_association_overrides(frame, agency_files, store_path=ARTICLE_REVIEW_STORE):
+def apply_association_overrides(frame, agency_files, store_path=ARTICLE_REVIEW_STORE, notebook=None):
     """Apply explicit URL-level association snapshots to incident rows.
 
     Unreviewed URLs retain the legacy workflow result. URLs present in the durable
     review store use only accepted association keys found in the agency list.
     """
-    grouped = load_review_overrides(store_path)
+    grouped = load_review_overrides(store_path, notebook=notebook, agency_files=agency_files)
     if not grouped:
         return frame
     agency_names = agency_names_by_key(agency_files)

@@ -19,7 +19,7 @@ and must be audited before they are treated as valid links.
 `scripts/ij.py` runs the whole IJ workflow for any project, with three commands
 that differ between projects only in `--data-dir` (see "A project's IJ data
 directory" below). The Novi report reads the IJ export, `ij_flock_matches.csv` and
-`ij_corrections.csv` from `../data/novi/ij/`. Candidate lists, recommendations and
+`ij_corrections.csv` from `../data/novi/ij/`. The decisions behind them are in the review file shared by all projects, `../data/ij/ij_review.csv`. Candidate lists, recommendations and
 review history stay outside the notebook. See `EXPORTS.md` for output purposes.
 `scripts/misuse_workflow.py` reviews any other article batch (see below).
 
@@ -65,7 +65,7 @@ the generator reports an error if a proposed name does not resolve. Do not add
    supply a unique `--review-name ...` and use it on both prepare and import.
    Decisions are saved to a batch store, `<review-dir>/<name>-overrides.csv`. For a
    batch of IJ articles whose decisions belong in a project's own IJ review store, add
-   `--store path/to/project-data/ij/ij_review.csv` to both prepare
+   `--store path/to/data/ij/ij_review.csv` (the shared review file) to both prepare
    and import. Never do that for articles found by agents outside IJ.
 
 2. Review articles in the page. Drafts are saved in browser Local Storage under
@@ -281,21 +281,41 @@ contains one.
 
 ## A project's IJ data directory
 
-Each project keeps all of its IJ work in `<data-dir>/ij/` (for example `../data/michigan/ij/`),
-so the data directory is standalone. The commands find every file below by name.
+Each project keeps its IJ work in `<data-dir>/ij/` (for example `../data/michigan/ij/`). The one
+exception is the review file, which every project shares as `../data/ij/ij_review.csv`, beside the
+project directories. The commands find every file below by name.
 
 | File in `<data-dir>/ij/` | What it is |
 | --- | --- |
 | `ij_alpr_abuse.csv` | Input. Our scrape of the IJ database from https://ij.org/the-ij-database-of-alpr-abuse/. Keep earlier captures in Google Drive's version history; record the capture date in the README. |
 | `agencies.txt` | Input. The agency list: one Flock organization name per line, no header. Build it outside this workflow, for example from a sharing export (the organizations that share outward). |
 | `ij_agent_results.csv` | Input, optional. Agent recommendations, one row per article URL (see "One fresh agent per article"). |
-| `ij_review.csv` | The review file: every decision and correction, by article URL, each stamped with reviewer and time. It is the permanent record; `ij import` adds to it. To reuse another project's decisions, copy its review file here first. |
+| `../ij/ij_review.csv` | The shared review file (in `<data root>/ij/`, not in the project's `ij/`): every decision and correction, by article URL, each stamped with reviewer and time. It is the permanent record; `ij import` adds to it. See "Sharing decisions between projects". |
 | `ij_agency_candidates.csv`, `ij_review_queue.tsv`, `review/` | Rebuilt by `ij prepare`: candidates, the queue of articles that need a person, and the review page. |
 | `ij_flock_matches.csv`, `ij_corrections.csv` | Rebuilt by `ij export`: the shareable output (see below). |
 | `README.md` | For people who receive the data: where it came from and the schema of each file. It is not generated, so update its counts when the files are regenerated. |
 
+### Sharing decisions between projects
+
+Every project reads and writes the same review file, so an article reviewed for one project
+is not reviewed again for another. A decision applies to a project like this:
+
+- **Corrections** (article, incident and supplementary-source rows) apply to every project.
+- **Accepted** and **rejected** associations apply to every project whose agency list has that
+  agency. A row for an agency not on a project's list is ignored by that project, so it cannot
+  hide that project's own agent recommendation.
+- **Unmatched** means no agency on *this project's* list is the one in the article, so it
+  applies only to the project that recorded it. The `notebooks` column holds the project's
+  name (its data directory name, for example `novi`); `ij import` fills it in. A blank
+  `notebooks` value applies to every project, and several names are separated by `;`.
+  If someone later accepts a listed agency for the article, that acceptance wins.
+
+`ij prepare` therefore queues an article again for a project only when nothing in the file
+decides it for that project. When two rows accept the same agency for one article, `ij export`
+writes the match once.
+
 To set up a new project: save the IJ export and write `agencies.txt` in `<data-dir>/ij/`
-(optionally copy in a review file and agent results), then run the three commands
+(optionally copy in agent results), then run the three commands
 above with `--data-dir <data-dir>`. By default `prepare` queues the articles whose
 incidents have several candidate agencies, proposing "<location> PD" when it is the
 only such candidate; `--status` queues other match statuses. `prepare` also queues

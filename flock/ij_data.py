@@ -1,12 +1,14 @@
 """Where a project's IJ files live inside its data directory.
 
-Each project keeps all of its IJ work in an ``ij`` subdirectory of its data directory,
-so the data directory is standalone. The commands find every file here by name:
+Each project keeps its IJ work in an ``ij`` subdirectory of its data directory, except the
+review file, which every project shares: ``<data root>/ij/ij_review.csv``, beside the project
+directories. A decision made for one project then carries to the others. The commands find every
+file by name:
 
     inputs   ij_alpr_abuse.csv              our scrape of IJ's database (versioned outside git)
              agencies.txt                   one Flock organization name per line
              ij_agent_results.csv           agent recommendations (optional)
-    kept     ij_review.csv                  the review file: every decision and correction
+    shared   ../ij/ij_review.csv            the review file: every decision and correction
     derived  ij_agency_candidates.csv       candidate agencies for each incident
              ij_review_queue.tsv            the articles that need a person
              review/                        the review page and its queue
@@ -20,14 +22,20 @@ IJ_INCIDENTS_NAME = 'ij_alpr_abuse.csv'
 REVIEW_NAME = 'ij_review'
 
 
+def shared_review_file(data_dir):
+    """The review file shared by every project: ``ij/ij_review.csv`` beside the project data directories."""
+    return Path(data_dir).expanduser().resolve().parent / IJ_SUBDIR / f'{REVIEW_NAME}.csv'
+
+
 class IjPaths:
     """The files of one project's IJ work, from its data directory."""
 
     def __init__(self, data_dir):
         self.directory = Path(data_dir).expanduser() / IJ_SUBDIR
+        self.notebook = Path(data_dir).expanduser().resolve().name  # names this project in the shared review file
         self.agencies = self.directory / 'agencies.txt'
         self.agent_results = self.directory / 'ij_agent_results.csv'
-        self.review_file = self.directory / f'{REVIEW_NAME}.csv'
+        self.review_file = shared_review_file(data_dir)
         self.candidates = self.directory / 'ij_agency_candidates.csv'
         self.queue = self.directory / f'{REVIEW_NAME}_queue.tsv'
         self.review_dir = self.directory / 'review'

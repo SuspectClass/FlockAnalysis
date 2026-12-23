@@ -64,14 +64,14 @@ def _decision_source(status):
     return 'article' if status.startswith('Confirmed') else status
 
 
-def build_matches(reports, agency_files, by_url, store, agent_results=None, min_agent_confidence=0.90):
+def build_matches(reports, agency_files, by_url, store, agent_results=None, min_agent_confidence=0.90, notebook=None):
     """Return the accepted incident-to-Flock-agency rows."""
     frame = reports.copy()
     for field in EXTRA_FIELDS:
         frame[field] = ''
     names = agency_names_by_key(agency_files)
     frame = _with_preset_matches(frame, _preset_matches(agent_results, min_agent_confidence), names)
-    frame = apply_association_overrides(frame, agency_files, store_path=store)
+    frame = apply_association_overrides(frame, agency_files, store_path=store, notebook=notebook)
     human = {(url, row['agency_key']): row for url, groups in by_url.items()
              for row in groups.get('association', []) if row.get('human_decision') == 'accepted'}
     rows = []
@@ -87,7 +87,9 @@ def build_matches(reports, agency_files, by_url, store, agent_results=None, min_
             agency_state=record['matched_state_code'], agency_key=record['matched_agency_key'],
             decision_source=source, agent_confidence=record['agent_confidence'], reviewer=record['reviewer'],
             reviewed_at=record['reviewed_at'], notes=record['notes']))
+    # Two accepted rows can name one agency (a reviewer changed the agency on an existing row); count it once.
     return (pd.DataFrame(rows, columns=MATCH_COLUMNS)
+            .drop_duplicates(['incident_id', 'agency_key'])
             .sort_values(['flock_agency_name', 'incident_id']).reset_index(drop=True))
 
 
@@ -128,8 +130,8 @@ def build_corrections(reports, by_url):
         ['scope', 'original_source_url', 'incident_id', 'field'], kind='stable').reset_index(drop=True)
 
 
-def build_exports(reports, agency_files, review_file, agent_results=None, min_agent_confidence=0.90):
+def build_exports(reports, agency_files, review_file, agent_results=None, min_agent_confidence=0.90, notebook=None):
     """Return (matches, corrections) built from the review file, agent results and article-confirmed agencies."""
-    by_url = load_review_overrides(review_file)
-    matches = build_matches(reports, agency_files, by_url, review_file, agent_results, min_agent_confidence)
+    by_url = load_review_overrides(review_file, notebook=notebook, agency_files=agency_files)
+    matches = build_matches(reports, agency_files, by_url, review_file, agent_results, min_agent_confidence, notebook)
     return matches, build_corrections(reports, by_url)
