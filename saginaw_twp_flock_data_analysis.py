@@ -20,7 +20,7 @@
 #   - [✅] "What changed" section first, then the "before" sections
 #   - [✅] Check the before-sections' present-tense text, and the report title
 #   - [✅] Methods guide: describe the before and since periods
-# - [ ] Rewrite the sharing sections around the agencies that searched, and drop the `SHARING_DETAILS_AVAILABLE` guard
+# - [✅] Rewrite the sharing sections around the agencies that searched, and drop the `SHARING_DETAILS_AVAILABLE` guard
 # - [ ] De-Novify
 #   - [ ] Use Saginaw County instead of Oakland County (agency list, county table)
 #   - [ ] Council artifacts (presentation, blog, flyer, cheat sheet)
@@ -128,7 +128,6 @@ GUIDE_EVENT_FOIA = 'TODO'
 GUIDE_CONTRACT_FOIA = 'MuckRock request 228291'
 GUIDE_ICE_CAPTURE = 'October 20, 2026'
 GUIDE_IJ_CAPTURE = 'October 27, 2026'
-GUIDE_SETTINGS_EVENT_DATE = 'July 22, 2026'
 GUIDE_SHARING_DATE = date.fromisoformat(SHARING_SNAPSHOT_DATE).strftime('%B %-d, %Y')
 # Automated runs supply the materialized source; interactive runs use the saved notebook.
 from pathlib import Path
@@ -207,7 +206,6 @@ STUDY_MONTH_END = (_study_start_date.replace(day=28) + timedelta(days=4)).replac
 # %% tags=["report_internal"]
 # TODO(saginaw): temporary guards. Each flag is False because an input is missing; search this file for
 # "TODO(saginaw)" to find the cells it skips, and remove the guards when the condition in the comment is met.
-SHARING_DETAILS_AVAILABLE = False  # the PDF event log lost the share details (network, recipient, permissions): needs Saginaw's original CSV
 IJ_REVIEW_AVAILABLE = False  # needs IJ article matches for Saginaw's sharing list (MISUSE_ARTICLE_REVIEW.md); the Novi ones do not apply
 COUNCIL_ARTIFACTS_REWRITTEN = False  # the presentation, blog post, flyer and cheat sheet are Novi's; rewrite them for Saginaw
 
@@ -266,14 +264,13 @@ if _git_setup_check.returncode and _git_setup_check.stdout.strip():
 from flock.db import get_db, query
 from flock.report_display import ReportDisplay, report_markdown
 from flock.agreements import load_287g_agencies, load_aliases, crosswalk, identity
-from flock.rigor import prepare, quality, manifest, event_details
+from flock.rigor import prepare, quality, manifest
 from flock.study import DETAIL_COLUMNS
 from flock.delivery import write_outputs
 from flock.plots import BLUE, GOLD, GRAY, FigureManager, style
 from flock.story import (classify_agencies, novi_reason_summary as summarize_novi_reasons,
                          article_records, misuse_direction_summary,
-                         misuse_detail_from_csv, notebook_markdown_template,
-                         reconstruct_access)
+                         misuse_detail_from_csv, notebook_markdown_template)
 from flock.ij_matches import load_ij_matches
 from flock.misuse import load_ij_misuse_incidents
 
@@ -1249,61 +1246,15 @@ sharing_snapshot = query('''SELECT *, row_number() OVER ()+1 AS source_record,
       coalesce(length(trim(networks_shared_with_me))>0,false) AS incoming
       FROM shared_networks ORDER BY organization_name''', audit_db_con)
 
-outward_sharing_agency_count = int(sharing_snapshot.outgoing.astype(bool).sum())
-parsed_events = event_details(audit_db_con)
-# TODO(saginaw): guarded by SHARING_DETAILS_AVAILABLE: the event log lost the share details (network, recipient, permissions) and the snapshot lists no outward agencies, since sharing ended 2026-08-17; needs Saginaw's original event-log CSV
-if SHARING_DETAILS_AVAILABLE:
-    share_event_detail = parsed_events.loc[parsed_events.entity_type.eq('networkShare')].copy()
-
-    # Match the logged access period and newly added agencies to the outward-sharing snapshot.
-    share_access_events = share_event_detail.copy()
-    share_access_events = share_access_events.loc[
-        share_access_events.entity_type.eq('networkShare')
-        & share_access_events.network_name.fillna('').str.strip().eq(LOCAL_FLOCK_NETWORK_NAME)
-        & share_access_events.receiving_organization.notna()
-        & share_access_events.receiving_organization.astype('string').str.strip().ne('')
-    ].copy()
-    share_access_events['event_at_local'] = pd.to_datetime(share_access_events.event_at_local)
-    share_access_events['recipient_key'] = share_access_events.receiving_organization.astype('string').str.strip()
-    share_access_events = share_access_events.sort_values(['event_at_local', 'event_id'])
-
-    share_event_log_start = share_access_events.event_at_local.min()
-    share_event_log_end = share_access_events.event_at_local.max()
-    share_event_log_period_label = (
-        f"{share_event_log_start.strftime('%B %-d')}–"
-        f"{share_event_log_end.strftime('%B %-d, %Y')}"
-    )
-    final_outward_agency_names = set(
-        sharing_snapshot.loc[
-            sharing_snapshot.outgoing.astype(bool), 'organization_name'
-        ].dropna().astype(str).str.strip()
-    )
-    # Snapshot agencies absent from events, and agencies first seen being deleted,
-    # are assumed to predate the event window. Their approval pathway stays unknown.
-    access_category_order = ['Approved prior to March 2026', 'Manually Approved', 'Auto-Approved']
-    access_timeline, access_agency_history = reconstruct_access(
-        share_access_events, final_outward_agency_names,
-        auto_actor='Auto-approved', auto_label=access_category_order[2],
-        named_label=access_category_order[1], preexisting_label=access_category_order[0],
-        category_order=access_category_order,
-    )
-    outward_agencies_added_during_event_log_period_count = int((
-        access_agency_history.first_event_type.eq('create')
-        & access_agency_history.in_final_snapshot
-    ).sum())
-else:
-    todo_values('outward_agencies_added_during_event_log_period_count', text=('share_event_log_period_label',))
+# The agencies that had access are the ones that searched. The records do not say who else was approved.
+searching_agency_count = len(outside_agencies)
 
 # %% [markdown] tags=["markdown-template:sharing-access-overview"]
-# ## NEEDS REVIEW: Which agencies had access?
-# As mentioned above, a total of {outward_sharing_agency_count:,} agencies had approved access to search {LOCALITY_NAME}'s Flock data, and those agencies used their access to perform {outside_agency_search_count:,} searches from {NETWORK_SHARING_ACTIVE_PERIOD_LABEL}; {outward_agencies_added_during_event_log_period_count:,} of these agencies were newly added during the period we have logs for, {share_event_log_period_label}.
+# ## NEEDS REVIEW: Which agencies searched?
+# {searching_agency_count:,} agencies searched {LOCALITY_NAME}'s Flock data from {NETWORK_SHARING_ACTIVE_PERIOD_LABEL}, and performed {outside_agency_search_count:,} searches. The records do not show which other agencies were approved to search without doing so, and the shared-networks list we have was printed after sharing ended, so the number of agencies that had access may be higher.
 
 # %%
-# TODO(saginaw): guarded by SHARING_DETAILS_AVAILABLE: the event log lost the share details (network, recipient, permissions) and the snapshot lists no outward agencies, since sharing ended 2026-08-17; needs Saginaw's original event-log CSV
-if SHARING_DETAILS_AVAILABLE:
-    report_markdown(notebook_markdown_template('sharing-access-overview', globals(), notebook_path=NOTEBOOK_PATH), 'sharing-access-overview')
-else:
-    todo_note("the event log lost the share details (network, recipient, permissions) and the snapshot lists no outward agencies, since sharing ended 2026-08-17; needs Saginaw's original event-log CSV", 'sharing-access-overview')
+report_markdown(notebook_markdown_template('sharing-access-overview', globals(), notebook_path=NOTEBOOK_PATH), 'sharing-access-overview')
 
 # %% [markdown]
 # ## How were agencies approved?
@@ -1322,105 +1273,26 @@ auto_approved_share_creation_count = int(share_actors.loc[
 auto_approved_share_creation_pct = auto_approved_share_creation_count / share_creation_event_count
 
 named_actor_share_creation_count = share_creation_event_count - auto_approved_share_creation_count
-# TODO(saginaw): guarded by SHARING_DETAILS_AVAILABLE: the event log lost the share details (network, recipient, permissions) and the snapshot lists no outward agencies, since sharing ended 2026-08-17; needs Saginaw's original event-log CSV
-if SHARING_DETAILS_AVAILABLE:
-    outward_agencies_assumed_preexisting_count = (
-        outward_sharing_agency_count - outward_agencies_added_during_event_log_period_count
-    )
-    share_event_log_start_date_label = share_event_log_start.strftime('%B %-d')
-else:
-    todo_values('outward_agencies_assumed_preexisting_count', text=('share_event_log_start_date_label',))
+
+share_creating_account_count = int(query('''SELECT count(DISTINCT "user") AS n FROM events
+      WHERE entity_type='networkShare' AND event_type='create' AND "user"<>'Auto-approved' ''', audit_db_con).n.iloc[0])
+SHARE_CREATORS_PHRASE = ('a single named administrator account' if share_creating_account_count == 1
+                         else f'{share_creating_account_count} named administrator accounts')
 
 # %% [markdown] tags=["markdown-template:share-approval-settings"]
-# **NEEDS REVIEW:** The approval data we have covers {share_event_log_period_label}, and during that time {share_creation_event_count:,} agencies were approved for access to {LOCALITY_NAME}'s Flock data, with {auto_approved_share_creation_count:,} ({auto_approved_share_creation_pct:.1%}) automatically approved, and {named_actor_share_creation_count:,} manually approved (the remaining {outward_agencies_assumed_preexisting_count:,} shares happened prior to {share_event_log_start_date_label}).
+# **NEEDS REVIEW:** The event log records {share_creation_event_count:,} network shares created ({SHARES_CREATED_DATE_LABEL}), {auto_approved_share_creation_count:,} of them automatically approved and {named_actor_share_creation_count:,} created by {SHARE_CREATORS_PHRASE}.
 #
-# We can see in the event log a configured auto-approval rule on July 22, with these settings:
-#
-# - Automatic approval enabled for requests within **500 miles** or within **Michigan**.
-# - Discoverability enabled within **50 miles**, within **Michigan**, and **nationwide**.
-# - Automatic permissions listed as **Search, Alerts, Analytics**.
-#
-# **TODO:** the auto-approval date and settings above are Novi's. Replace them with Saginaw's once the event log's share details are recovered, and add what Saginaw Township's policy says about approving partner agencies.
+# **TODO:** add what Saginaw Township's policy (PP 50A) says about approving partner agencies.
 
 # %%
-# TODO(saginaw): guarded by SHARING_DETAILS_AVAILABLE: the event log lost the share details (network, recipient, permissions) and the snapshot lists no outward agencies, since sharing ended 2026-08-17; needs Saginaw's original event-log CSV
-if SHARING_DETAILS_AVAILABLE:
-    report_markdown(notebook_markdown_template('share-approval-settings', globals(), notebook_path=NOTEBOOK_PATH), 'share-approval-settings')
-else:
-    todo_note("the event log lost the share details (network, recipient, permissions) and the snapshot lists no outward agencies, since sharing ended 2026-08-17; needs Saginaw's original event-log CSV", 'share-approval-settings')
-
-# %% alt="Pie chart of recorded share-creation events by actor label, with counts and shares."
-# TODO(saginaw): guarded by SHARING_DETAILS_AVAILABLE: the event log lost the share details (network, recipient, permissions) and the snapshot lists no outward agencies, since sharing ended 2026-08-17; needs Saginaw's original event-log CSV
-if SHARING_DETAILS_AVAILABLE:
-    access_path_order = access_timeline.columns.tolist()
-    fig, ax = plt.subplots(figsize=(11, 5.4), layout='constrained')
-    ax.stackplot(
-        access_timeline.index,
-        *(access_timeline[name].to_numpy() for name in access_path_order),
-        labels=access_path_order,
-        colors=['#F6E7A6', BLUE, GOLD],
-        alpha=.92,
-    )
-    ax.set_title(f'Agencies with {LOCALITY_NAME} Flock Access')
-    ax.set_ylabel('Agency Count')
-    ax.set_xlabel('Date')
-    ax.xaxis.set_major_locator(mdates.MonthLocator())
-    ax.xaxis.set_major_formatter(mdates.DateFormatter('%b %d'))
-    ax.yaxis.set_major_formatter(StrMethodFormatter('{x:,.0f}'))
-    ax.grid(axis='y', alpha=.2)
-    ax.set_axisbelow(True)
-    ax.legend(
-        loc='lower right',
-        frameon=True,
-        fancybox=True,
-        facecolor='white',
-        edgecolor='#C9CDD1',
-        framealpha=1,
-        borderpad=0.6,
-    )
-    figman.render(fig, 'sharing_access_timeline',
-                  alt_text='Stacked area chart of agencies with Novi Flock access over time by reconstructed approval path.')
-
-    approval_chart_data = (
-        share_actors.loc[share_actors.event_type.eq('create')]
-        .groupby('actor_type', as_index=False).rows.sum()
-    )
-    approval_chart_total = int(approval_chart_data.rows.sum())
-    approval_colors_by_actor = {'Auto-approved': GOLD, 'Manual Approval': BLUE}
-    approval_chart_colors = [
-        approval_colors_by_actor.get(actor, GRAY) for actor in approval_chart_data.actor_type
-    ]
-    fig, ax = plt.subplots(figsize=(8, 4.8), layout='constrained')
-    approval_wedges, _ = ax.pie(
-        approval_chart_data.rows,
-        colors=approval_chart_colors,
-        startangle=90,
-        wedgeprops={'edgecolor': 'white', 'linewidth': 1},
-    )
-    approval_chart_legend = [
-        f'{actor}: {int(count):,} ({int(count) / approval_chart_total:.1%})'
-        for actor, count in zip(approval_chart_data.actor_type, approval_chart_data.rows)
-    ]
-    ax.legend(
-        approval_wedges, approval_chart_legend, title='Approval Type',
-        loc='center left', bbox_to_anchor=(1, 0.5), frameon=False,
-    )
-    ax.set_title(
-        f"{LOCALITY_NAME} Flock Agency Approvals {share_event_log_start:%B %-d}–"
-        f"{share_event_log_end:%B %-d, %Y}"
-    )
-    ax.set_aspect('equal')
-    figman.render(fig, 'sharing_approval_actors',
-                  alt_text='Pie chart of recorded sharing approvals by automatic or manual approval, with counts and percentages in the legend.')
+report_markdown(notebook_markdown_template('share-approval-settings', globals(), notebook_path=NOTEBOOK_PATH), 'share-approval-settings')
 
 # %% [markdown] tags=["data-methods-guide", "report_internal"]
-# ## 6. Which agencies had access, and how was it approved?
+# ## 6. Which agencies searched, and how were shares approved?
 #
-# We used the [SharedNetworks Snapshot](#sharednetworks-snapshot) to count which organizations {LOCALITY_NAME} shared with on {GUIDE_SHARING_DATE}.
+# **NEEDS REVIEW:** We counted the agencies that searched {LOCALITY_NAME}'s Flock data as the distinct organization labels on the outside searches in the before period (Section 2). The records do not show which agencies had access and did not search, and the [SharedNetworks Snapshot](#sharednetworks-snapshot) was printed on {GUIDE_SHARING_DATE}, after sharing ended.
 #
-# For the approval breakdown, we counted logged network-share creation events and classified them by the recorded actor. Events labeled `Auto-approved` form the automatic count, and the remaining creation events form the other count. The automatic percentage uses all recorded network-share creations as its denominator. We read the configured automatic approval, discovery, and permission settings from the {GUIDE_SETTINGS_EVENT_DATE} entry in the [Flock Event Log](#flock-event-log).
-#
-# For the access timeline, we used network-share entries in the [Flock Event Log](#flock-event-log) that name {LOCALITY_NAME}’s network and identify a recipient. In chronological order, creations add recipients and deletions remove them. If an organization appears on the {GUIDE_SHARING_DATE} outward-sharing list and has no share event in the relevant log, we assume its access began before the log starts. We make the same assumption for an organization whose first recorded event is a deletion. That opening group is inferred from the available records. The snapshot measures access on {GUIDE_SHARING_DATE}, while the main audit measures recorded search activity during the before period.
+# For the approval breakdown, we counted logged network-share creation events in the [Flock Event Log](#flock-event-log) and classified them by the recorded actor. Events labeled `Auto-approved` form the automatic count, and the remaining creation events were created by a named account. The log we have lost the network, recipient, and permissions of each share, so it cannot show which agencies a share was for.
 
 # %% [markdown]
 # ## NEEDS REVIEW: Saginaw Township-Approved Agencies with reports in public ALPR abuse databases
@@ -1465,7 +1337,7 @@ if IJ_REVIEW_AVAILABLE:
     ij_novi_access_incident_count = int(ij_novi_access_type_counts.sum())
 
     outward_agency_with_accepted_ij_report_pct = (
-        outward_agency_with_accepted_ij_incident_count / outward_sharing_agency_count
+        outward_agency_with_accepted_ij_incident_count / searching_agency_count
     )
     ij_matched_agency_search_count = int(misuse_outward_sharing.august_search_rows)
     ij_matched_agency_search_share_pct = ij_matched_agency_search_count / outside_agency_search_count
@@ -1535,7 +1407,7 @@ else:
 # To measure how often those agencies used {LOCALITY_NAME}’s network, we selected outside searches in the before period by the matched agencies and counted their search rows. We matched the agency using its state and standardized name. State helps distinguish agencies in different states that have the same name. The incidents can fall outside the before period.
 
 # %% [markdown]
-# ## NEEDS REVIEW: Saginaw Township-Approved Agencies listed by ICE as 287(g) partners
+# ## NEEDS REVIEW: Agencies that searched and are listed by ICE as 287(g) partners
 
 # %%
 # Match exact Flock labels once; one crosswalk row per source label.
@@ -1640,26 +1512,14 @@ for flag in ['shared_outward', 'shared_inward', 'signed_by_snapshot']:
     ice_287g_agencies[flag] = ice_287g_agencies[flag].fillna(False).astype(bool)
 
 ice_287g_searches = ice_287g_search_summary.set_index('period').loc[NETWORK_SHARING_ACTIVE_PERIOD_RANGE]
-# TODO(saginaw): guarded by SHARING_DETAILS_AVAILABLE: the snapshot lists no outward agencies (sharing ended 2026-08-17), so who had access must come from the event log's share details.
-if SHARING_DETAILS_AVAILABLE:
-    ice_287g_outward_sharing = ice_287g_sharing_summary.set_index('population').loc[f'{LOCALITY_NAME} sharing outward']
-    outward_agency_with_ice_287g_match_count = int(ice_287g_outward_sharing.roster_matched_agency_rows)
-    outward_agency_with_ice_287g_match_share_pct = (
-        outward_agency_with_ice_287g_match_count / outward_sharing_agency_count
-    )
-    ICE_287G_ACCESS_SENTENCE = (f'{LOCALITY_NAME} approved {outward_agency_with_ice_287g_match_count:,} agencies with ICE 287(g) '
-                                'agreements to access our Flock camera data.')
-else:
-    todo_values('outward_agency_with_ice_287g_match_count', 'outward_agency_with_ice_287g_match_share_pct')
-    ICE_287G_ACCESS_SENTENCE = ('**TODO:** how many agencies with 287(g) agreements were approved to search needs the share recipients '
-                                'from the original event-log CSV.')
+ice_287g_matched_agency_count = int(ice_287g_searches.matched_agency_labels)
 ice_287g_matched_outside_search_count = int(ice_287g_searches.roster_matched_rows)
 ice_287g_matched_outside_immigration_search_count = int(ice_287g_searches.roster_matched_immigration_rows)
 
 # %% [markdown] tags=["markdown-template:287g-network-context"]
 # An ICE 287(g) agreement is an agreement that a state or local law enforcement agency will assist ICE with immigration enforcement.  There have been multiple reported incidents of agencies sharing Flock data with ICE with or without a 287(g) agreement (e.g. [this article from Minnesota](https://www.startribune.com/police-search-immigration-twin-cities-flock-license-plate-cameras-ice-dhs-metro-surge/601807825)), and of ICE engaging in illegal detentions (e.g. [Reuters reports at least 4,400 incidents of ICE jailing people illegally](https://kelo.com/2026/02/14/courts-have-ruled-4400-times-that-ice-jailed-people-illegally-it-hasnt-stopped/) and [Politico reported that courts have ruled challenged ICE detentions were illegal 90% of the time](https://www.politico.com/news/2026/05/13/10k-rulings-ice-mandatory-detention-trump-analysis-00914195).
 #
-# **NEEDS REVIEW:** Cross-referencing an [ICE list of agencies with 287(g) agreements](https://www.ice.gov/file-download/download/public/209716) with the agencies that searched {LOCALITY_NAME}'s Flock data shows that **agencies with ICE 287(g) agreements performed {ice_287g_matched_outside_search_count:,} searches of {LOCALITY_NAME}'s Flock data** during {NETWORK_SHARING_ACTIVE_PERIOD_LABEL}, {ice_287g_matched_outside_immigration_search_count:,} of which were tagged as immigration-related.  {ICE_287G_ACCESS_SENTENCE}
+# **NEEDS REVIEW:** Cross-referencing an [ICE list of agencies with 287(g) agreements](https://www.ice.gov/file-download/download/public/209716) with the agencies that searched {LOCALITY_NAME}'s Flock data shows that **agencies with ICE 287(g) agreements performed {ice_287g_matched_outside_search_count:,} searches of {LOCALITY_NAME}'s Flock data** during {NETWORK_SHARING_ACTIVE_PERIOD_LABEL}, {ice_287g_matched_outside_immigration_search_count:,} of which were tagged as immigration-related.  {ice_287g_matched_agency_count:,} of the agencies that searched have ICE 287(g) agreements.
 
 # %%
 report_markdown(notebook_markdown_template('287g-network-context', globals(), notebook_path=NOTEBOOK_PATH), '287g-network-context')
@@ -2270,8 +2130,8 @@ else:
 # TODO(saginaw): guarded by COUNCIL_ARTIFACTS_REWRITTEN: the council presentation, blog post, flyer and cheat sheet are rewritten for Saginaw; they are Novi's
 if COUNCIL_ARTIFACTS_REWRITTEN:
     slide = presentation_deck.add_slide(
-        f'{outward_sharing_agency_count:,} Outside Agencies Are Approved to Access Our Camera Data',
-        subtitle=f'Access recorded in the {share_event_log_period_label}.',
+        f'{searching_agency_count:,} Outside Agencies Are Approved to Access Our Camera Data',
+        subtitle=f'Searches from {NETWORK_SHARING_ACTIVE_PERIOD_LABEL}.',
     )
     presentation_deck.image(
         slide, presentation_figure('sharing_access_timeline'),
@@ -2869,22 +2729,22 @@ from flock.report_export import data_methods_markdown, preview_deferred_markdown
 
 import nbformat
 
-if SHARING_DETAILS_AVAILABLE and IJ_REVIEW_AVAILABLE:
+SHARING_CHECKS_287G = (f'{ice_287g_matched_agency_count:,} have 287(g) immigration enforcement agreements with ICE, whose illegal '
+                       'detention of legal immigrants and citizens has been widely reported')
+if IJ_REVIEW_AVAILABLE:
     SHARING_CHECKS_SENTENCE = (
-        f'Of the agencies that had access, {outward_agency_with_accepted_ij_incident_count:,} have at least one report of Flock misuse or failure in the '
+        f'Of the agencies that searched, {outward_agency_with_accepted_ij_incident_count:,} have at least one report of Flock misuse or failure in the '
         'Institute for Justice (IJ) [Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/), and '
-        f'{outward_agency_with_ice_287g_match_count:,} have 287(g) immigration enforcement agreements with ICE, whose illegal detention of legal '
-        'immigrants and citizens has been widely reported.')
+        f'{SHARING_CHECKS_287G}.')
     IJ_PRESERVE_PARAGRAPH = (
         f'**NEEDS REVIEW:** For the {outward_agency_with_accepted_ij_incident_count:,} which have at least one report of Flock misuse or failure to see if '
         f'{LOCALITY_NAME} data was involved, {LOCALITY_NAME} Police should ask Flock and the agencies involved to preserve relevant records and review each '
         f'documented misuse case where the agency had access to {LOCALITY_NAME}’s license-plate reader data to determine if '
         f'{LOCALITY_NAME} residents or visitors were impacted.')
 else:
-    # TODO(saginaw): how many agencies had access, and how many of them are in the IJ database or have 287(g) agreements, needs the
-    # share recipients, which the PDF event log lost; Saginaw's original event-log CSV would supply them.
-    SHARING_CHECKS_SENTENCE = ('**TODO:** which of the agencies that had access appear in the IJ database or have 287(g) agreements '
-                               'cannot be told until the share recipients are recovered from the original event-log CSV.')
+    # TODO(saginaw): guarded by IJ_REVIEW_AVAILABLE: which of the agencies that searched are in the IJ database needs the IJ review.
+    SHARING_CHECKS_SENTENCE = (f'Of the agencies that searched, {SHARING_CHECKS_287G}. **TODO:** how many have reports of Flock misuse '
+                               'or failure in the Institute for Justice (IJ) Database of ALPR Abuse needs the IJ review.')
     IJ_PRESERVE_PARAGRAPH = ''
 
 executive_summary_text = (
@@ -2910,7 +2770,7 @@ logger.info('Report written to %s', _report_paths)
 #
 # #### NEEDS REVIEW: How Much Are Outside Agencies Using {LOCALITY_NAME}'s Flock Data?
 # ![Comparison of recorded {LOCALITY_NAME}-user and outside-agency searches from {BLOG_STUDY_PERIOD_DISPLAY}.]({{{{ '/sgifford/images/flock-novi-data/novi-vs-outside-searches.png' | relative_url }}}})
-# I found in our data that {LOCALITY_NAME} has approved {outward_sharing_agency_count:,} other agencies to search our Flock camera data, and these agencies have performed {outside_agency_search_count:,} searches, {outside_searches_per_novi_search:,.0f} times more than the {novi_search_count:,} searches {LOCALITY_NAME} itself performed.
+# I found in our data that {LOCALITY_NAME} has approved {searching_agency_count:,} other agencies to search our Flock camera data, and these agencies have performed {outside_agency_search_count:,} searches, {outside_searches_per_novi_search:,.0f} times more than the {novi_search_count:,} searches {LOCALITY_NAME} itself performed.
 #
 # **NEEDS REVIEW:** That was very different from what I expected, and from this data it is clear that nearly all of our Flock investment is in support of other agencies surveilling {LOCALITY_NAME} residents and visitors.
 #
@@ -3079,7 +2939,7 @@ if COUNCIL_ARTIFACTS_REWRITTEN:
       <div class="feature feature-searches">
         <figure><img src="assets/search-volume.png" alt="Comparison of Novi and outside-agency searches"></figure>
         <div>
-          <p>Novi has approved {outward_sharing_agency_count:,} other agencies to search our Flock camera data, and these agencies have performed {outside_agency_search_count:,} searches, {outside_searches_per_novi_search:,.0f} times more than the {novi_search_count:,} searches Novi itself performed.</p>
+          <p>Novi has approved {searching_agency_count:,} other agencies to search our Flock camera data, and these agencies have performed {outside_agency_search_count:,} searches, {outside_searches_per_novi_search:,.0f} times more than the {novi_search_count:,} searches Novi itself performed.</p>
           <p>From this data it is clear that nearly all of our Flock investment is in support of other agencies surveilling Novi residents and visitors.</p>
         </div>
       </div>
