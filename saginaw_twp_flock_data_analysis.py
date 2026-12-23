@@ -447,7 +447,7 @@ EXPORTS_DIR.mkdir(parents=True, exist_ok=True)
 # %% [markdown] tags=["markdown-template:executive-summary"]
 # # Executive summary (commentary)
 #
-# On {SHARING_END_LABEL}, {LOCALITY_NAME} appeared to stop sharing its Flock data with other agencies. The event log records {SHARES_REMOVED_COUNT:,} network shares removed that day, the last search by another agency came the same afternoon, and the records show none from then until {DATA_LAST_LABEL}. The list of shared networks printed {GUIDE_SHARING_DATE} shows no external agencies with access to Saginaw Township's Flock data. The records do not say why sharing ended; the Township's own public statements are summarized in the report, and we take them at face value but not as the whole story.
+# On {SHARING_END_LABEL}, {LOCALITY_NAME} appeared to stop sharing its Flock data with other agencies. The last search by another agency came the same afternoon, and the records show none from then until {DATA_LAST_LABEL}. {ALL_SHARES_REMOVED_SENTENCE} The records do not say why sharing ended; the Township's own public statements are summarized in the report, and we take them at face value but not as the whole story.
 #
 # Prior to that, {LOCALITY_NAME}'s Flock system was primarily a tool for outside agencies to search {LOCALITY_NAME}'s data.  From {NETWORK_SHARING_ACTIVE_PERIOD_LABEL}, {OUTSIDE_AGENCIES_BEFORE:,} outside agencies performed {outside_agency_search_count:,} searches involving {LOCALITY_NAME}’s Flock data, compared with {novi_search_count:,} searches by {LOCALITY_NAME} PD; **outside agencies accounted for {outside_agency_search_share_pct:.1%} of {LOCALITY_NAME} Flock searches**. {SHARING_CHECKS_SENTENCE}
 #
@@ -489,6 +489,14 @@ SHARES_REMOVED_LAST_TIME = f'{share_removals.event_at_local.max():%-I:%M %p}'
 _remover_count = share_removals.actor.nunique()
 SHARES_REMOVED_ACTOR_PHRASE = 'a single administrator account' if _remover_count == 1 else f'{_remover_count} administrator accounts'
 
+SNAPSHOT_OUTWARD_COUNT = int(query("SELECT count(*) AS n FROM shared_networks WHERE length(trim(coalesce(networks_i_m_sharing, ''))) > 0",
+                                   audit_db_con).n.iloc[0])
+if SNAPSHOT_OUTWARD_COUNT:
+    raise ValueError(f'The shared-networks list shows {SNAPSHOT_OUTWARD_COUNT} external agencies, so "all shares were removed" no longer holds')
+ALL_SHARES_REMOVED_SENTENCE = (
+    f'It appears all shares were removed on {SHARES_REMOVED_DATE_LABEL}: the event log records {SHARES_REMOVED_COUNT:,} removals, '
+    f'and the {GUIDE_SHARING_DATE} list shows no external agencies.')
+
 _last_outside_at = pd.Timestamp(query("SELECT max(search_at_local) AS t FROM all_network_searches WHERE agency_group='Outside'",
                                       audit_db_con).t.iloc[0])
 LAST_OUTSIDE_SEARCH_TIME = f'{_last_outside_at:%-I:%M %p}'
@@ -511,7 +519,7 @@ OUTSIDE_AGENCIES_BEFORE = _count('all_network_searches', 'Outside', '<=', distin
 #
 # On {SHARING_END_LABEL}, {LOCALITY_NAME} appeared to stop sharing its Flock data with other agencies.
 #
-# **What the records show.** The administrative event log records {SHARES_CREATED_COUNT:,} network shares created ({SHARES_CREATED_DATE_LABEL}) and {SHARES_REMOVED_COUNT:,} removed. All of the removals are on {SHARES_REMOVED_DATE_LABEL}, between {SHARES_REMOVED_FIRST_TIME} and {SHARES_REMOVED_LAST_TIME}, by {SHARES_REMOVED_ACTOR_PHRASE}. The last search of {LOCALITY_NAME}'s data by another agency is at {LAST_OUTSIDE_SEARCH_TIME} that day. Before then, other agencies searched every day the search records cover: {OUTSIDE_SEARCHES_BEFORE:,} searches by {OUTSIDE_AGENCIES_BEFORE:,} agencies from {NETWORK_SHARING_ACTIVE_PERIOD_LABEL}.
+# **What the records show.** The administrative event log records {SHARES_CREATED_COUNT:,} network shares created ({SHARES_CREATED_DATE_LABEL}) and {SHARES_REMOVED_COUNT:,} removed. All of the removals are on {SHARES_REMOVED_DATE_LABEL}, between {SHARES_REMOVED_FIRST_TIME} and {SHARES_REMOVED_LAST_TIME}, by {SHARES_REMOVED_ACTOR_PHRASE}. The last search of {LOCALITY_NAME}'s data by another agency is at {LAST_OUTSIDE_SEARCH_TIME} that day. Before then, other agencies searched every day the search records cover: {OUTSIDE_SEARCHES_BEFORE:,} searches by {OUTSIDE_AGENCIES_BEFORE:,} agencies from {NETWORK_SHARING_ACTIVE_PERIOD_LABEL}. {ALL_SHARES_REMOVED_SENTENCE}
 
 # %%
 report_markdown(notebook_markdown_template('sharing-change-summary', globals(), notebook_path=NOTEBOOK_PATH), 'sharing-change-summary')
@@ -566,8 +574,6 @@ _days_before = (pd.Timestamp(SHARING_END_DATE) - pd.Timestamp(DATA_FIRST_DATE)).
 _days_after = (pd.Timestamp(DATA_LAST_DATE) - pd.Timestamp(SHARING_END_DATE)).days
 LOCAL_PER_DAY_BEFORE = LOCAL_SEARCHES_BEFORE / _days_before
 LOCAL_PER_DAY_AFTER = LOCAL_SEARCHES_AFTER / _days_after
-SNAPSHOT_OUTWARD_COUNT = int(query("SELECT count(*) AS n FROM shared_networks WHERE length(trim(coalesce(networks_i_m_sharing, ''))) > 0",
-                                   audit_db_con).n.iloc[0])
 
 # %% [markdown] tags=["markdown-template:sharing-since"]
 # ## Since {SHARING_END_LABEL}
@@ -578,7 +584,7 @@ SNAPSHOT_OUTWARD_COUNT = int(query("SELECT count(*) AS n FROM shared_networks WH
 #
 # - The search records end on {DATA_LAST_LABEL}, and the shared-networks list was printed {GUIDE_SHARING_DATE}. Nothing we have covers the time between.
 # - The network audit exports for September and October, as we received them, list only searches by {LOCAL_POLICE_DEPARTMENT_NAME}, so on their own they cannot show that other agencies did not search. The stop is clearer in the August export, where one file shows searches by other agencies through {SHARING_END_LABEL} and none after, and in the event log, which records the removals separately.
-# - The event log we have lost the details of each share (the network, the recipient and the permissions), so it shows how many shares were removed but not which agencies lost access.
+# - {ALL_SHARES_REMOVED_SENTENCE} The event log we have lost the details of each share (the network, the recipient and the permissions), so it shows how many shares were removed but not which agencies lost access.
 #
 # ## What might explain it
 #
