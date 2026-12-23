@@ -19,7 +19,7 @@
 # - [ ] Reframe around sharing changes
 #   - [✅] "What changed" section first, then the "before" sections
 #   - [✅] Check the before-sections' present-tense text, and the report title
-#   - [ ] Methods guide: describe the before and since periods
+#   - [✅] Methods guide: describe the before and since periods
 # - [ ] De-Novify
 #   - [ ] Use Saginaw County instead of Oakland County
 #   - [ ] Council artifacts (presentation, blog, flyer, cheat sheet)
@@ -190,13 +190,10 @@ NETWORK_SHARING_ACTIVE_PERIOD_LABEL = (
 NETWORK_SHARING_ACTIVE_PERIOD_RANGE = NETWORK_SHARING_ACTIVE_PERIOD_LABEL.replace('-', '–')
 SUPPLEMENTAL_PERIOD_RANGE = SUPPLEMENTAL_PERIOD_LABEL.replace('-', '–')
 STUDY_YEAR = _study_end_date.year
-GUIDE_SUPPLEMENTAL_EXPORT_WINDOW = f'{SUPPLEMENTAL_PERIOD_RANGE}, {_supplemental_end_date.year}'
 # The whole calendar month of the study period.
 STUDY_MONTH_START = _study_start_date.replace(day=1).isoformat()
 STUDY_MONTH_END = (_study_start_date.replace(day=28) + timedelta(days=4)).replace(day=1).isoformat()  # Exclusive
 
-GUIDE_ORG_EXPORT_WINDOW = f"{NETWORK_SHARING_ACTIVE_PERIOD_LABEL.replace('-', '–')}, 2026"  # TODO(saginaw): confirm against the exports' own period
-GUIDE_NETWORK_PARTS = f"{NETWORK_SHARING_ACTIVE_PERIOD_LABEL.replace('-', '–')}, 2026"  # TODO(saginaw): Saginaw's August Network Audit is one file
 
 # %% tags=["report_internal"]
 # TODO(saginaw): temporary guards. Each flag is False because an input is missing; search this file for
@@ -325,13 +322,21 @@ report_display = ReportDisplay()
 # - **Institute for Justice Database of ALPR Abuse.** We used the database and the articles it cites. [Institute for Justice database](https://ij.org/the-ij-database-of-alpr-abuse/)
 # - **ICE 287(g) Participating Agencies.** We used ICE’s published list of agencies with 287(g) agreements. [ICE workbook](https://www.ice.gov/file-download/download/public/209716)
 #
+# ### Time periods
+#
+# **NEEDS REVIEW:** The report splits the records at {SHARING_END_LABEL}, the last day another agency searched {LOCALITY_NAME}'s Flock data. The *before* period runs from {NETWORK_SHARING_ACTIVE_PERIOD_LABEL}, starting with the first day of the search records. The *since* period runs from {NETWORK_SHARING_ENDED_PERIOD_LABEL}, ending with the last day the search records cover.
+#
+# We set the cutoff from the network audit, where the last search by another agency falls on {SHARING_END_LABEL}, and the notebook stops with an error if that day changes. The event log shows the network shares removed on the same day. We assign each search to a period by its {STUDY_TIMEZONE} local date, converted from the UTC timestamps in the exports.
+#
+# The searches and agencies in the sections on how {LOCALITY_NAME} and other agencies used the data cover the before period only. The since period is used in "What changed", which compares the two periods: the searches by other agencies after the cutoff, the {LOCALITY_NAME} searches before and after it, and the shared-networks list.
+#
 # ### Data Files & Preparation
 #
 # Appendix A provides additional field definitions.
 #
 # #### Flock Organization Audit Log
 #
-# The {GUIDE_ORG_EXPORT_WINDOW} export comes from the {LOCALITY_NAME} FOIA records. Each row records a search by a {LOCALITY_NAME} user. We removed personally identifiable information from the copy used for analysis.
+# The monthly exports for {GUIDE_EXPORT_MONTHS} come from the {LOCALITY_NAME} FOIA records. Each row records a search by a {LOCALITY_NAME} user. We removed personally identifiable information from the copy used for analysis.
 #
 # - `Org Name` identifies the searching organization.
 # - `Search Time` is the recorded UTC timestamp.
@@ -341,7 +346,7 @@ report_display = ReportDisplay()
 #
 # #### Flock Network Audit Log
 #
-# These exports come from the {LOCALITY_NAME} FOIA records. We combined the {GUIDE_NETWORK_PARTS} exports to count outside-agency searches during the same study window as local searches. We kept the {GUIDE_SUPPLEMENTAL_EXPORT_WINDOW} export separate from the study period. We used it to calculate separate September figures, including comparisons with the ICE list. We removed personally identifiable information from the copies used for analysis.
+# **NEEDS REVIEW:** The monthly exports for {GUIDE_EXPORT_MONTHS} come from the {LOCALITY_NAME} FOIA records. Only the August export lists searches by other agencies, so we used it to count outside-agency searches in the before period. The September and October exports list only searches by {LOCAL_POLICE_DEPARTMENT_NAME}; we used them to check that no other agency searched in the since period. We removed personally identifiable information from the copies used for analysis.
 #
 # Each row records a search involving {LOCALITY_NAME}’s shared network. The export provides no search results.
 #
@@ -384,6 +389,7 @@ for _kind, _view in (('network', 'all_network_searches'), ('organization', 'all_
         f'SELECT * FROM {table}_typed' for table in AUDIT_TABLES if table.startswith(_kind)))
 _search_span = query('''SELECT min(local_date) AS first_date, max(local_date) AS last_date FROM all_network_searches''', audit_db_con).iloc[0]
 DATA_FIRST_DATE, DATA_LAST_DATE = _search_span.first_date, _search_span.last_date
+GUIDE_EXPORT_MONTHS = f'{pd.Timestamp(DATA_FIRST_DATE):%B}–{pd.Timestamp(DATA_LAST_DATE):%B %Y}'
 _last_outside = query("SELECT max(local_date) AS last_date FROM all_network_searches WHERE agency_group='Outside'", audit_db_con).last_date.iloc[0]
 if str(_last_outside)[:10] != SHARING_END_DATE:
     raise ValueError(f'SHARING_END_DATE is {SHARING_END_DATE}, but the last search by another agency is on {_last_outside}')
@@ -678,7 +684,7 @@ figman.render(fig, 'novi_search_reasons',
 #
 # We used the [Flock Organization Audit Log](#flock-organization-audit-log) for the {LOCAL_POLICE_DEPARTMENT_NAME} search totals.
 #
-# We converted the recorded search timestamps from UTC to local time ({STUDY_TIMEZONE}), then selected entries labeled `{LOCAL_AGENCY_LABEL}` during the study window ({NETWORK_SHARING_ACTIVE_PERIOD_LABEL}, inclusive). We used the same dates for the outside-agency comparison so both counts cover the same period. We counted each qualifying audit row as one recorded search, regardless of how many networks it queried. Grouping those rows by local calendar date produced the daily activity chart.
+# We converted the recorded search timestamps from UTC to local time ({STUDY_TIMEZONE}), then selected entries labeled `{LOCAL_AGENCY_LABEL}` during the before period ({NETWORK_SHARING_ACTIVE_PERIOD_LABEL}, inclusive). We used the same dates for the outside-agency comparison so both counts cover the same period. We counted each qualifying audit row as one recorded search, regardless of how many networks it queried. Grouping those rows by local calendar date produced the daily activity chart.
 #
 # For the search-reason chart, we grouped the same rows by the category recorded at the start of the `Reason` field. Where the entry contained a spaced dash (` - `), we treated the text before the first spaced dash as the category and the rest as additional detail. This reflects the pattern in the export. We omitted blank categories from the reason chart and kept those searches in the overall count. The chart shows the ten most frequent categories and includes any recorded immigration-related categories that fall outside the top ten.
 #
@@ -972,7 +978,7 @@ report_display.preview_table(
 # %% [markdown] tags=["data-methods-guide", "report_internal"]
 # ## 3. How was {LOCALITY_NAME}’s Flock system used for immigration enforcement?
 #
-# We flagged records whose `Reason` contained “immigration,” ignoring case. We used the study window rows for outside agencies. The {LOCALITY_NAME} immigration check scanned the supplied [Flock Organization Audit Log](#flock-organization-audit-log). For the civil and criminal breakdown, we looked for the specific recorded labels “Immigration (civil/administrative)” and “Immigration (criminal).” A row can match both labels, and a row containing “immigration” can match neither. These counts measure what users recorded as their reason.
+# We flagged records whose `Reason` contained “immigration,” ignoring case. We used the before-period rows for outside agencies. The {LOCALITY_NAME} immigration check scanned the supplied [Flock Organization Audit Log](#flock-organization-audit-log). For the civil and criminal breakdown, we looked for the specific recorded labels “Immigration (civil/administrative)” and “Immigration (criminal).” A row can match both labels, and a row containing “immigration” can match neither. These counts measure what users recorded as their reason.
 
 # %%
 ij_overlay_corrections = (misuse_articles[
@@ -1405,7 +1411,7 @@ if SHARING_DETAILS_AVAILABLE:
 #
 # For the approval breakdown, we counted logged network-share creation events and classified them by the recorded actor. Events labeled `Auto-approved` form the automatic count, and the remaining creation events form the other count. The automatic percentage uses all recorded network-share creations as its denominator. We read the configured automatic approval, discovery, and permission settings from the {GUIDE_SETTINGS_EVENT_DATE} entry in the [Flock Event Log](#flock-event-log).
 #
-# For the access timeline, we used network-share entries in the [Flock Event Log](#flock-event-log) that name {LOCALITY_NAME}’s network and identify a recipient. In chronological order, creations add recipients and deletions remove them. If an organization appears on the {GUIDE_SHARING_DATE} outward-sharing list and has no share event in the relevant log, we assume its access began before the log starts. We make the same assumption for an organization whose first recorded event is a deletion. That opening group is inferred from the available records. The snapshot measures access on {GUIDE_SHARING_DATE}, while the main audit measures recorded search activity during the study window.
+# For the access timeline, we used network-share entries in the [Flock Event Log](#flock-event-log) that name {LOCALITY_NAME}’s network and identify a recipient. In chronological order, creations add recipients and deletions remove them. If an organization appears on the {GUIDE_SHARING_DATE} outward-sharing list and has no share event in the relevant log, we assume its access began before the log starts. We make the same assumption for an organization whose first recorded event is a deletion. That opening group is inferred from the available records. The snapshot measures access on {GUIDE_SHARING_DATE}, while the main audit measures recorded search activity during the before period.
 
 # %% [markdown]
 # ## NEEDS REVIEW: Saginaw Township-Approved Agencies with reports in public ALPR abuse databases
@@ -1517,7 +1523,7 @@ else:
 #
 # We used the agency matches prepared from the [Institute for Justice Database of ALPR Abuse](#institute-for-justice-database-of-alpr-abuse) to identify which organizations on the {GUIDE_SHARING_DATE} outward-sharing list were associated with reports in the Institute for Justice database. We counted each linked agency once and each distinct Institute for Justice incident once, even when an incident involved several agencies.
 #
-# To measure how often those agencies used {LOCALITY_NAME}’s network, we selected outside searches in the study window by the matched agencies and counted their search rows. We matched the agency using its state and standardized name. State helps distinguish agencies in different states that have the same name. The incidents can fall outside the study window.
+# To measure how often those agencies used {LOCALITY_NAME}’s network, we selected outside searches in the before period by the matched agencies and counted their search rows. We matched the agency using its state and standardized name. State helps distinguish agencies in different states that have the same name. The incidents can fall outside the before period.
 
 # %% [markdown]
 # ## NEEDS REVIEW: Saginaw Township-Approved Agencies listed by ICE as 287(g) partners
@@ -1654,7 +1660,7 @@ report_markdown(notebook_markdown_template('287g-network-context', globals(), no
 #
 # We separately compared Flock agency labels with the {GUIDE_ICE_CAPTURE} [ICE 287(g) Participating Agencies](#ice-287g-participating-agencies). We standardized punctuation and common abbreviations, such as “Police Department” and “PD,” and matched only within the same state. We also manually matched 3 agencies with slightly different names in Flock and ICE data. We combined multiple agreement entries for the same agency before linking to searches so each search row could contribute only once.
 #
-# We applied that match to the outward-sharing snapshot for the agency count and to the outside searches in the study window for the search count. The immigration-related subset uses the reason rule in Section 3. The reported match uses the full downloaded roster, including agreements signed after the search window. It measures activity by agencies appearing on that roster. The signing dates support separate comparisons when timing matters.
+# We applied that match to the outward-sharing snapshot for the agency count and to the outside searches in the before period for the search count. The immigration-related subset uses the reason rule in Section 3. The reported match uses the full downloaded roster, including agreements signed after the search window. It measures activity by agencies appearing on that roster. The signing dates support separate comparisons when timing matters.
 
 # %% [markdown] tags=["markdown-template:external-agency-commentary", "commentary"]
 # ## External Agency Safeguards Commentary
