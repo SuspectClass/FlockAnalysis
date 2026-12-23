@@ -54,9 +54,14 @@ def build_candidates(reports, agency_files, review_file):
 def _details(group, summaries_by_incident):
     """The article's incidents as JSON, in the form the review page lists and corrects them."""
     incidents = group.drop_duplicates('incident_id').sort_values('incident_id')
-    return json.dumps([dict(incident_id=str(row.incident_id), location=row.location, date_display=row.date_display,
-                            incident_type=row.incident_type, summary=summaries_by_incident.get(str(row.incident_id), ''))
-                       for row in incidents.itertuples()], ensure_ascii=False)
+
+    def text(value):  # IJ leaves some fields blank (a few incidents have no type); NaN is not valid JSON
+        return '' if pd.isna(value) else str(value)
+
+    return json.dumps([dict(incident_id=text(row.incident_id), location=text(row.location),
+                            date_display=text(row.date_display), incident_type=text(row.incident_type),
+                            summary=summaries_by_incident.get(str(row.incident_id), ''))
+                       for row in incidents.itertuples()], ensure_ascii=False, allow_nan=False)
 
 
 def _joined(values):
@@ -87,7 +92,8 @@ def build_review_queue(candidates, summaries_by_incident, statuses=None):
                           & candidates.agency_name.ne('')]
     rows = []
     for url, group in selected.groupby('original_source_url', sort=True):
-        incidents = sorted({str(i) for i in group.incident_id})
+        article = candidates[candidates.original_source_url == url]  # the page lists every incident under the article
+        incidents = sorted({str(i) for i in article.incident_id})
         proposed = _joined(name for _, incident in group.groupby('incident_id')
                            for name in proposed_agencies(incident))
         rows.append(dict(
@@ -96,7 +102,7 @@ def build_review_queue(candidates, summaries_by_incident, statuses=None):
             candidate_names=_joined(group.agency_name),
             summaries=_joined(summaries_by_incident.get(i, '') for i in incidents),
             reviewed_department=proposed, review_confidence='', review_evidence='',
-            incident_details=_details(candidates[candidates.original_source_url == url], summaries_by_incident)))
+            incident_details=_details(article, summaries_by_incident)))
     return pd.DataFrame(rows, columns=QUEUE_COLUMNS)
 
 

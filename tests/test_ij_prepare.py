@@ -116,3 +116,21 @@ def test_it_is_not_queued_once_the_acceptances_are_limited_or_there_is_one_agenc
     assert module.build_scope_review_queue(_two_incidents(), {}, limited).empty
     single = _review_file(tmp_path, [('MI|adrian pd', '')])
     assert module.build_scope_review_queue(_two_incidents(), {}, single).empty
+
+
+def test_an_incident_with_no_type_is_listed_with_a_blank_one():
+    candidates = _candidates()
+    candidates.loc[candidates.incident_id == '1', 'incident_type'] = float('nan')  # as read from a blank CSV field
+    row = module.build_review_queue(candidates, {}, ['Ambiguous location candidates']).iloc[0]
+    assert json.loads(row.incident_details)[0]['incident_type'] == ''  # valid JSON, so the review page can parse it
+
+
+def test_a_queued_article_lists_all_its_incidents_even_if_only_one_needs_a_match():
+    candidates = pd.concat([_candidates(), pd.DataFrame([
+        dict(incident_type='Other Misuse', date_display='August 2024', incident_id='9', original_source_url='https://a',
+             source_title='A', location='Mishawaka', state='Indiana', agency_name='', agency_key='', match_status='Unmatched')])])
+    row = module.build_review_queue(candidates, {'1': 'One', '9': 'Nine'}, ['Ambiguous location candidates']).iloc[0]
+    # the page lists both incidents, and the import accepts a correction for either only if the queue names it
+    assert row.incident_ids == '1 | 9'
+    assert [d['incident_id'] for d in json.loads(row.incident_details)] == ['1', '9']
+    assert row.candidate_names == 'Adrian MI PD | Adrian Township MI SO'  # the candidates are still the matched incident's
