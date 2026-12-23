@@ -514,6 +514,14 @@ It refuses to overwrite existing outputs. A full run can take hours. For one
 CSV, use `scripts/redact_inputs.py` with explicit `--input` and `--output`
 paths. Validate the generated event file with
 `scripts/validate_redaction.py --input ../tmp/redacted-data/novi/event-logs.csv`.
+For a locality whose records name its staff in the clear (the Department's own masking can miss columns),
+`scripts/redact_data_tree.py` can also pseudonymize people: add `--pseudonymize-people --pseudonym-salt-file FILE`.
+Every searcher or event user (the `Name` and `User` columns, and names in event details, hotlist names and
+audience lists) becomes `Officer-` and ten hex digits of SHA-1 over the secret salt and the name, the same ID in
+every file, and `Case #` is masked. Keep the salt file outside the repository and the published data: without
+it, anyone could hash a list of staff names and match the IDs. It is optional and off by default; the Novi data
+was not redacted this way.
+
 The notebook reads from `../data/` by default; to analyze the generated tree,
 pass `../tmp/redacted-data` as Papermill's `INPUT_DIR` parameter as shown in
 [Run the report](#run-the-report). Treat generated output as a prototype until

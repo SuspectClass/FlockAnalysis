@@ -316,7 +316,9 @@ report_display = ReportDisplay()
 # with nothing clipped, in `../unredacted-data/saginaw-twp/Flock Audit 2026-08-01 to 2026-10-31 (xlsx re-send)/`. The
 # notebook now reads CSVs made from those (one sheet each; the monthly Event Log files joined, newest month first).
 # The CSVs built from the PDFs are kept in `../unredacted-data/saginaw-twp/pdf-derived/`. Redact the new CSVs as in
-# step 3. The results were the same as those from the PDFs.
+# step 3, adding `--pseudonymize-people --pseudonym-salt-file ../unredacted-data/saginaw-twp/pseudonym-salt.txt`:
+# the Department masked some names and case numbers and missed others, so officers' names become `Officer-<hash>`
+# IDs (the same person has the same ID in every file). The results were the same as those from the PDFs.
 #
 # `flock/pdflock/saginaw_twp.py` holds what is particular to Saginaw's PDFs. Another department whose PDFs
 # differ gets its own subclass of `FlockPdf` there, registered in `flock/pdflock/__init__.py`.

@@ -8,6 +8,7 @@ unchanged. The module never logs source text or detected values.
 from __future__ import annotations
 
 import csv
+import hashlib
 import re
 from collections import Counter
 from dataclasses import dataclass, field
@@ -249,14 +250,30 @@ class Analyzer(Protocol):
     ) -> Sequence[AnalyzerResult]: ...
 
 
+# Event-log users that are accounts, not people (Flock's own staff), kept as they are when people are pseudonymized.
+SERVICE_ACCOUNT = re.compile(r"(?i)\bflock\b")
+# Detail fields that hold a person's name; with people pseudonymized they are replaced like "User".
+PERSON_NAME_DETAIL_KEYS = {"reset user", "firstname", "first name", "lastname", "last name"}
+PSEUDONYM = re.compile(r"Officer-[0-9a-f]{10}")
+# Detail fields that never hold a person, so known names are not looked for in them.
+NO_PERSON_DETAIL_KEYS = {"receiving organization", "network name", "permissions", "event id", "timestamp", "state"}
+# Fields where a hotlist or list is named after a person, often by surname alone.
+SURNAME_DETAIL_KEYS = {"hotlist name", "name"}
+
+
 @dataclass
 class Redactor:
     analyzer: Analyzer
+    # When set, people are replaced by a keyed hash of their name (see ``person_id``). Optional: the report
+    # for one locality may need it where another does not.
+    pseudonym_salt: str | None = None
+    # Full names of the people seen in the files being redacted (see ``learn_people``), by lowercase name.
+    known_people: dict[str, str] = field(default_factory=dict, init=False, repr=False)
     _user_aliases: dict[str, str] = field(default_factory=dict, init=False, repr=False)
     _user_initial_counts: Counter[str] = field(default_factory=Counter, init=False, repr=False)
 
     @classmethod
-    def create(cls) -> "Redactor":
+    def create(cls, pseudonym_salt: str | None = None) -> "Redactor":
         try:
             import tldextract
             from presidio_analyzer import AnalyzerEngine
@@ -274,7 +291,7 @@ class Redactor:
                 "models": [{"lang_code": "en", "model_name": "en_core_web_sm"}],
             }
         ).create_engine()
-        return cls(AnalyzerEngine(nlp_engine=nlp_engine, supported_languages=["en"]))
+        return cls(AnalyzerEngine(nlp_engine=nlp_engine, supported_languages=["en"]), pseudonym_salt)
 
     def _pii_spans(
         self,
@@ -473,9 +490,77 @@ class Redactor:
             spans.extend((value_start + a, value_start + b, kind, key) for a, b, kind in self._pii_spans(value, person=True, date_mode="none"))
         return spans
 
+    def person_id(self, value: str) -> str:
+        """A stable ID for a person's name: the same name always gives the same ID, in every file.
+
+        It is the first ten hex digits of SHA-1 over the secret salt and the name with spacing and case
+        normalized. Without the salt, anyone could hash a list of staff names and match the IDs, so the
+        salt stays out of the repository and out of the published data.
+        """
+        if self.pseudonym_salt is None:
+            raise ValueError("person_id needs a pseudonym salt")
+        key = " ".join(value.split()).casefold()
+        return "Officer-" + hashlib.sha1(f"{self.pseudonym_salt}\0{key}".encode("utf-8")).hexdigest()[:10]
+
+    def learn_people(self, names: Iterable[str]) -> None:
+        """Remember these full names, so they are replaced wherever they appear in event details."""
+        for name in names:
+            name = " ".join(name.split())
+            if len(name.split()) >= 2 and not SERVICE_ACCOUNT.search(name) and not PSEUDONYM.fullmatch(name):
+                self.known_people[name.casefold()] = name
+
+    def _replace_known_people(self, details: str) -> str:
+        """Replace known full names, and in hotlist-name fields a known surname, with person IDs."""
+        if not self.known_people:
+            return details
+        full = sorted(self.known_people.values(), key=len, reverse=True)
+        full_pattern = re.compile(r"(?<![\w-])(?:" + "|".join(r"\s+".join(map(re.escape, n.split())) for n in full) + r")(?![\w-])", re.I)
+        surnames: dict[str, list[str]] = {}
+        for name in full:
+            surnames.setdefault(name.split()[-1].casefold(), []).append(name)
+        # A surname shared by several people cannot say which one, so it gets an ID of its own.
+        by_surname = {surname: names[0] if len(names) == 1 else surname for surname, names in surnames.items()}
+        surname_pattern = re.compile(r"(?<![\w-])(?:" + "|".join(map(re.escape, by_surname)) + r")(?![\w-])", re.I)
+        lines = []
+        for line in details.split("\n"):
+            key, sep, value = line.partition(":")
+            key_name = key.strip().casefold()
+            if sep and key_name in NO_PERSON_DETAIL_KEYS:
+                lines.append(line)
+                continue
+            value = full_pattern.sub(lambda m: self.person_id(m.group()), value if sep else line)
+            if sep and key_name in SURNAME_DETAIL_KEYS:
+                value = surname_pattern.sub(lambda m: self.person_id(by_surname[m.group().casefold()]), value)
+            lines.append(key + sep + value if sep else value)
+        return "\n".join(lines)
+
+    def pseudonymize_row(self, row: dict[str, str]) -> Counter[str]:
+        """With people pseudonymized, replace the searcher or event user in an audit or event-log row, in place.
+
+        The `Name` and `User` columns become person IDs (Flock's own service accounts are kept) and the
+        `Case #` column is masked, as the Department itself masked it in some exports.
+        """
+        counts: Counter[str] = Counter()
+        if self.pseudonym_salt is None:
+            return counts
+        for column in list(row):
+            normalized = column.strip().casefold()
+            value = (row[column] or "").strip()
+            if not value or set(value) == {"*"}:
+                continue
+            if normalized in {"name", "user"} and not SERVICE_ACCOUNT.search(value):
+                row[column] = self.person_id(value)
+                counts["PSEUDONYMIZED_USER"] += 1
+            elif normalized == "case #":
+                row[column] = "***"
+                counts["CASE_NUMBER"] += 1
+        return counts
+
     def _user_alias(self, value: str) -> str:
         normalized = " ".join(value.split())
         key = normalized.casefold()
+        if self.pseudonym_salt is not None:
+            return normalized if PSEUDONYM.fullmatch(normalized) else self.person_id(normalized)
         if key in self._user_aliases:
             return self._user_aliases[key]
         words = re.findall(r"[A-Za-zÀ-ÖØ-ö-ÿ]+", normalized)
@@ -491,6 +576,9 @@ class Redactor:
         return alias
 
     def _pseudonymize_user_list(self, value: str) -> tuple[str, int]:
+        if self.pseudonym_salt is not None:  # a comma-separated list of full names
+            items = [item.strip() for item in value.split(",") if item.strip()]
+            return ", ".join(self._user_alias(item) for item in items), len(items)
         matches = list(EMPLOYEE_NAME_PATTERN.finditer(value))
         occupied = [(match.start(), match.end()) for match in matches]
         for match in EMPLOYEE_TOKEN_PATTERN.finditer(value):
@@ -504,16 +592,17 @@ class Redactor:
 
     def redact_event_details(self, details: str, *, entity_type: str = "") -> RedactionResult:
         """Redact recognized values in key/value Entity Details blocks."""
-        pseudonymized = details
+        pseudonymized = self._replace_known_people(details) if self.pseudonym_salt is not None else details
         pseudonym_count = 0
-        matches = list(DETAIL_FIELD.finditer(details))
+        matches = list(DETAIL_FIELD.finditer(pseudonymized))
         for index, match in reversed(list(enumerate(matches))):
             key = match.group(1).strip().casefold()
             is_user_entity_name = entity_type.strip().casefold() == "user" and key == "name"
-            if key != "user" and key != "audience users" and not is_user_entity_name:
+            is_person_name = self.pseudonym_salt is not None and key in PERSON_NAME_DETAIL_KEYS
+            if key != "user" and key != "audience users" and not is_user_entity_name and not is_person_name:
                 continue
-            end = matches[index + 1].start() if index + 1 < len(matches) else len(details)
-            value = details[match.end():end]
+            end = matches[index + 1].start() if index + 1 < len(matches) else len(pseudonymized)
+            value = pseudonymized[match.end():end]
             left = len(value) - len(value.lstrip())
             right = len(value.rstrip())
             if right <= left:
@@ -528,7 +617,9 @@ class Redactor:
                 pseudonym_count += 1
             pseudonymized = pseudonymized[:start] + alias + pseudonymized[stop:]
         spans = self.event_detail_spans(pseudonymized, entity_type=entity_type)
-        result = self._apply(pseudonymized, ((start, end, kind) for start, end, kind, _ in spans))
+        ids = [m.span() for m in PSEUDONYM.finditer(pseudonymized)]
+        result = self._apply(pseudonymized, ((start, end, kind) for start, end, kind, _ in spans
+                                             if not any(start < b and a < end for a, b in ids)))
         if pseudonym_count:
             result.counts["PSEUDONYMIZED_USER"] += pseudonym_count
         return result
@@ -550,6 +641,33 @@ class Redactor:
         return redacted, counts
 
 
+def learn_people_from_csv(path: Path, redactor: Redactor) -> None:
+    """Tell a pseudonymizing redactor which people a file names: its Name and User columns and the names in event details.
+
+    Call it for every file to be redacted before redacting any of them, so a name found in one file is
+    replaced in all of them.
+    """
+    if redactor.pseudonym_salt is None:
+        return
+    names: set[str] = set()
+    with Path(path).open(newline="", encoding="utf-8-sig") as src:
+        for row in csv.DictReader(src):
+            columns = {column.strip().casefold(): column for column in row}
+            for key in ("name", "user"):
+                if key in columns:
+                    names.add((row[columns[key]] or "").strip())
+            if "entity details" in columns:
+                entity_type = (row.get(columns.get("entity type", ""), "") or "").strip().casefold()
+                for line in (row[columns["entity details"]] or "").split("\n"):
+                    key, _, value = line.partition(":")
+                    key = key.strip().casefold()
+                    if key == "audience users":
+                        names.update(item.strip() for item in value.split(","))
+                    elif key == "reset user" or (key == "name" and entity_type == "user"):
+                        names.add(value.strip())
+    redactor.learn_people(name for name in names if name and set(name) != {"*"})
+
+
 def redact_csv(input_path: Path, output_path: Path, redactor: Redactor) -> Counter[str]:
     """Stream a CSV to a separate redacted output; never overwrite the source."""
     source = input_path.resolve()
@@ -563,6 +681,7 @@ def redact_csv(input_path: Path, output_path: Path, redactor: Redactor) -> Count
     if partial.exists():
         raise FileExistsError(f"Partial output already exists: {partial.name}")
     counts: Counter[str] = Counter()
+    learn_people_from_csv(source, redactor)
     try:
         with source.open(newline="", encoding="utf-8-sig") as src, partial.open("w", newline="", encoding="utf-8") as out:
             reader = csv.DictReader(src)
@@ -583,6 +702,7 @@ def redact_csv(input_path: Path, output_path: Path, redactor: Redactor) -> Count
                 elif "license plate" in normalized_columns or "reason" in normalized_columns:
                     row, row_counts = redactor.redact_audit_row(row)
                     counts.update(row_counts)
+                counts.update(redactor.pseudonymize_row(row))
                 writer.writerow(row)
         partial.replace(target)
     except Exception:

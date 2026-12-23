@@ -384,3 +384,71 @@ def test_csv_streaming_writes_separate_file_and_preserves_source(tmp_path, redac
     assert counts["ROWS_SCANNED"] == 1
     with pytest.raises(FileExistsError):
         redact_csv(source, target, redactor)
+
+
+@pytest.fixture
+def people(redactor):
+    return Redactor(redactor.analyzer, pseudonym_salt="a-long-enough-test-salt")
+
+
+def test_people_are_left_alone_unless_pseudonymizing_is_turned_on(redactor):
+    row = {"Name": "Zora Quill", "Case #": "2026-000123", "User": "Zora Quill"}
+    assert redactor.pseudonymize_row(row) == {}
+    assert row == {"Name": "Zora Quill", "Case #": "2026-000123", "User": "Zora Quill"}
+
+
+def test_a_person_gets_the_same_id_everywhere_whatever_the_spacing_or_case(people):
+    row = {" Name": " zora  QUILL ", "User": "Zora Quill", "Case #": "2026-000123"}
+    people.pseudonymize_row(row)
+    assert row[" Name"] == row["User"] == people.person_id("Zora Quill")
+    assert row["Case #"] == "***"
+    assert people.person_id("Zane Quinn") != people.person_id("Zora Quill")
+    assert Redactor(people.analyzer, pseudonym_salt="another-long-test-salt").person_id("Zora Quill") != people.person_id("Zora Quill")
+    assert "Zora" not in people.person_id("Zora Quill")
+
+
+def test_blank_masked_and_service_account_values_are_kept(people):
+    row = {"Name": "***", "User": "Cloud Engineer - Admin - Flock", "Case #": ""}
+    assert people.pseudonymize_row(row) == {}
+    assert row == {"Name": "***", "User": "Cloud Engineer - Admin - Flock", "Case #": ""}
+
+
+def test_event_detail_names_use_the_same_ids(people):
+    reset = people.redact_event_details("Message: Password Reset Initialized\nReset User: Zora Quill\nUser Email: zq@example.org\n", entity_type="user")
+    first = people.redact_event_details("FirstName: Zora\nName: Zora Quill\n", entity_type="user")
+    assert people.person_id("Zora Quill") in reset.text and "Quill" not in reset.text and "zq@example.org" not in reset.text
+    assert people.person_id("Zora") in first.text and people.person_id("Zora Quill") in first.text
+
+
+def test_redact_csv_pseudonymizes_the_user_column_of_an_event_log(people, tmp_path):
+    source, target = tmp_path / "events.csv", tmp_path / "out.csv"
+    source.write_text("Timestamp,User,Event Type,Entity Type,Entity Details,Event Id\n"
+                      "2026-08-17T19:15:56.000Z,Zora Quill,delete,networkShare,Network Name: Example PD,e1\n", encoding="utf-8")
+    counts = redact_csv(source, target, people)
+    row = next(csv.DictReader(target.open(encoding="utf-8")))
+    assert row["User"] == people.person_id("Zora Quill") and counts["PSEUDONYMIZED_USER"] == 1
+    assert row["Entity Details"].startswith("Network Name: Example PD")
+
+
+def test_known_names_are_replaced_in_hotlist_names_and_audience_lists_in_any_file(people, tmp_path):
+    source, target = tmp_path / "events.csv", tmp_path / "out.csv"
+    source.write_text(
+        "Timestamp,User,Event Type,Entity Type,Entity Details,Event Id\n"
+        '2026-08-27T17:02:39.000Z,Zora Quill,create,customHotlist,"Name: Quill\nAudience Users: Zora Quill, Mac Donald\n",e1\n'
+        '2026-08-27T17:08:00.000Z,Mac Donald,create,Custom Hotlist Entry,Hotlist Name: Zora Quill\n,e2\n'
+        '2026-08-27T17:09:00.000Z,Mac Donald,create,networkShare,"Receiving Organization: Quill County MI SO\n",e3\n', encoding="utf-8")
+    redact_csv(source, target, people)
+    text = target.read_text(encoding="utf-8")
+    assert "Quill" in text and text.count("Quill") == 1            # only the agency name keeps its word
+    assert "Mac Donald" not in text and "Zora" not in text
+    assert text.count(people.person_id("Zora Quill")) == 4          # user, hotlist surname, audience, hotlist entry name
+    assert "Receiving Organization: Quill County MI SO" in text
+
+
+def test_a_surname_shared_by_two_people_still_gets_replaced(people, tmp_path):
+    source, target = tmp_path / "events.csv", tmp_path / "out.csv"
+    source.write_text("Timestamp,User,Event Type,Entity Type,Entity Details,Event Id\n"
+                      '2026-08-27T17:02:39.000Z,Zora Quill,create,customHotlist,"Name: Quill\n",e1\n'
+                      '2026-08-27T17:03:39.000Z,Zane Quill,create,customHotlist,"Name: Quill\n",e2\n', encoding="utf-8")
+    redact_csv(source, target, people)
+    assert "Quill" not in target.read_text(encoding="utf-8")
