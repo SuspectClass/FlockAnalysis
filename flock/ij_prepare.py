@@ -92,7 +92,8 @@ def build_review_queue(candidates, summaries_by_incident, statuses=None):
                           & candidates.agency_name.ne('')]
     rows = []
     for url, group in selected.groupby('original_source_url', sort=True):
-        incidents = sorted({str(i) for i in group.incident_id})
+        article = candidates[candidates.original_source_url == url]  # the page lists every incident under the article
+        incidents = sorted({str(i) for i in article.incident_id})
         proposed = _joined(name for _, incident in group.groupby('incident_id')
                            for name in proposed_agencies(incident))
         rows.append(dict(
@@ -101,7 +102,7 @@ def build_review_queue(candidates, summaries_by_incident, statuses=None):
             candidate_names=_joined(group.agency_name),
             summaries=_joined(summaries_by_incident.get(i, '') for i in incidents),
             reviewed_department=proposed, review_confidence='', review_evidence='',
-            incident_details=_details(candidates[candidates.original_source_url == url], summaries_by_incident)))
+            incident_details=_details(article, summaries_by_incident)))
     return pd.DataFrame(rows, columns=QUEUE_COLUMNS)
 
 
