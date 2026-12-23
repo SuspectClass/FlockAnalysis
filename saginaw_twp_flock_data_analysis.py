@@ -16,16 +16,18 @@
 # %% [markdown] tags=["report_internal"]
 # # TODO
 #
-# - [ ] De-Novify
-#   - [ ] Replace Novi's Oakland County agency list behind the county breakdown
-#   - [ ] Council artifacts (presentation, blog, flyer, cheat sheet)
 # - [ ] Reframe around sharing changes
-#   - [x] "What changed" section first, then the "before" sections
-#   - [ ] Rewrite the asks for sharing having ended
-#   - [ ] Methods guide: describe the before and since periods
+#   - [✅] "What changed" section first, then the "before" sections
 #   - [ ] Check the before-sections' present-tense text, and the report title
-# - [ ] Get & review policies from FOIA
+#   - [ ] Methods guide: describe the before and since periods
+# - [ ] De-Novify
+#   - [ ] Use Saginaw County instead of Oakland County
+#   - [ ] Council artifacts (presentation, blog, flyer, cheat sheet)
 # - [ ] IJ review
+# - [ ] Get & review policies from FOIA
+# - [ ] Remove/update asks
+# - [ ] Incorporate department comparison from scratch notebook
+#
 
 # %% [markdown]
 # # Who Is Using Saginaw Township's Flock Data?
@@ -677,7 +679,7 @@ figman.render(fig, 'novi_search_reasons',
 # These calculations describe how often {LOCALITY_NAME} users searched and what reasons they recorded. The audit records the search activity and provides no search results.
 
 # %% [markdown]
-# # NEEDS REVIEW: How did other agencies use Saginaw Township's Flock data?
+# # How did other agencies use Saginaw Township's Flock data when it was shared?
 
 # %%
 outside_agencies = query('''SELECT org_name,count(*) AS rows, count(*)*100.0/(SELECT count(*) FROM outside_primary) AS pct_of_outside_rows,
@@ -691,7 +693,7 @@ outside_agency_search_share_pct = outside_agency_search_count / combined_recorde
 outside_searches_per_novi_search = outside_agency_search_count / novi_search_count
 
 # %% [markdown] tags=["markdown-template:comparison-share-note"]
-# **NEEDS REVIEW:** Outside agencies performed {outside_agency_search_count:,} searches during {NETWORK_SHARING_ACTIVE_PERIOD_LABEL}, accounting for {outside_agency_search_share_pct:.1%} of all recorded searches, and making about {outside_searches_per_novi_search:,.0f} times as many as the {novi_search_count:,} searches as {LOCALITY_NAME} PD.
+# While network sharing was active, outside agencies performed {outside_agency_search_count:,} searches during {NETWORK_SHARING_ACTIVE_PERIOD_LABEL}, accounting for {outside_agency_search_share_pct:.1%} of all recorded searches, and making about {outside_searches_per_novi_search:,.0f} times as many as the {novi_search_count:,} searches as {LOCALITY_NAME} PD.
 
 
 # %%
@@ -707,7 +709,7 @@ share_wedges, _ = ax.pie(
     wedgeprops={'edgecolor': 'white', 'linewidth': 1},
 )
 ax.set_title(
-    f"Share of recorded searches in the matched {pd.Timestamp(NETWORK_SHARING_ACTIVE_START):%B} comparison"
+    f"Share of recorded searches while network sharing active ({NETWORK_SHARING_ACTIVE_PERIOD_LABEL})"
 )
 ax.legend(
     share_wedges,
@@ -875,7 +877,7 @@ if has_state_above_home:
     ].head(4).tolist()
 
 # %% [markdown] tags=["markdown-template:agency-state-summary", "optional"]
-# **NEEDS REVIEW:** {HOME_STATE} was not even the top searcher of {LOCALITY_NAME}'s Flock data; {state_above_home} performed {state_above_home_count:,} searches, {state_above_home_pct_more:.0%} more than {HOME_STATE}'s {home_state_search_count:,}. Other top states include {other_top_states[0]}, {other_top_states[1]}, {other_top_states[2]}, and {other_top_states[3]}.
+# {HOME_STATE} was not even the top searcher of {LOCALITY_NAME}'s Flock data; {state_above_home} performed {state_above_home_count:,} searches, {state_above_home_pct_more:.0%} more than {HOME_STATE}'s {home_state_search_count:,}. Other top states include {other_top_states[0]}, {other_top_states[1]}, {other_top_states[2]}, and {other_top_states[3]}.
 
 # %%
 if has_state_above_home:
@@ -945,7 +947,7 @@ outside_agency_immigration_search_count = int(immigration_summary.immigration_ro
 # %% [markdown] tags=["markdown-template:novi-immigration-summary"]
 # Use of Flock for immigration enforcement deserves special scrutiny because of the widely reported illegal detentions by ICE under the auspices of immigration enforcement (see e.g. [Reuters reports at least 4,400 incidents of ICE jailing people illegally](https://kelo.com/2026/02/14/courts-have-ruled-4400-times-that-ice-jailed-people-illegally-it-hasnt-stopped/) and [Politico reported that courts have ruled challenged ICE detentions were illegal 90% of the time](https://www.politico.com/news/2026/05/13/10k-rulings-ice-mandatory-detention-trump-analysis-00914195) and of Flock data being shared with ICE indirectly even when ICE sharing has not been approved (see e.g. [this article from Minnesota](https://www.startribune.com/police-search-immigration-twin-cities-flock-license-plate-cameras-ice-dhs-metro-surge/601807825)).
 #
-# **NEEDS REVIEW:** During {NETWORK_SHARING_ACTIVE_PERIOD_LABEL}, {LOCALITY_NAME}'s Flock data shows that {LOCALITY_NAME} PD performed {novi_immigration_search_count:,} searches with an immigration-related reason, while outside agencies recorded {outside_agency_immigration_search_count:,} searches with an immigration-related reason.
+# While sharing was active from {NETWORK_SHARING_ACTIVE_PERIOD_LABEL}, {LOCALITY_NAME}'s Flock data shows that {LOCALITY_NAME} PD performed {novi_immigration_search_count:,} searches with an immigration-related reason, and outside agencies recorded {outside_agency_immigration_search_count:,} searches with an immigration-related reason.
 
 # %%
 report_markdown(notebook_markdown_template('novi-immigration-summary', globals(), notebook_path=NOTEBOOK_PATH), 'novi-immigration-summary')
