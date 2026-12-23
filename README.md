@@ -656,7 +656,7 @@ A report that says how many searches came from outside its home county needs eac
 
 ### Objective and outputs
 
-Add the home county's agencies, and the statewide agencies, to the agency file. A Michigan label that is not listed there counts as outside the home county, so a missed home-county agency understates the county's share. For each batch keep: the worksheet (`../data/agency_county_review.csv`), the agent's searches and sources in its rows, and the updated agency file.
+Add the home county's agencies, and the statewide agencies, to the agency file. An agency whose jurisdiction crosses a county line lists each county, separated by `;` (`Genesee; Livingston; Oakland`), and counts as in the home county if any of them is. A Michigan label that is not listed there counts as outside the home county, so a missed home-county agency understates the county's share. For each batch keep: the worksheet (`../data/agency_county_review.csv`), the agent's searches and sources in its rows, and the updated agency file.
 
 ### Inputs
 

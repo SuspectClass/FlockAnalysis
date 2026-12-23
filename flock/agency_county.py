@@ -54,7 +54,8 @@ def reviewed_rows(worksheet):
         county, state, jurisdiction = county.strip(), state.strip().upper(), jurisdiction.strip().lower()
         if not re.fullmatch(r'[A-Z]{2}', state):
             raise ValueError(f'{row.department_name}: state must be a two-letter code, not {state!r}')
-        if county.lower().endswith(' county'):
+        county = '; '.join(part.strip() for part in county.split(';') if part.strip())
+        if any(part.lower().endswith(' county') for part in county.split('; ')):
             raise ValueError(f'{row.department_name}: write the county without "County", not {county!r}')
         if jurisdiction not in ('', 'statewide'):
             raise ValueError(f'{row.department_name}: jurisdiction is blank or "statewide", not {jurisdiction!r}')

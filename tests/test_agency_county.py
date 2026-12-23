@@ -79,3 +79,16 @@ def test_a_label_not_in_the_data_is_refused():
                proposed_state='MI', human_reviewer='SG')
     with pytest.raises(ValueError, match='not in the data'):
         apply_worksheet(ws, AGENCIES, OUTSIDE)
+
+
+def test_several_counties_are_kept_in_one_cell():
+    ws = sheet(department_name='Southfield MI PD', human_decision='corrected', human_county='Genesee;Oakland ; Livingston',
+               human_state='MI', human_reviewer='SG')
+    assert apply_worksheet(ws, AGENCIES).county.tolist() == ['Genesee; Oakland; Livingston', '']
+
+
+def test_a_county_in_a_list_must_not_end_in_county():
+    ws = sheet(department_name='Southfield MI PD', human_decision='corrected', human_county='Genesee; Oakland County',
+               human_state='MI', human_reviewer='SG')
+    with pytest.raises(ValueError, match='without "County"'):
+        apply_worksheet(ws, AGENCIES)
