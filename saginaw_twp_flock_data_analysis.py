@@ -18,7 +18,7 @@
 #
 # - [ ] Reframe around sharing changes
 #   - [✅] "What changed" section first, then the "before" sections
-#   - [ ] Check the before-sections' present-tense text, and the report title
+#   - [✅] Check the before-sections' present-tense text, and the report title
 #   - [ ] Methods guide: describe the before and since periods
 # - [ ] De-Novify
 #   - [ ] Use Saginaw County instead of Oakland County
@@ -668,7 +668,7 @@ figman.render(fig, 'novi_search_reasons',
               alt_text=f'Horizontal bars showing recorded {LOCALITY_NAME}-user searches by reported reason category.')
 
 # %% [markdown] tags=["data-methods-guide", "report_internal"]
-# ## 1. How is {LOCALITY_NAME} using Flock data?
+# ## 1. How did {LOCALITY_NAME} use Flock data?
 #
 # We used the [Flock Organization Audit Log](#flock-organization-audit-log) for the {LOCAL_POLICE_DEPARTMENT_NAME} search totals.
 #
@@ -899,7 +899,7 @@ figman.render(fig, 'outside_agency_searches_by_state',
 
 
 # %% [markdown] tags=["data-methods-guide", "report_internal"]
-# ## 2. How do other agencies use {LOCALITY_NAME}’s Flock data?
+# ## 2. How did other agencies use {LOCALITY_NAME}’s Flock data?
 #
 # We used the main export of the [Flock Network Audit Log](#flock-network-audit-log) and applied the same local-date window as in Section 1. We counted rows with a nonblank organization label other than `{LOCAL_AGENCY_LABEL}` as outside searches. We used search IDs to check whether the same search appeared in both logs. We took local searches from the Flock Organization Audit Log and counted only outside-agency searches from the Flock Network Audit Log. The outside share is the outside count divided by the sum of the {LOCALITY_NAME} and outside counts. The search ratio is the outside count divided by the {LOCALITY_NAME} count.
 #
@@ -964,7 +964,7 @@ report_display.preview_table(
 )
 
 # %% [markdown] tags=["data-methods-guide", "report_internal"]
-# ## 3. How is {LOCALITY_NAME}’s Flock system being used for immigration enforcement?
+# ## 3. How was {LOCALITY_NAME}’s Flock system used for immigration enforcement?
 #
 # We flagged records whose `Reason` contained “immigration,” ignoring case. We used the study window rows for outside agencies. The {LOCALITY_NAME} immigration check scanned the supplied [Flock Organization Audit Log](#flock-organization-audit-log). For the civil and criminal breakdown, we looked for the specific recorded labels “Immigration (civil/administrative)” and “Immigration (criminal).” A row can match both labels, and a row containing “immigration” can match neither. These counts measure what users recorded as their reason.
 
@@ -1274,8 +1274,8 @@ else:
     todo_values('outward_agencies_added_during_event_log_period_count', text=('share_event_log_period_label',))
 
 # %% [markdown] tags=["markdown-template:sharing-access-overview"]
-# ## NEEDS REVIEW: Which agencies have access?
-# As mentioned above, a total of {outward_sharing_agency_count:,} agencies have approved access to search {LOCALITY_NAME}'s Flock data, and those agencies used their access to perform {outside_agency_search_count:,} searches from {NETWORK_SHARING_ACTIVE_PERIOD_LABEL}; {outward_agencies_added_during_event_log_period_count:,} of these agencies were newly added during the period we have logs for, {share_event_log_period_label}.
+# ## NEEDS REVIEW: Which agencies had access?
+# As mentioned above, a total of {outward_sharing_agency_count:,} agencies had approved access to search {LOCALITY_NAME}'s Flock data, and those agencies used their access to perform {outside_agency_search_count:,} searches from {NETWORK_SHARING_ACTIVE_PERIOD_LABEL}; {outward_agencies_added_during_event_log_period_count:,} of these agencies were newly added during the period we have logs for, {share_event_log_period_label}.
 
 # %%
 # TODO(saginaw): guarded by SHARING_DETAILS_AVAILABLE: the event log lost the share details (network, recipient, permissions) and the snapshot lists no outward agencies, since sharing ended 2026-08-17; needs Saginaw's original event-log CSV
@@ -1285,7 +1285,7 @@ else:
     todo_note("the event log lost the share details (network, recipient, permissions) and the snapshot lists no outward agencies, since sharing ended 2026-08-17; needs Saginaw's original event-log CSV", 'sharing-access-overview')
 
 # %% [markdown]
-# ## How are agencies approved?
+# ## How were agencies approved?
 
 # %%
 AUTO_APPROVED_ACTOR = 'Auto-approved'
@@ -1393,7 +1393,7 @@ if SHARING_DETAILS_AVAILABLE:
                   alt_text='Pie chart of recorded sharing approvals by automatic or manual approval, with counts and percentages in the legend.')
 
 # %% [markdown] tags=["data-methods-guide", "report_internal"]
-# ## 6. Which agencies have access, and how was it approved?
+# ## 6. Which agencies had access, and how was it approved?
 #
 # We used the [SharedNetworks Snapshot](#sharednetworks-snapshot) to count which organizations {LOCALITY_NAME} shared with on {GUIDE_SHARING_DATE}.
 #
@@ -1454,7 +1454,7 @@ else:
 # %% [markdown] tags=["markdown-template:misuse-sharing-summary"]
 # **NEEDS REVIEW:** As discussed above, the [Institute for Justice Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/) collects public reports of misuse or failures of Flock, such as officers using Flock to [spy on romantic partners](https://www.firstalert4.com/2026/08/03/brentwood-officer-accused-using-license-plate-reader-stalk-ex-wife/), [accessing Flock after their employment ended (as in Oakland County)](https://www.cbsnews.com/detroit/news/oakland-county-sheriffs-office-investigate-flock-misuse/), or [wrongly detaining people based on Flock data](https://abc13.com/post/cypress-neighborhood-arrest-men-wrongfully-arrested-harris-county-sheriffs-office-investigation-deputies-wrong-suspects/13614720/).
 #
-# **NEEDS REVIEW:** Of the agencies {LOCALITY_NAME} has approved for sharing, {outward_agency_with_accepted_ij_incident_count:,} had at least one Flock misuse or failure report in this database. Those reports cover {ij_novi_access_incident_count:,} distinct incidents, and the matched agencies performed {ij_matched_agency_search_count:,} searches.
+# **NEEDS REVIEW:** Of the agencies {LOCALITY_NAME} had approved for sharing, {outward_agency_with_accepted_ij_incident_count:,} had at least one Flock misuse or failure report in this database. Those reports cover {ij_novi_access_incident_count:,} distinct incidents, and the matched agencies performed {ij_matched_agency_search_count:,} searches.
 #
 # The chart below shows distinct IJ incidents associated with those agencies, grouped by the reviewed incident type. An incident associated with more than one agency is counted once.
 #
@@ -1505,7 +1505,7 @@ else:
     todo_note("Saginaw's IJ article matches have been reviewed (MISUSE_ARTICLE_REVIEW.md); the Novi matches do not apply")
 
 # %% [markdown] tags=["data-methods-guide", "report_internal"]
-# ## 7. Which agencies with {LOCALITY_NAME} access appear in abuse reports or on the ICE roster?
+# ## 7. Which agencies that had {LOCALITY_NAME} access appear in abuse reports or on the ICE roster?
 #
 # ### Reported ALPR misuse or failures
 #
