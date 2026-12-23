@@ -63,3 +63,11 @@ def test_informational_files_are_listed_with_their_type(tmp_path):
     assert list(rows.dataset) == ['foia_record'] * 4
     assert list(rows.source_type) == ['markdown', 'pdf', 'file', 'xlsx']
     assert record_type(tmp_path / 'a.MD') == 'markdown'
+
+
+def test_extra_audit_tables_are_typed_too(tmp_path):
+    files = make_inputs(tmp_path)
+    files['network_audit_2026_10'] = files['network_august']
+    with get_db(files) as con:
+        prepare(con, **STUDY, audits=(*AUDITS, 'network_audit_2026_10'))
+        assert query('SELECT count(*) AS n FROM network_audit_2026_10_typed', con).n.iloc[0] == 4

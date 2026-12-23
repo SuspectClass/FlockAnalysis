@@ -23,14 +23,16 @@ def fingerprint(path):
     return digest.hexdigest()
 
 
-def prepare(con, *, start, end, timezone, novi_agency):
-    """Build typed tables and explicit [start, end) local-date cohorts."""
+def prepare(con, *, start, end, timezone, novi_agency, audits=AUDITS):
+    """Build typed tables and explicit [start, end) local-date cohorts.
+
+    `audits` names the audit tables to type; a locality with more exports than the usual three adds them."""
     if pd.Timestamp(start) >= pd.Timestamp(end):
         raise ValueError('start must precede exclusive end')
     if not timezone or not novi_agency:
         raise ValueError('timezone and novi_agency must be non-empty')
     con.execute("SET TimeZone='UTC'")
-    for table in AUDITS:
+    for table in audits:
         con.execute(f'''CREATE OR REPLACE TABLE {table}_typed AS
             WITH numbered AS (SELECT *, row_number() OVER () + 1 AS source_record FROM {table}),
             parsed AS (SELECT *,
@@ -69,9 +71,9 @@ def require_claim(holds: bool, claim: str) -> None:
         raise ValueError(f'The data no longer supports this statement, so the report text needs rewriting: {claim}')
 
 
-def quality(con):
+def quality(con, audits=AUDITS):
     rows=[]
-    for table in AUDITS:
+    for table in audits:
         q=query(f'''SELECT count(*) AS rows, count(DISTINCT id) AS distinct_ids,
           count(*) FILTER(WHERE id IS NULL OR trim(id)='') AS missing_ids,
           count(*) - count(DISTINCT id) - count(*) FILTER(WHERE id IS NULL) AS repeated_id_rows,
