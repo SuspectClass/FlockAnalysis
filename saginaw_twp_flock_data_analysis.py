@@ -52,7 +52,7 @@
 # %% [markdown] tags=["data-methods-guide", "report_internal"]
 # # {LOCALITY_NAME} Flock Data and Methods Guide
 #
-# This guide accompanies *Who Is Using {LOCALITY_NAME}'s Flock Data?* It explains how we turned the records {LOCALITY_NAME} supplied and the public sources we reviewed into the counts, comparisons, and charts in the report. Appendix A describes what each input contains and defines the fields used across the analyses.
+# This guide accompanies *Who Is Using {LOCALITY_NAME}'s Flock Data?* It explains how we turned the records {LOCALITY_NAME} supplied and the public sources we reviewed into the counts, comparisons, and charts in the report. Reference A describes what each input contains and defines the fields used across the analyses.
 
 # %% [markdown] tags=["report_internal"]
 # # Internal: Notebook Setup
@@ -300,7 +300,7 @@ report_display = ReportDisplay()
 # ## Load Data
 
 # %% [markdown] tags=["data-methods-guide", "data-methods-source", "report_internal"]
-# ## Data Collection & Preparation
+# ## Data collection and preparation
 #
 # ### Sources
 #
@@ -317,9 +317,9 @@ report_display = ReportDisplay()
 #
 # The searches and agencies in the sections on how {LOCALITY_NAME} and other agencies used the data cover the before period only. The since period is used in "What changed", which compares the two periods: the searches by other agencies after the cutoff, the {LOCALITY_NAME} searches before and after it, and the shared-networks list.
 #
-# ### Data Files & Preparation
+# ### Data files and preparation
 #
-# Appendix A provides additional field definitions.
+# Reference A provides additional field definitions.
 #
 # #### Flock Organization Audit Log
 #
@@ -403,7 +403,7 @@ IJ_SOURCE = inputs.file(f'{IJ_DATA_DIR}/ij/ij_alpr_abuse.csv')
 ij_all_incidents = load_ij_misuse_incidents(IJ_SOURCE)
 
 # %% [markdown] tags=["data-methods-guide", "data-methods-source", "report_internal"]
-# We used AI tools to suggest matches between agencies in the linked articles and the agencies that searched {LOCALITY_NAME}’s Flock data (Section 2). A person reviewed every article with several possible agencies and every suggestion below a confidence cutoff of 90%. Suggestions at or above the cutoff that no person reviewed were accepted as the AI tool made them, so they are agent matches, not manually reviewed ones. Where we recorded a manual decision, it took precedence. We also recorded corrections where the source article clarified or contradicted the database entry. Appendix B lists the substantive edits in the manual corrections.
+# We used AI tools to suggest matches between agencies in the linked articles and the agencies that searched {LOCALITY_NAME}’s Flock data (Section 2). A person reviewed every article with several possible agencies and every suggestion below a confidence cutoff of 90%. Suggestions at or above the cutoff that no person reviewed were accepted as the AI tool made them, so they are agent matches, not manually reviewed ones. Where we recorded a manual decision, it took precedence. We also recorded corrections where the source article clarified or contradicted the database entry. Reference B lists the substantive edits in the manual corrections.
 
 # %%
 try:
@@ -1021,7 +1021,7 @@ report_display.preview_table(
 # We flagged records whose `Reason` contained “immigration,” ignoring case. We used the before-period rows for outside agencies. The {LOCALITY_NAME} immigration check scanned the supplied [Flock Organization Audit Log](#flock-organization-audit-log). For the civil and criminal breakdown, we looked for the specific recorded labels “Immigration (civil/administrative)” and “Immigration (criminal).” A row can match both labels, and a row containing “immigration” can match neither. These counts measure what users recorded as their reason.
 
 # %% [markdown]
-# # How has Flock Data Been Misused?
+# # How has Flock data been misused?
 
 # %%
 ij_overlay_corrections = (misuse_articles[
@@ -1194,7 +1194,7 @@ figman.render(fig, 'ij_all_reports_by_month',
 # Protecting Saginaw Township residents' license plate data requires rules for how police use the system, requirements for how Flock protects the data, and a process for checking that both are followed.
 
 # %% [markdown] tags=["markdown-template:saginaw-policies"]
-# ## Saginaw Township's Policies
+# ## Saginaw Township's policies
 #
 # Saginaw Township Police Policy and Procedure 50A, "Automated License Plate and Vehicle Recognition Reader" (effective April 27, 2026, revised September 28, 2026), came with the Township's response to {GUIDE_CONTRACT_FOIA}. It covers:
 #
@@ -1218,7 +1218,7 @@ report_markdown(notebook_markdown_template('saginaw-policies', globals(), notebo
 #
 # The order form is short. By signing, the customer agrees to Flock's online [Terms and Conditions](https://www.flocksafety.com/legal/terms-and-conditions), which the response did not include. We read the copy on Flock's Web site, which we assume is the version that applies. In what we received, the Township has no security, audit, inspection or breach-notification terms of its own.
 #
-# ### InfoSec Assessment and Notification Clause
+# ### InfoSec assessment and notification clause
 #
 # Flock's Terms incorporate a [Customer InfoSec Addendum](https://www.flocksafety.com/legal/customer-infosec-addendum) with some limited safeguards. Section 8.2 promises that:
 # > Flock will promptly investigate all reported or detected security issues and assess the impact. If a confirmed incident affects Customer Data, Flock will notify Customer within the timeframe required by Applicable Law, and in any event within seventy-two (72) hours, at the email address provided by Customer for reporting security incidents.
@@ -1598,7 +1598,7 @@ report_markdown(notebook_markdown_template('287g-network-context', globals(), no
 # We applied that match to the outward-sharing snapshot for the agency count and to the outside searches in the before period for the search count. The immigration-related subset uses the reason rule in Section 3. The reported match uses the full downloaded roster, including agreements signed after the search window. It measures activity by agencies appearing on that roster. The signing dates support separate comparisons when timing matters.
 
 # %% [markdown] tags=["commentary", "markdown-template:external-agency-commentary"]
-# ## External Agency Safeguards Commentary
+# ## External agency safeguards commentary
 # TK if wanted
 
 # %%
@@ -1606,7 +1606,7 @@ if INCLUDE_COMMENTARY:
     report_markdown(notebook_markdown_template('external-agency-commentary', globals(), notebook_path=NOTEBOOK_PATH), 'external-agency-commentary')
 
 # %% [markdown] tags=["markdown-template:saginaw-legal-risks"]
-# # Legal Risks to Saginaw Township
+# # Legal risks to Saginaw Township
 #
 # Recent lawsuits show that public agencies can be named in claims alleging harmful or retaliatory use of Flock data.  Here are just a few examples:
 #
@@ -1629,7 +1629,7 @@ if INCLUDE_COMMENTARY:
 report_markdown(notebook_markdown_template('saginaw-legal-risks', globals(), notebook_path=NOTEBOOK_PATH), 'saginaw-legal-risks')
 
 # %% [markdown] tags=["markdown-template:conclusion-and-asks", "commentary"]
-# # Conclusion and Asks (Commentary)
+# # Conclusion and asks (commentary)
 # TK as needed
 #
 
@@ -1824,7 +1824,7 @@ report_markdown(notebook_markdown_template('scope-and-sources', globals(), noteb
 
 
 # %% [markdown] tags=["data-methods-guide", "report_internal"]
-# ## Appendix A. Data sources and schemas
+# ## Reference A. Data sources and schemas
 #
 # The tables describe the input fields used in the report. Field names appear in monospace and follow the source headers.
 #
@@ -1894,7 +1894,7 @@ report_markdown(notebook_markdown_template('scope-and-sources', globals(), noteb
 #
 # The report links the FOIA responses and the policies, agreements, and articles used to support its analysis. FOIA responses identify which records {LOCALITY_NAME} supplied. We use the event records and audit data for claims about activity visible in the supplied exports.
 #
-# ## Appendix B. Institute for Justice source corrections
+# ## Reference B. Institute for Justice source corrections
 #
 # | Record | Change and reason |
 # | --- | --- |
