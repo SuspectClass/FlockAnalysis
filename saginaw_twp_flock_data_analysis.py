@@ -451,6 +451,9 @@ EXPORTS_DIR.mkdir(parents=True, exist_ok=True)
 # %%
 # The executive summary is resolved in finalization, after its section metrics exist.
 
+# %% [markdown] tags=["report_internal"]
+# # Internal: What changed: calculations
+
 # %% tags=["report_internal"]
 # The sharing change as the records show it: the share events, the searches before and after, and the shared-networks snapshot.
 daily_activity = query('''SELECT 'Organization audit' AS source, agency_group, local_date,count(*) AS rows
@@ -589,6 +592,9 @@ ax_local.set_xlabel(f'{STUDY_TIMEZONE} date')
 figman.render(fig, 'sharing_cutoff_daily_searches',
               alt_text=f'Two stacked daily bar charts for {study_days[0]:%B} {study_days[0].day} to {study_days[-1]:%B} {study_days[-1].day}: searches by other agencies run in the thousands per day, then stop after {last_outside_search_date:%B} {last_outside_search_date.day}, while searches by local users continue at a lower rate.')
 
+# %% [markdown] tags=["report_internal"]
+# ## Internal: Since sharing ended: calculations
+
 # %% tags=["report_internal"]
 # The searches and the shared-networks snapshot since sharing ended.
 NETWORK_SHARING_ENDED_START = (date.fromisoformat(SHARING_END_DATE) + timedelta(days=1)).isoformat()
@@ -631,6 +637,9 @@ report_markdown(notebook_markdown_template('township-statements', globals(), not
 # %% [markdown]
 # # Before sharing ended: how did Saginaw Township use Flock data?
 
+# %% [markdown] tags=["report_internal"]
+# ## Internal: Totals for the Township's own searches
+
 # %%
 novi_documentation_detail = query(f'''SELECT {DETAIL_COLUMNS},
       strpos(reason,' - ')>0 AND length(trim(substr(reason,strpos(reason,' - ')+3)))>0 AS has_reason_suffix
@@ -644,6 +653,9 @@ novi_search_count = len(novi_documentation_detail)
 
 # %%
 report_markdown(notebook_markdown_template('novi-flock-usage-intro', globals(), notebook_path=NOTEBOOK_PATH), 'novi-flock-usage-intro')
+
+# %% [markdown] tags=["report_internal"]
+# ## Internal: The Township's own searches by day
 
 # %% alt="Chart values and scope are described in the adjacent notebook text and exported tables."
 novi_daily_activity = daily_activity.loc[
@@ -671,6 +683,9 @@ ax.xaxis.set_major_formatter(mdates.DateFormatter('%b %d'))
 ax.set_xlabel(f'{STUDY_TIMEZONE} date')
 figman.render(fig, 'novi_daily_activity',
               alt_text=f'Line chart of daily recorded {LOCALITY_NAME}-user searches in the primary local-date window.')
+
+# %% [markdown] tags=["report_internal"]
+# ## Internal: Reasons given for the Township's own searches
 
 # %% alt="Chart values and scope are described in the adjacent notebook text and exported tables."
 novi_reason_summary = summarize_novi_reasons(novi_documentation_detail)
@@ -702,6 +717,9 @@ figman.render(fig, 'novi_search_reasons',
 
 # %% [markdown]
 # # How did other agencies use Saginaw Township's Flock data when it was shared?
+
+# %% [markdown] tags=["report_internal"]
+# ## Internal: Searches by other agencies: totals and share
 
 # %%
 outside_agencies = query('''SELECT org_name,count(*) AS rows, count(*)*100.0/(SELECT count(*) FROM outside_primary) AS pct_of_outside_rows,
@@ -761,10 +779,8 @@ ax.set_title(share_chart_title)
 figman.render(fig, 'novi_vs_outside_searches',
               alt_text=f'Comparison of recorded {LOCALITY_NAME}-user and outside-agency searches in the matched primary window.')
 
-# %% [markdown] tags=["data-methods-guide", "data-methods-source", "report_internal"]
-# #### Agency geography lookup
-#
-# We manually reviewed the {HOME_STATE} agencies in the Flock audit to identify which belonged in the {HOME_COUNTY} group and which had statewide jurisdiction. We recorded those assignments using the department names as they appear in Flock. For other agencies, we looked for an unambiguous state name or abbreviation in the Flock label. When we could not resolve a state, the searches stayed in the overall outside-agency count and were omitted from the state and county percentages. Section 2 explains how we counted searches by {HOME_STATE} agencies outside the {HOME_COUNTY} group.
+# %% [markdown] tags=["report_internal"]
+# ## Internal: Agency home location: county and state classification
 
 # %%
 SUPPLEMENTAL_AGENCY_SOURCE = inputs.file(SUPPLEMENTAL_AGENCY_DATA.relative_to(DEFAULT_DATA_DIR).as_posix())
@@ -820,6 +836,11 @@ outside_michigan_identified_search_share_pct = (
 # Everything that quotes the shares uses these strings, so they always agree.
 OUTSIDE_HOME_COUNTY_SHARE_LABEL = f'{outside_home_county_identified_search_share_pct:.2%}'
 OUTSIDE_MICHIGAN_SHARE_LABEL = f'{outside_michigan_identified_search_share_pct:.0%}'
+
+# %% [markdown] tags=["data-methods-guide", "data-methods-source", "report_internal"]
+# #### Agency geography lookup
+#
+# We manually reviewed the {HOME_STATE} agencies in the Flock audit to identify which belonged in the {HOME_COUNTY} group and which had statewide jurisdiction. We recorded those assignments using the department names as they appear in Flock. For other agencies, we looked for an unambiguous state name or abbreviation in the Flock label. When we could not resolve a state, the searches stayed in the overall outside-agency count and were omitted from the state and county percentages. Section 2 explains how we counted searches by {HOME_STATE} agencies outside the {HOME_COUNTY} group.
 
 # %% [markdown] tags=["markdown-template:agency-geography-summary"]
 # {OUTSIDE_HOME_COUNTY_SHARE_LABEL} of searches were from agencies outside of {HOME_COUNTY}, and {OUTSIDE_MICHIGAN_SHARE_LABEL} were from outside of Michigan.
@@ -889,6 +910,9 @@ plt.close(fig)
 
 # %%
 report_markdown(notebook_markdown_template('agency-geography-caption', globals(), notebook_path=NOTEBOOK_PATH), 'agency-geography-caption')
+
+# %% [markdown] tags=["report_internal"]
+# ## Internal: Searches by home state
 
 # %%
 states_above_home = identified_state_searches.loc[
@@ -996,6 +1020,9 @@ report_display.preview_table(
 #
 # We flagged records whose `Reason` contained “immigration,” ignoring case. We used the before-period rows for outside agencies. The {LOCALITY_NAME} immigration check scanned the supplied [Flock Organization Audit Log](#flock-organization-audit-log). For the civil and criminal breakdown, we looked for the specific recorded labels “Immigration (civil/administrative)” and “Immigration (criminal).” A row can match both labels, and a row containing “immigration” can match neither. These counts measure what users recorded as their reason.
 
+# %% [markdown]
+# # How has Flock Data Been Misused?
+
 # %%
 ij_overlay_corrections = (misuse_articles[
     ['incident_id', 'report_incident_type', 'report_date_display']
@@ -1029,8 +1056,6 @@ ij_chart_date_end_label = pd.Period(IJ_REPORTS_END_MONTH, freq='M').to_timestamp
 ij_excluded_partial_month_label = 'October 2026'
 
 # %% [markdown] tags=["markdown-template:ij-risks-summary"]
-# # How has Flock Data Been Misused?
-#
 # The [Institute for Justice (IJ) Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/) records publicly reported incidents involving misuse or failures of automated license plate reader systems like Flock.
 #
 # Between **{ij_all_date_range_label}**, IJ reported **{ij_all_incident_count:,} ALPR misuse or failure incidents** in the US.
@@ -1202,6 +1227,9 @@ report_markdown(notebook_markdown_template('saginaw-policies', globals(), notebo
 
 # %%
 report_markdown(notebook_markdown_template('saginaw-agreements', globals(), notebook_path=NOTEBOOK_PATH), 'saginaw-agreements')
+
+# %% [markdown] tags=["report_internal"]
+# ## Internal: Documentation adherence: calculation
 
 # %%
 has_case = novi_documentation_detail.case_status.ne('Blank')
