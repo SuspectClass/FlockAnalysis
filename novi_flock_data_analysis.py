@@ -575,6 +575,10 @@ outside_home_county_identified_search_share_pct = (
 outside_michigan_identified_search_share_pct = (
     outside_searches_other_state_count / identified_state_search_count
 )
+# Everything that quotes these shares uses these strings, so the text, the pie titles and the alt text always agree.
+# Use more decimals when a share is within a hair of 100%, or it prints as "100%".
+OUTSIDE_HOME_COUNTY_SHARE_LABEL = f'{outside_home_county_identified_search_share_pct:.0%}'
+OUTSIDE_MICHIGAN_SHARE_LABEL = f'{outside_michigan_identified_search_share_pct:.0%}'
 
 # %% [markdown] tags=["markdown-template:comparison-share-note"]
 # Outside agencies performed {outside_agency_search_count:,} searches during {study_period_label}, accounting for {outside_agency_search_share_pct:.1%} of all recorded searches, and making about {outside_searches_per_local_search:,.0f} times as many as the {local_search_count:,} searches as {LOCALITY_NAME} PD.
@@ -624,14 +628,14 @@ figman.render(fig, 'novi_vs_outside_searches',
 
 # %% [markdown] tags=["markdown-template:agency-geography-summary"]
 #
-# {outside_home_county_identified_search_share_pct:.0%} of searches were from agencies outside of {HOME_COUNTY}, and {outside_michigan_identified_search_share_pct:.0%} were from outside of {HOME_STATE}.
+# {OUTSIDE_HOME_COUNTY_SHARE_LABEL} of searches were from agencies outside of {HOME_COUNTY}, and {OUTSIDE_MICHIGAN_SHARE_LABEL} were from outside of {HOME_STATE}.
 
 # %%
 report_markdown(notebook_markdown_template('agency-geography-summary', globals(), notebook_path=NOTEBOOK_PATH), 'agency-geography-summary')
 
 # %%
 def draw_agency_geography_pie(
-    ax, outside_count, outside_label, local_count, local_label, outside_share, title,
+    ax, outside_count, outside_label, local_count, local_label, outside_share, title, share_label,
     *, title_size=14, legend_size=10,
 ):
     """Draw one independently titled pie using the identified-state denominator."""
@@ -639,7 +643,7 @@ def draw_agency_geography_pie(
         [outside_count, local_count], startangle=90, colors=[BLUE, GOLD],
         wedgeprops={'edgecolor': 'white', 'linewidth': 1},
     )
-    ax.set_title(f'{outside_share:.0%} {title}', fontweight='bold', fontsize=title_size)
+    ax.set_title(f'{share_label} {title}', fontweight='bold', fontsize=title_size)
     ax.legend(
         wedges,
         [
@@ -656,33 +660,33 @@ geography_pies = [
         'agency_searches_outside_oakland_county',
         outside_home_county_identified_search_count, 'Outside Oakland County',
         home_county_search_count, 'Oakland County',
-        outside_home_county_identified_search_share_pct, 'outside Oakland County',
+        outside_home_county_identified_search_share_pct, 'outside Oakland County', OUTSIDE_HOME_COUNTY_SHARE_LABEL,
     ),
     (
         'agency_searches_outside_michigan',
         outside_searches_other_state_count, 'Outside Michigan',
         michigan_search_count, 'Michigan',
-        outside_michigan_identified_search_share_pct, 'outside Michigan',
+        outside_michigan_identified_search_share_pct, 'outside Michigan', OUTSIDE_MICHIGAN_SHARE_LABEL,
     ),
 ]
-for name, outside_count, outside_label, local_count, local_label, share, title in geography_pies:
+for name, outside_count, outside_label, local_count, local_label, share, title, share_label in geography_pies:
     standalone_fig, standalone_ax = plt.subplots(figsize=(6.6, 5), layout='constrained')
     draw_agency_geography_pie(
-        standalone_ax, outside_count, outside_label, local_count, local_label, share, title,
+        standalone_ax, outside_count, outside_label, local_count, local_label, share, title, share_label,
     )
     figman.save_unnumbered(standalone_fig, name, bbox_inches=None)
 
     report_fig, report_ax = plt.subplots(figsize=(3.2, 3.3), layout='constrained')
     draw_agency_geography_pie(
-        report_ax, outside_count, outside_label, local_count, local_label, share, title,
+        report_ax, outside_count, outside_label, local_count, local_label, share, title, share_label,
         title_size=11, legend_size=7.5,
     )
     figman.render(report_fig, f'{name}_print', alt_text=f'Searches {title}', numbered=False, row='agency-geography')
 
 fig, axes = plt.subplots(1, 2, figsize=(13.2, 5), layout='constrained')
 for ax, chart in zip(axes, geography_pies):
-    _, outside_count, outside_label, local_count, local_label, share, title = chart
-    draw_agency_geography_pie(ax, outside_count, outside_label, local_count, local_label, share, title)
+    _, outside_count, outside_label, local_count, local_label, share, title, share_label = chart
+    draw_agency_geography_pie(ax, outside_count, outside_label, local_count, local_label, share, title, share_label)
 display(fig)
 plt.close(fig)
 
@@ -2590,12 +2594,12 @@ logger.info('Report written to %s', _report_paths)
 # #### Who Are These Other Agencies?
 # <table class="flock-geography-pair" style="width:100%; table-layout:fixed;">
 #   <tbody><tr>
-#     <td><img src="{{{{ '/sgifford/images/flock-novi-data/outside-oakland-county.png' | relative_url }}}}" alt="{outside_home_county_identified_search_share_pct:.0%} of identified-state searches were associated with agencies outside Oakland County." style="width:100%; height:auto;"></td>
-#     <td><img src="{{{{ '/sgifford/images/flock-novi-data/outside-michigan.png' | relative_url }}}}" alt="{outside_michigan_identified_search_share_pct:.0%} of identified-state searches were associated with agencies outside Michigan." style="width:100%; height:auto;"></td>
+#     <td><img src="{{{{ '/sgifford/images/flock-novi-data/outside-oakland-county.png' | relative_url }}}}" alt="{OUTSIDE_HOME_COUNTY_SHARE_LABEL} of identified-state searches were associated with agencies outside Oakland County." style="width:100%; height:auto;"></td>
+#     <td><img src="{{{{ '/sgifford/images/flock-novi-data/outside-michigan.png' | relative_url }}}}" alt="{OUTSIDE_MICHIGAN_SHARE_LABEL} of identified-state searches were associated with agencies outside Michigan." style="width:100%; height:auto;"></td>
 #   </tr></tbody>
 # </table>
 #
-# I found that over {BLOG_OUTSIDE_LOCAL_SEARCH_SHARE_FLOOR_PERCENT}% of searches of our Flock data were from outside of Novi, {outside_home_county_identified_search_share_pct:.0%} were from outside of Oakland County, and {outside_michigan_identified_search_share_pct:.0%} were from outside of Michigan.
+# I found that over {BLOG_OUTSIDE_LOCAL_SEARCH_SHARE_FLOOR_PERCENT}% of searches of our Flock data were from outside of Novi, {OUTSIDE_HOME_COUNTY_SHARE_LABEL} were from outside of Oakland County, and {OUTSIDE_MICHIGAN_SHARE_LABEL} were from outside of Michigan.
 #
 # In fact, {HOME_STATE} wasn't even the top state searching our Flock cameras. Why did {top_search_state} need to search our Flock cameras {top_search_count:,} times in {BLOG_STUDY_MONTH}? Your guess is as good as mine.
 #
