@@ -215,7 +215,7 @@ from flock.db import get_db, query
 from flock.report_display import ReportDisplay, report_markdown
 from flock.agency_names import identity
 from flock.agreements import load_287g_agencies, load_aliases, crosswalk
-from flock.rigor import prepare, quality, manifest, require_claim
+from flock.rigor import prepare, quality, manifest, require_claim, event_details, detail_fields
 from flock.study import DETAIL_COLUMNS
 from flock.delivery import write_outputs
 from flock.plots import BLUE, GOLD, GRAY, FigureManager, style
@@ -397,54 +397,107 @@ EXPORTS_DIR.mkdir(parents=True, exist_ok=True)
 # %%
 # The executive summary is resolved in finalization, after its section metrics exist.
 
-# %% [markdown] tags=["markdown-template:local-use-heading"]
-# # How is {LOCALITY_NAME} using Flock data?
+# %% [markdown] tags=["markdown-template:sharing-change-heading"]
+# # What changed on {SHARING_END_LABEL}
 
 # %%
-report_markdown(notebook_markdown_template('local-use-heading', globals(), notebook_path=NOTEBOOK_PATH), 'local-use-heading')
+report_markdown(notebook_markdown_template('sharing-change-heading', globals(), notebook_path=NOTEBOOK_PATH), 'sharing-change-heading')
 
 # %% [markdown] tags=["report_internal"]
-# ## Internal: Usage by local users: calculations
+# ## Internal: What changed: calculations
 
-# %%
-local_documentation_detail = query(f'''SELECT {DETAIL_COLUMNS},
-      strpos(reason,' - ')>0 AND length(trim(substr(reason,strpos(reason,' - ')+3)))>0 AS has_reason_suffix
-      FROM novi_searches ORDER BY search_at_utc,id''', audit_db_con)
-
-# Headline count uses the primary window; this detail is reused for safeguards.
-local_search_count = len(local_documentation_detail)
-
-# %% alt="Chart values and scope are described in the adjacent notebook text and exported tables."
+# %% tags=["report_internal"]
+# The sharing change as the records show it: the share events, the searches before and after, and the shared-networks snapshot.
 daily_activity = query('''SELECT 'Organization audit' AS source, agency_group, local_date,count(*) AS rows
       FROM all_organization_searches GROUP BY 1,2,3
       UNION ALL SELECT 'Network audit',agency_group,local_date,count(*) FROM all_network_searches GROUP BY 1,2,3
       ORDER BY source,agency_group,local_date''', audit_db_con)
 
-local_daily_activity = daily_activity.loc[
-    daily_activity.source.eq('Organization audit')
-    & daily_activity.agency_group.eq('Local')
-].copy()
-local_daily_activity['local_date'] = pd.to_datetime(local_daily_activity.local_date)
-local_daily_activity = local_daily_activity.loc[
-    local_daily_activity.local_date.ge(pd.Timestamp(NETWORK_SHARING_ACTIVE_START))
-    & local_daily_activity.local_date.lt(pd.Timestamp(NETWORK_SHARING_ACTIVE_END))
-]
+sharing_events = query('''SELECT event_type, count(*) AS events, min(event_at_local) AS first_at, max(event_at_local) AS last_at
+      FROM events WHERE entity_type='networkShare' GROUP BY 1''', audit_db_con).set_index('event_type')
 
-fig, ax = plt.subplots(figsize=(11, 4.8), layout='constrained')
-ax.plot(local_daily_activity.local_date, local_daily_activity.rows, color=GOLD, marker='o', markersize=3)
-ax.set(
-    title=f"Daily searches recorded by {LOCALITY_NAME} users · {NETWORK_SHARING_ACTIVE_PERIOD_RANGE}",
-    ylabel='Recorded searches',
-    ylim=(0, None),
-)
-ax.grid(axis='y', alpha=.2)
-ax.yaxis.set_major_formatter(StrMethodFormatter('{x:,.0f}'))
-ax.set_xlim(pd.Timestamp(NETWORK_SHARING_ACTIVE_START), pd.Timestamp(NETWORK_SHARING_ACTIVE_END) - pd.Timedelta(days=1))
-ax.xaxis.set_major_locator(mdates.DayLocator(interval=3))
-ax.xaxis.set_major_formatter(mdates.DateFormatter('%b %d'))
-ax.set_xlabel(f'{STUDY_TIMEZONE} date')
-figman.render(fig, 'local_daily_activity',
-              alt_text=f'Line chart of daily recorded {LOCALITY_NAME}-user searches in the primary local-date window.')
+
+SHARES_CREATED_COUNT = int(sharing_events.events.get('create', 0))
+SHARES_REMOVED_COUNT = int(sharing_events.events.get('delete', 0))
+require_claim(bool(SHARES_CREATED_COUNT and SHARES_REMOVED_COUNT),
+              f'the event log has networkShare create and delete events; it has {list(sharing_events.index)}')
+SHARES_CREATED_DATE_LABEL = _day_label(sharing_events.first_at['create'], sharing_events.last_at['create'])
+SHARES_REMOVED_DATE_LABEL = _day_label(sharing_events.first_at['delete'], sharing_events.last_at['delete'])
+share_removals = query('''SELECT event_at_local, "user" AS actor FROM events
+      WHERE entity_type='networkShare' AND event_type='delete' ''', audit_db_con)
+SHARES_REMOVED_FIRST_TIME = f'{share_removals.event_at_local.min():%-I:%M %p}'
+SHARES_REMOVED_LAST_TIME = f'{share_removals.event_at_local.max():%-I:%M %p}'
+_remover_count = share_removals.actor.nunique()
+SHARES_REMOVED_ACTOR_PHRASE = 'a single administrator account' if _remover_count == 1 else f'{_remover_count} administrator accounts'
+
+# Which agencies each share was for: the event log's details name the network, the receiving organization and the permissions.
+_share_events = event_details(audit_db_con)
+_share_events = _share_events[_share_events.entity_type.eq('networkShare')].copy()
+_share_events['receiving_organization'] = _share_events.receiving_organization.str.strip()  # some event details are padded with spaces
+require_claim(set(_share_events.network_name.dropna()) == {LOCAL_FLOCK_NETWORK_NAME},
+              f'every network share is for {LOCAL_FLOCK_NETWORK_NAME}; the log also names {sorted(set(_share_events.network_name.dropna()) - {LOCAL_FLOCK_NETWORK_NAME})}')
+_created_for = set(_share_events[_share_events.event_type.eq('create')].receiving_organization.dropna())
+_removed_for = set(_share_events[_share_events.event_type.eq('delete')].receiving_organization.dropna())
+require_claim(not (_removed_for - _created_for),
+              f'every removed share was created in the log; removals without a creation: {sorted(_removed_for - _created_for)}')
+SHARES_CREATED_AGENCY_COUNT = len(_created_for)
+SHARES_REMOVED_AGENCY_COUNT = len(_removed_for)
+_not_removed = sorted(_created_for - _removed_for)
+SHARES_NOT_REMOVED_COUNT = len(_not_removed)
+SHARES_NOT_REMOVED_LIST = ' and '.join(_not_removed) if len(_not_removed) < 3 else ', '.join(_not_removed[:-1]) + ', and ' + _not_removed[-1]
+_searches_by_agency = query('SELECT org_name, count(*) AS n FROM all_network_searches GROUP BY 1', audit_db_con)
+NOT_REMOVED_AGENCY_SEARCH_COUNT = int(_searches_by_agency[_searches_by_agency.org_name.isin(_not_removed)].n.sum())
+require_claim(NOT_REMOVED_AGENCY_SEARCH_COUNT == 0,
+              f'the agencies with no removal in the log did not search ({NOT_REMOVED_AGENCY_SEARCH_COUNT:,} searches)')
+
+# The share requests choose agencies in bulk, by distance or by state, rather than one at a time.
+_requests = query('''SELECT event_at_local, entity_details FROM events
+      WHERE entity_type='shareRequest' AND event_type='create' ORDER BY event_at_local''', audit_db_con)
+_request_fields = [detail_fields(text or '') for text in _requests.entity_details]
+SHARE_REQUEST_COUNT = len(_requests)
+SHARE_REQUEST_DATE_LABEL = _day_label(_requests.event_at_local.min(), _requests.event_at_local.max()) if SHARE_REQUEST_COUNT else ''
+_radii = [f['Radius (miles)'] for f in _request_fields if f.get('Network Selection Mode') == 'Radius']
+_states = sorted({f['State'] for f in _request_fields if f.get('Network Selection Mode') == 'Outside My State' and f.get('State')})
+_request_parts = ([f"{len(_radii)} for agencies within {' and '.join(_radii)} miles"] if _radii else []) + (
+    [f"{len(_states)} for agencies in {', '.join(_states[:-1])}{', and ' if len(_states) > 2 else ' and '}{_states[-1]} (the log's “Outside My State” selection)"] if len(_states) > 1 else [])
+SHARE_REQUEST_PHRASE = '; '.join(_request_parts)
+SHARE_REQUEST_PERMISSIONS = ' and '.join(sorted({f.get('Permissions', '') for f in _request_fields if f.get('Permissions')}))
+
+SNAPSHOT_OUTWARD_COUNT = int(query("SELECT count(*) AS n FROM shared_networks WHERE length(trim(coalesce(networks_i_m_sharing, ''))) > 0",
+                                   audit_db_con).n.iloc[0])
+require_claim(SNAPSHOT_OUTWARD_COUNT == 0,
+              f'the shared-networks list shows no external agencies; it shows {SNAPSHOT_OUTWARD_COUNT}')
+ALL_SHARES_REMOVED_SENTENCE = (
+    f'It appears all shares were removed on {SHARES_REMOVED_DATE_LABEL}: the event log records {SHARES_REMOVED_COUNT:,} removals, '
+    f'and the {SHARING_SNAPSHOT_DATE} list shows no external agencies.')
+
+_last_outside_at = pd.Timestamp(query("SELECT max(search_at_local) AS t FROM all_network_searches WHERE agency_group='Outside'",
+                                      audit_db_con).t.iloc[0])
+LAST_OUTSIDE_SEARCH_TIME = f'{_last_outside_at:%-I:%M %p}'
+LAST_OUTSIDE_SEARCH_LABEL = _day_label(_last_outside_at, _last_outside_at)
+DATA_LAST_LABEL = _day_label(DATA_LAST_DATE, DATA_LAST_DATE)
+
+
+def _count(view, group, when, distinct_agencies=False):
+    column = 'count(DISTINCT org_name)' if distinct_agencies else 'count(*)'
+    return int(query(f"SELECT {column} AS n FROM {view} WHERE agency_group='{group}' AND local_date {when} DATE '{SHARING_END_DATE}'",
+                     audit_db_con).n.iloc[0])
+
+
+OUTSIDE_SEARCHES_BEFORE = _count('all_network_searches', 'Outside', '<=')
+OUTSIDE_AGENCIES_BEFORE = _count('all_network_searches', 'Outside', '<=', distinct_agencies=True)
+# PP 50A asks for a case number on every search; the network audit shows which outside searches had none.
+OUTSIDE_NO_CASE_COUNT = int(query(f"""SELECT count(*) AS n FROM all_network_searches
+      WHERE agency_group='Outside' AND case_status='Blank' AND local_date <= DATE '{SHARING_END_DATE}'""", audit_db_con).n.iloc[0])
+OUTSIDE_NO_CASE_PCT = OUTSIDE_NO_CASE_COUNT / OUTSIDE_SEARCHES_BEFORE
+
+# %% [markdown] tags=["markdown-template:sharing-change-summary"]
+# On {SHARING_END_LABEL}, {LOCALITY_NAME} appeared to stop sharing its Flock data with other agencies.
+#
+# **What the records show.** The administrative event log records {SHARES_CREATED_COUNT:,} network shares created ({SHARES_CREATED_DATE_LABEL}) and {SHARES_REMOVED_COUNT:,} removed. All of the removals are on {SHARES_REMOVED_DATE_LABEL}, between {SHARES_REMOVED_FIRST_TIME} and {SHARES_REMOVED_LAST_TIME}, by {SHARES_REMOVED_ACTOR_PHRASE}. The last search of {LOCALITY_NAME}'s data by another agency is at {LAST_OUTSIDE_SEARCH_TIME} that day. Before then, other agencies searched every day the search records cover: {OUTSIDE_SEARCHES_BEFORE:,} searches by {OUTSIDE_AGENCIES_BEFORE:,} agencies from {NETWORK_SHARING_ACTIVE_PERIOD_LABEL}. {ALL_SHARES_REMOVED_SENTENCE} The event log names the receiving agency for each share. It records {SHARES_CREATED_COUNT:,} shares created for {SHARES_CREATED_AGENCY_COUNT:,} agencies and removals for {SHARES_REMOVED_AGENCY_COUNT:,} of them. {SHARES_NOT_REMOVED_COUNT} agencies, {SHARES_NOT_REMOVED_LIST}, have no removal in the log, although the {SHARING_SNAPSHOT_DATE} list shows no external agencies, so the log does not explain if or how their access ended.
+
+# %%
+report_markdown(notebook_markdown_template('sharing-change-summary', globals(), notebook_path=NOTEBOOK_PATH), 'sharing-change-summary')
 
 # %% alt="Two stacked daily charts for the whole period of the search data: searches by other agencies, which stop on one date, and searches by local users, which continue."
 # The cutoff is read from the data (the last day with an outside-agency search). It is Saginaw's finding;
@@ -484,6 +537,50 @@ ax_local.xaxis.set_major_formatter(mdates.DateFormatter('%b %d'))
 ax_local.set_xlabel(f'{STUDY_TIMEZONE} date')
 figman.render(fig, 'sharing_cutoff_daily_searches',
               alt_text=f'Two stacked daily bar charts for {study_days[0]:%B} {study_days[0].day} to {study_days[-1]:%B} {study_days[-1].day}: searches by other agencies run in the thousands per day, then stop after {last_outside_search_date:%B} {last_outside_search_date.day}, while searches by local users continue at a lower rate.')
+
+# %% [markdown] tags=["markdown-template:local-use-heading"]
+# # How is {LOCALITY_NAME} using Flock data?
+
+# %%
+report_markdown(notebook_markdown_template('local-use-heading', globals(), notebook_path=NOTEBOOK_PATH), 'local-use-heading')
+
+# %% [markdown] tags=["report_internal"]
+# ## Internal: Usage by local users: calculations
+
+# %%
+local_documentation_detail = query(f'''SELECT {DETAIL_COLUMNS},
+      strpos(reason,' - ')>0 AND length(trim(substr(reason,strpos(reason,' - ')+3)))>0 AS has_reason_suffix
+      FROM novi_searches ORDER BY search_at_utc,id''', audit_db_con)
+
+# Headline count uses the primary window; this detail is reused for safeguards.
+local_search_count = len(local_documentation_detail)
+
+# %% alt="Chart values and scope are described in the adjacent notebook text and exported tables."
+local_daily_activity = daily_activity.loc[
+    daily_activity.source.eq('Organization audit')
+    & daily_activity.agency_group.eq('Local')
+].copy()
+local_daily_activity['local_date'] = pd.to_datetime(local_daily_activity.local_date)
+local_daily_activity = local_daily_activity.loc[
+    local_daily_activity.local_date.ge(pd.Timestamp(NETWORK_SHARING_ACTIVE_START))
+    & local_daily_activity.local_date.lt(pd.Timestamp(NETWORK_SHARING_ACTIVE_END))
+]
+
+fig, ax = plt.subplots(figsize=(11, 4.8), layout='constrained')
+ax.plot(local_daily_activity.local_date, local_daily_activity.rows, color=GOLD, marker='o', markersize=3)
+ax.set(
+    title=f"Daily searches recorded by {LOCALITY_NAME} users · {NETWORK_SHARING_ACTIVE_PERIOD_RANGE}",
+    ylabel='Recorded searches',
+    ylim=(0, None),
+)
+ax.grid(axis='y', alpha=.2)
+ax.yaxis.set_major_formatter(StrMethodFormatter('{x:,.0f}'))
+ax.set_xlim(pd.Timestamp(NETWORK_SHARING_ACTIVE_START), pd.Timestamp(NETWORK_SHARING_ACTIVE_END) - pd.Timedelta(days=1))
+ax.xaxis.set_major_locator(mdates.DayLocator(interval=3))
+ax.xaxis.set_major_formatter(mdates.DateFormatter('%b %d'))
+ax.set_xlabel(f'{STUDY_TIMEZONE} date')
+figman.render(fig, 'local_daily_activity',
+              alt_text=f'Line chart of daily recorded {LOCALITY_NAME}-user searches in the primary local-date window.')
 
 # %% alt="Chart values and scope are described in the adjacent notebook text and exported tables."
 local_reason_summary = summarize_local_reasons(local_documentation_detail)
