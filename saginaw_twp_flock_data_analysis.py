@@ -1034,175 +1034,6 @@ report_display.preview_table(
 # %% [markdown] tags=["data-methods-guide", "report_internal"]
 # We flagged records whose `Reason` contained “immigration,” ignoring case. We used the before-period rows for outside agencies. The {LOCALITY_NAME} immigration check scanned the supplied [Flock Organization Audit Log](#flock-organization-audit-log). For the civil and criminal breakdown, we looked for the specific recorded labels “Immigration (civil/administrative)” and “Immigration (criminal).” A row can match both labels, and a row containing “immigration” can match neither. These counts measure what users recorded as their reason.
 
-# %% [markdown] tags=["markdown-template:misuse-heading", "data-methods-guide"]
-# ## How has Flock data been misused?
-
-# %%
-report_markdown(notebook_markdown_template('misuse-heading', globals(), notebook_path=NOTEBOOK_PATH), 'misuse-heading')
-
-# %%
-ij_overlay_corrections = (misuse_articles[
-    ['incident_id', 'report_incident_type', 'report_date_display']
-].drop_duplicates('incident_id', keep='last'))
-ij_all_incidents = ij_all_incidents.merge(ij_overlay_corrections, on='incident_id', how='left', validate='one_to_one')
-ij_all_incidents['incident_type'] = (
-    ij_all_incidents.report_incident_type.fillna(ij_all_incidents.incident_type)
-    .fillna('Not specified').replace('', 'Not specified')
-    .replace({
-        'Error': 'Misidentification',
-        'Other Misuse': 'Other / Not Specified',
-        'Not specified': 'Other / Not Specified',
-    })
-)
-ij_all_incident_dates = pd.to_datetime(ij_all_incidents.date_raw, errors='coerce')
-ij_overlay_corrected_dates = pd.to_datetime(ij_all_incidents.report_date_display, errors='coerce')
-ij_all_incidents['date_raw'] = ij_overlay_corrected_dates.fillna(ij_all_incident_dates)
-ij_all_date_start = ij_all_incidents.date_raw.min()
-ij_all_date_end = ij_all_incidents.date_raw.max()
-ij_all_incident_count = len(ij_all_incidents)
-ij_missing_date_count = int(ij_all_incidents.date_raw.isna().sum())
-ij_all_report_type_count = ij_all_incidents.incident_type.nunique()
-ij_incident_counts_by_type = ij_all_incidents.incident_type.value_counts().to_dict()
-ij_stalking_count = ij_incident_counts_by_type.get('Stalking', 0)
-ij_misidentification_count = ij_incident_counts_by_type.get('Misidentification', 0)
-ij_non_law_enforcement_use_count = ij_incident_counts_by_type.get('Non Law-Enforcement Use', 0)
-ij_other_or_unspecified_count = ij_incident_counts_by_type.get('Other / Not Specified', 0)
-ij_all_date_range_label = f'{ij_all_date_start:%B %Y}–{ij_all_date_end:%B %Y}'
-ij_chart_date_start_label = pd.Period(IJ_REPORTS_START_MONTH, freq='M').to_timestamp().strftime('%B %Y')
-ij_chart_date_end_label = pd.Period(IJ_REPORTS_END_MONTH, freq='M').to_timestamp().strftime('%B %Y')
-ij_excluded_partial_month_label = 'October 2026'
-
-# %% [markdown] tags=["markdown-template:ij-risks-summary"]
-# The [Institute for Justice (IJ) Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/) records publicly reported incidents involving misuse or failures of automated license plate reader systems like Flock.
-#
-# Between **{ij_all_date_range_label}**, IJ reported **{ij_all_incident_count:,} ALPR misuse or failure incidents** in the US.
-#
-# Some reported cases were uncovered through agencies’ own audits. In others, journalists examining search data identified suspicious patterns and prompted agencies to investigate, exposing gaps in routine oversight.
-#
-# IJ groups these reports into {ij_all_report_type_count} types:
-#
-# ### Stalking
-# An officer used an ALPR system to track a current, former, or prospective romantic partner, a romantic rival, or a family member.
-#
-# **{ij_stalking_count:,} incidents nationwide**, including:
-#
-# - **Lufkin TX PD** — [Lufkin Daily News reported that](https://lufkindailynews.com/news/local/grand-jury-indicts-lufkin-police-officer-on-100-felony-counts-for-alleged-misuse-of-flock/article_c661c9a3-f3fc-442a-8be5-88326cc65cb7.html) Officer Zachary Klein was arrested and indicted on 100 felony counts after allegedly searching Flock more than 10,000 times for his ex-girlfriend and people she knew; the department later disabled its cameras.
-# - **Hancock County IN SO** — [FOX59 reported that](https://fox59.com/news/indynews/indiana-sheriffs-deputy-arrested-for-flock-camera-misuse-intimidation-and-official-misconduct/) Deputy James Heneghan faces more than 400 felony charges for allegedly making over 6,000 Flock searches involving his wife, ex-girlfriend, and other people he knew.
-# - **Niceville FL PD** — [Mid Bay News reported that](https://midbaynews.com/post/former-niceville-cop-no-contest-in-flock-stalking-case) former officer Coty Hall pleaded no contest to several charges after using Flock to track another officer and that officer’s spouse; the department fired him after his arrest.
-# - **Pinellas County FL SO** — [Tampa Bay 28 reported that](https://www.tampabay28.com/news/region-pinellas/pinellas-sheriff-acknowledges-gaps-in-flock-style-camera-oversight-after-deputys-arrest) Deputy Karl Gwynne was arrested for allegedly using Flock to search 300 times for a woman he was interested in dating; reporters noticed unusual patterns in the department’s audit data.
-#
-# ### Misidentification
-#
-# An ALPR camera misread a vehicle's plate, or an officer misinterpreted ALPR data.
-#
-# **{ij_misidentification_count:,} incidents nationwide**, including:
-#
-# - **Morristown TN PD** — [WATE 6 News reported that](https://www.yahoo.com/news/d-think-just-captured-al-204501814.html) officers detained two grandparents at gunpoint after a Flock camera misread an “O” as a “0,” while their three-year-old granddaughter watched from the car.
-# - **Lexington KY PD** — [WKYT reported that](https://www.wkyt.com/video/2026/09/28/lexington-man-says-flock-camera-hit-truck-mistakenly-led-police-his-home/?outputType=amp) officers arrived at an innocent couple’s home with guns drawn in the middle of the night after a Flock camera misidentified their truck as involved in a road-rage incident.
-# - **Lafayette IN PD** — [WLFI reported that](https://web.archive.org/web/20240725200857/https://www.wlfi.com/news/local/lawsuit-lpd-officers-pull-guns-on-wrong-man-at-chik-fil-a-drive-thru/article_a37cb030-4aa5-11ef-b6f9-a7981fe95d6c.html) officers detained an innocent man at gunpoint after a Flock camera misread his license plate.
-# - **Brookfield WI PD** — [FOX6 reported that](https://www.fox6now.com/news/brookfield-police-stop-wrong-vehicle-flock) officers pulled over an innocent person with guns drawn after a Flock camera alerted on a vehicle that should not have been in the system.
-#
-# ### Non Law-Enforcement Use
-# An officer used an ALPR system for personal or other non-law-enforcement purposes.
-#
-# **{ij_non_law_enforcement_use_count:,} incidents nationwide**, including:
-#
-# - **Oakland County MI SO** — [CBS Detroit reported that](https://www.cbsnews.com/detroit/news/oakland-county-sheriffs-office-investigate-flock-misuse/) officials are investigating a former deputy’s access to Flock after his employment ended; they have not disclosed what was accessed or how it was used, and said criminal charges are possible.
-# - **Eastpointe MI PD** — [The Detroit News reported that](https://www.detroitnews.com/story/news/local/macomb-county/2026/09/16/eastpointe-police-officers-investigated-over-improper-flock-use/91762813007/) an officer searched for one vehicle more than 600 times in ten months for personal reasons, resulting in severe discipline; the officer and the person searched for were not publicly identified.
-# - **Oak Ridge TN PD** — [WATE reported that](https://www.wate.com/news/anderson-county-news/indictment-fmr-oak-ridge-police-officer-used-official-systems-for-personal-use/) indictments accuse former officer Zachary Gauthier of personal use of law-enforcement databases; 18 of 23 official-misconduct counts involved Flock, but reports do not identify whom he searched for.
-# - **Sharonville OH PD** — [WLWT reported that](https://www.wlwt.com/article/sharonville-police-lieutenant-indicted-felony-flock-misuse/74123168) Lt. Walter Cordes admitted searching 29 times for someone he knew for personal reasons between December 2024 and April 2026; the searches surfaced in a department audit, and he was indicted on a felony unauthorized-use charge.
-# - **Oak Ridge TN PD** — [WATE reported that](https://www.wate.com/news/top-stories/oak-ridge-officer-alpr-misuse/) investigators found officer Timothy Buckner used Flock at his family’s request to locate a woman and a man, then shared their locations outside the department; the man later received a photo of himself and the woman near a Knoxville business. Buckner received a three-day unpaid suspension and remains employed.
-#
-# ### Other
-# Other reported policy violations, unauthorized sharing, and other miscellaneous misuse.
-#
-# **{ij_other_or_unspecified_count:,} incidents nationwide**, including:
-#
-# - **Johnson County TX SO** — [404 Media reported that](https://www.404media.co/a-texas-cop-searched-license-plate-cameras-nationwide-for-a-woman-who-got-an-abortion/) authorities searched across more than 83,000 Flock cameras nationwide for a woman who had self-administered an abortion; the sheriff said her family feared for her safety, while experts raised concerns about police in one state searching cameras in states where abortion is legal.
-# - **Akron OH PD** — [Signal Akron reported that](https://signalakron.org/akron-flock-cameras-part-of-controversial-nationwide-network/) records showed officers tracked activist Autumn Riddle, a critic of police; one search listed “activist recording” as its reason. An auditor found no documented crime or public-safety need, though an internal investigation said the searches were not retaliatory.
-# - **Dayton PD - OH** — [Dayton Daily News reported that](https://www.daytondailynews.com/local/dayton-releases-flock-camera-data-here-s-how-system-was-used-for-immigration-enforcement/article_fa86a69c-4aaf-5b48-9647-c77b1178c598.html) more than 140 agencies nationwide accessed Dayton’s Flock cameras for immigration-related searches over several years, despite city policy prohibiting those searches.
-# - **Richmond VA PD** — [the City of Richmond said that](https://www.rva.gov/press-releases-and-announcements/news/atf-access-rpd-license-plate-readers-terminated) an administrator gave an ATF analyst access to the department’s system; an audit found immigration-enforcement queries and two searches that inadvertently accessed Illinois vehicle data with “ICE” in the query field. Richmond terminated access; ATF said most searches related to criminal investigations and no apprehension relied solely on the results.
-# - **Louisville Metro KY PD** — [WAVE reported that](https://www.wave3.com/2025/12/30/dea-agent-used-lmpds-flock-cameras-search-immigration-related-terms-police-say/) a detective shared his Flock login with a DEA agent, who used it without the detective’s knowledge to search immigration-related terms; three department employees were disciplined.
-#
-
-# %%
-report_markdown(notebook_markdown_template('ij-risks-summary', globals(), notebook_path=NOTEBOOK_PATH), 'ij-risks-summary')
-
-# %% alt="Pie chart of all IJ database incidents in the supplied export, grouped by reviewed report type where available."
-ij_incident_type_counts = ij_all_incidents.incident_type.value_counts()
-ij_report_type_colors = [BLUE, GOLD, '#6E9D75', '#A65D5D', GRAY, '#8A6FB0']
-fig, ax = plt.subplots(figsize=(8.4, 5.2), layout='constrained')
-ij_type_wedges, _ = ax.pie(
-    ij_incident_type_counts,
-    startangle=90,
-    colors=[ij_report_type_colors[index % len(ij_report_type_colors)]
-            for index in range(len(ij_incident_type_counts))],
-    wedgeprops={'edgecolor': 'white', 'linewidth': 1},
-)
-ij_report_type_total = int(ij_incident_type_counts.sum())
-ij_report_type_legend = [
-    f'{name}: {int(count):,} ({int(count) / ij_report_type_total:.1%})'
-    for name, count in ij_incident_type_counts.items()
-]
-ax.legend(
-    ij_type_wedges, ij_report_type_legend, title='Report Type',
-    loc='center left', bbox_to_anchor=(1, 0.5), frameon=False,
-)
-ij_report_type_dates = pd.to_datetime(ij_all_incidents.date_raw, errors='coerce').dropna()
-ij_report_type_date_span = (
-    f'{ij_report_type_dates.min():%b %Y}–{ij_report_type_dates.max():%b %Y}'
-    if not ij_report_type_dates.empty else 'date range unavailable'
-)
-ax.set_title(
-    f'Reports of ALPR Abuse from IJ: {ij_report_type_total:,} reported incidents · '
-    f'{ij_report_type_date_span}'
-)
-ax.set_aspect('equal')
-figman.render(fig, 'ij_all_report_types',
-              alt_text='Pie chart of all supplied IJ ALPR abuse incidents by reviewed report type, with counts and percentages in the legend.')
-
-# %% alt="Line chart of all IJ database incidents by corrected recorded month within the selected IJ chart date range."
-ij_monthly_chart_data = ij_all_incidents.assign(
-    report_month=pd.to_datetime(ij_all_incidents.date_raw, errors='coerce')
-    .dt.to_period('M').dt.to_timestamp()
-)
-ij_monthly_start_period = pd.Period(IJ_REPORTS_START_MONTH, freq='M')
-ij_monthly_end_period = pd.Period(IJ_REPORTS_END_MONTH, freq='M')
-ij_monthly_first_month = ij_monthly_start_period.to_timestamp()
-ij_monthly_last_month = ij_monthly_end_period.to_timestamp()
-ij_monthly_chart_data = ij_monthly_chart_data.loc[
-    ij_monthly_chart_data.report_month.ge(ij_monthly_first_month)
-    & ij_monthly_chart_data.report_month.le(ij_monthly_last_month)
-]
-ij_monthly_counts = (
-    ij_monthly_chart_data.dropna(subset=['report_month']).groupby('report_month').size()
-)
-if ij_monthly_counts.empty:
-    raise ValueError('The IJ export has no parseable incident dates in the selected window')
-ij_monthly_axis = pd.date_range(ij_monthly_first_month, ij_monthly_last_month, freq='MS')
-ij_monthly_counts = ij_monthly_counts.reindex(ij_monthly_axis, fill_value=0)
-ij_monthly_chart_total = int(ij_monthly_counts.sum())
-fig, ax = plt.subplots(figsize=(11, 4.8), layout='constrained')
-ax.plot(ij_monthly_counts.index, ij_monthly_counts.values, color=BLUE, marker='o', markersize=3)
-ax.set(
-    title=(
-        f'Reports of ALPR Abuse from IJ: {ij_monthly_chart_total:,} reported incidents · '
-        f'{ij_monthly_start_period:%b %Y}–{ij_monthly_end_period:%b %Y}'
-    ),
-    ylabel='Reported incidents',
-    xlabel='Month',
-)
-ax.grid(axis='y', alpha=.2)
-ax.yaxis.set_major_formatter(StrMethodFormatter('{x:,.0f}'))
-ax.xaxis.set_major_locator(mdates.YearLocator())
-ax.xaxis.set_major_formatter(mdates.DateFormatter('%Y'))
-ax.set_xlim(ij_monthly_first_month, ij_monthly_last_month)
-figman.render(fig, 'ij_all_reports_by_month',
-              alt_text='Line chart of supplied IJ ALPR abuse incidents by corrected recorded month in the selected chart window.')
-
-# %% [markdown] tags=["data-methods-guide", "report_internal"]
-# We used the saved {GUIDE_IJ_CAPTURE} extract of the [Institute for Justice Database of ALPR Abuse](#institute-for-justice-database-of-alpr-abuse). The analysis counts database incident IDs. Where the incident-to-agency file supplied a corrected date or type for the same incident ID, we used that value. For the charts, we grouped “Error” under “Misidentification” and combined “Other Misuse” and unspecified types under “Other / Not Specified.” The type chart includes all {ij_all_incident_count:,} incidents in the extract. The number of incidents without a usable date was {ij_missing_date_count:,}. For the trend chart, we counted incidents by recorded month from {ij_chart_date_start_label} through {ij_chart_date_end_label}. Months with no dated entries show zero reports in the extract. We excluded {ij_excluded_partial_month_label} from the trend because the extract was taken before the end of that month. These charts describe the reports in the database. The cases highlighted in the report illustrate what the cited records describe.
-
 # %% [markdown]
 # ## Policies and Agreements
 #
@@ -1297,7 +1128,7 @@ figman.render(fig, 'novi_directive_documentation',
               alt_text=f'Recorded {LOCALITY_NAME} searches grouped by whether a case number or reason was present.')
 
 # %% [markdown] tags=["data-methods-guide", "report_internal"]
-# ## 5. Policies, agreements, and recorded documentation
+# ## Policies, agreements, and recorded documentation
 #
 # We read the department's Flock policy (PP 50A) and the order form with Flock, both received in {GUIDE_CONTRACT_FOIA}, and summarized what they say. The order form is a scan of images, so we read its pages by eye. We took Flock's Terms and Conditions and Customer InfoSec Addendum from Flock's Web site, because the response did not include them. We compared the policy's requirements with the audit logs and the event log: the case-number requirement against the case field of each search, and the sharing provisions against the share requests and shares in the event log.
 #
@@ -1353,7 +1184,7 @@ SHARE_CREATORS_PHRASE = ('a single named administrator account' if share_creatin
 report_markdown(notebook_markdown_template('share-approval-settings', globals(), notebook_path=NOTEBOOK_PATH), 'share-approval-settings')
 
 # %% [markdown] tags=["data-methods-guide", "report_internal"]
-# ## 6. Which agencies searched, and how were shares approved?
+# ## Which agencies searched, and how were shares approved?
 #
 # We counted the agencies that searched {LOCALITY_NAME}'s Flock data as the distinct organization labels on the outside searches in the before period (the “How did other agencies use {LOCALITY_NAME}'s Flock data when it was shared?” section). The records do not show which agencies had access and did not search, and the [SharedNetworks Snapshot](#sharednetworks-snapshot) was printed on {GUIDE_SHARING_DATE}, after sharing ended.
 #
@@ -1454,6 +1285,8 @@ JOHNSON_COUNTY_TX_SEARCH_COUNT = _agency_search_count('Johnson County TX SO')
 report_markdown(notebook_markdown_template('misuse-sharing-summary', globals(), notebook_path=NOTEBOOK_PATH), 'misuse-sharing-summary')
 
 # %% alt="Pie chart of distinct IJ incidents associated with agencies that searched the locality's Flock data, grouped by incident type."
+# One color per incident type, shared with the pie chart in "How has Flock data been misused?".
+ij_report_type_colors = [BLUE, GOLD, '#6E9D75', '#A65D5D', GRAY, '#8A6FB0']
 ij_searching_agency_total = ij_searching_agency_incident_count
 fig, ax = plt.subplots(figsize=(8.4, 5.2), layout='constrained')
 ij_searching_agency_wedges, _ = ax.pie(
@@ -1479,7 +1312,7 @@ figman.render(fig, 'ij_searching_agency_report_types',
               alt_text=f'Pie chart of distinct IJ incidents associated with agencies that searched {LOCALITY_NAME}’s Flock data, grouped by incident type, with counts and percentages in the legend.')
 
 # %% [markdown] tags=["data-methods-guide", "report_internal"]
-# ## 7. Which agencies that had {LOCALITY_NAME} access appear in abuse reports or on the ICE roster?
+# ## Which agencies that had {LOCALITY_NAME} access appear in abuse reports or on the ICE roster?
 #
 # ### Reported ALPR misuse or failures
 #
@@ -1619,6 +1452,176 @@ report_markdown(notebook_markdown_template('287g-network-context', globals(), no
 # %%
 if INCLUDE_COMMENTARY:
     report_markdown(notebook_markdown_template('external-agency-commentary', globals(), notebook_path=NOTEBOOK_PATH), 'external-agency-commentary')
+
+# %% [markdown] tags=["markdown-template:misuse-heading"]
+# # How has Flock data been misused?
+
+# %%
+report_markdown(notebook_markdown_template('misuse-heading', globals(), notebook_path=NOTEBOOK_PATH), 'misuse-heading')
+
+# %%
+ij_overlay_corrections = (misuse_articles[
+    ['incident_id', 'report_incident_type', 'report_date_display']
+].drop_duplicates('incident_id', keep='last'))
+ij_all_incidents = ij_all_incidents.merge(ij_overlay_corrections, on='incident_id', how='left', validate='one_to_one')
+ij_all_incidents['incident_type'] = (
+    ij_all_incidents.report_incident_type.fillna(ij_all_incidents.incident_type)
+    .fillna('Not specified').replace('', 'Not specified')
+    .replace({
+        'Error': 'Misidentification',
+        'Other Misuse': 'Other / Not Specified',
+        'Not specified': 'Other / Not Specified',
+    })
+)
+ij_all_incident_dates = pd.to_datetime(ij_all_incidents.date_raw, errors='coerce')
+ij_overlay_corrected_dates = pd.to_datetime(ij_all_incidents.report_date_display, errors='coerce')
+ij_all_incidents['date_raw'] = ij_overlay_corrected_dates.fillna(ij_all_incident_dates)
+ij_all_date_start = ij_all_incidents.date_raw.min()
+ij_all_date_end = ij_all_incidents.date_raw.max()
+ij_all_incident_count = len(ij_all_incidents)
+ij_missing_date_count = int(ij_all_incidents.date_raw.isna().sum())
+ij_all_report_type_count = ij_all_incidents.incident_type.nunique()
+ij_incident_counts_by_type = ij_all_incidents.incident_type.value_counts().to_dict()
+ij_stalking_count = ij_incident_counts_by_type.get('Stalking', 0)
+ij_misidentification_count = ij_incident_counts_by_type.get('Misidentification', 0)
+ij_non_law_enforcement_use_count = ij_incident_counts_by_type.get('Non Law-Enforcement Use', 0)
+ij_other_or_unspecified_count = ij_incident_counts_by_type.get('Other / Not Specified', 0)
+ij_all_date_range_label = f'{ij_all_date_start:%B %Y}–{ij_all_date_end:%B %Y}'
+ij_chart_date_start_label = pd.Period(IJ_REPORTS_START_MONTH, freq='M').to_timestamp().strftime('%B %Y')
+ij_chart_date_end_label = pd.Period(IJ_REPORTS_END_MONTH, freq='M').to_timestamp().strftime('%B %Y')
+ij_excluded_partial_month_label = 'October 2026'
+
+# %% [markdown] tags=["markdown-template:ij-risks-summary"]
+# The [Institute for Justice (IJ) Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/) records publicly reported incidents involving misuse or failures of automated license plate reader systems like Flock.
+#
+# Between **{ij_all_date_range_label}**, IJ reported **{ij_all_incident_count:,} ALPR misuse or failure incidents** in the US.
+#
+# Some reported cases were uncovered through agencies’ own audits. In others, journalists examining search data identified suspicious patterns and prompted agencies to investigate, exposing gaps in routine oversight.
+#
+# IJ groups these reports into {ij_all_report_type_count} types:
+#
+# ## Stalking
+# An officer used an ALPR system to track a current, former, or prospective romantic partner, a romantic rival, or a family member.
+#
+# **{ij_stalking_count:,} incidents nationwide**, including:
+#
+# - **Lufkin TX PD** — [Lufkin Daily News reported that](https://lufkindailynews.com/news/local/grand-jury-indicts-lufkin-police-officer-on-100-felony-counts-for-alleged-misuse-of-flock/article_c661c9a3-f3fc-442a-8be5-88326cc65cb7.html) Officer Zachary Klein was arrested and indicted on 100 felony counts after allegedly searching Flock more than 10,000 times for his ex-girlfriend and people she knew; the department later disabled its cameras.
+# - **Hancock County IN SO** — [FOX59 reported that](https://fox59.com/news/indynews/indiana-sheriffs-deputy-arrested-for-flock-camera-misuse-intimidation-and-official-misconduct/) Deputy James Heneghan faces more than 400 felony charges for allegedly making over 6,000 Flock searches involving his wife, ex-girlfriend, and other people he knew.
+# - **Niceville FL PD** — [Mid Bay News reported that](https://midbaynews.com/post/former-niceville-cop-no-contest-in-flock-stalking-case) former officer Coty Hall pleaded no contest to several charges after using Flock to track another officer and that officer’s spouse; the department fired him after his arrest.
+# - **Pinellas County FL SO** — [Tampa Bay 28 reported that](https://www.tampabay28.com/news/region-pinellas/pinellas-sheriff-acknowledges-gaps-in-flock-style-camera-oversight-after-deputys-arrest) Deputy Karl Gwynne was arrested for allegedly using Flock to search 300 times for a woman he was interested in dating; reporters noticed unusual patterns in the department’s audit data.
+#
+# ## Misidentification
+#
+# An ALPR camera misread a vehicle's plate, or an officer misinterpreted ALPR data.
+#
+# **{ij_misidentification_count:,} incidents nationwide**, including:
+#
+# - **Morristown TN PD** — [WATE 6 News reported that](https://www.yahoo.com/news/d-think-just-captured-al-204501814.html) officers detained two grandparents at gunpoint after a Flock camera misread an “O” as a “0,” while their three-year-old granddaughter watched from the car.
+# - **Lexington KY PD** — [WKYT reported that](https://www.wkyt.com/video/2026/09/28/lexington-man-says-flock-camera-hit-truck-mistakenly-led-police-his-home/?outputType=amp) officers arrived at an innocent couple’s home with guns drawn in the middle of the night after a Flock camera misidentified their truck as involved in a road-rage incident.
+# - **Lafayette IN PD** — [WLFI reported that](https://web.archive.org/web/20240725200857/https://www.wlfi.com/news/local/lawsuit-lpd-officers-pull-guns-on-wrong-man-at-chik-fil-a-drive-thru/article_a37cb030-4aa5-11ef-b6f9-a7981fe95d6c.html) officers detained an innocent man at gunpoint after a Flock camera misread his license plate.
+# - **Brookfield WI PD** — [FOX6 reported that](https://www.fox6now.com/news/brookfield-police-stop-wrong-vehicle-flock) officers pulled over an innocent person with guns drawn after a Flock camera alerted on a vehicle that should not have been in the system.
+#
+# ## Non Law-Enforcement Use
+# An officer used an ALPR system for personal or other non-law-enforcement purposes.
+#
+# **{ij_non_law_enforcement_use_count:,} incidents nationwide**, including:
+#
+# - **Oakland County MI SO** — [CBS Detroit reported that](https://www.cbsnews.com/detroit/news/oakland-county-sheriffs-office-investigate-flock-misuse/) officials are investigating a former deputy’s access to Flock after his employment ended; they have not disclosed what was accessed or how it was used, and said criminal charges are possible.
+# - **Eastpointe MI PD** — [The Detroit News reported that](https://www.detroitnews.com/story/news/local/macomb-county/2026/09/16/eastpointe-police-officers-investigated-over-improper-flock-use/91762813007/) an officer searched for one vehicle more than 600 times in ten months for personal reasons, resulting in severe discipline; the officer and the person searched for were not publicly identified.
+# - **Oak Ridge TN PD** — [WATE reported that](https://www.wate.com/news/anderson-county-news/indictment-fmr-oak-ridge-police-officer-used-official-systems-for-personal-use/) indictments accuse former officer Zachary Gauthier of personal use of law-enforcement databases; 18 of 23 official-misconduct counts involved Flock, but reports do not identify whom he searched for.
+# - **Sharonville OH PD** — [WLWT reported that](https://www.wlwt.com/article/sharonville-police-lieutenant-indicted-felony-flock-misuse/74123168) Lt. Walter Cordes admitted searching 29 times for someone he knew for personal reasons between December 2024 and April 2026; the searches surfaced in a department audit, and he was indicted on a felony unauthorized-use charge.
+# - **Oak Ridge TN PD** — [WATE reported that](https://www.wate.com/news/top-stories/oak-ridge-officer-alpr-misuse/) investigators found officer Timothy Buckner used Flock at his family’s request to locate a woman and a man, then shared their locations outside the department; the man later received a photo of himself and the woman near a Knoxville business. Buckner received a three-day unpaid suspension and remains employed.
+#
+# ## Other
+# Other reported policy violations, unauthorized sharing, and other miscellaneous misuse.
+#
+# **{ij_other_or_unspecified_count:,} incidents nationwide**, including:
+#
+# - **Johnson County TX SO** — [404 Media reported that](https://www.404media.co/a-texas-cop-searched-license-plate-cameras-nationwide-for-a-woman-who-got-an-abortion/) authorities searched across more than 83,000 Flock cameras nationwide for a woman who had self-administered an abortion; the sheriff said her family feared for her safety, while experts raised concerns about police in one state searching cameras in states where abortion is legal.
+# - **Akron OH PD** — [Signal Akron reported that](https://signalakron.org/akron-flock-cameras-part-of-controversial-nationwide-network/) records showed officers tracked activist Autumn Riddle, a critic of police; one search listed “activist recording” as its reason. An auditor found no documented crime or public-safety need, though an internal investigation said the searches were not retaliatory.
+# - **Dayton PD - OH** — [Dayton Daily News reported that](https://www.daytondailynews.com/local/dayton-releases-flock-camera-data-here-s-how-system-was-used-for-immigration-enforcement/article_fa86a69c-4aaf-5b48-9647-c77b1178c598.html) more than 140 agencies nationwide accessed Dayton’s Flock cameras for immigration-related searches over several years, despite city policy prohibiting those searches.
+# - **Richmond VA PD** — [the City of Richmond said that](https://www.rva.gov/press-releases-and-announcements/news/atf-access-rpd-license-plate-readers-terminated) an administrator gave an ATF analyst access to the department’s system; an audit found immigration-enforcement queries and two searches that inadvertently accessed Illinois vehicle data with “ICE” in the query field. Richmond terminated access; ATF said most searches related to criminal investigations and no apprehension relied solely on the results.
+# - **Louisville Metro KY PD** — [WAVE reported that](https://www.wave3.com/2025/12/30/dea-agent-used-lmpds-flock-cameras-search-immigration-related-terms-police-say/) a detective shared his Flock login with a DEA agent, who used it without the detective’s knowledge to search immigration-related terms; three department employees were disciplined.
+#
+
+# %%
+report_markdown(notebook_markdown_template('ij-risks-summary', globals(), notebook_path=NOTEBOOK_PATH), 'ij-risks-summary')
+
+# %% alt="Pie chart of all IJ database incidents in the supplied export, grouped by reviewed report type where available."
+ij_incident_type_counts = ij_all_incidents.incident_type.value_counts()
+fig, ax = plt.subplots(figsize=(8.4, 5.2), layout='constrained')
+ij_type_wedges, _ = ax.pie(
+    ij_incident_type_counts,
+    startangle=90,
+    colors=[ij_report_type_colors[index % len(ij_report_type_colors)]
+            for index in range(len(ij_incident_type_counts))],
+    wedgeprops={'edgecolor': 'white', 'linewidth': 1},
+)
+ij_report_type_total = int(ij_incident_type_counts.sum())
+ij_report_type_legend = [
+    f'{name}: {int(count):,} ({int(count) / ij_report_type_total:.1%})'
+    for name, count in ij_incident_type_counts.items()
+]
+ax.legend(
+    ij_type_wedges, ij_report_type_legend, title='Report Type',
+    loc='center left', bbox_to_anchor=(1, 0.5), frameon=False,
+)
+ij_report_type_dates = pd.to_datetime(ij_all_incidents.date_raw, errors='coerce').dropna()
+ij_report_type_date_span = (
+    f'{ij_report_type_dates.min():%b %Y}–{ij_report_type_dates.max():%b %Y}'
+    if not ij_report_type_dates.empty else 'date range unavailable'
+)
+ax.set_title(
+    f'Reports of ALPR Abuse from IJ: {ij_report_type_total:,} reported incidents · '
+    f'{ij_report_type_date_span}'
+)
+ax.set_aspect('equal')
+figman.render(fig, 'ij_all_report_types',
+              alt_text='Pie chart of all supplied IJ ALPR abuse incidents by reviewed report type, with counts and percentages in the legend.')
+
+# %% alt="Line chart of all IJ database incidents by corrected recorded month within the selected IJ chart date range."
+ij_monthly_chart_data = ij_all_incidents.assign(
+    report_month=pd.to_datetime(ij_all_incidents.date_raw, errors='coerce')
+    .dt.to_period('M').dt.to_timestamp()
+)
+ij_monthly_start_period = pd.Period(IJ_REPORTS_START_MONTH, freq='M')
+ij_monthly_end_period = pd.Period(IJ_REPORTS_END_MONTH, freq='M')
+ij_monthly_first_month = ij_monthly_start_period.to_timestamp()
+ij_monthly_last_month = ij_monthly_end_period.to_timestamp()
+ij_monthly_chart_data = ij_monthly_chart_data.loc[
+    ij_monthly_chart_data.report_month.ge(ij_monthly_first_month)
+    & ij_monthly_chart_data.report_month.le(ij_monthly_last_month)
+]
+ij_monthly_counts = (
+    ij_monthly_chart_data.dropna(subset=['report_month']).groupby('report_month').size()
+)
+if ij_monthly_counts.empty:
+    raise ValueError('The IJ export has no parseable incident dates in the selected window')
+ij_monthly_axis = pd.date_range(ij_monthly_first_month, ij_monthly_last_month, freq='MS')
+ij_monthly_counts = ij_monthly_counts.reindex(ij_monthly_axis, fill_value=0)
+ij_monthly_chart_total = int(ij_monthly_counts.sum())
+fig, ax = plt.subplots(figsize=(11, 4.8), layout='constrained')
+ax.plot(ij_monthly_counts.index, ij_monthly_counts.values, color=BLUE, marker='o', markersize=3)
+ax.set(
+    title=(
+        f'Reports of ALPR Abuse from IJ: {ij_monthly_chart_total:,} reported incidents · '
+        f'{ij_monthly_start_period:%b %Y}–{ij_monthly_end_period:%b %Y}'
+    ),
+    ylabel='Reported incidents',
+    xlabel='Month',
+)
+ax.grid(axis='y', alpha=.2)
+ax.yaxis.set_major_formatter(StrMethodFormatter('{x:,.0f}'))
+ax.xaxis.set_major_locator(mdates.YearLocator())
+ax.xaxis.set_major_formatter(mdates.DateFormatter('%Y'))
+ax.set_xlim(ij_monthly_first_month, ij_monthly_last_month)
+figman.render(fig, 'ij_all_reports_by_month',
+              alt_text='Line chart of supplied IJ ALPR abuse incidents by corrected recorded month in the selected chart window.')
+
+# %% [markdown] tags=["data-methods-guide", "report_internal"]
+# ## How has Flock data been misused?
+#
+# We used the saved {GUIDE_IJ_CAPTURE} extract of the [Institute for Justice Database of ALPR Abuse](#institute-for-justice-database-of-alpr-abuse). The analysis counts database incident IDs. Where the incident-to-agency file supplied a corrected date or type for the same incident ID, we used that value. For the charts, we grouped “Error” under “Misidentification” and combined “Other Misuse” and unspecified types under “Other / Not Specified.” The type chart includes all {ij_all_incident_count:,} incidents in the extract. The number of incidents without a usable date was {ij_missing_date_count:,}. For the trend chart, we counted incidents by recorded month from {ij_chart_date_start_label} through {ij_chart_date_end_label}. Months with no dated entries show zero reports in the extract. We excluded {ij_excluded_partial_month_label} from the trend because the extract was taken before the end of that month. These charts describe the reports in the database. The cases highlighted in the report illustrate what the cited records describe.
 
 # %% [markdown] tags=["markdown-template:saginaw-legal-risks"]
 # # Legal risks to Saginaw Township
