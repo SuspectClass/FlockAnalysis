@@ -20,7 +20,7 @@ import shutil
 import time
 from pathlib import Path
 
-from flock.redaction import Redactor, redact_csv
+from flock.redaction import Redactor, learn_people_from_csv, redact_csv
 
 
 def _relative_matches(root: Path, patterns: list[str], *, label: str) -> list[Path]:
@@ -49,9 +49,22 @@ def main() -> int:
                         help="Relative glob of reviewed-safe files to copy unchanged; repeat as needed.")
     parser.add_argument("--copy-file", action="append", default=[], metavar="PATH",
                         help="Relative reviewed-safe file to copy unchanged; repeat as needed.")
+    parser.add_argument("--pseudonymize-people", action="store_true",
+                        help="Also replace the searcher and event-user names, and mask case numbers: each name becomes "
+                             "Officer-<hash>, the same ID in every file. Needs --pseudonym-salt-file.")
+    parser.add_argument("--pseudonym-salt-file", type=Path, metavar="FILE",
+                        help="File holding the secret salt for the hash. Keep it out of the repository and the "
+                             "published data; the same salt gives the same IDs on every run.")
     args = parser.parse_args()
     if not args.redact_glob:
         parser.error("at least one --redact-glob is required")
+    if args.pseudonymize_people != bool(args.pseudonym_salt_file):
+        parser.error("--pseudonymize-people and --pseudonym-salt-file go together")
+    salt = None
+    if args.pseudonym_salt_file:
+        salt = args.pseudonym_salt_file.expanduser().read_text(encoding="utf-8").strip()
+        if len(salt) < 16:
+            parser.error("the salt file must hold at least 16 characters")
 
     input_root = args.input_root.expanduser().resolve()
     output_root = args.output_root.expanduser().resolve()
@@ -89,7 +102,10 @@ def main() -> int:
         parser.error("output root would overwrite source files: " + ", ".join(same_path))
 
     output_root.mkdir(parents=True, exist_ok=True)
-    redactor = Redactor.create()
+    redactor = Redactor.create(pseudonym_salt=salt)
+    for source, _, mode in targets:  # every name found in any file is replaced in all of them
+        if mode == "redact":
+            learn_people_from_csv(source, redactor)
     for source, target, mode in targets:
         if mode == "redact":
             start = time.perf_counter()
