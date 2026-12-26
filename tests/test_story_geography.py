@@ -1,4 +1,5 @@
 import pandas as pd
+import pytest
 
 from flock.story import classify_agencies
 
@@ -18,8 +19,13 @@ def groups(**options):
     return dict(zip(result.org_name, zip(result.county_group, result.michigan_jurisdiction_group)))
 
 
-def test_oakland_is_the_home_county_unless_another_is_named():
-    assert groups() == {
+def test_the_home_county_must_be_named():
+    with pytest.raises(TypeError, match='home_county'):
+        classify_agencies(SEARCHES, REVIEWED)
+
+
+def test_the_named_home_county_picks_its_agencies():
+    assert groups(home_county='Oakland') == {
         'Southfield MI PD': ('Oakland County: reviewed', 'Oakland County'),
         'Saginaw MI PD': ('Outside Oakland County by assumption', 'Other Michigan agencies'),
         'Michigan State Police': ('Michigan: county not classified', 'State-wide'),

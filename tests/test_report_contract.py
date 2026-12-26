@@ -29,7 +29,7 @@ DECLARATION = Declaration('Demo_Report', ('highlights.pptx',), ('article-appendi
 REPORT_FILES = DECLARATION.report_files
 # Figures and tables are written where the notebook renders them, not listed by the contract; these stand in for them.
 FIGURE_NAMES = ('novi_daily_activity', 'novi_search_reasons', 'novi_vs_outside_searches', 'sharing_access_timeline')
-REPORT_TABLES = ('immigration-agencies', 'oakland-agencies')
+REPORT_TABLES = ('immigration-agencies', 'home-county-agencies')
 
 
 def output(kind, name, text='intended'):
@@ -287,8 +287,8 @@ def test_qa_preview_has_no_report_identity(monkeypatch):
     frame = pd.DataFrame({'count': [1, 2]})
     renderer.preview_table(frame, 'QA', limit=1)
     assert captured == [{}]
-    renderer.display_table(frame, 'Report caption', name='oakland-agencies')
-    assert captured[-1]['metadata'][OUTPUT_KEY] == {'kind': 'table', 'name': 'oakland-agencies'}
+    renderer.display_table(frame, 'Report caption', name='home-county-agencies')
+    assert captured[-1]['metadata'][OUTPUT_KEY] == {'kind': 'table', 'name': 'home-county-agencies'}
     assert renderer._table_number == 1
 
 
