@@ -84,6 +84,7 @@ warn_unused_ignores = true
 
 [tool.poe.tasks]
 pdflock = { cmd = "python -m flock.pdflock.cli", help = "Rebuild Flock CSV exports from a department's PDFs: pdflock LOCALITY PDF_FOLDER OUTPUT_FOLDER (needs `poetry install --with pdf`)" }
+agency-county = { cmd = "python scripts/agency_county.py", help = "Agency county review: agency-county prepare EXPORTS_DIR WORKSHEET | apply WORKSHEET [--write]" }
 lint = { cmd = "python scripts/lint.py", help = "Run Ruff lint checks" }
 typecheck = { cmd = "mypy", help = "Run MyPy type checks" }
 check-static = { sequence = ["lint", "typecheck"], help = "Run lint and type checks" }
