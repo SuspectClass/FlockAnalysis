@@ -943,68 +943,6 @@ figman.render(fig, 'outside_agency_searches_by_state',
 # %% [markdown]
 #
 
-# %% [markdown] tags=["markdown-template:immigration-use-heading", "data-methods-guide"]
-# ## How was {LOCALITY_NAME}'s Flock system used for immigration enforcement?
-
-# %%
-report_markdown(notebook_markdown_template('immigration-use-heading', globals(), notebook_path=NOTEBOOK_PATH), 'immigration-use-heading')
-
-# %%
-immigration_detail = query(f'''SELECT {DETAIL_COLUMNS},
-      contains(reason,'Immigration (civil/administrative)') AS civil_category,
-      contains(reason,'Immigration (criminal)') AS criminal_category
-      FROM organization_audit_typed WHERE agency_group='Local' AND contains(lower(reason),'immigration')
-      UNION ALL SELECT {DETAIL_COLUMNS},
-      contains(reason,'Immigration (civil/administrative)'),contains(reason,'Immigration (criminal)')
-      FROM outside_primary WHERE contains(lower(reason),'immigration')
-      ORDER BY search_at_utc,id''', audit_db_con)
-
-immigration_agencies = query('''SELECT org_name,count(*) AS immigration_rows,
-      count(*) FILTER(WHERE contains(reason,'Immigration (civil/administrative)')) AS civil_rows,
-      count(*) FILTER(WHERE contains(reason,'Immigration (criminal)')) AS criminal_rows,
-      count(*) FILTER(WHERE case_status='Blank') AS blank_case_rows,
-      count(*) FILTER(WHERE case_status='Masked') AS masked_case_rows
-      FROM outside_primary WHERE contains(lower(reason),'immigration') GROUP BY org_name ORDER BY immigration_rows DESC,org_name''', audit_db_con)
-
-immigration_categories = query('''SELECT
-      count(*) FILTER(WHERE contains(lower(reason),'immigration')) AS immigration_rows,
-      count(*) FILTER(WHERE contains(reason,'Immigration (civil/administrative)')) AS civil_rows,
-      count(*) FILTER(WHERE contains(reason,'Immigration (criminal)')) AS criminal_rows,
-      count(*) FILTER(WHERE contains(reason,'Immigration (civil/administrative)') AND contains(reason,'Immigration (criminal)')) AS both_categories,
-      count(DISTINCT org_name) FILTER(WHERE contains(lower(reason),'immigration')) AS organizations,
-      count(*) FILTER(WHERE contains(reason,'Immigration (civil/administrative)') AND case_status='Blank') AS civil_blank_cases,
-      count(*) FILTER(WHERE contains(reason,'Immigration (civil/administrative)') AND case_status='Masked') AS civil_masked_cases
-      FROM outside_primary''', audit_db_con)
-
-novi_immigration_detail = immigration_detail.loc[
-    immigration_detail.org_name.eq(LOCAL_AGENCY_LABEL)
-].copy()
-novi_immigration_search_count = len(novi_immigration_detail)
-immigration_summary = immigration_categories.iloc[0]
-outside_agency_immigration_search_count = int(immigration_summary.immigration_rows)
-
-# %% [markdown] tags=["markdown-template:novi-immigration-summary"]
-# Use of Flock for immigration enforcement deserves special scrutiny because of the widely reported illegal detentions by ICE under the auspices of immigration enforcement (see e.g. [Reuters reports at least 4,400 incidents of ICE jailing people illegally](https://kelo.com/2026/02/14/courts-have-ruled-4400-times-that-ice-jailed-people-illegally-it-hasnt-stopped/) and [Politico reported that courts have ruled challenged ICE detentions were illegal 90% of the time](https://www.politico.com/news/2026/05/13/10k-rulings-ice-mandatory-detention-trump-analysis-00914195) and of Flock data being shared with ICE indirectly even when ICE sharing has not been approved (see e.g. [this article from Minnesota](https://www.startribune.com/police-search-immigration-twin-cities-flock-license-plate-cameras-ice-dhs-metro-surge/601807825)).
-#
-# While sharing was active from {NETWORK_SHARING_ACTIVE_PERIOD_LABEL}, {LOCALITY_NAME}'s Flock data shows that {LOCALITY_NAME} PD performed {novi_immigration_search_count:,} searches with an immigration-related reason, and outside agencies recorded {outside_agency_immigration_search_count:,} searches with an immigration-related reason.
-
-# %%
-report_markdown(notebook_markdown_template('novi-immigration-summary', globals(), notebook_path=NOTEBOOK_PATH), 'novi-immigration-summary')
-
-# %% alt="Chart values and scope are described in the adjacent notebook text and exported tables."
-report_display.preview_table(
-    immigration_agencies,
-    'Outside agencies with immigration-related searches',
-    columns=['org_name', 'immigration_rows'],
-    limit=50,
-    rename={'org_name': 'Outside agency', 'immigration_rows': 'Immigration-related searches'},
-    export_name='immigration_agencies.tsv',
-    name='immigration-agencies',
-)
-
-# %% [markdown] tags=["data-methods-guide", "report_internal"]
-# We flagged records whose `Reason` contained “immigration,” ignoring case. We used the before-period rows for outside agencies. The {LOCALITY_NAME} immigration check scanned the supplied [Flock Organization Audit Log](#flock-organization-audit-log). For the civil and criminal breakdown, we looked for the specific recorded labels “Immigration (civil/administrative)” and “Immigration (criminal).” A row can match both labels, and a row containing “immigration” can match neither. These counts measure what users recorded as their reason.
-
 # %% [markdown]
 # ## Agencies that searched with reports in public ALPR abuse databases
 
@@ -1145,8 +1083,70 @@ figman.render(fig, 'ij_searching_agency_report_types',
 #
 # To measure how often those agencies used {LOCALITY_NAME}’s network, we selected outside searches in the before period by the matched agencies and counted their search rows. We matched the agency using its state and standardized name. State helps distinguish agencies in different states that have the same name. The incidents can fall outside the before period.
 
+# %% [markdown] tags=["markdown-template:immigration-use-heading", "data-methods-guide"]
+# ## How was {LOCALITY_NAME}'s Flock system used for immigration enforcement?
+
+# %%
+report_markdown(notebook_markdown_template('immigration-use-heading', globals(), notebook_path=NOTEBOOK_PATH), 'immigration-use-heading')
+
+# %%
+immigration_detail = query(f'''SELECT {DETAIL_COLUMNS},
+      contains(reason,'Immigration (civil/administrative)') AS civil_category,
+      contains(reason,'Immigration (criminal)') AS criminal_category
+      FROM organization_audit_typed WHERE agency_group='Local' AND contains(lower(reason),'immigration')
+      UNION ALL SELECT {DETAIL_COLUMNS},
+      contains(reason,'Immigration (civil/administrative)'),contains(reason,'Immigration (criminal)')
+      FROM outside_primary WHERE contains(lower(reason),'immigration')
+      ORDER BY search_at_utc,id''', audit_db_con)
+
+immigration_agencies = query('''SELECT org_name,count(*) AS immigration_rows,
+      count(*) FILTER(WHERE contains(reason,'Immigration (civil/administrative)')) AS civil_rows,
+      count(*) FILTER(WHERE contains(reason,'Immigration (criminal)')) AS criminal_rows,
+      count(*) FILTER(WHERE case_status='Blank') AS blank_case_rows,
+      count(*) FILTER(WHERE case_status='Masked') AS masked_case_rows
+      FROM outside_primary WHERE contains(lower(reason),'immigration') GROUP BY org_name ORDER BY immigration_rows DESC,org_name''', audit_db_con)
+
+immigration_categories = query('''SELECT
+      count(*) FILTER(WHERE contains(lower(reason),'immigration')) AS immigration_rows,
+      count(*) FILTER(WHERE contains(reason,'Immigration (civil/administrative)')) AS civil_rows,
+      count(*) FILTER(WHERE contains(reason,'Immigration (criminal)')) AS criminal_rows,
+      count(*) FILTER(WHERE contains(reason,'Immigration (civil/administrative)') AND contains(reason,'Immigration (criminal)')) AS both_categories,
+      count(DISTINCT org_name) FILTER(WHERE contains(lower(reason),'immigration')) AS organizations,
+      count(*) FILTER(WHERE contains(reason,'Immigration (civil/administrative)') AND case_status='Blank') AS civil_blank_cases,
+      count(*) FILTER(WHERE contains(reason,'Immigration (civil/administrative)') AND case_status='Masked') AS civil_masked_cases
+      FROM outside_primary''', audit_db_con)
+
+novi_immigration_detail = immigration_detail.loc[
+    immigration_detail.org_name.eq(LOCAL_AGENCY_LABEL)
+].copy()
+novi_immigration_search_count = len(novi_immigration_detail)
+immigration_summary = immigration_categories.iloc[0]
+outside_agency_immigration_search_count = int(immigration_summary.immigration_rows)
+
+# %% [markdown] tags=["markdown-template:novi-immigration-summary"]
+# Use of Flock for immigration enforcement deserves special scrutiny because of the widely reported illegal detentions by ICE under the auspices of immigration enforcement (see e.g. [Reuters reports at least 4,400 incidents of ICE jailing people illegally](https://kelo.com/2026/02/14/courts-have-ruled-4400-times-that-ice-jailed-people-illegally-it-hasnt-stopped/) and [Politico reported that courts have ruled challenged ICE detentions were illegal 90% of the time](https://www.politico.com/news/2026/05/13/10k-rulings-ice-mandatory-detention-trump-analysis-00914195) and of Flock data being shared with ICE indirectly even when ICE sharing has not been approved (see e.g. [this article from Minnesota](https://www.startribune.com/police-search-immigration-twin-cities-flock-license-plate-cameras-ice-dhs-metro-surge/601807825)).
+#
+# While sharing was active from {NETWORK_SHARING_ACTIVE_PERIOD_LABEL}, {LOCALITY_NAME}'s Flock data shows that {LOCALITY_NAME} PD performed {novi_immigration_search_count:,} searches with an immigration-related reason, and outside agencies recorded {outside_agency_immigration_search_count:,} searches with an immigration-related reason.
+
+# %%
+report_markdown(notebook_markdown_template('novi-immigration-summary', globals(), notebook_path=NOTEBOOK_PATH), 'novi-immigration-summary')
+
+# %% alt="Chart values and scope are described in the adjacent notebook text and exported tables."
+report_display.preview_table(
+    immigration_agencies,
+    'Outside agencies with immigration-related searches',
+    columns=['org_name', 'immigration_rows'],
+    limit=50,
+    rename={'org_name': 'Outside agency', 'immigration_rows': 'Immigration-related searches'},
+    export_name='immigration_agencies.tsv',
+    name='immigration-agencies',
+)
+
+# %% [markdown] tags=["data-methods-guide", "report_internal"]
+# We flagged records whose `Reason` contained “immigration,” ignoring case. We used the before-period rows for outside agencies. The {LOCALITY_NAME} immigration check scanned the supplied [Flock Organization Audit Log](#flock-organization-audit-log). For the civil and criminal breakdown, we looked for the specific recorded labels “Immigration (civil/administrative)” and “Immigration (criminal).” A row can match both labels, and a row containing “immigration” can match neither. These counts measure what users recorded as their reason.
+
 # %% [markdown]
-# ## Agencies that searched and are listed by ICE as 287(g) partners
+# ### Agencies that searched and are listed by ICE as 287(g) partners
 
 # %%
 # Match exact Flock labels once; one crosswalk row per source label.
