@@ -42,7 +42,7 @@
 # # Who Is Using Saginaw Township's Flock Data?
 #
 # ## Introduction
-# To better understand who is using Saginaw Township's Flock system and why, and what safeguards are in place, we made several FOIA requests for Saginaw Township's Flock usage, search, and audit records.  This report presents an analysis of that data, along with our own interpretation and commentary. The records show that Saginaw Township stopped sharing its Flock data with other agencies partway through the period, so the report covers what changed first, and then how the data was used before.  It also incorporates an [ICE list of agencies with 287(g) agreements](https://www.ice.gov/file-download/download/public/209716), and the Institute for Justice’s [Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/).
+# To better understand who is using Saginaw Township's Flock system and why, and what safeguards are in place, we made several FOIA requests for Saginaw Township's Flock usage, search, and audit records.  **NEEDS REVIEW:** We filed the requests through [MuckRock](https://www.muckrock.com/), a site that files and publishes public-records requests, and each request below links to its MuckRock page, where the Township's responses are posted.  This report presents an analysis of that data, along with our own interpretation and commentary. The records show that Saginaw Township stopped sharing its Flock data with other agencies partway through the period, so the report covers what changed first, and then how the data was used before.  It also incorporates an [ICE list of agencies with 287(g) agreements](https://www.ice.gov/file-download/download/public/209716), and the Institute for Justice’s [Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/).
 #
 #
 # According to Flock's Terms and Conditions, which the Township's agreement with Flock incorporates, Saginaw Township owns the data collected by its Flock cameras, so requests to access this data must be allowed by Saginaw Township, and these requests and any searches are logged by Flock.
@@ -124,10 +124,11 @@ HOME_COUNTY = 'Saginaw County'
 HOME_COUNTY_NAME = HOME_COUNTY.removesuffix(' County')  # as the agency file spells it
 LOCAL_POLICE_DEPARTMENT_NAME = 'Saginaw Township Police Department'
 # The Township's responses came through MuckRock. One request covered the audits, the Shared Networks export and the Event Log.
-GUIDE_AUDIT_FOIA = 'MuckRock request 228290'
+# These are markdown links, so the report and guide name each request and link to its MuckRock page.
+GUIDE_AUDIT_FOIA = '[the Nov 30 FOIA request to Saginaw Twp. PD for audit records](https://www.muckrock.com/foi/saginaw-17164/flock-audit-2026-08-01-to-2026-10-31-228290/)'
 GUIDE_SHARING_FOIA = GUIDE_AUDIT_FOIA
 GUIDE_EVENT_FOIA = GUIDE_AUDIT_FOIA
-GUIDE_CONTRACT_FOIA = 'MuckRock request 228291'
+GUIDE_CONTRACT_FOIA = '[the Nov 30 FOIA request to Saginaw Twp. PD for policies and agreements](https://www.muckrock.com/foi/saginaw-17164/flock-policies-228291/)'
 GUIDE_ICE_CAPTURE = 'October 20, 2026'
 GUIDE_IJ_CAPTURE = 'October 27, 2026'
 GUIDE_SHARING_DATE = date.fromisoformat(SHARING_SNAPSHOT_DATE).strftime('%B %-d, %Y')
@@ -306,7 +307,7 @@ report_display = ReportDisplay()
 #
 # ### Sources
 #
-# - **{LOCALITY_NAME} FOIA records.** The Flock Organization and Network Audit Logs came from request {GUIDE_AUDIT_FOIA}, the SharedNetworks Snapshot from {GUIDE_SHARING_FOIA}, the Flock Event Log from {GUIDE_EVENT_FOIA}, and the Flock agreement and policy from {GUIDE_CONTRACT_FOIA}.
+# - **{LOCALITY_NAME} FOIA records.** We filed both requests through [MuckRock](https://www.muckrock.com/), a site that files and publishes public-records requests; each link below goes to the request's MuckRock page. The Flock Organization and Network Audit Logs came from {GUIDE_AUDIT_FOIA}, the SharedNetworks Snapshot from {GUIDE_SHARING_FOIA}, the Flock Event Log from {GUIDE_EVENT_FOIA}, and the Flock agreement and policy from {GUIDE_CONTRACT_FOIA}.
 # - **{LOCAL_POLICE_DEPARTMENT_NAME} policy and agreement.** The Flock policy (Policy and Procedure 50A, effective April 27, 2026 and revised September 28, 2026) and the order form with Flock (signed May 2026) came with {GUIDE_CONTRACT_FOIA}. The order form incorporates Flock's online Terms and Conditions, which the response did not include. We used the copy on [Flock's Web site](https://www.flocksafety.com/legal/terms-and-conditions), which we assume is the version that applies; it is the same document we used for our report on Novi.
 # - **Institute for Justice Database of ALPR Abuse.** We used the database and the articles it cites. [Institute for Justice database](https://ij.org/the-ij-database-of-alpr-abuse/)
 # - **ICE 287(g) Participating Agencies.** We used ICE’s published list of agencies with 287(g) agreements. [ICE workbook](https://www.ice.gov/file-download/download/public/209716)
