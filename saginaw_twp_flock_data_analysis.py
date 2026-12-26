@@ -943,7 +943,7 @@ figman.render(fig, 'outside_agency_searches_by_state',
 # %% [markdown]
 #
 
-# %% [markdown]
+# %% [markdown] tags=["data-methods-guide"]
 # ## Agencies that searched with reports in public ALPR abuse databases
 
 # %%
@@ -1075,8 +1075,6 @@ figman.render(fig, 'ij_searching_agency_report_types',
               alt_text=f'Pie chart of distinct IJ incidents associated with agencies that searched {LOCALITY_NAME}’s Flock data, grouped by incident type, with counts and percentages in the legend.')
 
 # %% [markdown] tags=["data-methods-guide", "report_internal"]
-# ## Which agencies that had {LOCALITY_NAME} access appear in abuse reports or on the ICE roster?
-#
 # ### Reported ALPR misuse or failures
 #
 # We used the agency matches prepared from the [Institute for Justice Database of ALPR Abuse](#institute-for-justice-database-of-alpr-abuse) to identify which of the agencies that searched {LOCALITY_NAME}’s Flock data (the “How did other agencies use {LOCALITY_NAME}'s Flock data when it was shared?” section) were associated with reports in the Institute for Justice database. We counted each linked agency once and each distinct Institute for Justice incident once, even when an incident involved several agencies.
@@ -1145,7 +1143,7 @@ report_display.preview_table(
 # %% [markdown] tags=["data-methods-guide", "report_internal"]
 # We flagged records whose `Reason` contained “immigration,” ignoring case. We used the before-period rows for outside agencies. The {LOCALITY_NAME} immigration check scanned the supplied [Flock Organization Audit Log](#flock-organization-audit-log). For the civil and criminal breakdown, we looked for the specific recorded labels “Immigration (civil/administrative)” and “Immigration (criminal).” A row can match both labels, and a row containing “immigration” can match neither. These counts measure what users recorded as their reason.
 
-# %% [markdown]
+# %% [markdown] tags=["data-methods-guide"]
 # ### Agencies that searched and are listed by ICE as 287(g) partners
 
 # %%
@@ -1264,8 +1262,6 @@ ice_287g_matched_outside_immigration_search_count = int(ice_287g_searches.roster
 report_markdown(notebook_markdown_template('287g-network-context', globals(), notebook_path=NOTEBOOK_PATH), '287g-network-context')
 
 # %% [markdown] tags=["data-methods-guide", "report_internal"]
-# ### ICE 287(g) roster
-#
 # We separately compared Flock agency labels with the {GUIDE_ICE_CAPTURE} [ICE 287(g) Participating Agencies](#ice-287g-participating-agencies). We standardized punctuation and common abbreviations, such as “Police Department” and “PD,” and matched only within the same state. We also manually matched 3 agencies with slightly different names in Flock and ICE data. We combined multiple agreement entries for the same agency before linking to searches so each search row could contribute only once.
 #
 # We applied that match to the outward-sharing snapshot for the agency count and to the outside searches in the before period for the search count. The immigration-related subset uses the reason rule in the “How was {LOCALITY_NAME}'s Flock system used for immigration enforcement?” section. The reported match uses the full downloaded roster, including agreements signed after the search window. It measures activity by agencies appearing on that roster. The signing dates support separate comparisons when timing matters.
