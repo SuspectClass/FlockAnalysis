@@ -252,13 +252,13 @@ report_display = ReportDisplay()
 # %% [markdown] tags=["report_internal"]
 # ## Load Data
 
-# %% [markdown] tags=["data-methods-guide", "data-methods-source", "report_internal"]
+# %% [markdown] tags=["data-methods-guide", "per-city", "data-methods-source", "report_internal"]
 # ## Data Collection & Preparation
 #
 # ### Sources
 #
-# - **{LOCALITY_NAME} FOIA records.** The Flock Organization and Network Audit Logs came from request {GUIDE_AUDIT_FOIA}, the SharedNetworks Snapshot from {GUIDE_SHARING_FOIA}, the Flock Event Log from {GUIDE_EVENT_FOIA}, and the Flock agreement from {GUIDE_CONTRACT_FOIA}.
-# - **{LOCAL_POLICE_DEPARTMENT_NAME} policy.** We used the department’s Flock policy, which came with the agreement in {GUIDE_CONTRACT_FOIA}.
+# - **{LOCALITY_NAME} FOIA records.** We filed both requests through [MuckRock](https://www.muckrock.com/), a site that files and publishes public-records requests; each link below goes to the request's MuckRock page. The Flock Organization and Network Audit Logs, the SharedNetworks Snapshot, and the Flock Event Log all came from {GUIDE_AUDIT_FOIA}. The Flock agreement and policy came from {GUIDE_CONTRACT_FOIA}.
+# - **{LOCAL_POLICE_DEPARTMENT_NAME} policy and agreement.** The Flock policy (Policy and Procedure 50A, effective April 27, 2026 and revised September 28, 2026) and the order form with Flock (signed May 2026) came with {GUIDE_CONTRACT_FOIA}. The order form incorporates Flock's online Terms and Conditions, which the response did not include. We used the copy on [Flock's Web site](https://www.flocksafety.com/legal/terms-and-conditions), which we assume is the version that applies; it is the same document we used for our report on Novi.
 # - **Institute for Justice Database of ALPR Abuse.** We used the database and the articles it cites. [Institute for Justice database](https://ij.org/the-ij-database-of-alpr-abuse/)
 # - **ICE 287(g) Participating Agencies.** We used ICE’s published list of agencies with 287(g) agreements. [ICE workbook](https://www.ice.gov/file-download/download/public/209716)
 #
@@ -266,9 +266,9 @@ report_display = ReportDisplay()
 #
 # The report splits the records at {SHARING_END_LABEL}, the last day another agency searched {LOCALITY_NAME}'s Flock data. The *before* period runs from {NETWORK_SHARING_ACTIVE_PERIOD_LABEL}, starting with the first day of the search records. The *since* period runs from {NETWORK_SHARING_ENDED_PERIOD_LABEL}, ending with the last day the search records cover.
 #
-# We set the cutoff from the network audit, where the last search by another agency falls on {SHARING_END_LABEL}, and the notebook stops with an error if that day changes. We assign each search to a period by its {STUDY_TIMEZONE} local date, converted from the UTC timestamps in the exports.
+# We set the cutoff from the network audit, where the last search by another agency falls on {SHARING_END_LABEL}, and the notebook stops with an error if that day changes. The event log shows the network shares removed on the same day. We assign each search to a period by its {STUDY_TIMEZONE} local date, converted from the UTC timestamps in the exports.
 #
-# The searches and agencies in the report's sections cover the before period only.
+# The searches and agencies in the sections on how {LOCALITY_NAME} and other agencies used the data cover the before period only. The since period is used in "What changed", which compares the two periods: the searches by other agencies after the cutoff, the {LOCALITY_NAME} searches before and after it, and the shared-networks list.
 #
 # ### Data Files & Preparation
 #
@@ -276,7 +276,7 @@ report_display = ReportDisplay()
 #
 # #### Flock Organization Audit Log
 #
-# The {GUIDE_ORG_EXPORT_WINDOW} export comes from the {LOCALITY_NAME} FOIA records. Each row records a search by a {LOCALITY_NAME} user. We removed personally identifiable information from the copy used for analysis.
+# The monthly exports for {GUIDE_EXPORT_MONTHS} come from the {LOCALITY_NAME} FOIA records. Each row records a search by a {LOCALITY_NAME} user. We removed personally identifiable information from the copy used for analysis.
 #
 # - `Org Name` identifies the searching organization.
 # - `Search Time` is the recorded UTC timestamp.
@@ -286,7 +286,7 @@ report_display = ReportDisplay()
 #
 # #### Flock Network Audit Log
 #
-# These exports come from the {LOCALITY_NAME} FOIA records. We used the {GUIDE_NETWORK_PARTS} export to count outside-agency searches during the same study window as local searches. We kept the {GUIDE_SUPPLEMENTAL_EXPORT_WINDOW} export separate. We used it to check for shared search IDs and to calculate separate September figures, including comparisons with the ICE list. We removed personally identifiable information from the copies used for analysis.
+# The monthly exports for {GUIDE_EXPORT_MONTHS} come from the {LOCALITY_NAME} FOIA records. Only the August export lists searches by other agencies, so we used it to count outside-agency searches in the before period. The September and October exports list only searches by {LOCAL_POLICE_DEPARTMENT_NAME}; we used them to check that no other agency searched in the since period. We removed personally identifiable information from the copies used for analysis.
 #
 # Each row records a search involving {LOCALITY_NAME}’s shared network. The export provides no search results.
 #
@@ -329,6 +329,7 @@ for _kind, _view in (('network', 'all_network_searches'), ('organization', 'all_
         f'SELECT * FROM {table}_typed' for table in AUDIT_TABLES if table.startswith(_kind)))
 _search_span = query('''SELECT min(local_date) AS first_date, max(local_date) AS last_date FROM all_network_searches''', audit_db_con).iloc[0]
 DATA_FIRST_DATE, DATA_LAST_DATE = _search_span.first_date, _search_span.last_date
+GUIDE_EXPORT_MONTHS = f'{pd.Timestamp(DATA_FIRST_DATE):%B}–{pd.Timestamp(DATA_LAST_DATE):%B %Y}'
 _last_outside = query("SELECT max(local_date) AS last_date FROM all_network_searches WHERE agency_group='Outside'", audit_db_con).last_date.iloc[0]
 
 
@@ -367,7 +368,7 @@ IJ_SOURCE = inputs.file(f'{IJ_DATA_DIR}/ij/ij_alpr_abuse.csv')
 ij_all_incidents = load_ij_misuse_incidents(IJ_SOURCE)
 
 # %% [markdown] tags=["data-methods-guide", "data-methods-source", "report_internal"]
-# **Preparation for agency matching.** We used AI tools to suggest matches between agencies in the linked articles and agencies on {LOCALITY_NAME}’s {GUIDE_SHARING_DATE} outward-sharing list. We accepted suggestions that met a confidence cutoff of 90%. Where we recorded a manual decision, it took precedence. We also recorded corrections where the source article clarified or contradicted the database entry. Appendix B lists the substantive edits in the manual corrections.
+# We used AI tools to suggest matches between agencies in the linked articles and the agencies that searched {LOCALITY_NAME}’s Flock data (the “How did other agencies use {LOCALITY_NAME}'s Flock data when it was shared?” section). A person reviewed every article with several possible agencies and every suggestion below a confidence cutoff of 90%. Suggestions at or above the cutoff that no person reviewed were accepted as the AI tool made them, so they are agent matches, not manually reviewed ones. Where we recorded a manual decision, it took precedence. We also recorded corrections where the source article clarified or contradicted the database entry. Appendix B lists the substantive edits in the manual corrections.
 
 # %%
 try:
@@ -997,6 +998,13 @@ ax.set_title(
 ax.set_aspect('equal')
 figman.render(fig, 'ij_searching_agency_report_types',
               alt_text=f'Pie chart of distinct IJ incidents associated with agencies that searched {LOCALITY_NAME}’s Flock data, grouped by incident type, with counts and percentages in the legend.')
+
+# %% [markdown] tags=["data-methods-guide", "report_internal"]
+# ### Reported ALPR misuse or failures
+#
+# We used the agency matches prepared from the [Institute for Justice Database of ALPR Abuse](#institute-for-justice-database-of-alpr-abuse) to identify which of the agencies that searched {LOCALITY_NAME}’s Flock data (the “How did other agencies use {LOCALITY_NAME}'s Flock data when it was shared?” section) were associated with reports in the Institute for Justice database. We counted each linked agency once and each distinct Institute for Justice incident once, even when an incident involved several agencies.
+#
+# To measure how often those agencies used {LOCALITY_NAME}’s network, we selected outside searches in the before period by the matched agencies and counted their search rows. We matched the agency using its state and standardized name. State helps distinguish agencies in different states that have the same name. The incidents can fall outside the before period.
 
 # %% [markdown] tags=["markdown-template:immigration-use-heading", "data-methods-guide"]
 # ## How was {LOCALITY_NAME}'s Flock system used for immigration enforcement?
@@ -1837,7 +1845,7 @@ report_markdown(notebook_markdown_template('scope-and-sources', globals(), noteb
 #
 # ### FOIA, policy, and contract documents
 #
-# The report links the FOIA responses and the policies, agreements, and articles used to support its analysis. FOIA responses identify which records {LOCALITY_NAME} supplied. The policy and contract documents provide the written provisions compared in Section 5. We use the event records and audit data for claims about activity visible in the supplied exports.
+# The report links the FOIA responses and the policies, agreements, and articles used to support its analysis. FOIA responses identify which records {LOCALITY_NAME} supplied. We use the event records and audit data for claims about activity visible in the supplied exports.
 #
 # ## Appendix B. Institute for Justice source corrections
 #
