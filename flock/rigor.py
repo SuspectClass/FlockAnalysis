@@ -57,6 +57,17 @@ def prepare(con, *, start, end, timezone, novi_agency):
         FROM event_logs''', [timezone])
 
 
+def require_claim(holds: bool, claim: str) -> None:
+    """Stop the report when the data no longer supports a sentence its text makes by hand.
+
+    `holds` is a condition computed from the data (for example `refused_count > 0`): true when the sentence is still
+    supported. `claim` describes the sentence in words and is used only in the error message when `holds` is false,
+    so whoever clones the report knows which text to rewrite. Raises ValueError; returns nothing otherwise.
+    """
+    if not holds:
+        raise ValueError(f'The data no longer supports this statement, so the report text needs rewriting: {claim}')
+
+
 def quality(con):
     rows=[]
     for table in AUDITS:

@@ -19,13 +19,19 @@
 # Steps 1 to 3 leave the report's output unchanged; compare each run with the one before.
 #
 # - [✅] Section headings use the locality variables
-# - [ ] Replace the remaining literal "Novi", "Oakland County", numbers and dates in the prose with variables
-# - [ ] Rename the `novi_*` and `oakland_*` code names to generic names
-# - [ ] Mark the content that is specific to Novi (policies, the contract comparison, the council asks, the council artifacts) as per-city blocks
-# - [ ] Bring over Saginaw's structure: compute/template/render cells, internal calculation headings, headings shared with the guide, guard checks, conditional tables, and the before/since sections
+# - [✅] Replace the literal "Novi", "Oakland County" and period labels in the generic analysis text with variables (the first-person introduction and the hand-written findings are per-city content, below)
+# - [✅] Rename the `novi_*` and `oakland_*` code names to generic names (file and table names that carry the name, and the SQL views the library creates, are left alone)
+# - [✅] Mark the content that is specific to Novi as per-city blocks. A cell tagged `per-city` belongs to Novi: a clone rewrites or removes it. They are the title and introduction, the executive summary, the hand-written usage findings, the policies, agreements and safeguards text, the commentary, the legal risks, the conclusion and asks, the FAQ and the scope notes. The blog post, presentation, flyer and cheat sheet (everything tagged `report_internal` from "Internal: Blog Post" on) are also Novi's.
+# - [ ] Bring over Saginaw's structure
+#   - [✅] Compute, template and render cells (nine cells that rendered in the middle or at the end of a long cell are split)
+#   - [✅] Internal calculation headings (nine, before each section's calculations; the guide's numbered sections are the shared-headings step)
+#   - [✅] Guard checks and conditional tables (the daily range and top reasons in the usage introduction, and the immigration table; `require_claim` guards on the summary's claims that the data has searches outside, missing documentation, IJ incidents, 287(g) agencies and automatic approvals)
+#   - [ ] Headings shared with the guide (changes the guide)
+#   - [ ] (Not for Novi: the before/since sections)
+# - [✅] Outline test: `tests/test_notebook_outline.py` checks heading levels, template and display cells, placeholders in plain Markdown, and that report text outside `per-city` cells does not spell out the locality. (Two generic cells with examples that name Oakland County are tagged `per-city` for that reason.) The guide's skipped heading level is an expected failure until the shared-headings step.
 # - [ ] Fixes that change the output, one commit each: pie-title decimals, the caption inside the image
 
-# %% [markdown]
+# %% [markdown] tags=["per-city"]
 # # Who Is Using Novi's Flock Data?
 #
 # # Introduction
@@ -71,7 +77,7 @@ OPTIONAL_OUTPUTS = ('immigration-agencies-note',)
 # %% tags=["report_internal"]
 from flock.config import (
     BASE_DIR, CODE_DIR, PROJECT_ROOT, DATASET_FILES as DEFAULT_DATASET_FILES,
-    NOVI as DEFAULT_NOVI, NOVI_NETWORK_NAME as DEFAULT_NOVI_NETWORK_NAME,
+    NOVI as DEFAULT_LOCAL_AGENCY_LABEL, NOVI_NETWORK_NAME as DEFAULT_LOCAL_NETWORK_NAME,
     TIMEZONE as DEFAULT_TIMEZONE, SUPPLEMENTAL_AGENCY_DATA, SHARING_SNAPSHOT_DATE,
 )
 from flock.agreements import ALIASES_FILE as ROSTER_ALIASES_FILE, ROSTER as DEFAULT_ROSTER, SOURCES_FILE as ROSTER_SOURCES_FILE
@@ -93,9 +99,9 @@ SUPPLEMENTAL_END = '2026-09-28'  # Exclusive; includes September 1 through 27.
 SUPPLEMENTAL_EXPORT_START = '2026-08-31'
 SUPPLEMENTAL_EXPORT_END = '2026-09-30'  # Exclusive
 STUDY_TIMEZONE = DEFAULT_TIMEZONE
-LOCAL_AGENCY_LABEL = DEFAULT_NOVI
+LOCAL_AGENCY_LABEL = DEFAULT_LOCAL_AGENCY_LABEL
 LOCALITY_NAME = 'Novi'
-LOCAL_FLOCK_NETWORK_NAME = DEFAULT_NOVI_NETWORK_NAME
+LOCAL_FLOCK_NETWORK_NAME = DEFAULT_LOCAL_NETWORK_NAME
 HOME_STATE = 'Michigan'
 HOME_COUNTY = 'Oakland County'
 LOCAL_POLICE_DEPARTMENT_NAME = 'Novi Police Department'
@@ -221,11 +227,11 @@ if _git_setup_check.returncode and _git_setup_check.stdout.strip():
 from flock.db import get_db, query
 from flock.report_display import ReportDisplay, report_markdown
 from flock.agreements import load_287g_agencies, load_aliases, crosswalk, identity
-from flock.rigor import prepare, quality, manifest, event_details
+from flock.rigor import require_claim, prepare, quality, manifest, event_details
 from flock.study import DETAIL_COLUMNS
 from flock.delivery import write_outputs
 from flock.plots import BLUE, GOLD, GRAY, FigureManager, style
-from flock.story import (classify_agencies, novi_reason_summary as summarize_novi_reasons,
+from flock.story import (classify_agencies, novi_reason_summary as summarize_local_reasons,
                          article_records, misuse_direction_summary,
                          misuse_detail_from_csv, notebook_markdown_template,
                          reconstruct_access)
@@ -367,10 +373,10 @@ if (event_quality_row.invalid_timestamps or event_quality_row.missing_ids
 # %%
 EXPORTS_DIR.mkdir(parents=True, exist_ok=True)
 
-# %% [markdown] tags=["markdown-template:executive-summary"]
+# %% [markdown] tags=["markdown-template:executive-summary", "per-city"]
 # # Executive summary (commentary)
 #
-# Novi's Flock system is primarily used as a tool for outside agencies to surveil Novi residents and visitors.  During August 1–27, outside agencies performed {outside_agency_search_count:,} searches involving Novi’s Flock data, compared with {novi_search_count:,} searches by Novi PD; **outside agencies account for {outside_agency_search_share_pct:.1%} of Novi Flock searches**.
+# Novi's Flock system is primarily used as a tool for outside agencies to surveil Novi residents and visitors.  During August 1–27, outside agencies performed {outside_agency_search_count:,} searches involving Novi’s Flock data, compared with {local_search_count:,} searches by Novi PD; **outside agencies account for {outside_agency_search_share_pct:.1%} of Novi Flock searches**.
 #
 # Protections for Novi's use of Flock data need stronger oversight. [Novi Police Directive 581, Flock Cameras](https://public.powerdms.com/NOVI/documents/3182088) and broader department policies establish meaningful safeguards, but the policies reviewed do not establish a mandatory recurring Flock search-audit program.  Novi's policy requires that all searches have either a case number or an explanation, but audit records show that policy was not followed consistently, with {documentation_gap_pct:.1%} of records missing both fields.
 #
@@ -389,18 +395,33 @@ EXPORTS_DIR.mkdir(parents=True, exist_ok=True)
 # %%
 report_markdown(notebook_markdown_template('local-use-heading', globals(), notebook_path=NOTEBOOK_PATH), 'local-use-heading')
 
-# %% [markdown] tags=["markdown-template:novi-flock-usage-intro"]
-# From August 1-27, records show {novi_search_count:,} Flock searches by Novi PD, between around 10 and 80 depending on the day.  Top reasons given for searches are theft (including vehicle theft), wanted persons, and property damage.
+# %% [markdown] tags=["report_internal"]
+# ## Internal: Usage by local users: calculations
 
 # %%
-novi_documentation_detail = query(f'''SELECT {DETAIL_COLUMNS},
+local_documentation_detail = query(f'''SELECT {DETAIL_COLUMNS},
       strpos(reason,' - ')>0 AND length(trim(substr(reason,strpos(reason,' - ')+3)))>0 AS has_reason_suffix
       FROM novi_searches ORDER BY search_at_utc,id''', audit_db_con)
 
 # Headline count uses the primary window; this detail is reused for safeguards.
-novi_search_count = len(novi_documentation_detail)
+local_search_count = len(local_documentation_detail)
 
-report_markdown(notebook_markdown_template('novi-flock-usage-intro', globals(), notebook_path=NOTEBOOK_PATH), 'novi-flock-usage-intro')
+# The introduction below states the daily range and the top reasons by hand. Stop if the data no longer fits them,
+# so a clone has to rewrite that sentence.
+_local_daily_searches = local_documentation_detail.groupby('local_date').size()
+require_claim(
+    5 <= _local_daily_searches.min() <= 15 and 70 <= _local_daily_searches.max() <= 95,
+    f'"between around 10 and 80 depending on the day" (searches per day now run from {_local_daily_searches.min()} '
+    f'to {_local_daily_searches.max()})')
+_top_reasons = ' | '.join(summarize_local_reasons(local_documentation_detail).reason_category.head(5)).lower()
+for _keyword in ('theft', 'wanted', 'damage'):
+    require_claim(_keyword in _top_reasons, f'the top reasons include "{_keyword}"')
+
+# %% [markdown] tags=["markdown-template:local-usage-intro", "per-city"]
+# From {STUDY_PERIOD_LABEL}, records show {local_search_count:,} Flock searches by {LOCALITY_NAME} PD, between around 10 and 80 depending on the day.  Top reasons given for searches are theft (including vehicle theft), wanted persons, and property damage.
+
+# %%
+report_markdown(notebook_markdown_template('local-usage-intro', globals(), notebook_path=NOTEBOOK_PATH), 'local-usage-intro')
 
 # %% alt="Chart values and scope are described in the adjacent notebook text and exported tables."
 daily_activity = query('''SELECT 'Organization audit' AS source, agency_group, local_date,count(*) AS rows
@@ -409,18 +430,18 @@ daily_activity = query('''SELECT 'Organization audit' AS source, agency_group, l
       UNION ALL SELECT 'September network audit',agency_group,local_date,count(*) FROM network_september_typed GROUP BY 1,2,3
       ORDER BY source,agency_group,local_date''', audit_db_con)
 
-novi_daily_activity = daily_activity.loc[
+local_daily_activity = daily_activity.loc[
     daily_activity.source.eq('Organization audit')
     & daily_activity.agency_group.eq('Local')
 ].copy()
-novi_daily_activity['local_date'] = pd.to_datetime(novi_daily_activity.local_date)
-novi_daily_activity = novi_daily_activity.loc[
-    novi_daily_activity.local_date.ge(pd.Timestamp(STUDY_START))
-    & novi_daily_activity.local_date.lt(pd.Timestamp(STUDY_END))
+local_daily_activity['local_date'] = pd.to_datetime(local_daily_activity.local_date)
+local_daily_activity = local_daily_activity.loc[
+    local_daily_activity.local_date.ge(pd.Timestamp(STUDY_START))
+    & local_daily_activity.local_date.lt(pd.Timestamp(STUDY_END))
 ]
 
 fig, ax = plt.subplots(figsize=(11, 4.8), layout='constrained')
-ax.plot(novi_daily_activity.local_date, novi_daily_activity.rows, color=GOLD, marker='o', markersize=3)
+ax.plot(local_daily_activity.local_date, local_daily_activity.rows, color=GOLD, marker='o', markersize=3)
 ax.set(
     title=f"Daily searches recorded by {LOCALITY_NAME} users · {STUDY_PERIOD_RANGE}",
     ylabel='Recorded searches',
@@ -436,16 +457,16 @@ figman.render(fig, 'novi_daily_activity',
               alt_text=f'Line chart of daily recorded {LOCALITY_NAME}-user searches in the primary local-date window.')
 
 # %% alt="Chart values and scope are described in the adjacent notebook text and exported tables."
-novi_reason_summary = summarize_novi_reasons(novi_documentation_detail)
+local_reason_summary = summarize_local_reasons(local_documentation_detail)
 
-novi_reason_chart_data = novi_reason_summary.sort_values('searches', ascending=True)
-fig, ax = plt.subplots(figsize=(11, max(3, .44 * len(novi_reason_chart_data) + 1.6)), layout='constrained')
-novi_reason_bars = ax.barh(
-    novi_reason_chart_data.reason_category,
-    novi_reason_chart_data.searches,
+local_reason_chart_data = local_reason_summary.sort_values('searches', ascending=True)
+fig, ax = plt.subplots(figsize=(11, max(3, .44 * len(local_reason_chart_data) + 1.6)), layout='constrained')
+local_reason_bars = ax.barh(
+    local_reason_chart_data.reason_category,
+    local_reason_chart_data.searches,
     color=BLUE,
 )
-ax.bar_label(novi_reason_bars, labels=[f'{count:,}' for count in novi_reason_chart_data.searches], padding=4)
+ax.bar_label(local_reason_bars, labels=[f'{count:,}' for count in local_reason_chart_data.searches], padding=4)
 ax.set(title=f'Most common recorded {LOCALITY_NAME} search reasons', xlabel='Recorded searches')
 ax.grid(axis='x', alpha=.18)
 ax.set_axisbelow(True)
@@ -469,8 +490,8 @@ figman.render(fig, 'novi_search_reasons',
 # %%
 report_markdown(notebook_markdown_template('agency-use-heading', globals(), notebook_path=NOTEBOOK_PATH), 'agency-use-heading')
 
-# %% [markdown] tags=["markdown-template:comparison-share-note"]
-# Outside agencies performed {outside_agency_search_count:,} searches during {study_period_label}, accounting for {outside_agency_search_share_pct:.1%} of all recorded searches, and making about {outside_searches_per_novi_search:,.0f} times as many as the {novi_search_count:,} searches as Novi PD.
+# %% [markdown] tags=["report_internal"]
+# ## Internal: Usage by other agencies: calculations
 
 # %% alt="Chart values and scope are described in the adjacent notebook text and exported tables."
 outside_agencies = query('''SELECT org_name,count(*) AS rows, count(*)*100.0/(SELECT count(*) FROM outside_primary) AS pct_of_outside_rows,
@@ -480,8 +501,11 @@ outside_agencies = query('''SELECT org_name,count(*) AS rows, count(*)*100.0/(SE
 
 outside_agency_search_count = int(outside_agencies.rows.sum())
 study_period_label = STUDY_PERIOD_LABEL
-combined_recorded_search_count = outside_agency_search_count + novi_search_count
+combined_recorded_search_count = outside_agency_search_count + local_search_count
 outside_agency_search_share_pct = outside_agency_search_count / combined_recorded_search_count
+
+
+require_claim(outside_agency_search_share_pct > .5, 'Flock is "primarily used as a tool for outside agencies"')
 
 # %% [markdown] tags=["data-methods-guide", "data-methods-source", "report_internal"]
 # #### Agency geography lookup
@@ -502,7 +526,7 @@ agency_state_breakdown['pct_outside_rows'] = agency_state_breakdown.search_rows 
 # The exported agency table: the outside-agency counts with each agency's state and county classification.
 outside_agencies_classified = outside_agencies.merge(
     agency_geography.drop(columns='rows'), on='org_name', how='left', validate='one_to_one')
-outside_searches_per_novi_search = outside_agency_search_count / novi_search_count
+outside_searches_per_local_search = outside_agency_search_count / local_search_count
 
 # State and county shares use outside-agency searches with an identified state.
 # TODO: Manual review found no Michigan agencies among these unresolved labels.
@@ -541,22 +565,32 @@ michigan_agencies = agency_geography.loc[
     agency_geography.state_code.eq('MI')
 ]
 michigan_search_count = int(michigan_agencies.rows.sum())
-oakland_county_search_count = int(agency_geography.loc[
+home_county_search_count = int(agency_geography.loc[
     agency_geography.county_group.eq('Oakland County: reviewed'), 'rows'
 ].sum())
-outside_oakland_county_identified_search_count = identified_state_search_count - oakland_county_search_count
-outside_oakland_county_identified_search_share_pct = (
-    outside_oakland_county_identified_search_count / identified_state_search_count
+outside_home_county_identified_search_count = identified_state_search_count - home_county_search_count
+outside_home_county_identified_search_share_pct = (
+    outside_home_county_identified_search_count / identified_state_search_count
 )
 outside_michigan_identified_search_share_pct = (
     outside_searches_other_state_count / identified_state_search_count
 )
+# Everything that quotes these shares uses these strings, so the text, the pie titles and the alt text always agree.
+# Use more decimals when a share is within a hair of 100%, or it prints as "100%".
+OUTSIDE_HOME_COUNTY_SHARE_LABEL = f'{outside_home_county_identified_search_share_pct:.0%}'
+OUTSIDE_MICHIGAN_SHARE_LABEL = f'{outside_michigan_identified_search_share_pct:.0%}'
 
+# %% [markdown] tags=["markdown-template:comparison-share-note"]
+# Outside agencies performed {outside_agency_search_count:,} searches during {study_period_label}, accounting for {outside_agency_search_share_pct:.1%} of all recorded searches, and making about {outside_searches_per_local_search:,.0f} times as many as the {local_search_count:,} searches as {LOCALITY_NAME} PD.
+
+# %%
 report_markdown(notebook_markdown_template('comparison-share-note', globals(), notebook_path=NOTEBOOK_PATH), 'comparison-share-note')
-novi_search_share_pct = novi_search_count / combined_recorded_search_count
+
+# %%
+local_search_share_pct = local_search_count / combined_recorded_search_count
 fig, ax = plt.subplots(figsize=(8, 5.2), layout='constrained')
 share_wedges, _ = ax.pie(
-    [novi_search_count, outside_agency_search_count],
+    [local_search_count, outside_agency_search_count],
     startangle=90,
     colors=[GOLD, BLUE],
     wedgeprops={'edgecolor': 'white', 'linewidth': 1},
@@ -567,7 +601,7 @@ ax.set_title(
 ax.legend(
     share_wedges,
     [
-        f'{LOCALITY_NAME} users: {novi_search_count:,} ({novi_search_share_pct:.3%})',
+        f'{LOCALITY_NAME} users: {local_search_count:,} ({local_search_share_pct:.3%})',
         f'Other agencies: {outside_agency_search_count:,} ({outside_agency_search_share_pct:.3%})',
     ],
     loc='lower center', bbox_to_anchor=(.5, -.08), frameon=False,
@@ -594,14 +628,14 @@ figman.render(fig, 'novi_vs_outside_searches',
 
 # %% [markdown] tags=["markdown-template:agency-geography-summary"]
 #
-# {outside_oakland_county_identified_search_share_pct:.0%} of searches were from agencies outside of Oakland County, and {outside_michigan_identified_search_share_pct:.0%} were from outside of Michigan.
+# {OUTSIDE_HOME_COUNTY_SHARE_LABEL} of searches were from agencies outside of {HOME_COUNTY}, and {OUTSIDE_MICHIGAN_SHARE_LABEL} were from outside of {HOME_STATE}.
 
 # %%
 report_markdown(notebook_markdown_template('agency-geography-summary', globals(), notebook_path=NOTEBOOK_PATH), 'agency-geography-summary')
 
 # %%
 def draw_agency_geography_pie(
-    ax, outside_count, outside_label, local_count, local_label, outside_share, title,
+    ax, outside_count, outside_label, local_count, local_label, outside_share, title, share_label,
     *, title_size=14, legend_size=10,
 ):
     """Draw one independently titled pie using the identified-state denominator."""
@@ -609,7 +643,7 @@ def draw_agency_geography_pie(
         [outside_count, local_count], startangle=90, colors=[BLUE, GOLD],
         wedgeprops={'edgecolor': 'white', 'linewidth': 1},
     )
-    ax.set_title(f'{outside_share:.0%} {title}', fontweight='bold', fontsize=title_size)
+    ax.set_title(f'{share_label} {title}', fontweight='bold', fontsize=title_size)
     ax.legend(
         wedges,
         [
@@ -624,35 +658,35 @@ def draw_agency_geography_pie(
 geography_pies = [
     (
         'agency_searches_outside_oakland_county',
-        outside_oakland_county_identified_search_count, 'Outside Oakland County',
-        oakland_county_search_count, 'Oakland County',
-        outside_oakland_county_identified_search_share_pct, 'outside Oakland County',
+        outside_home_county_identified_search_count, 'Outside Oakland County',
+        home_county_search_count, 'Oakland County',
+        outside_home_county_identified_search_share_pct, 'outside Oakland County', OUTSIDE_HOME_COUNTY_SHARE_LABEL,
     ),
     (
         'agency_searches_outside_michigan',
         outside_searches_other_state_count, 'Outside Michigan',
         michigan_search_count, 'Michigan',
-        outside_michigan_identified_search_share_pct, 'outside Michigan',
+        outside_michigan_identified_search_share_pct, 'outside Michigan', OUTSIDE_MICHIGAN_SHARE_LABEL,
     ),
 ]
-for name, outside_count, outside_label, local_count, local_label, share, title in geography_pies:
+for name, outside_count, outside_label, local_count, local_label, share, title, share_label in geography_pies:
     standalone_fig, standalone_ax = plt.subplots(figsize=(6.6, 5), layout='constrained')
     draw_agency_geography_pie(
-        standalone_ax, outside_count, outside_label, local_count, local_label, share, title,
+        standalone_ax, outside_count, outside_label, local_count, local_label, share, title, share_label,
     )
     figman.save_unnumbered(standalone_fig, name, bbox_inches=None)
 
     report_fig, report_ax = plt.subplots(figsize=(3.2, 3.3), layout='constrained')
     draw_agency_geography_pie(
-        report_ax, outside_count, outside_label, local_count, local_label, share, title,
+        report_ax, outside_count, outside_label, local_count, local_label, share, title, share_label,
         title_size=11, legend_size=7.5,
     )
     figman.render(report_fig, f'{name}_print', alt_text=f'Searches {title}', numbered=False, row='agency-geography')
 
 fig, axes = plt.subplots(1, 2, figsize=(13.2, 5), layout='constrained')
 for ax, chart in zip(axes, geography_pies):
-    _, outside_count, outside_label, local_count, local_label, share, title = chart
-    draw_agency_geography_pie(ax, outside_count, outside_label, local_count, local_label, share, title)
+    _, outside_count, outside_label, local_count, local_label, share, title, share_label = chart
+    draw_agency_geography_pie(ax, outside_count, outside_label, local_count, local_label, share, title, share_label)
 display(fig)
 plt.close(fig)
 
@@ -663,7 +697,7 @@ plt.close(fig)
 report_markdown(notebook_markdown_template('agency-geography-caption', globals(), notebook_path=NOTEBOOK_PATH), 'agency-geography-caption')
 
 # %% [markdown] tags=["markdown-template:agency-state-summary", "optional"]
-# {HOME_STATE} is not even the top searcher of Novi's Flock data; {state_above_home} performed {state_above_home_count:,} searches, {state_above_home_pct_more:.0%} more than {HOME_STATE}'s {home_state_search_count:,}. Other top states include {other_top_states[0]}, {other_top_states[1]}, {other_top_states[2]}, and {other_top_states[3]}.
+# {HOME_STATE} is not even the top searcher of {LOCALITY_NAME}'s Flock data; {state_above_home} performed {state_above_home_count:,} searches, {state_above_home_pct_more:.0%} more than {HOME_STATE}'s {home_state_search_count:,}. Other top states include {other_top_states[0]}, {other_top_states[1]}, {other_top_states[2]}, and {other_top_states[3]}.
 
 # %%
 if has_state_above_home:
@@ -699,12 +733,10 @@ figman.render(fig, 'outside_agency_searches_by_state',
 # %%
 report_markdown(notebook_markdown_template('immigration-use-heading', globals(), notebook_path=NOTEBOOK_PATH), 'immigration-use-heading')
 
-# %% [markdown] tags=["markdown-template:novi-immigration-summary"]
-# Use of Flock for immigration enforcement deserves special scrutiny because of the widely reported illegal detentions by ICE under the auspices of immigration enforcement (see e.g. [Reuters reports at least 4,400 incidents of ICE jailing people illegally](https://kelo.com/2026/02/14/courts-have-ruled-4400-times-that-ice-jailed-people-illegally-it-hasnt-stopped/) and [Politico reported that courts have ruled challenged ICE detentions were illegal 90% of the time](https://www.politico.com/news/2026/05/13/10k-rulings-ice-mandatory-detention-trump-analysis-00914195) and of Flock data being shared with ICE indirectly even when ICE sharing has not been approved (see e.g. [this article from Minnesota](https://www.startribune.com/police-search-immigration-twin-cities-flock-license-plate-cameras-ice-dhs-metro-surge/601807825)).
-#
-# During August 1–27, Novi's Flock data shows that Novi PD performed {novi_immigration_search_count:,} searches with an immigration-related reason, while outside agencies recorded {outside_agency_immigration_search_count:,} searches with an immigration-related reason.
+# %% [markdown] tags=["report_internal"]
+# ## Internal: Immigration-related searches: calculations
 
-# %% alt="Chart values and scope are described in the adjacent notebook text and exported tables."
+# %%
 immigration_detail = query(f'''SELECT {DETAIL_COLUMNS},
       contains(reason,'Immigration (civil/administrative)') AS civil_category,
       contains(reason,'Immigration (criminal)') AS criminal_category
@@ -731,29 +763,74 @@ immigration_categories = query('''SELECT
       count(*) FILTER(WHERE contains(reason,'Immigration (civil/administrative)') AND case_status='Masked') AS civil_masked_cases
       FROM outside_primary''', audit_db_con)
 
-novi_immigration_detail = immigration_detail.loc[
+local_immigration_detail = immigration_detail.loc[
     immigration_detail.org_name.eq(LOCAL_AGENCY_LABEL)
 ].copy()
-novi_immigration_search_count = len(novi_immigration_detail)
+local_immigration_search_count = len(local_immigration_detail)
 immigration_summary = immigration_categories.iloc[0]
 outside_agency_immigration_search_count = int(immigration_summary.immigration_rows)
-report_markdown(notebook_markdown_template('novi-immigration-summary', globals(), notebook_path=NOTEBOOK_PATH), 'novi-immigration-summary')
-report_display.preview_table(
-    immigration_agencies,
-    'Outside agencies with immigration-related searches',
-    columns=['org_name', 'immigration_rows'],
-    limit=50,
-    rename={'org_name': 'Outside agency', 'immigration_rows': 'Immigration-related searches'},
-    export_name='immigration_agencies.tsv',
-    name='immigration-agencies',
-)
+
+# %% [markdown] tags=["markdown-template:immigration-summary"]
+# Use of Flock for immigration enforcement deserves special scrutiny because of the widely reported illegal detentions by ICE under the auspices of immigration enforcement (see e.g. [Reuters reports at least 4,400 incidents of ICE jailing people illegally](https://kelo.com/2026/02/14/courts-have-ruled-4400-times-that-ice-jailed-people-illegally-it-hasnt-stopped/) and [Politico reported that courts have ruled challenged ICE detentions were illegal 90% of the time](https://www.politico.com/news/2026/05/13/10k-rulings-ice-mandatory-detention-trump-analysis-00914195) and of Flock data being shared with ICE indirectly even when ICE sharing has not been approved (see e.g. [this article from Minnesota](https://www.startribune.com/police-search-immigration-twin-cities-flock-license-plate-cameras-ice-dhs-metro-surge/601807825)).
+#
+# During {STUDY_PERIOD_RANGE}, {LOCALITY_NAME}'s Flock data shows that {LOCALITY_NAME} PD performed {local_immigration_search_count:,} searches with an immigration-related reason, while outside agencies recorded {outside_agency_immigration_search_count:,} searches with an immigration-related reason.
+
+# %%
+report_markdown(notebook_markdown_template('immigration-summary', globals(), notebook_path=NOTEBOOK_PATH), 'immigration-summary')
+
+# %% alt="Chart values and scope are described in the adjacent notebook text and exported tables."
+if outside_agency_immigration_search_count > 0:
+    report_display.preview_table(
+        immigration_agencies,
+        'Outside agencies with immigration-related searches',
+        columns=['org_name', 'immigration_rows'],
+        limit=50,
+        rename={'org_name': 'Outside agency', 'immigration_rows': 'Immigration-related searches'},
+        export_name='immigration_agencies.tsv',
+        name='immigration-agencies',
+    )
 
 # %% [markdown] tags=["data-methods-guide", "report_internal"]
 # ## 3. How is {LOCALITY_NAME}’s Flock system being used for immigration enforcement?
 #
 # We flagged records whose `Reason` contained “immigration,” ignoring case. We used the study window rows for outside agencies. The {LOCALITY_NAME} immigration check scanned the supplied [Flock Organization Audit Log](#flock-organization-audit-log). For the civil and criminal breakdown, we looked for the specific recorded labels “Immigration (civil/administrative)” and “Immigration (criminal).” A row can match both labels, and a row containing “immigration” can match neither. These counts measure what users recorded as their reason.
 
-# %% [markdown] tags=["markdown-template:ij-risks-summary"]
+# %% [markdown] tags=["report_internal"]
+# ## Internal: Misuse reports: calculations
+
+# %%
+ij_overlay_corrections = (misuse_articles[
+    ['incident_id', 'report_incident_type', 'report_date_display']
+].drop_duplicates('incident_id', keep='last'))
+ij_all_incidents = ij_all_incidents.merge(ij_overlay_corrections, on='incident_id', how='left', validate='one_to_one')
+ij_all_incidents['incident_type'] = (
+    ij_all_incidents.report_incident_type.fillna(ij_all_incidents.incident_type)
+    .fillna('Not specified').replace('', 'Not specified')
+    .replace({
+        'Error': 'Misidentification',
+        'Other Misuse': 'Other / Not Specified',
+        'Not specified': 'Other / Not Specified',
+    })
+)
+ij_all_incident_dates = pd.to_datetime(ij_all_incidents.date_raw, errors='coerce')
+ij_overlay_corrected_dates = pd.to_datetime(ij_all_incidents.report_date_display, errors='coerce')
+ij_all_incidents['date_raw'] = ij_overlay_corrected_dates.fillna(ij_all_incident_dates)
+ij_all_date_start = ij_all_incidents.date_raw.min()
+ij_all_date_end = ij_all_incidents.date_raw.max()
+ij_all_incident_count = len(ij_all_incidents)
+ij_missing_date_count = int(ij_all_incidents.date_raw.isna().sum())
+ij_all_report_type_count = ij_all_incidents.incident_type.nunique()
+ij_incident_counts_by_type = ij_all_incidents.incident_type.value_counts().to_dict()
+ij_stalking_count = ij_incident_counts_by_type.get('Stalking', 0)
+ij_misidentification_count = ij_incident_counts_by_type.get('Misidentification', 0)
+ij_non_law_enforcement_use_count = ij_incident_counts_by_type.get('Non Law-Enforcement Use', 0)
+ij_other_or_unspecified_count = ij_incident_counts_by_type.get('Other / Not Specified', 0)
+ij_all_date_range_label = f'{ij_all_date_start:%B %Y}–{ij_all_date_end:%B %Y}'
+ij_chart_date_start_label = pd.Period(IJ_REPORTS_START_MONTH, freq='M').to_timestamp().strftime('%B %Y')
+ij_chart_date_end_label = pd.Period(IJ_REPORTS_END_MONTH, freq='M').to_timestamp().strftime('%B %Y')
+ij_excluded_partial_month_label = 'October 2026'
+
+# %% [markdown] tags=["markdown-template:ij-risks-summary", "per-city"]
 # # How has Flock Data Been Misused?
 #
 # The [Institute for Justice (IJ) Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/) records publicly reported incidents involving misuse or failures of automated license plate reader systems like Flock.
@@ -809,36 +886,6 @@ report_display.preview_table(
 #
 
 # %%
-ij_overlay_corrections = (misuse_articles[
-    ['incident_id', 'report_incident_type', 'report_date_display']
-].drop_duplicates('incident_id', keep='last'))
-ij_all_incidents = ij_all_incidents.merge(ij_overlay_corrections, on='incident_id', how='left', validate='one_to_one')
-ij_all_incidents['incident_type'] = (
-    ij_all_incidents.report_incident_type.fillna(ij_all_incidents.incident_type)
-    .fillna('Not specified').replace('', 'Not specified')
-    .replace({
-        'Error': 'Misidentification',
-        'Other Misuse': 'Other / Not Specified',
-        'Not specified': 'Other / Not Specified',
-    })
-)
-ij_all_incident_dates = pd.to_datetime(ij_all_incidents.date_raw, errors='coerce')
-ij_overlay_corrected_dates = pd.to_datetime(ij_all_incidents.report_date_display, errors='coerce')
-ij_all_incidents['date_raw'] = ij_overlay_corrected_dates.fillna(ij_all_incident_dates)
-ij_all_date_start = ij_all_incidents.date_raw.min()
-ij_all_date_end = ij_all_incidents.date_raw.max()
-ij_all_incident_count = len(ij_all_incidents)
-ij_missing_date_count = int(ij_all_incidents.date_raw.isna().sum())
-ij_all_report_type_count = ij_all_incidents.incident_type.nunique()
-ij_incident_counts_by_type = ij_all_incidents.incident_type.value_counts().to_dict()
-ij_stalking_count = ij_incident_counts_by_type.get('Stalking', 0)
-ij_misidentification_count = ij_incident_counts_by_type.get('Misidentification', 0)
-ij_non_law_enforcement_use_count = ij_incident_counts_by_type.get('Non Law-Enforcement Use', 0)
-ij_other_or_unspecified_count = ij_incident_counts_by_type.get('Other / Not Specified', 0)
-ij_all_date_range_label = f'{ij_all_date_start:%B %Y}–{ij_all_date_end:%B %Y}'
-ij_chart_date_start_label = pd.Period(IJ_REPORTS_START_MONTH, freq='M').to_timestamp().strftime('%B %Y')
-ij_chart_date_end_label = pd.Period(IJ_REPORTS_END_MONTH, freq='M').to_timestamp().strftime('%B %Y')
-ij_excluded_partial_month_label = 'October 2026'
 report_markdown(notebook_markdown_template('ij-risks-summary', globals(), notebook_path=NOTEBOOK_PATH), 'ij-risks-summary')
 
 # %% alt="Pie chart of all IJ database incidents in the supplied export, grouped by reviewed report type where available."
@@ -918,12 +965,12 @@ figman.render(fig, 'ij_all_reports_by_month',
 #
 # We used the saved {GUIDE_IJ_CAPTURE} extract of the [Institute for Justice Database of ALPR Abuse](#institute-for-justice-database-of-alpr-abuse). The analysis counts database incident IDs. Where the incident-to-agency file supplied a corrected date or type for the same incident ID, we used that value. For the charts, we grouped “Error” under “Misidentification” and combined “Other Misuse” and unspecified types under “Other / Not Specified.” The type chart includes all {ij_all_incident_count:,} incidents in the extract. The number of incidents without a usable date was {ij_missing_date_count:,}. For the trend chart, we counted incidents by recorded month from {ij_chart_date_start_label} through {ij_chart_date_end_label}. Months with no dated entries show zero reports in the extract. We excluded {ij_excluded_partial_month_label} from the trend because the extract was taken before the end of that month. These charts describe the reports in the database. The cases highlighted in the report illustrate what the cited records describe.
 
-# %% [markdown]
+# %% [markdown] tags=["per-city"]
 # # Policies and Agreements
 #
 # Protecting Novi residents' license plate data requires rules for how police use the system, requirements for how Flock protects the data, and a process for checking that both are followed.
 
-# %% [markdown]
+# %% [markdown] tags=["per-city"]
 # ## Novi's Policies
 #
 # [Novi Police Directive 581, Flock Cameras](https://public.powerdms.com/NOVI/documents/3182088) restricts searches to authorized law enforcement purposes, prohibits personal use and searches based solely on protected characteristics, requires individual credentials and search documentation, and requires officers to verify alerts before taking enforcement action.
@@ -940,7 +987,7 @@ figman.render(fig, 'ij_all_reports_by_month',
 #
 # No policy provided by the city requires that the effectiveness of Flock be periodically reevaluated, and I saw no evidence an evaluation of its effectiveness has been performed.
 
-# %% [markdown]
+# %% [markdown] tags=["per-city"]
 # ## Agreements with Flock
 #
 # In FOIA request N000433-082326, I obtained [Novi's 2023 agreement with Flock](https://www.suspectclass.com/sgifford/documents/flock-novi/novi-flock-contract-2023.pdf). Novi signed a single-page acceptance of Flock's online [Terms and Conditions](https://drive.google.com/file/d/1Rbyeojdp0Wvi4F_Hpn6j1LUJXLwCj292/view), accompanied by a cover page, pricing and billing schedules, and product descriptions; Flocks Terms and Conditions incorporates a [Customer InfoSec Addendum](https://www.flocksafety.com/legal/customer-infosec-addendum) with some limited safeguards.
@@ -965,14 +1012,13 @@ figman.render(fig, 'ij_all_reports_by_month',
 #
 # This comparison shows that a local government can put specific security obligations, evidence requirements, and oversight rights directly into its agreement with Flock. Novi's short order form instead relies on incorporated vendor terms.
 
-# %% [markdown] tags=["markdown-template:documentation-requirements"]
-# ## Recorded adherence to documentation requirements
-# [Novi Police Directive 581, Flock Cameras](https://public.powerdms.com/NOVI/documents/3182088) requires that Flock users record an offense type, a case number when available, and a brief reason when no such number is available.  While that policy is often followed, analysis of Novi's Flock logs did not show either a case number or a reason for {documentation_missing_case_and_reason_search_count:,} cases ({documentation_gap_pct:.1%}), in apparent violation of our policy.
+# %% [markdown] tags=["report_internal"]
+# ## Internal: Documentation adherence: calculations
 
 # %%
-has_case = novi_documentation_detail.case_status.ne('Blank')
-has_reason = novi_documentation_detail.has_reason_suffix.fillna(False).astype(bool)
-documentation_groups = pd.Series('Neither', index=novi_documentation_detail.index)
+has_case = local_documentation_detail.case_status.ne('Blank')
+has_reason = local_documentation_detail.has_reason_suffix.fillna(False).astype(bool)
+documentation_groups = pd.Series('Neither', index=local_documentation_detail.index)
 documentation_groups.loc[has_case & ~has_reason] = 'Case number only'
 documentation_groups.loc[~has_case & has_reason] = 'Reason text only'
 documentation_groups.loc[has_case & has_reason] = 'Both fields'
@@ -981,8 +1027,17 @@ documentation_counts = documentation_groups.value_counts().reindex(
 documentation_search_count = int(documentation_counts.sum())
 documentation_missing_case_and_reason_search_count = int(documentation_counts.loc['Neither'])
 documentation_gap_pct = documentation_missing_case_and_reason_search_count / documentation_search_count
+require_claim(documentation_missing_case_and_reason_search_count > 0,
+              'audit records show searches with neither a case field nor reason text, "in apparent violation" of the directive')
 
+# %% [markdown] tags=["markdown-template:documentation-requirements", "per-city"]
+# ## Recorded adherence to documentation requirements
+# [Novi Police Directive 581, Flock Cameras](https://public.powerdms.com/NOVI/documents/3182088) requires that Flock users record an offense type, a case number when available, and a brief reason when no such number is available.  While that policy is often followed, analysis of Novi's Flock logs did not show either a case number or a reason for {documentation_missing_case_and_reason_search_count:,} cases ({documentation_gap_pct:.1%}), in apparent violation of our policy.
+
+# %%
 report_markdown(notebook_markdown_template('documentation-requirements', globals(), notebook_path=NOTEBOOK_PATH), 'documentation-requirements')
+
+# %%
 documentation_chart_total = int(documentation_counts.sum())
 documentation_chart_colors = ['#27658A', '#6B9E78', '#D6A84B', '#B84A4A']
 fig, ax = plt.subplots(figsize=(8.5, 5.2), layout='constrained')
@@ -1010,7 +1065,7 @@ ax.set_aspect('equal')
 figman.render(fig, 'novi_directive_documentation',
               alt_text=f'Recorded {LOCALITY_NAME} searches grouped by whether a case number or reason was present under Directive 581.')
 
-# %% [markdown] tags=["markdown-template:novi-safeguards-commentary", "commentary"]
+# %% [markdown] tags=["markdown-template:safeguards-commentary", "commentary", "per-city"]
 # ## Novi Safeguards Commentary
 # Novi has meaningful written safeguards, but those rules need a defined process for checking compliance. For example, the audit records show {documentation_missing_case_and_reason_search_count:,} searches ({documentation_gap_pct:.1%}) with neither a case field nor added reason text, in apparent violation of Directive 581's documentation requirement.
 #
@@ -1022,7 +1077,7 @@ figman.render(fig, 'novi_directive_documentation',
 
 # %%
 if INCLUDE_COMMENTARY:
-    report_markdown(notebook_markdown_template('novi-safeguards-commentary', globals(), notebook_path=NOTEBOOK_PATH), 'novi-safeguards-commentary')
+    report_markdown(notebook_markdown_template('safeguards-commentary', globals(), notebook_path=NOTEBOOK_PATH), 'safeguards-commentary')
 
 # %% [markdown] tags=["data-methods-guide", "report_internal"]
 # ## 5. Policies, agreements, and recorded documentation
@@ -1034,9 +1089,8 @@ if INCLUDE_COMMENTARY:
 # %% [markdown]
 # # What safeguards are in place to prevent misuse by agencies we share with?
 
-# %% [markdown] tags=["markdown-template:sharing-access-overview"]
-# ## Which agencies have access?
-# As mentioned above, a total of {outward_sharing_agency_count:,} agencies have approved access to search Novi's Flock data, and those agencies used their access to perform {outside_agency_search_count:,} searches from August 1-27; {outward_agencies_added_during_event_log_period_count:,} of these agencies were newly added during the period we have logs for, {share_event_log_period_label}.
+# %% [markdown] tags=["report_internal"]
+# ## Internal: Agencies with access: calculations
 
 # %% alt="Stacked area chart of reconstructed outward-sharing agency counts by approval pathway over the recorded event-log period."
 sharing_snapshot = query('''SELECT *, row_number() OVER ()+1 AS source_record,
@@ -1085,24 +1139,20 @@ outward_agencies_added_during_event_log_period_count = int((
     & access_agency_history.in_final_snapshot
 ).sum())
 
+# %% [markdown] tags=["markdown-template:sharing-access-overview"]
+# ## Which agencies have access?
+# As mentioned above, a total of {outward_sharing_agency_count:,} agencies have approved access to search {LOCALITY_NAME}'s Flock data, and those agencies used their access to perform {outside_agency_search_count:,} searches from {STUDY_PERIOD_LABEL}; {outward_agencies_added_during_event_log_period_count:,} of these agencies were newly added during the period we have logs for, {share_event_log_period_label}.
+
+# %%
 report_markdown(notebook_markdown_template('sharing-access-overview', globals(), notebook_path=NOTEBOOK_PATH), 'sharing-access-overview')
 
 # %% [markdown]
 # ## How are agencies approved?
 
-# %% [markdown] tags=["markdown-template:share-approval-settings"]
-# The approval data we have covers {share_event_log_period_label}, and during that time {share_creation_event_count:,} agencies were approved for access to Novi's Flock data, with {auto_approved_share_creation_count:,} ({auto_approved_share_creation_pct:.1%}) automatically approved, and {named_actor_share_creation_count:,} manually approved (the remaining {outward_agencies_assumed_preexisting_count:,} shares happened prior to {share_event_log_start_date_label}).
-#
-# We can see in the event log a configured auto-approval rule on July 22, with these settings:
-#
-# - Automatic approval enabled for requests within **500 miles** or within **Michigan**.
-# - Discoverability enabled within **50 miles**, within **Michigan**, and **nationwide**.
-# - Automatic permissions listed as **Search, Alerts, Analytics**.
-#
-# Directive 581 does not establish criteria or a recurring review process for external sharing. Directive 891 restricts dissemination of CJI, but does not establish a complete process for approving, reviewing, and terminating Flock partner-agency access or requiring equivalent safeguards from recipients.
-#
+# %% [markdown] tags=["report_internal"]
+# ## Internal: Share approvals: calculations
 
-# %% alt="Pie chart of recorded share-creation events by actor label, with counts and shares."
+# %%
 AUTO_APPROVED_ACTOR = 'Auto-approved'
 share_actors = query('''SELECT event_type,
       CASE WHEN "user"='Auto-approved' THEN 'Auto-approved' ELSE 'Named actor' END AS actor_type,
@@ -1114,6 +1164,7 @@ auto_approved_share_creation_count = int(share_actors.loc[
     share_actors.event_type.eq('create') & share_actors.actor_type.eq(AUTO_APPROVED_ACTOR), 'rows'
 ].sum())
 auto_approved_share_creation_pct = auto_approved_share_creation_count / share_creation_event_count
+require_claim(auto_approved_share_creation_count > 0, 'some agencies were approved automatically, possibly under an automatic approval rule')
 
 named_actor_share_creation_count = share_creation_event_count - auto_approved_share_creation_count
 outward_agencies_assumed_preexisting_count = (
@@ -1121,7 +1172,22 @@ outward_agencies_assumed_preexisting_count = (
 )
 share_event_log_start_date_label = share_event_log_start.strftime('%B %-d')
 
+# %% [markdown] tags=["markdown-template:share-approval-settings", "per-city"]
+# The approval data we have covers {share_event_log_period_label}, and during that time {share_creation_event_count:,} agencies were approved for access to {LOCALITY_NAME}'s Flock data, with {auto_approved_share_creation_count:,} ({auto_approved_share_creation_pct:.1%}) automatically approved, and {named_actor_share_creation_count:,} manually approved (the remaining {outward_agencies_assumed_preexisting_count:,} shares happened prior to {share_event_log_start_date_label}).
+#
+# We can see in the event log a configured auto-approval rule on July 22, with these settings:
+#
+# - Automatic approval enabled for requests within **500 miles** or within **Michigan**.
+# - Discoverability enabled within **50 miles**, within **Michigan**, and **nationwide**.
+# - Automatic permissions listed as **Search, Alerts, Analytics**.
+#
+# Directive 581 does not establish criteria or a recurring review process for external sharing. Directive 891 restricts dissemination of CJI, but does not establish a complete process for approving, reviewing, and terminating Flock partner-agency access or requiring equivalent safeguards from recipients.
+#
+
+# %%
 report_markdown(notebook_markdown_template('share-approval-settings', globals(), notebook_path=NOTEBOOK_PATH), 'share-approval-settings')
+
+# %% alt="Pie chart of recorded share-creation events by actor label, with counts and shares."
 access_path_order = access_timeline.columns.tolist()
 fig, ax = plt.subplots(figsize=(11, 5.4), layout='constrained')
 ax.stackplot(
@@ -1198,10 +1264,54 @@ figman.render(fig, 'sharing_approval_actors',
 # %%
 report_markdown(notebook_markdown_template('misuse-agencies-heading', globals(), notebook_path=NOTEBOOK_PATH), 'misuse-agencies-heading')
 
-# %% [markdown] tags=["markdown-template:misuse-sharing-summary"]
+# %% [markdown] tags=["report_internal"]
+# ## Internal: Agencies with misuse reports: calculations
+
+# %%
+ij_agency_activity = outside_agencies[['org_name', 'rows', 'immigration_reason_rows']].copy()
+ij_agency_activity[['matched_state_code', 'matched_agency_key']] = pd.DataFrame(
+    [identity(name, None) for name in ij_agency_activity.org_name], index=ij_agency_activity.index)
+ij_agency_activity = (
+    ij_agency_activity.groupby(['matched_state_code', 'matched_agency_key'], as_index=False)
+    .agg(august_search_rows=('rows', 'sum'), august_immigration_rows=('immigration_reason_rows', 'sum'))
+)
+misuse_snapshot_detail = misuse_detail_from_csv(misuse_articles, sharing_snapshot, ij_agency_activity)
+misuse_shared_agency_summary = misuse_direction_summary(misuse_snapshot_detail, LOCALITY_NAME)
+misuse_outward_sharing = misuse_shared_agency_summary.set_index('relationship_group').loc[f'{LOCALITY_NAME} sharing outward']
+outward_agency_with_accepted_ij_incident_count = int(misuse_outward_sharing.agencies_with_accepted_incidents)
+require_claim(outward_agency_with_accepted_ij_incident_count > 0,
+              'some agencies with access have at least one IJ-reported misuse incident')
+
+ij_local_access_agencies = set(
+    misuse_snapshot_detail.loc[
+        misuse_snapshot_detail.outgoing.astype(bool)
+        & pd.to_numeric(misuse_snapshot_detail.misuse_incident_rows, errors='coerce').fillna(0).gt(0),
+        'organization_name',
+    ].dropna().astype(str).str.strip()
+)
+ij_local_access_incidents = misuse_articles.loc[
+    misuse_articles.matched_department.fillna('').astype(str).str.strip().isin(ij_local_access_agencies)
+].drop_duplicates('incident_id').copy()
+ij_local_access_incidents['incident_type'] = (
+    ij_local_access_incidents.report_incident_type.fillna(ij_local_access_incidents.incident_type)
+    .fillna('Not specified').replace('', 'Not specified')
+    .replace({
+        'Error': 'Misidentification',
+        'Other Misuse': 'Other / Not Specified',
+        'Not specified': 'Other / Not Specified',
+    })
+)
+ij_local_access_type_counts = ij_local_access_incidents.incident_type.value_counts()
+if ij_local_access_type_counts.empty:
+    raise ValueError(f'No reviewed IJ incidents matched agencies in {LOCALITY_NAME}’s outward-sharing snapshot')
+ij_local_access_incident_count = int(ij_local_access_type_counts.sum())
+
+ij_matched_agency_search_count = int(misuse_outward_sharing.august_search_rows)
+
+# %% [markdown] tags=["markdown-template:misuse-sharing-summary", "per-city"]
 # As discussed above, the [Institute for Justice Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/) collects public reports of misuse or failures of Flock, such as officers using Flock to [spy on romantic partners](https://www.firstalert4.com/2026/08/03/brentwood-officer-accused-using-license-plate-reader-stalk-ex-wife/), [accessing Flock after their employment ended (as in Oakland County)](https://www.cbsnews.com/detroit/news/oakland-county-sheriffs-office-investigate-flock-misuse/), or [wrongly detaining people based on Flock data](https://abc13.com/post/cypress-neighborhood-arrest-men-wrongfully-arrested-harris-county-sheriffs-office-investigation-deputies-wrong-suspects/13614720/).
 #
-# Of the agencies Novi has approved for sharing, {outward_agency_with_accepted_ij_incident_count:,} had at least one Flock misuse or failure report in this database. Those reports cover {ij_novi_access_incident_count:,} distinct incidents, and the matched agencies performed {ij_matched_agency_search_count:,} searches.
+# Of the agencies {LOCALITY_NAME} has approved for sharing, {outward_agency_with_accepted_ij_incident_count:,} had at least one Flock misuse or failure report in this database. Those reports cover {ij_local_access_incident_count:,} distinct incidents, and the matched agencies performed {ij_matched_agency_search_count:,} searches.
 #
 # The chart below shows distinct IJ incidents associated with those agencies, grouped by the reviewed incident type. An incident associated with more than one agency is counted once.
 #
@@ -1216,61 +1326,24 @@ report_markdown(notebook_markdown_template('misuse-agencies-heading', globals(),
 #
 
 # %%
-ij_agency_activity = outside_agencies[['org_name', 'rows', 'immigration_reason_rows']].copy()
-ij_agency_activity[['matched_state_code', 'matched_agency_key']] = pd.DataFrame(
-    [identity(name, None) for name in ij_agency_activity.org_name], index=ij_agency_activity.index)
-ij_agency_activity = (
-    ij_agency_activity.groupby(['matched_state_code', 'matched_agency_key'], as_index=False)
-    .agg(august_search_rows=('rows', 'sum'), august_immigration_rows=('immigration_reason_rows', 'sum'))
-)
-misuse_snapshot_detail = misuse_detail_from_csv(misuse_articles, sharing_snapshot, ij_agency_activity)
-misuse_shared_agency_summary = misuse_direction_summary(misuse_snapshot_detail, LOCALITY_NAME)
-misuse_outward_sharing = misuse_shared_agency_summary.set_index('relationship_group').loc[f'{LOCALITY_NAME} sharing outward']
-outward_agency_with_accepted_ij_incident_count = int(misuse_outward_sharing.agencies_with_accepted_incidents)
-
-ij_novi_access_agencies = set(
-    misuse_snapshot_detail.loc[
-        misuse_snapshot_detail.outgoing.astype(bool)
-        & pd.to_numeric(misuse_snapshot_detail.misuse_incident_rows, errors='coerce').fillna(0).gt(0),
-        'organization_name',
-    ].dropna().astype(str).str.strip()
-)
-ij_novi_access_incidents = misuse_articles.loc[
-    misuse_articles.matched_department.fillna('').astype(str).str.strip().isin(ij_novi_access_agencies)
-].drop_duplicates('incident_id').copy()
-ij_novi_access_incidents['incident_type'] = (
-    ij_novi_access_incidents.report_incident_type.fillna(ij_novi_access_incidents.incident_type)
-    .fillna('Not specified').replace('', 'Not specified')
-    .replace({
-        'Error': 'Misidentification',
-        'Other Misuse': 'Other / Not Specified',
-        'Not specified': 'Other / Not Specified',
-    })
-)
-ij_novi_access_type_counts = ij_novi_access_incidents.incident_type.value_counts()
-if ij_novi_access_type_counts.empty:
-    raise ValueError(f'No reviewed IJ incidents matched agencies in {LOCALITY_NAME}’s outward-sharing snapshot')
-ij_novi_access_incident_count = int(ij_novi_access_type_counts.sum())
-
-ij_matched_agency_search_count = int(misuse_outward_sharing.august_search_rows)
 report_markdown(notebook_markdown_template('misuse-sharing-summary', globals(), notebook_path=NOTEBOOK_PATH), 'misuse-sharing-summary')
 
 # %% alt="Pie chart of distinct reviewed IJ incidents associated with agencies in Novi's outward-sharing snapshot, grouped by incident type."
-ij_novi_access_total = ij_novi_access_incident_count
+ij_local_access_total = ij_local_access_incident_count
 fig, ax = plt.subplots(figsize=(8.4, 5.2), layout='constrained')
-ij_novi_access_wedges, _ = ax.pie(
-    ij_novi_access_type_counts,
+ij_local_access_wedges, _ = ax.pie(
+    ij_local_access_type_counts,
     startangle=90,
     colors=[ij_report_type_colors[index % len(ij_report_type_colors)]
-            for index in range(len(ij_novi_access_type_counts))],
+            for index in range(len(ij_local_access_type_counts))],
     wedgeprops={'edgecolor': 'white', 'linewidth': 1},
 )
-ij_novi_access_legend = [
-    f'{name}: {int(count):,} ({int(count) / ij_novi_access_total:.1%})'
-    for name, count in ij_novi_access_type_counts.items()
+ij_local_access_legend = [
+    f'{name}: {int(count):,} ({int(count) / ij_local_access_total:.1%})'
+    for name, count in ij_local_access_type_counts.items()
 ]
 ax.legend(
-    ij_novi_access_wedges, ij_novi_access_legend, title='Report Type',
+    ij_local_access_wedges, ij_local_access_legend, title='Report Type',
     loc='center left', bbox_to_anchor=(1, 0.5), frameon=False,
 )
 ax.set_title(
@@ -1296,10 +1369,8 @@ figman.render(fig, 'ij_novi_access_report_types',
 # %%
 report_markdown(notebook_markdown_template('agencies-287g-heading', globals(), notebook_path=NOTEBOOK_PATH), 'agencies-287g-heading')
 
-# %% [markdown] tags=["markdown-template:287g-network-context"]
-# An ICE 287(g) agreement is an agreement that a state or local law enforcement agency will assist ICE with immigration enforcement.  There have been multiple reported incidents of agencies sharing Flock data with ICE with or without a 287(g) agreement (e.g. [this article from Minnesota](https://www.startribune.com/police-search-immigration-twin-cities-flock-license-plate-cameras-ice-dhs-metro-surge/601807825)), and of ICE engaging in illegal detentions (e.g. [Reuters reports at least 4,400 incidents of ICE jailing people illegally](https://kelo.com/2026/02/14/courts-have-ruled-4400-times-that-ice-jailed-people-illegally-it-hasnt-stopped/) and [Politico reported that courts have ruled challenged ICE detentions were illegal 90% of the time](https://www.politico.com/news/2026/05/13/10k-rulings-ice-mandatory-detention-trump-analysis-00914195).
-#
-# Cross-referencing an [ICE list of agencies with 287(g) agreements](https://www.ice.gov/file-download/download/public/209716) with Novi's sharing data shows that **Novi has approved {outward_agency_with_ice_287g_match_count:,} agencies with ICE 287(g) agreements to access our Flock camera data**.  These agencies used their access to perform {ice_287g_matched_outside_search_count:,} searches of Novi's Flock data during August 1–27, {ice_287g_matched_outside_immigration_search_count:,} of which were tagged as immigration-related.
+# %% [markdown] tags=["report_internal"]
+# ## Internal: ICE 287(g) agencies: calculations
 
 # %%
 # Match exact Flock labels once; one crosswalk row per source label.
@@ -1405,10 +1476,18 @@ for flag in ['shared_outward', 'shared_inward', 'signed_by_snapshot']:
 
 ice_287g_outward_sharing = ice_287g_sharing_summary.set_index('population').loc[f'{LOCALITY_NAME} sharing outward']
 outward_agency_with_ice_287g_match_count = int(ice_287g_outward_sharing.roster_matched_agency_rows)
+require_claim(outward_agency_with_ice_287g_match_count > 0, 'some agencies with access have 287(g) agreements with ICE')
 
 ice_287g_searches = ice_287g_search_summary.set_index('period').loc[STUDY_PERIOD_RANGE]
 ice_287g_matched_outside_search_count = int(ice_287g_searches.roster_matched_rows)
 ice_287g_matched_outside_immigration_search_count = int(ice_287g_searches.roster_matched_immigration_rows)
+
+# %% [markdown] tags=["markdown-template:287g-network-context"]
+# An ICE 287(g) agreement is an agreement that a state or local law enforcement agency will assist ICE with immigration enforcement.  There have been multiple reported incidents of agencies sharing Flock data with ICE with or without a 287(g) agreement (e.g. [this article from Minnesota](https://www.startribune.com/police-search-immigration-twin-cities-flock-license-plate-cameras-ice-dhs-metro-surge/601807825)), and of ICE engaging in illegal detentions (e.g. [Reuters reports at least 4,400 incidents of ICE jailing people illegally](https://kelo.com/2026/02/14/courts-have-ruled-4400-times-that-ice-jailed-people-illegally-it-hasnt-stopped/) and [Politico reported that courts have ruled challenged ICE detentions were illegal 90% of the time](https://www.politico.com/news/2026/05/13/10k-rulings-ice-mandatory-detention-trump-analysis-00914195).
+#
+# Cross-referencing an [ICE list of agencies with 287(g) agreements](https://www.ice.gov/file-download/download/public/209716) with {LOCALITY_NAME}'s sharing data shows that **{LOCALITY_NAME} has approved {outward_agency_with_ice_287g_match_count:,} agencies with ICE 287(g) agreements to access our Flock camera data**.  These agencies used their access to perform {ice_287g_matched_outside_search_count:,} searches of {LOCALITY_NAME}'s Flock data during {STUDY_PERIOD_RANGE}, {ice_287g_matched_outside_immigration_search_count:,} of which were tagged as immigration-related.
+
+# %%
 report_markdown(notebook_markdown_template('287g-network-context', globals(), notebook_path=NOTEBOOK_PATH), '287g-network-context')
 
 # %% [markdown] tags=["data-methods-guide", "report_internal"]
@@ -1418,7 +1497,7 @@ report_markdown(notebook_markdown_template('287g-network-context', globals(), no
 #
 # We applied that match to the outward-sharing snapshot for the agency count and to the outside searches in the study window for the search count. The immigration-related subset uses the reason rule in Section 3. The reported match uses the full downloaded roster, including agreements signed after the search window. It measures activity by agencies appearing on that roster. The signing dates support separate comparisons when timing matters.
 
-# %% [markdown] tags=["markdown-template:external-agency-commentary", "commentary"]
+# %% [markdown] tags=["markdown-template:external-agency-commentary", "commentary", "per-city"]
 # ## External Agency Safeguards Commentary
 # Looking at the above data, it appears that Novi is placing a very low value on the privacy of its residents and visitors, treating their license plate data as a low-value commodity, available to nearly any agency for the asking; the risks of these low standards are apparent from the {outward_agency_with_accepted_ij_incident_count:,} agencies who continue to have access to our data despite reports of Flock misuse.  Novi has policies which offer some protections for its own use of Flock, but the policies reviewed do not establish a requirement that Flock partner agencies demonstrate equivalent safeguards as a condition of access, or undergo recurring review to retain that access.  The privacy of Novi residents deserves serious protection, not an automatic approval of any agency who wants access for any purpose based only on their location.
 
@@ -1428,7 +1507,7 @@ if INCLUDE_COMMENTARY:
 
 # %%
 
-# %% [markdown] vscode={"languageId": "raw"}
+# %% [markdown] tags=["per-city"] vscode={"languageId": "raw"}
 # # Legal Risks to Novi
 #
 # Recent lawsuits show that public agencies can be named in claims alleging harmful or retaliatory use of Flock data.  Here are just a few examples:
@@ -1448,7 +1527,7 @@ if INCLUDE_COMMENTARY:
 #
 # In short, this is an area of the law which is still unsettled, and there is a risk of expensive lawsuits for misuse of data collected by our Flock systems, regardless of whether it's misused by Novi or one of the hundreds of agents we share our data with.
 
-# %% [markdown] tags=["markdown-template:conclusion-and-asks", "commentary"]
+# %% [markdown] tags=["markdown-template:conclusion-and-asks", "commentary", "per-city"]
 # # Conclusion and Asks (Commentary)
 # While Flock may offer some public safety advantages, its privacy risks are well documented (for more information see [Privacy Protections for Flock Cameras in Novi](https://www.suspectclass.com/sgifford/takes/flock-novi/)), and having these cameras in our community requires controls to protect the privacy of our residents and visitors. These privacy protections should be created by the City Council, who play an oversight role in our city government, trading the risks and benefits of policy choices among all of the city's stakeholders.
 #
@@ -1477,7 +1556,7 @@ if INCLUDE_COMMENTARY:
 # %% [markdown]
 # ## Frequently asked questions
 
-# %% [markdown]
+# %% [markdown] tags=["per-city"]
 # **Do other Novi policies provide safeguards beyond the Flock directive?** Yes. [Directive 581, Flock Cameras](https://public.powerdms.com/NOVI/documents/3182088) should be read alongside Novi PD's broader policies, available through the [public policy directory](https://public.powerdms.com/NOVI/tree).  Some additional related policies:
 #
 # - **[Directive 856, Computer Passwords](https://public.powerdms.com/NOVI/documents/436162), §§III–IV:** Requires at least eight characters, upper- and lowercase letters, changes every 90 days, and password confidentiality. It does not establish a requirement for MFA on every Flock account.
@@ -1522,9 +1601,9 @@ report_markdown(notebook_markdown_template('home-county-agencies-heading', globa
 report_markdown(notebook_markdown_template('home-county-agencies-intro', globals(), notebook_path=NOTEBOOK_PATH), 'home-county-agencies-intro')
 
 # %%
-oakland_agency_list = agency_geography.query("county_group == 'Oakland County: reviewed'").sort_values('org_name')
+home_county_agency_list = agency_geography.query("county_group == 'Oakland County: reviewed'").sort_values('org_name')
 report_display.display_table(
-    oakland_agency_list[['org_name', 'rows']].rename(
+    home_county_agency_list[['org_name', 'rows']].rename(
         columns={'org_name': 'Agency label', 'rows': 'Recorded searches'}
     ).reset_index(drop=True),
     'Agency labels classified as Oakland County',
@@ -1669,7 +1748,7 @@ agency_article_appendix = pd.DataFrame(agency_article_appendix_rows)
 # %% [markdown]
 # ## Scope and sources
 
-# %% [markdown]
+# %% [markdown] tags=["per-city"]
 # - Primary comparison: August 1–27, 2026, America/Detroit. Novi’s count comes from the organization audit; the outside count comes from the August network audit.
 # - The organization export contains 834 Novi searches; 832 are dated within the matched window. Two August 28 searches fall outside that comparison.
 # - No organization-audit records dated August 29–30 appear in the local exports. This could mean no searches occurred or that coverage is missing; the export alone does not resolve which. These dates are outside the August 1–27 reporting window.
@@ -1763,7 +1842,7 @@ agency_article_appendix = pd.DataFrame(agency_article_appendix_rows)
 # Supporting exports use the materialized inputs; they do not add report sections.
 
 # %% tags=["report_internal"]
-novi_documentation = query('''SELECT case_status,
+local_documentation = query('''SELECT case_status,
       CASE WHEN reason IS NULL OR trim(reason)='' THEN 'Blank reason'
            WHEN strpos(reason,' - ')>0 AND length(trim(substr(reason,strpos(reason,' - ')+3)))>0
            THEN 'Has text after delimiter' ELSE 'No text after delimiter' END AS reason_structure,
@@ -2471,7 +2550,7 @@ export_tables = {
     'source_manifest': source_manifest,
     'outside_agencies': outside_agencies_classified,
     'immigration_agencies': immigration_agencies,
-    'novi_documentation': novi_documentation,
+    'novi_documentation': local_documentation,
     'ice_287g_agencies': ice_287g_agencies,
     'agency_article_appendix': agency_article_appendix,
 }
@@ -2508,19 +2587,19 @@ logger.info('Report written to %s', _report_paths)
 #
 # #### How Much Are Outside Agencies Using Novi's Flock Data?
 # ![Comparison of recorded Novi-user and outside-agency searches from {BLOG_STUDY_PERIOD_DISPLAY}.]({{{{ '/sgifford/images/flock-novi-data/novi-vs-outside-searches.png' | relative_url }}}})
-# I found in our data that Novi has approved {outward_sharing_agency_count:,} other agencies to search our Flock camera data, and these agencies have performed {outside_agency_search_count:,} searches, {outside_searches_per_novi_search:,.0f} times more than the {novi_search_count:,} searches Novi itself performed.
+# I found in our data that Novi has approved {outward_sharing_agency_count:,} other agencies to search our Flock camera data, and these agencies have performed {outside_agency_search_count:,} searches, {outside_searches_per_local_search:,.0f} times more than the {local_search_count:,} searches Novi itself performed.
 #
 # That was very different from what I expected, and from this data it is clear that nearly all of our Flock investment is in support of other agencies surveilling Novi residents and visitors.
 #
 # #### Who Are These Other Agencies?
 # <table class="flock-geography-pair" style="width:100%; table-layout:fixed;">
 #   <tbody><tr>
-#     <td><img src="{{{{ '/sgifford/images/flock-novi-data/outside-oakland-county.png' | relative_url }}}}" alt="{outside_oakland_county_identified_search_share_pct:.0%} of identified-state searches were associated with agencies outside Oakland County." style="width:100%; height:auto;"></td>
-#     <td><img src="{{{{ '/sgifford/images/flock-novi-data/outside-michigan.png' | relative_url }}}}" alt="{outside_michigan_identified_search_share_pct:.0%} of identified-state searches were associated with agencies outside Michigan." style="width:100%; height:auto;"></td>
+#     <td><img src="{{{{ '/sgifford/images/flock-novi-data/outside-oakland-county.png' | relative_url }}}}" alt="{OUTSIDE_HOME_COUNTY_SHARE_LABEL} of identified-state searches were associated with agencies outside Oakland County." style="width:100%; height:auto;"></td>
+#     <td><img src="{{{{ '/sgifford/images/flock-novi-data/outside-michigan.png' | relative_url }}}}" alt="{OUTSIDE_MICHIGAN_SHARE_LABEL} of identified-state searches were associated with agencies outside Michigan." style="width:100%; height:auto;"></td>
 #   </tr></tbody>
 # </table>
 #
-# I found that over {BLOG_OUTSIDE_NOVI_SEARCH_SHARE_FLOOR_PERCENT}% of searches of our Flock data were from outside of Novi, {outside_oakland_county_identified_search_share_pct:.0%} were from outside of Oakland County, and {outside_michigan_identified_search_share_pct:.0%} were from outside of Michigan.
+# I found that over {BLOG_OUTSIDE_LOCAL_SEARCH_SHARE_FLOOR_PERCENT}% of searches of our Flock data were from outside of Novi, {OUTSIDE_HOME_COUNTY_SHARE_LABEL} were from outside of Oakland County, and {OUTSIDE_MICHIGAN_SHARE_LABEL} were from outside of Michigan.
 #
 # In fact, {HOME_STATE} wasn't even the top state searching our Flock cameras. Why did {top_search_state} need to search our Flock cameras {top_search_count:,} times in {BLOG_STUDY_MONTH}? Your guess is as good as mine.
 #
@@ -2583,7 +2662,7 @@ logger.info('Report written to %s', _report_paths)
 
 # %% tags=["report_internal"]
 BLOG_AUTO_APPROVAL_RADIUS_MILES = 500
-BLOG_OUTSIDE_NOVI_SEARCH_SHARE_FLOOR_PERCENT = int(
+BLOG_OUTSIDE_LOCAL_SEARCH_SHARE_FLOOR_PERCENT = int(
     outside_agency_search_share_pct * 100
 )
 BLOG_STUDY_PERIOD_SHORT = (
@@ -2665,7 +2744,7 @@ FLYER_PAGE_ONE_HTML = f'''<header class="opening">
   <div class="feature feature-searches">
     <figure><img src="assets/search-volume.png" alt="Comparison of Novi and outside-agency searches"></figure>
     <div>
-      <p>Novi has approved {outward_sharing_agency_count:,} other agencies to search our Flock camera data, and these agencies have performed {outside_agency_search_count:,} searches, {outside_searches_per_novi_search:,.0f} times more than the {novi_search_count:,} searches Novi itself performed.</p>
+      <p>Novi has approved {outward_sharing_agency_count:,} other agencies to search our Flock camera data, and these agencies have performed {outside_agency_search_count:,} searches, {outside_searches_per_local_search:,.0f} times more than the {local_search_count:,} searches Novi itself performed.</p>
       <p>From this data it is clear that nearly all of our Flock investment is in support of other agencies surveilling Novi residents and visitors.</p>
     </div>
   </div>
@@ -2788,7 +2867,7 @@ FLYER_SEARCH_FIGURE_SOURCE = FLYER_OUTPUT_DIR / 'assets' / 'search-volume.png'
 FLYER_SEARCH_FIGURE_SOURCE.parent.mkdir(parents=True, exist_ok=True)
 fig, ax = plt.subplots(figsize=(4.2, 4.45), layout='constrained')
 flyer_search_wedges, _ = ax.pie(
-    [novi_search_count, outside_agency_search_count],
+    [local_search_count, outside_agency_search_count],
     startangle=90,
     colors=[GOLD, BLUE],
     wedgeprops={'edgecolor': 'white', 'linewidth': 1},
@@ -2807,7 +2886,7 @@ ax.annotate(
 ax.legend(
     flyer_search_wedges,
     [
-        f'{LOCALITY_NAME} users: {novi_search_count:,} ({novi_search_share_pct:.3%})',
+        f'{LOCALITY_NAME} users: {local_search_count:,} ({local_search_share_pct:.3%})',
         f'Other agencies: {outside_agency_search_count:,} ({outside_agency_search_share_pct:.3%})',
     ],
     loc='lower center', bbox_to_anchor=(.5, -.13), frameon=False, fontsize=10,
