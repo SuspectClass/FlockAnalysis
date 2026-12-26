@@ -21,11 +21,11 @@
 # - [✅] Section headings use the locality variables
 # - [✅] Replace the literal "Novi", "Oakland County" and period labels in the generic analysis text with variables (the first-person introduction and the hand-written findings are per-city content, below)
 # - [✅] Rename the `novi_*` and `oakland_*` code names to generic names (file and table names that carry the name, and the SQL views the library creates, are left alone)
-# - [ ] Mark the content that is specific to Novi (policies, the contract comparison, the council asks, the council artifacts) as per-city blocks
+# - [✅] Mark the content that is specific to Novi as per-city blocks. A cell tagged `per-city` belongs to Novi: a clone rewrites or removes it. They are the title and introduction, the executive summary, the hand-written usage findings, the policies, agreements and safeguards text, the commentary, the legal risks, the conclusion and asks, the FAQ and the scope notes. The blog post, presentation, flyer and cheat sheet (everything tagged `report_internal` from "Internal: Blog Post" on) are also Novi's.
 # - [ ] Bring over Saginaw's structure: compute/template/render cells, internal calculation headings, headings shared with the guide, guard checks, conditional tables, and the before/since sections
 # - [ ] Fixes that change the output, one commit each: pie-title decimals, the caption inside the image
 
-# %% [markdown]
+# %% [markdown] tags=["per-city"]
 # # Who Is Using Novi's Flock Data?
 #
 # # Introduction
@@ -367,7 +367,7 @@ if (event_quality_row.invalid_timestamps or event_quality_row.missing_ids
 # %%
 EXPORTS_DIR.mkdir(parents=True, exist_ok=True)
 
-# %% [markdown] tags=["markdown-template:executive-summary"]
+# %% [markdown] tags=["markdown-template:executive-summary", "per-city"]
 # # Executive summary (commentary)
 #
 # Novi's Flock system is primarily used as a tool for outside agencies to surveil Novi residents and visitors.  During August 1–27, outside agencies performed {outside_agency_search_count:,} searches involving Novi’s Flock data, compared with {local_search_count:,} searches by Novi PD; **outside agencies account for {outside_agency_search_share_pct:.1%} of Novi Flock searches**.
@@ -389,7 +389,7 @@ EXPORTS_DIR.mkdir(parents=True, exist_ok=True)
 # %%
 report_markdown(notebook_markdown_template('local-use-heading', globals(), notebook_path=NOTEBOOK_PATH), 'local-use-heading')
 
-# %% [markdown] tags=["markdown-template:local-usage-intro"]
+# %% [markdown] tags=["markdown-template:local-usage-intro", "per-city"]
 # From {STUDY_PERIOD_LABEL}, records show {local_search_count:,} Flock searches by {LOCALITY_NAME} PD, between around 10 and 80 depending on the day.  Top reasons given for searches are theft (including vehicle theft), wanted persons, and property damage.
 
 # %%
@@ -918,12 +918,12 @@ figman.render(fig, 'ij_all_reports_by_month',
 #
 # We used the saved {GUIDE_IJ_CAPTURE} extract of the [Institute for Justice Database of ALPR Abuse](#institute-for-justice-database-of-alpr-abuse). The analysis counts database incident IDs. Where the incident-to-agency file supplied a corrected date or type for the same incident ID, we used that value. For the charts, we grouped “Error” under “Misidentification” and combined “Other Misuse” and unspecified types under “Other / Not Specified.” The type chart includes all {ij_all_incident_count:,} incidents in the extract. The number of incidents without a usable date was {ij_missing_date_count:,}. For the trend chart, we counted incidents by recorded month from {ij_chart_date_start_label} through {ij_chart_date_end_label}. Months with no dated entries show zero reports in the extract. We excluded {ij_excluded_partial_month_label} from the trend because the extract was taken before the end of that month. These charts describe the reports in the database. The cases highlighted in the report illustrate what the cited records describe.
 
-# %% [markdown]
+# %% [markdown] tags=["per-city"]
 # # Policies and Agreements
 #
 # Protecting Novi residents' license plate data requires rules for how police use the system, requirements for how Flock protects the data, and a process for checking that both are followed.
 
-# %% [markdown]
+# %% [markdown] tags=["per-city"]
 # ## Novi's Policies
 #
 # [Novi Police Directive 581, Flock Cameras](https://public.powerdms.com/NOVI/documents/3182088) restricts searches to authorized law enforcement purposes, prohibits personal use and searches based solely on protected characteristics, requires individual credentials and search documentation, and requires officers to verify alerts before taking enforcement action.
@@ -940,7 +940,7 @@ figman.render(fig, 'ij_all_reports_by_month',
 #
 # No policy provided by the city requires that the effectiveness of Flock be periodically reevaluated, and I saw no evidence an evaluation of its effectiveness has been performed.
 
-# %% [markdown]
+# %% [markdown] tags=["per-city"]
 # ## Agreements with Flock
 #
 # In FOIA request N000433-082326, I obtained [Novi's 2023 agreement with Flock](https://www.suspectclass.com/sgifford/documents/flock-novi/novi-flock-contract-2023.pdf). Novi signed a single-page acceptance of Flock's online [Terms and Conditions](https://drive.google.com/file/d/1Rbyeojdp0Wvi4F_Hpn6j1LUJXLwCj292/view), accompanied by a cover page, pricing and billing schedules, and product descriptions; Flocks Terms and Conditions incorporates a [Customer InfoSec Addendum](https://www.flocksafety.com/legal/customer-infosec-addendum) with some limited safeguards.
@@ -965,7 +965,7 @@ figman.render(fig, 'ij_all_reports_by_month',
 #
 # This comparison shows that a local government can put specific security obligations, evidence requirements, and oversight rights directly into its agreement with Flock. Novi's short order form instead relies on incorporated vendor terms.
 
-# %% [markdown] tags=["markdown-template:documentation-requirements"]
+# %% [markdown] tags=["markdown-template:documentation-requirements", "per-city"]
 # ## Recorded adherence to documentation requirements
 # [Novi Police Directive 581, Flock Cameras](https://public.powerdms.com/NOVI/documents/3182088) requires that Flock users record an offense type, a case number when available, and a brief reason when no such number is available.  While that policy is often followed, analysis of Novi's Flock logs did not show either a case number or a reason for {documentation_missing_case_and_reason_search_count:,} cases ({documentation_gap_pct:.1%}), in apparent violation of our policy.
 
@@ -1010,7 +1010,7 @@ ax.set_aspect('equal')
 figman.render(fig, 'novi_directive_documentation',
               alt_text=f'Recorded {LOCALITY_NAME} searches grouped by whether a case number or reason was present under Directive 581.')
 
-# %% [markdown] tags=["markdown-template:safeguards-commentary", "commentary"]
+# %% [markdown] tags=["markdown-template:safeguards-commentary", "commentary", "per-city"]
 # ## Novi Safeguards Commentary
 # Novi has meaningful written safeguards, but those rules need a defined process for checking compliance. For example, the audit records show {documentation_missing_case_and_reason_search_count:,} searches ({documentation_gap_pct:.1%}) with neither a case field nor added reason text, in apparent violation of Directive 581's documentation requirement.
 #
@@ -1090,7 +1090,7 @@ report_markdown(notebook_markdown_template('sharing-access-overview', globals(),
 # %% [markdown]
 # ## How are agencies approved?
 
-# %% [markdown] tags=["markdown-template:share-approval-settings"]
+# %% [markdown] tags=["markdown-template:share-approval-settings", "per-city"]
 # The approval data we have covers {share_event_log_period_label}, and during that time {share_creation_event_count:,} agencies were approved for access to {LOCALITY_NAME}'s Flock data, with {auto_approved_share_creation_count:,} ({auto_approved_share_creation_pct:.1%}) automatically approved, and {named_actor_share_creation_count:,} manually approved (the remaining {outward_agencies_assumed_preexisting_count:,} shares happened prior to {share_event_log_start_date_label}).
 #
 # We can see in the event log a configured auto-approval rule on July 22, with these settings:
@@ -1418,7 +1418,7 @@ report_markdown(notebook_markdown_template('287g-network-context', globals(), no
 #
 # We applied that match to the outward-sharing snapshot for the agency count and to the outside searches in the study window for the search count. The immigration-related subset uses the reason rule in Section 3. The reported match uses the full downloaded roster, including agreements signed after the search window. It measures activity by agencies appearing on that roster. The signing dates support separate comparisons when timing matters.
 
-# %% [markdown] tags=["markdown-template:external-agency-commentary", "commentary"]
+# %% [markdown] tags=["markdown-template:external-agency-commentary", "commentary", "per-city"]
 # ## External Agency Safeguards Commentary
 # Looking at the above data, it appears that Novi is placing a very low value on the privacy of its residents and visitors, treating their license plate data as a low-value commodity, available to nearly any agency for the asking; the risks of these low standards are apparent from the {outward_agency_with_accepted_ij_incident_count:,} agencies who continue to have access to our data despite reports of Flock misuse.  Novi has policies which offer some protections for its own use of Flock, but the policies reviewed do not establish a requirement that Flock partner agencies demonstrate equivalent safeguards as a condition of access, or undergo recurring review to retain that access.  The privacy of Novi residents deserves serious protection, not an automatic approval of any agency who wants access for any purpose based only on their location.
 
@@ -1428,7 +1428,7 @@ if INCLUDE_COMMENTARY:
 
 # %%
 
-# %% [markdown] vscode={"languageId": "raw"}
+# %% [markdown] tags=["per-city"] vscode={"languageId": "raw"}
 # # Legal Risks to Novi
 #
 # Recent lawsuits show that public agencies can be named in claims alleging harmful or retaliatory use of Flock data.  Here are just a few examples:
@@ -1448,7 +1448,7 @@ if INCLUDE_COMMENTARY:
 #
 # In short, this is an area of the law which is still unsettled, and there is a risk of expensive lawsuits for misuse of data collected by our Flock systems, regardless of whether it's misused by Novi or one of the hundreds of agents we share our data with.
 
-# %% [markdown] tags=["markdown-template:conclusion-and-asks", "commentary"]
+# %% [markdown] tags=["markdown-template:conclusion-and-asks", "commentary", "per-city"]
 # # Conclusion and Asks (Commentary)
 # While Flock may offer some public safety advantages, its privacy risks are well documented (for more information see [Privacy Protections for Flock Cameras in Novi](https://www.suspectclass.com/sgifford/takes/flock-novi/)), and having these cameras in our community requires controls to protect the privacy of our residents and visitors. These privacy protections should be created by the City Council, who play an oversight role in our city government, trading the risks and benefits of policy choices among all of the city's stakeholders.
 #
@@ -1477,7 +1477,7 @@ if INCLUDE_COMMENTARY:
 # %% [markdown]
 # ## Frequently asked questions
 
-# %% [markdown]
+# %% [markdown] tags=["per-city"]
 # **Do other Novi policies provide safeguards beyond the Flock directive?** Yes. [Directive 581, Flock Cameras](https://public.powerdms.com/NOVI/documents/3182088) should be read alongside Novi PD's broader policies, available through the [public policy directory](https://public.powerdms.com/NOVI/tree).  Some additional related policies:
 #
 # - **[Directive 856, Computer Passwords](https://public.powerdms.com/NOVI/documents/436162), §§III–IV:** Requires at least eight characters, upper- and lowercase letters, changes every 90 days, and password confidentiality. It does not establish a requirement for MFA on every Flock account.
@@ -1669,7 +1669,7 @@ agency_article_appendix = pd.DataFrame(agency_article_appendix_rows)
 # %% [markdown]
 # ## Scope and sources
 
-# %% [markdown]
+# %% [markdown] tags=["per-city"]
 # - Primary comparison: August 1–27, 2026, America/Detroit. Novi’s count comes from the organization audit; the outside count comes from the August network audit.
 # - The organization export contains 834 Novi searches; 832 are dated within the matched window. Two August 28 searches fall outside that comparison.
 # - No organization-audit records dated August 29–30 appear in the local exports. This could mean no searches occurred or that coverage is missing; the export alone does not resolve which. These dates are outside the August 1–27 reporting window.
