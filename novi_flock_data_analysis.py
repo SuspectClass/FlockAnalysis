@@ -24,7 +24,7 @@
 # - [✅] Mark the content that is specific to Novi as per-city blocks. A cell tagged `per-city` belongs to Novi: a clone rewrites or removes it. They are the title and introduction, the executive summary, the hand-written usage findings, the policies, agreements and safeguards text, the commentary, the legal risks, the conclusion and asks, the FAQ and the scope notes. The blog post, presentation, flyer and cheat sheet (everything tagged `report_internal` from "Internal: Blog Post" on) are also Novi's.
 # - [ ] Bring over Saginaw's structure
 #   - [✅] Compute, template and render cells (nine cells that rendered in the middle or at the end of a long cell are split)
-#   - [ ] Internal calculation headings
+#   - [✅] Internal calculation headings (nine, before each section's calculations; the guide's numbered sections are the shared-headings step)
 #   - [ ] Guard checks and conditional tables
 #   - [ ] Headings shared with the guide (changes the guide)
 #   - [ ] (Not for Novi: the before/since sections)
@@ -394,6 +394,9 @@ EXPORTS_DIR.mkdir(parents=True, exist_ok=True)
 # %%
 report_markdown(notebook_markdown_template('local-use-heading', globals(), notebook_path=NOTEBOOK_PATH), 'local-use-heading')
 
+# %% [markdown] tags=["report_internal"]
+# ## Internal: Usage by local users: calculations
+
 # %%
 local_documentation_detail = query(f'''SELECT {DETAIL_COLUMNS},
       strpos(reason,' - ')>0 AND length(trim(substr(reason,strpos(reason,' - ')+3)))>0 AS has_reason_suffix
@@ -474,6 +477,9 @@ figman.render(fig, 'novi_search_reasons',
 
 # %%
 report_markdown(notebook_markdown_template('agency-use-heading', globals(), notebook_path=NOTEBOOK_PATH), 'agency-use-heading')
+
+# %% [markdown] tags=["report_internal"]
+# ## Internal: Usage by other agencies: calculations
 
 # %% alt="Chart values and scope are described in the adjacent notebook text and exported tables."
 outside_agencies = query('''SELECT org_name,count(*) AS rows, count(*)*100.0/(SELECT count(*) FROM outside_primary) AS pct_of_outside_rows,
@@ -708,6 +714,9 @@ figman.render(fig, 'outside_agency_searches_by_state',
 # %%
 report_markdown(notebook_markdown_template('immigration-use-heading', globals(), notebook_path=NOTEBOOK_PATH), 'immigration-use-heading')
 
+# %% [markdown] tags=["report_internal"]
+# ## Internal: Immigration-related searches: calculations
+
 # %%
 immigration_detail = query(f'''SELECT {DETAIL_COLUMNS},
       contains(reason,'Immigration (civil/administrative)') AS civil_category,
@@ -765,6 +774,9 @@ report_display.preview_table(
 # ## 3. How is {LOCALITY_NAME}’s Flock system being used for immigration enforcement?
 #
 # We flagged records whose `Reason` contained “immigration,” ignoring case. We used the study window rows for outside agencies. The {LOCALITY_NAME} immigration check scanned the supplied [Flock Organization Audit Log](#flock-organization-audit-log). For the civil and criminal breakdown, we looked for the specific recorded labels “Immigration (civil/administrative)” and “Immigration (criminal).” A row can match both labels, and a row containing “immigration” can match neither. These counts measure what users recorded as their reason.
+
+# %% [markdown] tags=["report_internal"]
+# ## Internal: Misuse reports: calculations
 
 # %%
 ij_overlay_corrections = (misuse_articles[
@@ -980,6 +992,9 @@ figman.render(fig, 'ij_all_reports_by_month',
 #
 # This comparison shows that a local government can put specific security obligations, evidence requirements, and oversight rights directly into its agreement with Flock. Novi's short order form instead relies on incorporated vendor terms.
 
+# %% [markdown] tags=["report_internal"]
+# ## Internal: Documentation adherence: calculations
+
 # %%
 has_case = local_documentation_detail.case_status.ne('Blank')
 has_reason = local_documentation_detail.has_reason_suffix.fillna(False).astype(bool)
@@ -1052,6 +1067,9 @@ if INCLUDE_COMMENTARY:
 # %% [markdown]
 # # What safeguards are in place to prevent misuse by agencies we share with?
 
+# %% [markdown] tags=["report_internal"]
+# ## Internal: Agencies with access: calculations
+
 # %% alt="Stacked area chart of reconstructed outward-sharing agency counts by approval pathway over the recorded event-log period."
 sharing_snapshot = query('''SELECT *, row_number() OVER ()+1 AS source_record,
       coalesce(length(trim(networks_i_m_sharing))>0,false) AS outgoing,
@@ -1108,6 +1126,9 @@ report_markdown(notebook_markdown_template('sharing-access-overview', globals(),
 
 # %% [markdown]
 # ## How are agencies approved?
+
+# %% [markdown] tags=["report_internal"]
+# ## Internal: Share approvals: calculations
 
 # %%
 AUTO_APPROVED_ACTOR = 'Auto-approved'
@@ -1220,6 +1241,9 @@ figman.render(fig, 'sharing_approval_actors',
 # %%
 report_markdown(notebook_markdown_template('misuse-agencies-heading', globals(), notebook_path=NOTEBOOK_PATH), 'misuse-agencies-heading')
 
+# %% [markdown] tags=["report_internal"]
+# ## Internal: Agencies with misuse reports: calculations
+
 # %%
 ij_agency_activity = outside_agencies[['org_name', 'rows', 'immigration_reason_rows']].copy()
 ij_agency_activity[['matched_state_code', 'matched_agency_key']] = pd.DataFrame(
@@ -1319,6 +1343,9 @@ figman.render(fig, 'ij_novi_access_report_types',
 
 # %%
 report_markdown(notebook_markdown_template('agencies-287g-heading', globals(), notebook_path=NOTEBOOK_PATH), 'agencies-287g-heading')
+
+# %% [markdown] tags=["report_internal"]
+# ## Internal: ICE 287(g) agencies: calculations
 
 # %%
 # Match exact Flock labels once; one crosswalk row per source label.
