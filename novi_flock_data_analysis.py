@@ -1574,7 +1574,7 @@ if INCLUDE_COMMENTARY:
 report_markdown(notebook_markdown_template('home-county-agencies-heading', globals(), notebook_path=NOTEBOOK_PATH), 'home-county-agencies-heading')
 
 # %% [markdown] tags=["markdown-template:home-county-agencies-intro"]
-# This table lists the agencies counted as {HOME_COUNTY} in the {HOME_STATE} breakdown. We assume the list includes every {HOME_COUNTY} agency; other {HOME_STATE} agencies are counted outside the county.
+# This table lists the {HOME_STATE} agencies in {HOME_COUNTY} who searched {LOCALITY_NAME}'s Flock Data.  We reviewed agency names provided by Flock and determined which were in {HOME_COUNTY}, with remaining agencies counted as outside of {HOME_COUNTY}.
 
 # %%
 report_markdown(notebook_markdown_template('home-county-agencies-intro', globals(), notebook_path=NOTEBOOK_PATH), 'home-county-agencies-intro')
