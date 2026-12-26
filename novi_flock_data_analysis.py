@@ -57,13 +57,10 @@ OPTIONAL_OUTPUTS = ('immigration-agencies-note',)
 # %autoreload 2
 
 # %% tags=["report_internal"]
-from flock.config import (
-    BASE_DIR, CODE_DIR, PROJECT_ROOT, DATASET_FILES as DEFAULT_DATASET_FILES,
-    NOVI as DEFAULT_LOCAL_AGENCY_LABEL, NOVI_NETWORK_NAME as DEFAULT_LOCAL_NETWORK_NAME,
-    TIMEZONE as DEFAULT_TIMEZONE, SUPPLEMENTAL_AGENCY_DATA, SHARING_SNAPSHOT_DATE,
-)
+from flock.config import BASE_DIR, CODE_DIR, PROJECT_ROOT, SUPPLEMENTAL_AGENCY_DATA
 from flock.agreements import ALIASES_FILE as ROSTER_ALIASES_FILE, ROSTER as DEFAULT_ROSTER, SOURCES_FILE as ROSTER_SOURCES_FILE
 from flock.input_files import InputFiles
+from flock.sources import discover, period, window_label
 
 # Study inputs and primary local-date window. Keep source roles explicit here.
 from datetime import date, timedelta
@@ -80,10 +77,12 @@ SUPPLEMENTAL_END = '2026-09-28'  # Exclusive; includes September 1 through 27.
 # The supplemental Network Audit export as the locality received it, which may reach beyond the supplemental period.
 SUPPLEMENTAL_EXPORT_START = '2026-08-31'
 SUPPLEMENTAL_EXPORT_END = '2026-09-30'  # Exclusive
-STUDY_TIMEZONE = DEFAULT_TIMEZONE
-LOCAL_AGENCY_LABEL = DEFAULT_LOCAL_AGENCY_LABEL
+STUDY_TIMEZONE = 'America/Detroit'
+LOCAL_AGENCY_LABEL = 'Novi MI PD'
 LOCALITY_NAME = 'Novi'
-LOCAL_FLOCK_NETWORK_NAME = DEFAULT_LOCAL_NETWORK_NAME
+LOCAL_FLOCK_NETWORK_NAME = 'Novi MI PD'
+# The date of the sharing snapshot: the day the locality answered the request (the export itself carries no date).
+SHARING_SNAPSHOT_DATE = '2026-10-05'
 HOME_STATE = 'Michigan'
 HOME_COUNTY = 'Oakland County'
 LOCAL_POLICE_DEPARTMENT_NAME = 'Novi Police Department'
@@ -93,9 +92,7 @@ GUIDE_EVENT_FOIA = 'N000518-092926'
 GUIDE_CONTRACT_FOIA = 'N000433-082326'
 GUIDE_LOCAL_FOIA_TRACKER = 'https://docs.google.com/document/d/13OIKJsUKPPOreV17hzUSDyuOBFsEEm8vGT1KRYQHR_s/edit?usp=sharing'
 GUIDE_COUNTY_FOIA_TRACKER = 'https://docs.google.com/document/d/1dLzdO3O7ZzLCDfo6RlOh30K0bG898YKLMy9cWsW36Eg/edit?tab=t.0#heading=h.f07nrhgufu0k'
-GUIDE_ORG_EXPORT_WINDOW = 'August 1–29, 2026'
 GUIDE_NETWORK_PARTS = 'August 1–15 and August 16–31, 2026'
-GUIDE_SUPPLEMENTAL_EXPORT_WINDOW = 'August 31–September 29, 2026'
 GUIDE_ICE_CAPTURE = 'October 20, 2026'
 GUIDE_IJ_CAPTURE = 'October 27, 2026'
 GUIDE_DIRECTIVE = 'Directive 581'
@@ -151,9 +148,24 @@ DEFAULT_DATA_DIR = BASE_DIR / 'data'
 # Every input is read through `inputs`: an automated run records each file it asks for (and its hash) in the
 # run's manifest. Files used by the whole report are asked for here; the rest where a section first uses them.
 inputs = InputFiles(INPUT_ROOT, OUTPUT_ROOT if TEMPLATE_NOTEBOOK_PATH else None)
-AUDIT_SOURCES = {
-    name: inputs.file(path.relative_to(DEFAULT_DATA_DIR).as_posix())
-    for name, path in DEFAULT_DATASET_FILES.items()
+# `discover` finds the locality's files by their Flock names and the study windows above; if a window matches no
+# file, or two, it stops and says which.
+_found_sources = discover(
+    INPUT_ROOT / LOCALITY_DIR, study=(STUDY_START, STUDY_END), supplemental=(SUPPLEMENTAL_START, SUPPLEMENTAL_END))
+AUDIT_SOURCES = {name: inputs.file(path.relative_to(INPUT_ROOT).as_posix()) for name, path in _found_sources.items()}
+# The export windows the guide names, read from the dates in the file names.
+GUIDE_ORG_EXPORT_WINDOW = window_label(*period(_found_sources['organization_audit']))
+GUIDE_SUPPLEMENTAL_EXPORT_WINDOW = window_label(*period(_found_sources['network_september']))
+# Google Drive ids of the locality's FOIA exports, by table, for the run's source manifest.
+LOCAL_SOURCE_IDS = {
+    'organization_audit': ('1xHnYLQe2HQzjgroxMRu9BvzLTqOybdkouO7HIiMbg',),
+    'network_august': (
+        '1EpCWAwq2AybYJ5r88H38jEVC0NIaej15Mh-j8gITJmo',
+        '1wL9Au51w9852U0bcnoT_Qd8PI0TqYrkayRuHpkJqbQk',
+    ),
+    'network_september': ('1qpRp8JKHUFpmTfw9-ZV96RvHR4NrhOe_',),
+    'shared_networks': ('1tNPgyWBY6kx5T_H_7sv1Ngl52Cj49NScBzvrMOnhQek',),
+    'event_logs': ('1FiXdf3encnY5GM0K1uk7y0wOLHqFYMf0qFW9CQUJUBI',),
 }
 FOIA_RECORD_FILES = tuple(inputs.files(f'{LOCALITY_DIR}/foia/N*.md'))
 
@@ -297,7 +309,7 @@ audit_db_con = get_db(AUDIT_SOURCES)
 prepare(audit_db_con, start=STUDY_START, end=STUDY_END,
         timezone=STUDY_TIMEZONE, novi_agency=LOCAL_AGENCY_LABEL)
 
-source_manifest = manifest(audit_db_con, AUDIT_SOURCES, provenance_files=FOIA_RECORD_FILES)
+source_manifest = manifest(audit_db_con, AUDIT_SOURCES, provenance_files=FOIA_RECORD_FILES, source_ids=LOCAL_SOURCE_IDS)
 
 # %% [markdown] tags=["data-methods-guide", "data-methods-source", "report_internal"]
 # #### ICE 287(g) Participating Agencies
