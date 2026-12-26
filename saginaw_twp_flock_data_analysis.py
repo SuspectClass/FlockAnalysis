@@ -1346,6 +1346,24 @@ report_markdown(notebook_markdown_template('since-agencies', globals(), notebook
 #
 # **NEEDS REVIEW:** For {NETWORK_SHARING_ENDED_PERIOD_LABEL}, we counted searches by `{LOCAL_AGENCY_LABEL}` in the [Flock Organization Audit Log](#flock-organization-audit-log) and searches by every other agency in the [Flock Network Audit Log](#flock-network-audit-log), using the same local-date conversion as for the earlier period. We checked the {LOCALITY_NAME} searches with the same case-number and reason rule as before, and flagged immigration-related searches by the same “immigration” match in the `Reason` field. The most common reasons are the categories recorded at the start of that field. The statements about shared networks come from the [SharedNetworks Snapshot](#sharednetworks-snapshot) and the [Flock Event Log](#flock-event-log).
 
+# %% [markdown] tags=["markdown-template:whats-next"]
+# # What changes in 2027?
+#
+# **NEEDS REVIEW:** The Department has told us that {LOCALITY_NAME} expects to resume sharing its Flock data with other agencies in January 2027. It limited access to the Township's own officers because the system did not require a case number, and Flock will require one for every agency's searches starting in January.
+#
+# **NEEDS REVIEW:** Before {SHARING_END_LABEL}, {OUTSIDE_NO_CASE_PCT:.1%} of the {OUTSIDE_SEARCHES_BEFORE:,} searches by other agencies had no case number in the network audit. A required case number would close that gap in the records. It would not show which agencies are approved to search, what the searches were for, or whether the limits in the Township's policy are followed.
+#
+# **NEEDS REVIEW:** What we do not yet know:
+#
+# - Which agencies will be allowed to search, and who approves them. The policy says outside agencies may be given search access with the Chief's approval, and that federal agencies are not allowed.
+# - Whether the quarterly audits the policy calls for will be done, and whether their results will be public.
+# - Whether searches will need a written justification as well as a case number, as the policy requires.
+#
+# We will add to this section as we learn more.
+
+# %%
+report_markdown(notebook_markdown_template('whats-next', globals(), notebook_path=NOTEBOOK_PATH), 'whats-next')
+
 # %% [markdown]
 # # Policies and Agreements
 #
