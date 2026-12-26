@@ -74,7 +74,7 @@ def test_there_are_notebooks_to_check():
 @pytest.mark.parametrize('which', [
     report_cells,
     pytest.param(guide_cells, marks=pytest.mark.xfail(
-        strict=True, reason='The Novi guide jumps from level 2 to level 4; the shared-headings step fixes that')),
+        strict=True, reason='The Novi guide jumps from level 2 to level 4; fixing that is tracked in issue #81')),
 ], ids=['report', 'guide'])
 def test_heading_levels_do_not_skip(notebook, which):
     previous = 0

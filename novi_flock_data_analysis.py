@@ -13,28 +13,6 @@
 #     name: python3
 # ---
 
-# %% [markdown] tags=["report_internal"]
-# # TODO: make this notebook a template for other cities
-#
-# Steps 1 to 3 leave the report's output unchanged; compare each run with the one before.
-#
-# - [✅] Section headings use the locality variables
-# - [✅] Replace the literal "Novi", "Oakland County" and period labels in the generic analysis text with variables (the first-person introduction and the hand-written findings are per-city content, below)
-# - [✅] Rename the `novi_*` and `oakland_*` code names to generic names (file and table names that carry the name, and the SQL views the library creates, are left alone)
-# - [✅] Mark the content that is specific to Novi as per-city blocks. A cell tagged `per-city` belongs to Novi: a clone rewrites or removes it. They are the title and introduction, the executive summary, the hand-written usage findings, the policies, agreements and safeguards text, the commentary, the legal risks, the conclusion and asks, the FAQ and the scope notes. The blog post, presentation, flyer and cheat sheet (everything tagged `report_internal` from "Internal: Blog Post" on) are also Novi's.
-# - [ ] Bring over Saginaw's structure
-#   - [✅] Compute, template and render cells (nine cells that rendered in the middle or at the end of a long cell are split)
-#   - [✅] Internal calculation headings (nine, before each section's calculations; the guide's numbered sections are the shared-headings step)
-#   - [✅] Guard checks and conditional tables (the daily range and top reasons in the usage introduction, and the immigration table; `require_claim` guards on the summary's claims that the data has searches outside, missing documentation, IJ incidents, 287(g) agencies and automatic approvals)
-#   - [ ] Headings shared with the guide (changes the guide)
-#   - [ ] (Not for Novi: the before/since sections)
-# - [✅] Outline test: `tests/test_notebook_outline.py` checks heading levels, template and display cells, placeholders in plain Markdown, and that report text outside `per-city` cells does not spell out the locality. (Two generic cells with examples that name Oakland County are tagged `per-city` for that reason.) The guide's skipped heading level is an expected failure until the shared-headings step.
-# - [ ] Fixes that change the output, one commit each
-#   - [✅] Pie titles, text and alt text read one share label (no visible change in Novi; its shares do not round to 100%)
-#   - [✅] The "Agency home location" caption inside the image, with both pies as one image
-#   - [ ] Re-export the IJ matches with the shared review file (issue #82)
-#   - [ ] Heading structure and shared report/guide headings (issue #81)
-
 # %% [markdown] tags=["per-city"]
 # # Who Is Using Novi's Flock Data?
 #
