@@ -25,7 +25,7 @@
 # - [ ] Bring over Saginaw's structure
 #   - [✅] Compute, template and render cells (nine cells that rendered in the middle or at the end of a long cell are split)
 #   - [✅] Internal calculation headings (nine, before each section's calculations; the guide's numbered sections are the shared-headings step)
-#   - [ ] Guard checks and conditional tables
+#   - [✅] Guard checks and conditional tables (the daily range and top reasons in the usage introduction, and the immigration table)
 #   - [ ] Headings shared with the guide (changes the guide)
 #   - [ ] (Not for Novi: the before/since sections)
 # - [ ] Fixes that change the output, one commit each: pie-title decimals, the caption inside the image
@@ -405,6 +405,18 @@ local_documentation_detail = query(f'''SELECT {DETAIL_COLUMNS},
 # Headline count uses the primary window; this detail is reused for safeguards.
 local_search_count = len(local_documentation_detail)
 
+# The introduction below states the daily range and the top reasons by hand. Stop if the data no longer fits them,
+# so a clone has to rewrite that sentence.
+_local_daily_searches = local_documentation_detail.groupby('local_date').size()
+if not (5 <= _local_daily_searches.min() <= 15 and 70 <= _local_daily_searches.max() <= 95):
+    raise ValueError(
+        f'Searches per day now run from {_local_daily_searches.min()} to {_local_daily_searches.max()}, '
+        'so "between around 10 and 80 depending on the day" needs rewriting')
+_top_reasons = ' | '.join(summarize_local_reasons(local_documentation_detail).reason_category.head(5)).lower()
+for _keyword in ('theft', 'wanted', 'damage'):
+    if _keyword not in _top_reasons:
+        raise ValueError(f'The top reasons no longer mention "{_keyword}", so the top-reasons sentence needs rewriting')
+
 # %% [markdown] tags=["markdown-template:local-usage-intro", "per-city"]
 # From {STUDY_PERIOD_LABEL}, records show {local_search_count:,} Flock searches by {LOCALITY_NAME} PD, between around 10 and 80 depending on the day.  Top reasons given for searches are theft (including vehicle theft), wanted persons, and property damage.
 
@@ -760,15 +772,16 @@ outside_agency_immigration_search_count = int(immigration_summary.immigration_ro
 report_markdown(notebook_markdown_template('immigration-summary', globals(), notebook_path=NOTEBOOK_PATH), 'immigration-summary')
 
 # %% alt="Chart values and scope are described in the adjacent notebook text and exported tables."
-report_display.preview_table(
-    immigration_agencies,
-    'Outside agencies with immigration-related searches',
-    columns=['org_name', 'immigration_rows'],
-    limit=50,
-    rename={'org_name': 'Outside agency', 'immigration_rows': 'Immigration-related searches'},
-    export_name='immigration_agencies.tsv',
-    name='immigration-agencies',
-)
+if outside_agency_immigration_search_count > 0:
+    report_display.preview_table(
+        immigration_agencies,
+        'Outside agencies with immigration-related searches',
+        columns=['org_name', 'immigration_rows'],
+        limit=50,
+        rename={'org_name': 'Outside agency', 'immigration_rows': 'Immigration-related searches'},
+        export_name='immigration_agencies.tsv',
+        name='immigration-agencies',
+    )
 
 # %% [markdown] tags=["data-methods-guide", "report_internal"]
 # ## 3. How is {LOCALITY_NAME}’s Flock system being used for immigration enforcement?
