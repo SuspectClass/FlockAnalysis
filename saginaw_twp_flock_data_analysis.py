@@ -1163,6 +1163,74 @@ report_markdown(notebook_markdown_template('287g-network-context', globals(), no
 #
 # We applied that match to the outward-sharing snapshot for the agency count and to the outside searches in the before period for the search count. The immigration-related subset uses the reason rule in the “How was {LOCALITY_NAME}'s Flock system used for immigration enforcement?” section. The reported match uses the full downloaded roster, including agreements signed after the search window. It measures activity by agencies appearing on that roster. The signing dates support separate comparisons when timing matters.
 
+# %% [markdown] tags=["markdown-template:since-heading"]
+# # How has {LOCALITY_NAME}'s Flock data been used since {SHARING_END_LABEL}?
+
+# %%
+report_markdown(notebook_markdown_template('since-heading', globals(), notebook_path=NOTEBOOK_PATH), 'since-heading')
+
+# %% [markdown] tags=["report_internal"]
+# ## Internal: Since sharing ended: calculations
+
+# %% tags=["report_internal"]
+# The searches and the shared-networks snapshot since sharing ended.
+OUTSIDE_SEARCHES_AFTER = _count('all_network_searches', 'Outside', '>')
+LOCAL_SEARCHES_BEFORE = _count('all_organization_searches', 'Local', '<=')
+LOCAL_SEARCHES_AFTER = _count('all_organization_searches', 'Local', '>')
+_days_before = (pd.Timestamp(SHARING_END_DATE) - pd.Timestamp(DATA_FIRST_DATE)).days + 1
+_days_after = (pd.Timestamp(DATA_LAST_DATE) - pd.Timestamp(SHARING_END_DATE)).days
+LOCAL_PER_DAY_BEFORE = LOCAL_SEARCHES_BEFORE / _days_before
+LOCAL_PER_DAY_AFTER = LOCAL_SEARCHES_AFTER / _days_after
+
+# %% tags=["report_internal"]
+# The Township's own searches since sharing ended, checked with the same case-number and reason rule as the "before" sections.
+_local_after = query(f'''SELECT {DETAIL_COLUMNS},
+      strpos(reason,' - ')>0 AND length(trim(substr(reason,strpos(reason,' - ')+3)))>0 AS has_reason_suffix
+      FROM all_organization_searches
+      WHERE agency_group='Local' AND local_date > DATE '{SHARING_END_DATE}' ORDER BY search_at_utc,id''', audit_db_con)
+require_claim(len(_local_after) == LOCAL_SEARCHES_AFTER,
+              f'the detail query returns every one of the {LOCAL_SEARCHES_AFTER} searches by {LOCAL_AGENCY_LABEL} since sharing ended; it returns {len(_local_after)}')
+_after_has_case = _local_after.case_status.ne('Blank')
+_after_has_reason = _local_after.has_reason_suffix.fillna(False).astype(bool)
+LOCAL_AFTER_NO_CASE_OR_REASON_COUNT = int((~_after_has_case & ~_after_has_reason).sum())
+LOCAL_AFTER_DOCUMENTATION_SENTENCE = (
+    'Every one of these searches has a case number or a reason.' if not LOCAL_AFTER_NO_CASE_OR_REASON_COUNT
+    else f'{LOCAL_AFTER_NO_CASE_OR_REASON_COUNT:,} of these searches have neither a case number nor a reason.')
+_after_top_reasons = [str(reason).lower() for reason in
+                      _local_after.reason.str.split(' - ', n=1).str[0].str.strip().value_counts().head(3).index]
+LOCAL_AFTER_TOP_REASONS = (_after_top_reasons[0] if len(_after_top_reasons) == 1
+                           else ', '.join(_after_top_reasons[:-1]) + f' and {_after_top_reasons[-1]}')
+
+# %% [markdown] tags=["markdown-template:since-township"]
+# ## How did {LOCALITY_NAME} use it?
+#
+# From {NETWORK_SHARING_ENDED_PERIOD_LABEL}, {LOCALITY_NAME}'s own users made {LOCAL_SEARCHES_AFTER:,} searches, about {LOCAL_PER_DAY_AFTER:.1f} a day, compared with {LOCAL_PER_DAY_BEFORE:.1f} a day before {SHARING_END_LABEL}.
+#
+# The most common recorded reasons were {LOCAL_AFTER_TOP_REASONS}. {LOCAL_AFTER_DOCUMENTATION_SENTENCE}
+
+# %%
+report_markdown(notebook_markdown_template('since-township', globals(), notebook_path=NOTEBOOK_PATH), 'since-township')
+
+# %% [markdown] tags=["markdown-template:since-agencies"]
+# ## How did other agencies use it?
+#
+# From {NETWORK_SHARING_ENDED_PERIOD_LABEL}, the list of shared networks printed {GUIDE_SHARING_DATE} shows {SNAPSHOT_OUTWARD_COUNT:,} external agencies with the ability to search {LOCALITY_NAME}'s Flock data.  Likely as a result, the network audit records {OUTSIDE_SEARCHES_AFTER:,} searches by other agencies. 
+#
+# Since no other agency searched, so there are no searches to count by state or county, and no agency with reports in the Institute for Justice database or on the ICE 287(g) list searched or with an immigration-related search reason.  
+#
+# There are limits to what we can say:
+#
+# - The search records end on {DATA_LAST_LABEL}, and the shared-networks list was printed {GUIDE_SHARING_DATE}. Though the data shows no actual searches by agencies were performed, it does not show which agencies may have had access in the meantime
+# - The data shows {SHARES_CREATED_AGENCY_COUNT:,} agencies added, but only {SHARES_REMOVED_AGENCY_COUNT:,} agencies removed on {SHARES_REMOVED_DATE_LABEL}.  The {SHARES_NOT_REMOVED_COUNT} remaining agencies, {SHARES_NOT_REMOVED_LIST}, didn't appear to search but may have had access and may still have access.
+
+# %%
+report_markdown(notebook_markdown_template('since-agencies', globals(), notebook_path=NOTEBOOK_PATH), 'since-agencies')
+
+# %% [markdown] tags=["data-methods-guide", "report_internal"]
+# ## How has {LOCALITY_NAME}'s Flock data been used since {SHARING_END_LABEL}?
+#
+# For {NETWORK_SHARING_ENDED_PERIOD_LABEL}, we counted searches by `{LOCAL_AGENCY_LABEL}` in the [Flock Organization Audit Log](#flock-organization-audit-log) and searches by every other agency in the [Flock Network Audit Log](#flock-network-audit-log), using the same local-date conversion as for the earlier period. We checked the {LOCALITY_NAME} searches with the same case-number and reason rule as before. The most common reasons are the categories recorded at the start of that field. The statements about shared networks come from the [SharedNetworks Snapshot](#sharednetworks-snapshot) and the [Flock Event Log](#flock-event-log).
+
 # %% [markdown] tags=["report_internal"]
 # ## Internal: Misuse reports: calculations
 
