@@ -13,6 +13,18 @@
 #     name: python3
 # ---
 
+# %% [markdown] tags=["report_internal"]
+# # TODO: make this notebook a template for other cities
+#
+# Steps 1 to 3 leave the report's output unchanged; compare each run with the one before.
+#
+# - [✅] Section headings use the locality variables
+# - [ ] Replace the remaining literal "Novi", "Oakland County", numbers and dates in the prose with variables
+# - [ ] Rename the `novi_*` and `oakland_*` code names to generic names
+# - [ ] Mark the content that is specific to Novi (policies, the contract comparison, the council asks, the council artifacts) as per-city blocks
+# - [ ] Bring over Saginaw's structure: compute/template/render cells, internal calculation headings, headings shared with the guide, guard checks, conditional tables, and the before/since sections
+# - [ ] Fixes that change the output, one commit each: pie-title decimals, the caption inside the image
+
 # %% [markdown]
 # # Who Is Using Novi's Flock Data?
 #
