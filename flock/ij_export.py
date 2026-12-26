@@ -7,7 +7,7 @@ time the review page recorded.
 """
 import pandas as pd
 
-from .agreements import identity
+from .agency_names import identity
 from .article_review import agency_names_by_key, apply_association_overrides, load_review_overrides
 from .misuse import ARTICLE_CONFIRMED_AGENCIES
 

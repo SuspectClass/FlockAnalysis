@@ -225,7 +225,8 @@ if _git_setup_check.returncode and _git_setup_check.stdout.strip():
     display(Markdown(_git_setup_check.stdout))
 from flock.db import get_db, query
 from flock.report_display import ReportDisplay, report_markdown
-from flock.agreements import load_287g_agencies, load_aliases, crosswalk, identity
+from flock.agency_names import identity
+from flock.agreements import load_287g_agencies, load_aliases, crosswalk
 from flock.rigor import require_claim, prepare, quality, manifest, event_details
 from flock.study import DETAIL_COLUMNS
 from flock.delivery import write_outputs

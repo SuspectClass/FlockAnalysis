@@ -8,7 +8,7 @@ import json
 import pandas as pd
 
 from .agency_sources import load_agency_names
-from .agreements import identity
+from .agency_names import identity
 from .article_review import agency_names_by_key, load_review_overrides, normalize_decision
 from .misuse import match_locations
 

@@ -6,7 +6,8 @@ import shutil
 
 import pandas as pd
 
-from .agreements import identity, load_287g_agencies
+from .agency_names import identity
+from .agreements import load_287g_agencies
 from .config import BASE_DIR, DERIVED_DATA_DIR, EXPORTS_DIR, DATASET_FILES
 from .maintained import write_guarded
 from .rigor import fingerprint
@@ -486,7 +487,6 @@ def build_match_file(output_path=MISUSE_MATCH_FILE):
 def apply_article_reviews(results_path=ARTICLE_RESULTS_FILE, match_path=MISUSE_MATCH_FILE,
                           min_agent_confidence=0.90):
     """Apply confidence-qualified agent recommendations to candidate rows."""
-    from .agreements import identity
     results = pd.read_csv(results_path, encoding='utf-8-sig', dtype=str).fillna('')
     required = ['original_source_url', *ARTICLE_REVIEW_FIELDS]
     if any(c not in results for c in required) or results.original_source_url.eq('').any() or results.original_source_url.duplicated().any():

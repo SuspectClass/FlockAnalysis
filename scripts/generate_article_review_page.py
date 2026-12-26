@@ -6,7 +6,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from flock.agreements import identity
+from flock.agency_names import identity
 from flock.config import EXPORTS_DIR
 from flock.article_review import ARTICLE_REVIEW_STORE, agency_names_by_key, load_review_overrides, normalize_decision
 

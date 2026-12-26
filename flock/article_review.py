@@ -12,7 +12,7 @@ from pathlib import Path
 import pandas as pd
 
 from .agency_sources import load_agency_names
-from .agreements import identity
+from .agency_names import identity
 from .config import BASE_DIR
 from .ij_data import IjPaths
 

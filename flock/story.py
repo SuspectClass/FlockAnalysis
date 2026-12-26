@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from .agreements import STATES, identity
+from .agency_names import STATES, identity
 from .config import CODE_DIR
 
 def format_percent_without_rounding_to_0_or_100(fraction: float, min_decimals: int = 0) -> str:
