@@ -1,6 +1,6 @@
 import csv
 from flock import get_db, query
-from flock.rigor import prepare, detail_fields
+from flock.rigor import prepare, detail_fields, require_claim
 from flock.config import AUDITS
 STUDY = dict(start='2026-08-01', end='2026-08-28', timezone='America/Detroit', novi_agency='Novi MI PD')
 
@@ -35,3 +35,13 @@ def test_detroit_boundaries_and_masked_cases(tmp_path):
 
 def test_detail_parser_keeps_colons_inside_value():
     assert detail_fields('Network Name: Novi MI PD\nValue: A: B\n')['Value']=='A: B'
+
+
+def test_a_supported_claim_passes():
+    require_claim(3 > 0, 'some searches were made')
+
+
+def test_an_unsupported_claim_stops_the_run_and_names_the_statement():
+    import pytest
+    with pytest.raises(ValueError, match='needs rewriting: some searches were made'):
+        require_claim(0 > 0, 'some searches were made')

@@ -25,7 +25,7 @@
 # - [ ] Bring over Saginaw's structure
 #   - [✅] Compute, template and render cells (nine cells that rendered in the middle or at the end of a long cell are split)
 #   - [✅] Internal calculation headings (nine, before each section's calculations; the guide's numbered sections are the shared-headings step)
-#   - [✅] Guard checks and conditional tables (the daily range and top reasons in the usage introduction, and the immigration table)
+#   - [✅] Guard checks and conditional tables (the daily range and top reasons in the usage introduction, and the immigration table; `require_claim` guards on the summary's claims that the data has searches outside, missing documentation, IJ incidents, 287(g) agencies and automatic approvals)
 #   - [ ] Headings shared with the guide (changes the guide)
 #   - [ ] (Not for Novi: the before/since sections)
 # - [✅] Outline test: `tests/test_notebook_outline.py` checks heading levels, template and display cells, placeholders in plain Markdown, and that report text outside `per-city` cells does not spell out the locality. (Two generic cells with examples that name Oakland County are tagged `per-city` for that reason.) The guide's skipped heading level is an expected failure until the shared-headings step.
@@ -227,7 +227,7 @@ if _git_setup_check.returncode and _git_setup_check.stdout.strip():
 from flock.db import get_db, query
 from flock.report_display import ReportDisplay, report_markdown
 from flock.agreements import load_287g_agencies, load_aliases, crosswalk, identity
-from flock.rigor import prepare, quality, manifest, event_details
+from flock.rigor import require_claim, prepare, quality, manifest, event_details
 from flock.study import DETAIL_COLUMNS
 from flock.delivery import write_outputs
 from flock.plots import BLUE, GOLD, GRAY, FigureManager, style
@@ -409,14 +409,13 @@ local_search_count = len(local_documentation_detail)
 # The introduction below states the daily range and the top reasons by hand. Stop if the data no longer fits them,
 # so a clone has to rewrite that sentence.
 _local_daily_searches = local_documentation_detail.groupby('local_date').size()
-if not (5 <= _local_daily_searches.min() <= 15 and 70 <= _local_daily_searches.max() <= 95):
-    raise ValueError(
-        f'Searches per day now run from {_local_daily_searches.min()} to {_local_daily_searches.max()}, '
-        'so "between around 10 and 80 depending on the day" needs rewriting')
+require_claim(
+    5 <= _local_daily_searches.min() <= 15 and 70 <= _local_daily_searches.max() <= 95,
+    f'"between around 10 and 80 depending on the day" (searches per day now run from {_local_daily_searches.min()} '
+    f'to {_local_daily_searches.max()})')
 _top_reasons = ' | '.join(summarize_local_reasons(local_documentation_detail).reason_category.head(5)).lower()
 for _keyword in ('theft', 'wanted', 'damage'):
-    if _keyword not in _top_reasons:
-        raise ValueError(f'The top reasons no longer mention "{_keyword}", so the top-reasons sentence needs rewriting')
+    require_claim(_keyword in _top_reasons, f'the top reasons include "{_keyword}"')
 
 # %% [markdown] tags=["markdown-template:local-usage-intro", "per-city"]
 # From {STUDY_PERIOD_LABEL}, records show {local_search_count:,} Flock searches by {LOCALITY_NAME} PD, between around 10 and 80 depending on the day.  Top reasons given for searches are theft (including vehicle theft), wanted persons, and property damage.
@@ -504,6 +503,9 @@ outside_agency_search_count = int(outside_agencies.rows.sum())
 study_period_label = STUDY_PERIOD_LABEL
 combined_recorded_search_count = outside_agency_search_count + local_search_count
 outside_agency_search_share_pct = outside_agency_search_count / combined_recorded_search_count
+
+
+require_claim(outside_agency_search_share_pct > .5, 'Flock is "primarily used as a tool for outside agencies"')
 
 # %% [markdown] tags=["data-methods-guide", "data-methods-source", "report_internal"]
 # #### Agency geography lookup
@@ -1021,6 +1023,8 @@ documentation_counts = documentation_groups.value_counts().reindex(
 documentation_search_count = int(documentation_counts.sum())
 documentation_missing_case_and_reason_search_count = int(documentation_counts.loc['Neither'])
 documentation_gap_pct = documentation_missing_case_and_reason_search_count / documentation_search_count
+require_claim(documentation_missing_case_and_reason_search_count > 0,
+              'audit records show searches with neither a case field nor reason text, "in apparent violation" of the directive')
 
 # %% [markdown] tags=["markdown-template:documentation-requirements", "per-city"]
 # ## Recorded adherence to documentation requirements
@@ -1156,6 +1160,7 @@ auto_approved_share_creation_count = int(share_actors.loc[
     share_actors.event_type.eq('create') & share_actors.actor_type.eq(AUTO_APPROVED_ACTOR), 'rows'
 ].sum())
 auto_approved_share_creation_pct = auto_approved_share_creation_count / share_creation_event_count
+require_claim(auto_approved_share_creation_count > 0, 'some agencies were approved automatically, possibly under an automatic approval rule')
 
 named_actor_share_creation_count = share_creation_event_count - auto_approved_share_creation_count
 outward_agencies_assumed_preexisting_count = (
@@ -1270,6 +1275,8 @@ misuse_snapshot_detail = misuse_detail_from_csv(misuse_articles, sharing_snapsho
 misuse_shared_agency_summary = misuse_direction_summary(misuse_snapshot_detail, LOCALITY_NAME)
 misuse_outward_sharing = misuse_shared_agency_summary.set_index('relationship_group').loc[f'{LOCALITY_NAME} sharing outward']
 outward_agency_with_accepted_ij_incident_count = int(misuse_outward_sharing.agencies_with_accepted_incidents)
+require_claim(outward_agency_with_accepted_ij_incident_count > 0,
+              'some agencies with access have at least one IJ-reported misuse incident')
 
 ij_local_access_agencies = set(
     misuse_snapshot_detail.loc[
@@ -1465,6 +1472,7 @@ for flag in ['shared_outward', 'shared_inward', 'signed_by_snapshot']:
 
 ice_287g_outward_sharing = ice_287g_sharing_summary.set_index('population').loc[f'{LOCALITY_NAME} sharing outward']
 outward_agency_with_ice_287g_match_count = int(ice_287g_outward_sharing.roster_matched_agency_rows)
+require_claim(outward_agency_with_ice_287g_match_count > 0, 'some agencies with access have 287(g) agreements with ICE')
 
 ice_287g_searches = ice_287g_search_summary.set_index('period').loc[STUDY_PERIOD_RANGE]
 ice_287g_matched_outside_search_count = int(ice_287g_searches.roster_matched_rows)
