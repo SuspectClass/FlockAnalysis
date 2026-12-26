@@ -27,7 +27,7 @@ def state_for_agency_label(label):
     return "", "Unknown / multistate / federal", "No state resolved from agency label"
 
 
-def classify_agencies(outside_agencies, supplemental_agencies, home_county='Oakland'):
+def classify_agencies(outside_agencies, supplemental_agencies, home_county):
     """Join reviewed geography by exact department name, inferring other states.
 
     The supplemental file is authoritative for listed departments. For an
