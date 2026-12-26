@@ -76,8 +76,15 @@ LOCALITY_DIR = 'saginaw-twp'
 # The folder under INPUT_DIR holding the IJ misuse files (`ij/`). They are national, not one locality's, so they could move
 # out of the locality folder.
 IJ_DATA_DIR = 'saginaw-twp'
-STUDY_START = '2026-08-01'
-STUDY_END = '2026-09-01'  # Exclusive; includes August 1 through 31 in Detroit.
+# The last day on which another agency searched Saginaw Township's Flock data, and the day its network shares were removed.
+# A cell below checks this against the searches, so it fails if the data says otherwise.
+SHARING_END_DATE = '2026-08-17'
+# The date as the report writes it.
+SHARING_END_LABEL = f'{date.fromisoformat(SHARING_END_DATE):%B} {date.fromisoformat(SHARING_END_DATE).day}'
+# The "before" window runs from the start of the search data to the sharing end date; the report treats what follows
+# separately, because sharing was so different.
+NETWORK_SHARING_ACTIVE_START = '2026-08-01'
+NETWORK_SHARING_ACTIVE_END = (date.fromisoformat(SHARING_END_DATE) + timedelta(days=1)).isoformat()  # Exclusive; includes the sharing end date.
 SUPPLEMENTAL_START = '2026-09-01'
 SUPPLEMENTAL_END = '2026-10-01'  # Exclusive; includes September 1 through 30.
 # The supplemental Network Audit export as the locality received it, which may reach beyond the supplemental period.
@@ -139,7 +146,7 @@ inputs = InputFiles(INPUT_ROOT, OUTPUT_ROOT if TEMPLATE_NOTEBOOK_PATH else None)
 # `discover` finds the locality's files by their Flock names and the study windows above; if a window matches no
 # file, or two, it stops and says which.
 _found_sources = discover(
-    INPUT_ROOT / LOCALITY_DIR, study=(STUDY_START, STUDY_END), supplemental=(SUPPLEMENTAL_START, SUPPLEMENTAL_END))
+    INPUT_ROOT / LOCALITY_DIR, study=(NETWORK_SHARING_ACTIVE_START, NETWORK_SHARING_ACTIVE_END), supplemental=(SUPPLEMENTAL_START, SUPPLEMENTAL_END))
 # Audit exports beyond those two windows (the October exports) are read too, under names that give their role and month.
 _found_sources.update(extra_audits(INPUT_ROOT / LOCALITY_DIR, _found_sources.values()))
 AUDIT_SOURCES = {name: inputs.file(path.relative_to(INPUT_ROOT).as_posix()) for name, path in _found_sources.items()}
@@ -155,9 +162,9 @@ try:
 except FileNotFoundError:
     FOIA_RECORD_FILES = ()
 
-_study_start_date = date.fromisoformat(STUDY_START)
-_study_end_date = date.fromisoformat(STUDY_END) - timedelta(days=1)
-STUDY_PERIOD_LABEL = (
+_study_start_date = date.fromisoformat(NETWORK_SHARING_ACTIVE_START)
+_study_end_date = date.fromisoformat(NETWORK_SHARING_ACTIVE_END) - timedelta(days=1)
+NETWORK_SHARING_ACTIVE_PERIOD_LABEL = (
     f'{_study_start_date:%B} {_study_start_date.day}-{_study_end_date.day}'
     if (_study_start_date.year, _study_start_date.month) == (_study_end_date.year, _study_end_date.month)
     else f'{_study_start_date:%B} {_study_start_date.day}-{_study_end_date:%B} {_study_end_date.day}, {_study_end_date.year}'
@@ -166,7 +173,7 @@ _supplemental_start_date = date.fromisoformat(SUPPLEMENTAL_START)
 _supplemental_end_date = date.fromisoformat(SUPPLEMENTAL_END) - timedelta(days=1)
 SUPPLEMENTAL_PERIOD_LABEL = f'{_supplemental_start_date:%B} {_supplemental_start_date.day}-{_supplemental_end_date.day}'
 # The same periods as table labels, with en dashes.
-STUDY_PERIOD_RANGE = STUDY_PERIOD_LABEL.replace('-', '–')
+NETWORK_SHARING_ACTIVE_PERIOD_RANGE = NETWORK_SHARING_ACTIVE_PERIOD_LABEL.replace('-', '–')
 SUPPLEMENTAL_PERIOD_RANGE = SUPPLEMENTAL_PERIOD_LABEL.replace('-', '–')
 # The whole calendar month of the study period.
 STUDY_MONTH_START = _study_start_date.replace(day=1).isoformat()
@@ -208,7 +215,7 @@ from flock.db import get_db, query
 from flock.report_display import ReportDisplay, report_markdown
 from flock.agency_names import identity
 from flock.agreements import load_287g_agencies, load_aliases, crosswalk
-from flock.rigor import prepare, quality, manifest
+from flock.rigor import prepare, quality, manifest, require_claim
 from flock.study import DETAIL_COLUMNS
 from flock.delivery import write_outputs
 from flock.plots import BLUE, GOLD, GRAY, FigureManager, style
@@ -242,6 +249,14 @@ report_display = ReportDisplay()
 # - **{LOCAL_POLICE_DEPARTMENT_NAME} policy.** We used the department’s Flock policy, which came with the agreement in {GUIDE_CONTRACT_FOIA}.
 # - **Institute for Justice Database of ALPR Abuse.** We used the database and the articles it cites. [Institute for Justice database](https://ij.org/the-ij-database-of-alpr-abuse/)
 # - **ICE 287(g) Participating Agencies.** We used ICE’s published list of agencies with 287(g) agreements. [ICE workbook](https://www.ice.gov/file-download/download/public/209716)
+#
+# ### Time periods
+#
+# The report splits the records at {SHARING_END_LABEL}, the last day another agency searched {LOCALITY_NAME}'s Flock data. The *before* period runs from {NETWORK_SHARING_ACTIVE_PERIOD_LABEL}, starting with the first day of the search records. The *since* period runs from {NETWORK_SHARING_ENDED_PERIOD_LABEL}, ending with the last day the search records cover.
+#
+# We set the cutoff from the network audit, where the last search by another agency falls on {SHARING_END_LABEL}, and the notebook stops with an error if that day changes. We assign each search to a period by its {STUDY_TIMEZONE} local date, converted from the UTC timestamps in the exports.
+#
+# The searches and agencies in the report's sections cover the before period only.
 #
 # ### Data Files & Preparation
 #
@@ -290,10 +305,33 @@ logger.info('Loading supplied audit sources')
 audit_db_con = get_db(AUDIT_SOURCES)
 # Audit sources are in-memory DuckDB tables with normalized full source columns.
 # For a quick source check: query('SELECT * FROM organization_audit LIMIT 5', audit_db_con)
-prepare(audit_db_con, start=STUDY_START, end=STUDY_END,
+prepare(audit_db_con, start=NETWORK_SHARING_ACTIVE_START, end=NETWORK_SHARING_ACTIVE_END,
         timezone=STUDY_TIMEZONE, novi_agency=LOCAL_AGENCY_LABEL, audits=AUDIT_TABLES)
 
 source_manifest = manifest(audit_db_con, AUDIT_SOURCES, provenance_files=FOIA_RECORD_FILES, source_ids=LOCAL_SOURCE_IDS)
+
+# %% tags=["report_internal"]
+# Every search in every export, for the whole period of the data, not just the "before" window.
+for _kind, _view in (('network', 'all_network_searches'), ('organization', 'all_organization_searches')):
+    audit_db_con.execute(f'CREATE OR REPLACE VIEW {_view} AS ' + ' UNION ALL BY NAME '.join(
+        f'SELECT * FROM {table}_typed' for table in AUDIT_TABLES if table.startswith(_kind)))
+_search_span = query('''SELECT min(local_date) AS first_date, max(local_date) AS last_date FROM all_network_searches''', audit_db_con).iloc[0]
+DATA_FIRST_DATE, DATA_LAST_DATE = _search_span.first_date, _search_span.last_date
+_last_outside = query("SELECT max(local_date) AS last_date FROM all_network_searches WHERE agency_group='Outside'", audit_db_con).last_date.iloc[0]
+
+
+def _day_label(first, last):
+    first, last = pd.Timestamp(first), pd.Timestamp(last)
+    if first.date() == last.date():
+        return f'{first:%B} {first.day}'
+    return f'{first:%B} {first.day}–{last.day}' if first.month == last.month else f'{first:%B} {first.day}–{last:%B} {last.day}'
+
+
+# The "since" period starts the day after the sharing end date and ends with the last day the search records cover.
+NETWORK_SHARING_ENDED_START = (date.fromisoformat(SHARING_END_DATE) + timedelta(days=1)).isoformat()
+NETWORK_SHARING_ENDED_PERIOD_LABEL = _day_label(NETWORK_SHARING_ENDED_START, DATA_LAST_DATE).replace('–', ' to ') if pd.Timestamp(NETWORK_SHARING_ENDED_START).month != pd.Timestamp(DATA_LAST_DATE).month else _day_label(NETWORK_SHARING_ENDED_START, DATA_LAST_DATE)
+require_claim(str(_last_outside)[:10] == SHARING_END_DATE,
+              f'SHARING_END_DATE is {SHARING_END_DATE} (the last day another agency searched), but the last such search is on {_last_outside}')
 
 # %% [markdown] tags=["data-methods-guide", "data-methods-source", "report_internal"]
 # #### ICE 287(g) Participating Agencies
@@ -378,9 +416,8 @@ local_search_count = len(local_documentation_detail)
 
 # %% alt="Chart values and scope are described in the adjacent notebook text and exported tables."
 daily_activity = query('''SELECT 'Organization audit' AS source, agency_group, local_date,count(*) AS rows
-      FROM organization_audit_typed GROUP BY 1,2,3
-      UNION ALL SELECT 'August network audit',agency_group,local_date,count(*) FROM network_august_typed GROUP BY 1,2,3
-      UNION ALL SELECT 'September network audit',agency_group,local_date,count(*) FROM network_september_typed GROUP BY 1,2,3
+      FROM all_organization_searches GROUP BY 1,2,3
+      UNION ALL SELECT 'Network audit',agency_group,local_date,count(*) FROM all_network_searches GROUP BY 1,2,3
       ORDER BY source,agency_group,local_date''', audit_db_con)
 
 local_daily_activity = daily_activity.loc[
@@ -389,25 +426,64 @@ local_daily_activity = daily_activity.loc[
 ].copy()
 local_daily_activity['local_date'] = pd.to_datetime(local_daily_activity.local_date)
 local_daily_activity = local_daily_activity.loc[
-    local_daily_activity.local_date.ge(pd.Timestamp(STUDY_START))
-    & local_daily_activity.local_date.lt(pd.Timestamp(STUDY_END))
+    local_daily_activity.local_date.ge(pd.Timestamp(NETWORK_SHARING_ACTIVE_START))
+    & local_daily_activity.local_date.lt(pd.Timestamp(NETWORK_SHARING_ACTIVE_END))
 ]
 
 fig, ax = plt.subplots(figsize=(11, 4.8), layout='constrained')
 ax.plot(local_daily_activity.local_date, local_daily_activity.rows, color=GOLD, marker='o', markersize=3)
 ax.set(
-    title=f"Daily searches recorded by {LOCALITY_NAME} users · {STUDY_PERIOD_RANGE}",
+    title=f"Daily searches recorded by {LOCALITY_NAME} users · {NETWORK_SHARING_ACTIVE_PERIOD_RANGE}",
     ylabel='Recorded searches',
     ylim=(0, None),
 )
 ax.grid(axis='y', alpha=.2)
 ax.yaxis.set_major_formatter(StrMethodFormatter('{x:,.0f}'))
-ax.set_xlim(pd.Timestamp(STUDY_START), pd.Timestamp(STUDY_END) - pd.Timedelta(days=1))
+ax.set_xlim(pd.Timestamp(NETWORK_SHARING_ACTIVE_START), pd.Timestamp(NETWORK_SHARING_ACTIVE_END) - pd.Timedelta(days=1))
 ax.xaxis.set_major_locator(mdates.DayLocator(interval=3))
 ax.xaxis.set_major_formatter(mdates.DateFormatter('%b %d'))
 ax.set_xlabel(f'{STUDY_TIMEZONE} date')
 figman.render(fig, 'local_daily_activity',
               alt_text=f'Line chart of daily recorded {LOCALITY_NAME}-user searches in the primary local-date window.')
+
+# %% alt="Two stacked daily charts for the whole period of the search data: searches by other agencies, which stop on one date, and searches by local users, which continue."
+# The cutoff is read from the data (the last day with an outside-agency search). It is Saginaw's finding;
+# generalize or drop this chart when another locality has no cutoff.
+outside_daily_activity = daily_activity.loc[
+    daily_activity.source.eq('Network audit') & daily_activity.agency_group.eq('Outside')
+].copy()
+outside_daily_activity['local_date'] = pd.to_datetime(outside_daily_activity.local_date)
+outside_daily_activity = outside_daily_activity.set_index('local_date').rows
+# The whole period of the search data, so the days after the cutoff show too.
+study_days = pd.date_range(DATA_FIRST_DATE, DATA_LAST_DATE)
+outside_daily_activity = outside_daily_activity.reindex(study_days, fill_value=0)
+local_daily_activity = daily_activity.loc[
+    daily_activity.source.eq('Organization audit') & daily_activity.agency_group.eq('Local')
+].assign(local_date=lambda frame: pd.to_datetime(frame.local_date)).set_index('local_date').rows.reindex(study_days, fill_value=0)
+last_outside_search_date = outside_daily_activity[outside_daily_activity.gt(0)].index.max()
+
+fig, (ax_outside, ax_local) = plt.subplots(2, 1, figsize=(11, 7), sharex=True, layout='constrained')
+ax_outside.bar(study_days, outside_daily_activity.values, color=BLUE, width=.8)
+ax_local.bar(study_days, local_daily_activity.values, color=GOLD, width=.8)
+for ax_panel in (ax_outside, ax_local):
+    ax_panel.axvline(last_outside_search_date + pd.Timedelta(hours=12), color='#b00020', linestyle='--', linewidth=1.5)
+    ax_panel.grid(axis='y', alpha=.2)
+    ax_panel.set_axisbelow(True)
+    ax_panel.yaxis.set_major_formatter(StrMethodFormatter('{x:,.0f}'))
+ax_outside.set(title=f'Searches of {LOCALITY_NAME} data by other agencies', ylabel='Recorded searches')
+ax_local.set(title=f'Searches by {LOCALITY_NAME} users', ylabel='Recorded searches')
+ax_outside.annotate(
+    f'Last search by another agency: {last_outside_search_date:%B} {last_outside_search_date.day}\n'
+    f'None recorded from {(last_outside_search_date + pd.Timedelta(days=1)):%B} {(last_outside_search_date + pd.Timedelta(days=1)).day} on',
+    xy=(last_outside_search_date + pd.Timedelta(hours=12), outside_daily_activity.max() * .9),
+    xytext=(10, 0), textcoords='offset points', color='#b00020', fontweight='bold', va='center',
+)
+ax_local.set_xlim(study_days[0] - pd.Timedelta(days=.6), study_days[-1] + pd.Timedelta(days=.6))
+ax_local.xaxis.set_major_locator(mdates.WeekdayLocator(byweekday=mdates.MO, interval=1))
+ax_local.xaxis.set_major_formatter(mdates.DateFormatter('%b %d'))
+ax_local.set_xlabel(f'{STUDY_TIMEZONE} date')
+figman.render(fig, 'sharing_cutoff_daily_searches',
+              alt_text=f'Two stacked daily bar charts for {study_days[0]:%B} {study_days[0].day} to {study_days[-1]:%B} {study_days[-1].day}: searches by other agencies run in the thousands per day, then stop after {last_outside_search_date:%B} {last_outside_search_date.day}, while searches by local users continue at a lower rate.')
 
 # %% alt="Chart values and scope are described in the adjacent notebook text and exported tables."
 local_reason_summary = summarize_local_reasons(local_documentation_detail)
@@ -431,7 +507,7 @@ figman.render(fig, 'local_search_reasons',
 #
 # We used the [Flock Organization Audit Log](#flock-organization-audit-log) for the {LOCAL_POLICE_DEPARTMENT_NAME} search totals.
 #
-# We converted the recorded search timestamps from UTC to local time ({STUDY_TIMEZONE}), then selected entries labeled `{LOCAL_AGENCY_LABEL}` during the study window ({STUDY_PERIOD_LABEL}, inclusive). We used the same dates for the outside-agency comparison so both counts cover the same period. We counted each qualifying audit row as one recorded search, regardless of how many networks it queried. Grouping those rows by local calendar date produced the daily activity chart.
+# We converted the recorded search timestamps from UTC to local time ({STUDY_TIMEZONE}), then selected entries labeled `{LOCAL_AGENCY_LABEL}` during the study window ({NETWORK_SHARING_ACTIVE_PERIOD_LABEL}, inclusive). We used the same dates for the outside-agency comparison so both counts cover the same period. We counted each qualifying audit row as one recorded search, regardless of how many networks it queried. Grouping those rows by local calendar date produced the daily activity chart.
 #
 # For the search-reason chart, we grouped the same rows by the category recorded at the start of the `Reason` field. Where the entry contained a spaced dash (` - `), we treated the text before the first spaced dash as the category and the rest as additional detail. This reflects the pattern in the export. We omitted blank categories from the reason chart and kept those searches in the overall count. The chart shows the ten most frequent categories and includes any recorded immigration-related categories that fall outside the top ten.
 #
@@ -453,7 +529,7 @@ outside_agencies = query('''SELECT org_name,count(*) AS rows, count(*)*100.0/(SE
       FROM outside_primary GROUP BY org_name ORDER BY rows DESC,org_name''', audit_db_con)
 
 outside_agency_search_count = int(outside_agencies.rows.sum())
-study_period_label = STUDY_PERIOD_LABEL
+study_period_label = NETWORK_SHARING_ACTIVE_PERIOD_LABEL
 combined_recorded_search_count = outside_agency_search_count + local_search_count
 outside_agency_search_share_pct = outside_agency_search_count / combined_recorded_search_count
 
@@ -548,7 +624,7 @@ share_wedges, _ = ax.pie(
     wedgeprops={'edgecolor': 'white', 'linewidth': 1},
 )
 ax.set_title(
-    f"Share of recorded searches in the matched {pd.Timestamp(STUDY_START):%B} comparison"
+    f"Share of recorded searches in the matched {pd.Timestamp(NETWORK_SHARING_ACTIVE_START):%B} comparison"
 )
 ax.legend(
     share_wedges,
@@ -711,7 +787,7 @@ outside_agency_immigration_search_count = int(immigration_summary.immigration_ro
 # %% [markdown] tags=["markdown-template:immigration-summary"]
 # Use of Flock for immigration enforcement deserves special scrutiny because of the widely reported illegal detentions by ICE under the auspices of immigration enforcement (see e.g. [Reuters reports at least 4,400 incidents of ICE jailing people illegally](https://kelo.com/2026/02/14/courts-have-ruled-4400-times-that-ice-jailed-people-illegally-it-hasnt-stopped/) and [Politico reported that courts have ruled challenged ICE detentions were illegal 90% of the time](https://www.politico.com/news/2026/05/13/10k-rulings-ice-mandatory-detention-trump-analysis-00914195) and of Flock data being shared with ICE indirectly even when ICE sharing has not been approved (see e.g. [this article from Minnesota](https://www.startribune.com/police-search-immigration-twin-cities-flock-license-plate-cameras-ice-dhs-metro-surge/601807825)).
 #
-# During {STUDY_PERIOD_RANGE}, {LOCALITY_NAME}'s Flock data shows that {LOCALITY_NAME} PD performed {local_immigration_search_count:,} searches with an immigration-related reason, while outside agencies recorded {outside_agency_immigration_search_count:,} searches with an immigration-related reason.
+# During {NETWORK_SHARING_ACTIVE_PERIOD_RANGE}, {LOCALITY_NAME}'s Flock data shows that {LOCALITY_NAME} PD performed {local_immigration_search_count:,} searches with an immigration-related reason, while outside agencies recorded {outside_agency_immigration_search_count:,} searches with an immigration-related reason.
 
 # %%
 report_markdown(notebook_markdown_template('immigration-summary', globals(), notebook_path=NOTEBOOK_PATH), 'immigration-summary')
@@ -930,7 +1006,7 @@ ice_287g_sharing_detail['signed_by_snapshot'] = (
 )
 # The primary period follows notebook parameters; supplemental scopes stay separate.
 ice_search_periods = [
-    (STUDY_PERIOD_RANGE, 'network_august_typed', STUDY_START, STUDY_END),
+    (NETWORK_SHARING_ACTIVE_PERIOD_RANGE, 'network_august_typed', NETWORK_SHARING_ACTIVE_START, NETWORK_SHARING_ACTIVE_END),
     ('Full August', 'network_august_typed', STUDY_MONTH_START, STUDY_MONTH_END),
     (SUPPLEMENTAL_PERIOD_RANGE, 'network_september_typed', SUPPLEMENTAL_START, SUPPLEMENTAL_END),
     ('Full September export', 'network_september_typed', SUPPLEMENTAL_EXPORT_START, SUPPLEMENTAL_EXPORT_END),
@@ -953,7 +1029,7 @@ for label, table, start, end in ice_search_periods:
     searches['signed_by_search'] = (
         searches.roster_match & searches.earliest_signed.le(pd.to_datetime(searches.local_date)))
     searches['immigration'] = (
-        searches.id.isin(outside_immigration_ids) if label == STUDY_PERIOD_RANGE
+        searches.id.isin(outside_immigration_ids) if label == NETWORK_SHARING_ACTIVE_PERIOD_RANGE
         else searches.reason.str.contains('immigration', case=False, na=False)
     )
     searches['civil'] = searches.reason.str.contains('Immigration (civil/administrative)', regex=False, na=False)
@@ -990,7 +1066,7 @@ ice_287g_search_columns = [
 ice_287g_agencies = (
     ice_287g_crosswalk
     .merge(
-        ice_287g_search_agencies.loc[ice_287g_search_agencies.period.eq(STUDY_PERIOD_RANGE), ['org_name', *ice_287g_search_columns]],
+        ice_287g_search_agencies.loc[ice_287g_search_agencies.period.eq(NETWORK_SHARING_ACTIVE_PERIOD_RANGE), ['org_name', *ice_287g_search_columns]],
         on='org_name', how='left', validate='one_to_one')
     .merge(
         ice_287g_sharing_detail[['org_name', 'outgoing', 'incoming', 'signed_by_snapshot']]
@@ -1001,7 +1077,7 @@ ice_287g_agencies[ice_287g_search_columns] = ice_287g_agencies[ice_287g_search_c
 for flag in ['shared_outward', 'shared_inward', 'signed_by_snapshot']:
     ice_287g_agencies[flag] = ice_287g_agencies[flag].fillna(False).astype(bool)
 
-ice_287g_searches = ice_287g_search_summary.set_index('period').loc[STUDY_PERIOD_RANGE]
+ice_287g_searches = ice_287g_search_summary.set_index('period').loc[NETWORK_SHARING_ACTIVE_PERIOD_RANGE]
 ice_287g_matched_outside_search_count = int(ice_287g_searches.roster_matched_rows)
 ice_287g_matched_outside_immigration_search_count = int(ice_287g_searches.roster_matched_immigration_rows)
 
