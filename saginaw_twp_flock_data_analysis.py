@@ -76,8 +76,13 @@ LOCALITY_DIR = 'saginaw-twp'
 # The folder under INPUT_DIR holding the IJ misuse files (`ij/`). They are national, not one locality's, so they could move
 # out of the locality folder.
 IJ_DATA_DIR = 'saginaw-twp'
+# The last day on which another agency searched Saginaw Township's Flock data, and the day its network shares were removed.
+# A cell below checks this against the searches, so it fails if the data says otherwise.
+SHARING_END_DATE = '2026-08-17'
+# The "before" window runs from the start of the search data to the sharing end date; the report treats what follows
+# separately, because sharing was so different.
 STUDY_START = '2026-08-01'
-STUDY_END = '2026-09-01'  # Exclusive; includes August 1 through 31 in Detroit.
+STUDY_END = (date.fromisoformat(SHARING_END_DATE) + timedelta(days=1)).isoformat()  # Exclusive; includes the sharing end date.
 SUPPLEMENTAL_START = '2026-09-01'
 SUPPLEMENTAL_END = '2026-10-01'  # Exclusive; includes September 1 through 30.
 # The supplemental Network Audit export as the locality received it, which may reach beyond the supplemental period.
@@ -208,7 +213,7 @@ from flock.db import get_db, query
 from flock.report_display import ReportDisplay, report_markdown
 from flock.agency_names import identity
 from flock.agreements import load_287g_agencies, load_aliases, crosswalk
-from flock.rigor import prepare, quality, manifest
+from flock.rigor import prepare, quality, manifest, require_claim
 from flock.study import DETAIL_COLUMNS
 from flock.delivery import write_outputs
 from flock.plots import BLUE, GOLD, GRAY, FigureManager, style
@@ -294,6 +299,17 @@ prepare(audit_db_con, start=STUDY_START, end=STUDY_END,
         timezone=STUDY_TIMEZONE, novi_agency=LOCAL_AGENCY_LABEL, audits=AUDIT_TABLES)
 
 source_manifest = manifest(audit_db_con, AUDIT_SOURCES, provenance_files=FOIA_RECORD_FILES, source_ids=LOCAL_SOURCE_IDS)
+
+# %% tags=["report_internal"]
+# Every search in every export, for the whole period of the data, not just the "before" window.
+for _kind, _view in (('network', 'all_network_searches'), ('organization', 'all_organization_searches')):
+    audit_db_con.execute(f'CREATE OR REPLACE VIEW {_view} AS ' + ' UNION ALL BY NAME '.join(
+        f'SELECT * FROM {table}_typed' for table in AUDIT_TABLES if table.startswith(_kind)))
+_search_span = query('''SELECT min(local_date) AS first_date, max(local_date) AS last_date FROM all_network_searches''', audit_db_con).iloc[0]
+DATA_FIRST_DATE, DATA_LAST_DATE = _search_span.first_date, _search_span.last_date
+_last_outside = query("SELECT max(local_date) AS last_date FROM all_network_searches WHERE agency_group='Outside'", audit_db_con).last_date.iloc[0]
+require_claim(str(_last_outside)[:10] == SHARING_END_DATE,
+              f'SHARING_END_DATE is {SHARING_END_DATE} (the last day another agency searched), but the last such search is on {_last_outside}')
 
 # %% [markdown] tags=["data-methods-guide", "data-methods-source", "report_internal"]
 # #### ICE 287(g) Participating Agencies
