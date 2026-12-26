@@ -1035,12 +1035,12 @@ report_display.preview_table(
 # We flagged records whose `Reason` contained “immigration,” ignoring case. We used the before-period rows for outside agencies. The {LOCALITY_NAME} immigration check scanned the supplied [Flock Organization Audit Log](#flock-organization-audit-log). For the civil and criminal breakdown, we looked for the specific recorded labels “Immigration (civil/administrative)” and “Immigration (criminal).” A row can match both labels, and a row containing “immigration” can match neither. These counts measure what users recorded as their reason.
 
 # %% [markdown]
-# ## Policies and Agreements
+# # Policies and Agreements
 #
 # Protecting Saginaw Township residents' license plate data requires rules for how police use the system, requirements for how Flock protects the data, and a process for checking that both are followed.
 
 # %% [markdown] tags=["markdown-template:saginaw-policies"]
-# ### Saginaw Township's policies
+# ## Saginaw Township's policies
 #
 # Saginaw Township Police Policy and Procedure 50A, "Automated License Plate and Vehicle Recognition Reader" (effective April 27, 2026, revised September 28, 2026), came with the Township's response to {GUIDE_CONTRACT_FOIA}. It covers:
 #
@@ -1058,13 +1058,13 @@ report_display.preview_table(
 report_markdown(notebook_markdown_template('saginaw-policies', globals(), notebook_path=NOTEBOOK_PATH), 'saginaw-policies')
 
 # %% [markdown] tags=["markdown-template:saginaw-agreements"]
-# ### Agreements with Flock
+# ## Agreements with Flock
 #
 # The Township's response to {GUIDE_CONTRACT_FOIA} included a five-page order form with Flock, signed in late May 2026. It sets a 24-month initial term that renews automatically for 24 months unless either side gives notice 30 days before the term ends, and a 30-day retention period. The contract total is $245,100: $137,100 in the first year, including $29,100 in one-time installation fees, and $108,000 for the second year, which is also the annual recurring amount. It covers 34 cameras in two phases, 31 Flock LPR cameras and 3 solar long-range cameras. Its features include unlimited users and custom hotlists, state and nationwide lookup of other agencies' data, access to community and law enforcement networks, vehicle fingerprint search, real-time NCIC alerts, and analytics and audit tools.
 #
 # The order form is short. By signing, the customer agrees to Flock's online [Terms and Conditions](https://www.flocksafety.com/legal/terms-and-conditions), which the response did not include. We read the copy on Flock's Web site, which we assume is the version that applies. In what we received, the Township has no security, audit, inspection or breach-notification terms of its own.
 #
-# #### InfoSec assessment and notification clause
+# ### InfoSec assessment and notification clause
 #
 # Flock's Terms incorporate a [Customer InfoSec Addendum](https://www.flocksafety.com/legal/customer-infosec-addendum) with some limited safeguards. Section 8.2 promises that:
 # > Flock will promptly investigate all reported or detected security issues and assess the impact. If a confirmed incident affects Customer Data, Flock will notify Customer within the timeframe required by Applicable Law, and in any event within seventy-two (72) hours, at the email address provided by Customer for reporting security incidents.
@@ -1075,7 +1075,7 @@ report_markdown(notebook_markdown_template('saginaw-policies', globals(), notebo
 report_markdown(notebook_markdown_template('saginaw-agreements', globals(), notebook_path=NOTEBOOK_PATH), 'saginaw-agreements')
 
 # %% [markdown] tags=["report_internal"]
-# ### Internal: Documentation adherence: calculation
+# ## Internal: Documentation adherence: calculation
 
 # %%
 has_case = novi_documentation_detail.case_status.ne('Blank')
@@ -1091,7 +1091,7 @@ documentation_missing_case_and_reason_search_count = int(documentation_counts.lo
 documentation_gap_pct = documentation_missing_case_and_reason_search_count / documentation_search_count
 
 # %% [markdown] tags=["markdown-template:documentation-requirements"]
-# ### Recorded adherence to documentation requirements
+# ## Recorded adherence to documentation requirements
 # We checked each search by {LOCALITY_NAME} PD for a case number or a reason. Analysis of {LOCALITY_NAME}'s Flock logs did not show either a case number or a reason for {documentation_missing_case_and_reason_search_count:,} searches ({documentation_gap_pct:.1%}).
 #
 # Section IV.C.3 of the Township's policy (PP 50A) requires a case number and an articulated justification for each search, except in emergencies with a supervisor's approval. Before {SHARING_END_LABEL}, {OUTSIDE_NO_CASE_COUNT:,} of the {OUTSIDE_SEARCHES_BEFORE:,} searches by other agencies ({OUTSIDE_NO_CASE_PCT:.1%}) have no case number in the network audit, although every one has a reason. The Department told us the system did not require a case number, and that Flock will require one from every agency starting in January. For searches that outside agencies ask Township staff to run, the policy has its own rule: staff enter the requesting agency, its case number and the incident type, and non-compliant outside searches are to be documented and sent to the Chief.
@@ -1135,7 +1135,7 @@ figman.render(fig, 'novi_directive_documentation',
 # We checked each local search row from the “How did {LOCALITY_NAME} use Flock data?” section for a case entry or an added explanation in the reason field. We classified each row according to whether the case field was nonblank and whether the reason contained nonblank text after the first spaced dash. Masked case values counted as present. The “documentation gap” percentage is the number of searches with neither a case entry nor additional reason text divided by all searches in that {LOCALITY_NAME} cohort. This measures what is visible in the export.
 
 # %% [markdown]
-# ## What safeguards were in place to prevent misuse by agencies Saginaw Township shared with?
+# # What safeguards were in place to prevent misuse by agencies Saginaw Township shared with?
 
 # %%
 # Flock's own export pads some organization names with spaces; trim them so a name matches the same agency elsewhere.
@@ -1148,14 +1148,14 @@ sharing_snapshot = query('''SELECT * REPLACE (trim(organization_name) AS organiz
 searching_agency_count = len(outside_agencies)
 
 # %% [markdown] tags=["markdown-template:sharing-access-overview"]
-# ### Which agencies searched?
+# ## Which agencies searched?
 # {searching_agency_count:,} agencies searched {LOCALITY_NAME}'s Flock data from {NETWORK_SHARING_ACTIVE_PERIOD_LABEL}, and performed {outside_agency_search_count:,} searches. The records do not show which other agencies were approved to search without doing so, and the shared-networks list we have was printed after sharing ended, so the number of agencies that had access may be higher.
 
 # %%
 report_markdown(notebook_markdown_template('sharing-access-overview', globals(), notebook_path=NOTEBOOK_PATH), 'sharing-access-overview')
 
 # %% [markdown]
-# ### How were agencies approved?
+# ## How were agencies approved?
 
 # %%
 AUTO_APPROVED_ACTOR = 'Auto-approved'
@@ -1191,7 +1191,7 @@ report_markdown(notebook_markdown_template('share-approval-settings', globals(),
 # For the approval breakdown, we counted logged network-share creation events in the [Flock Event Log](#flock-event-log) and classified them by the recorded actor. Events labeled `Auto-approved` form the automatic count, and the remaining creation events were created by a named account. The log we have lost the network, recipient, and permissions of each share, so it cannot show which agencies a share was for.
 
 # %% [markdown]
-# ### Agencies that searched with reports in public ALPR abuse databases
+# ## Agencies that searched with reports in public ALPR abuse databases
 
 # %%
 ij_agency_activity = outside_agencies[['org_name', 'rows', 'immigration_reason_rows']].copy()
@@ -1321,7 +1321,7 @@ figman.render(fig, 'ij_searching_agency_report_types',
 # To measure how often those agencies used {LOCALITY_NAME}’s network, we selected outside searches in the before period by the matched agencies and counted their search rows. We matched the agency using its state and standardized name. State helps distinguish agencies in different states that have the same name. The incidents can fall outside the before period.
 
 # %% [markdown]
-# ### Agencies that searched and are listed by ICE as 287(g) partners
+# ## Agencies that searched and are listed by ICE as 287(g) partners
 
 # %%
 # Match exact Flock labels once; one crosswalk row per source label.
@@ -1446,7 +1446,7 @@ report_markdown(notebook_markdown_template('287g-network-context', globals(), no
 # We applied that match to the outward-sharing snapshot for the agency count and to the outside searches in the before period for the search count. The immigration-related subset uses the reason rule in the “How was {LOCALITY_NAME}'s Flock system used for immigration enforcement?” section. The reported match uses the full downloaded roster, including agreements signed after the search window. It measures activity by agencies appearing on that roster. The signing dates support separate comparisons when timing matters.
 
 # %% [markdown] tags=["commentary", "markdown-template:external-agency-commentary"]
-# ### External agency safeguards commentary
+# ## External agency safeguards commentary
 # TK if wanted
 
 # %%
