@@ -13,6 +13,18 @@
 #     name: python3
 # ---
 
+# %% [markdown] tags=["report_internal"]
+# # TODO: make this notebook a template for other cities
+#
+# Steps 1 to 3 leave the report's output unchanged; compare each run with the one before.
+#
+# - [✅] Section headings use the locality variables
+# - [ ] Replace the remaining literal "Novi", "Oakland County", numbers and dates in the prose with variables
+# - [ ] Rename the `novi_*` and `oakland_*` code names to generic names
+# - [ ] Mark the content that is specific to Novi (policies, the contract comparison, the council asks, the council artifacts) as per-city blocks
+# - [ ] Bring over Saginaw's structure: compute/template/render cells, internal calculation headings, headings shared with the guide, guard checks, conditional tables, and the before/since sections
+# - [ ] Fixes that change the output, one commit each: pie-title decimals, the caption inside the image
+
 # %% [markdown]
 # # Who Is Using Novi's Flock Data?
 #
@@ -371,8 +383,11 @@ EXPORTS_DIR.mkdir(parents=True, exist_ok=True)
 # %%
 # The executive summary is resolved in finalization, after its section metrics exist.
 
-# %% [markdown]
-# # How is Novi using Flock data?
+# %% [markdown] tags=["markdown-template:local-use-heading"]
+# # How is {LOCALITY_NAME} using Flock data?
+
+# %%
+report_markdown(notebook_markdown_template('local-use-heading', globals(), notebook_path=NOTEBOOK_PATH), 'local-use-heading')
 
 # %% [markdown] tags=["markdown-template:novi-flock-usage-intro"]
 # From August 1-27, records show {novi_search_count:,} Flock searches by Novi PD, between around 10 and 80 depending on the day.  Top reasons given for searches are theft (including vehicle theft), wanted persons, and property damage.
@@ -448,8 +463,11 @@ figman.render(fig, 'novi_search_reasons',
 #
 # These calculations describe how often {LOCALITY_NAME} users searched and what reasons they recorded. The audit records the search activity and provides no search results.
 
-# %% [markdown]
-# # How do other agencies use Novi's Flock data?
+# %% [markdown] tags=["markdown-template:agency-use-heading"]
+# # How do other agencies use {LOCALITY_NAME}'s Flock data?
+
+# %%
+report_markdown(notebook_markdown_template('agency-use-heading', globals(), notebook_path=NOTEBOOK_PATH), 'agency-use-heading')
 
 # %% [markdown] tags=["markdown-template:comparison-share-note"]
 # Outside agencies performed {outside_agency_search_count:,} searches during {study_period_label}, accounting for {outside_agency_search_share_pct:.1%} of all recorded searches, and making about {outside_searches_per_novi_search:,.0f} times as many as the {novi_search_count:,} searches as Novi PD.
@@ -675,8 +693,11 @@ figman.render(fig, 'outside_agency_searches_by_state',
 
 # %% [markdown]
 #
-# %% [markdown]
-# # How is Novi's Flock system being used for immigration enforcement?
+# %% [markdown] tags=["markdown-template:immigration-use-heading"]
+# # How is {LOCALITY_NAME}'s Flock system being used for immigration enforcement?
+
+# %%
+report_markdown(notebook_markdown_template('immigration-use-heading', globals(), notebook_path=NOTEBOOK_PATH), 'immigration-use-heading')
 
 # %% [markdown] tags=["markdown-template:novi-immigration-summary"]
 # Use of Flock for immigration enforcement deserves special scrutiny because of the widely reported illegal detentions by ICE under the auspices of immigration enforcement (see e.g. [Reuters reports at least 4,400 incidents of ICE jailing people illegally](https://kelo.com/2026/02/14/courts-have-ruled-4400-times-that-ice-jailed-people-illegally-it-hasnt-stopped/) and [Politico reported that courts have ruled challenged ICE detentions were illegal 90% of the time](https://www.politico.com/news/2026/05/13/10k-rulings-ice-mandatory-detention-trump-analysis-00914195) and of Flock data being shared with ICE indirectly even when ICE sharing has not been approved (see e.g. [this article from Minnesota](https://www.startribune.com/police-search-immigration-twin-cities-flock-license-plate-cameras-ice-dhs-metro-surge/601807825)).
@@ -1171,8 +1192,11 @@ figman.render(fig, 'sharing_approval_actors',
 #
 # For the access timeline, we used network-share entries in the [Flock Event Log](#flock-event-log) that name {LOCALITY_NAME}’s network and identify a recipient. In chronological order, creations add recipients and deletions remove them. If an organization appears on the {GUIDE_SHARING_DATE} outward-sharing list and has no share event in the relevant log, we assume its access began before the log starts. We make the same assumption for an organization whose first recorded event is a deletion. That opening group is inferred from the available records. The snapshot measures access on {GUIDE_SHARING_DATE}, while the main audit measures recorded search activity during the study window.
 
-# %% [markdown]
-# ## Novi-Approved Agencies with reports in public ALPR abuse databases
+# %% [markdown] tags=["markdown-template:misuse-agencies-heading"]
+# ## {LOCALITY_NAME}-Approved Agencies with reports in public ALPR abuse databases
+
+# %%
+report_markdown(notebook_markdown_template('misuse-agencies-heading', globals(), notebook_path=NOTEBOOK_PATH), 'misuse-agencies-heading')
 
 # %% [markdown] tags=["markdown-template:misuse-sharing-summary"]
 # As discussed above, the [Institute for Justice Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/) collects public reports of misuse or failures of Flock, such as officers using Flock to [spy on romantic partners](https://www.firstalert4.com/2026/08/03/brentwood-officer-accused-using-license-plate-reader-stalk-ex-wife/), [accessing Flock after their employment ended (as in Oakland County)](https://www.cbsnews.com/detroit/news/oakland-county-sheriffs-office-investigate-flock-misuse/), or [wrongly detaining people based on Flock data](https://abc13.com/post/cypress-neighborhood-arrest-men-wrongfully-arrested-harris-county-sheriffs-office-investigation-deputies-wrong-suspects/13614720/).
@@ -1266,8 +1290,11 @@ figman.render(fig, 'ij_novi_access_report_types',
 #
 # To measure how often those agencies used {LOCALITY_NAME}’s network, we selected outside searches in the study window by the matched agencies and counted their search rows. We matched the agency using its state and standardized name. State helps distinguish agencies in different states that have the same name. The incidents can fall outside the study window.
 
-# %% [markdown]
-# ## Novi-Approved Agencies listed by ICE as 287(g) partners
+# %% [markdown] tags=["markdown-template:agencies-287g-heading"]
+# ## {LOCALITY_NAME}-Approved Agencies listed by ICE as 287(g) partners
+
+# %%
+report_markdown(notebook_markdown_template('agencies-287g-heading', globals(), notebook_path=NOTEBOOK_PATH), 'agencies-287g-heading')
 
 # %% [markdown] tags=["markdown-template:287g-network-context"]
 # An ICE 287(g) agreement is an agreement that a state or local law enforcement agency will assist ICE with immigration enforcement.  There have been multiple reported incidents of agencies sharing Flock data with ICE with or without a 287(g) agreement (e.g. [this article from Minnesota](https://www.startribune.com/police-search-immigration-twin-cities-flock-license-plate-cameras-ice-dhs-metro-surge/601807825)), and of ICE engaging in illegal detentions (e.g. [Reuters reports at least 4,400 incidents of ICE jailing people illegally](https://kelo.com/2026/02/14/courts-have-ruled-4400-times-that-ice-jailed-people-illegally-it-hasnt-stopped/) and [Politico reported that courts have ruled challenged ICE detentions were illegal 90% of the time](https://www.politico.com/news/2026/05/13/10k-rulings-ice-mandatory-detention-trump-analysis-00914195).
@@ -1482,11 +1509,17 @@ if INCLUDE_COMMENTARY:
 #
 # **Can the event log tell us how many sharing requests were denied?** No. The supplied exports do not provide a complete request or denial history, so no denial rate can be calculated.
 
-# %% [markdown]
-# ## Agencies classified as Oakland County
+# %% [markdown] tags=["markdown-template:home-county-agencies-heading"]
+# ## Agencies classified as {HOME_COUNTY}
 
-# %% [markdown]
-# This table lists the agencies counted as Oakland County in the Michigan breakdown. We assume the list includes every Oakland County agency; other Michigan agencies are counted outside the county.
+# %%
+report_markdown(notebook_markdown_template('home-county-agencies-heading', globals(), notebook_path=NOTEBOOK_PATH), 'home-county-agencies-heading')
+
+# %% [markdown] tags=["markdown-template:home-county-agencies-intro"]
+# This table lists the agencies counted as {HOME_COUNTY} in the {HOME_STATE} breakdown. We assume the list includes every {HOME_COUNTY} agency; other {HOME_STATE} agencies are counted outside the county.
+
+# %%
+report_markdown(notebook_markdown_template('home-county-agencies-intro', globals(), notebook_path=NOTEBOOK_PATH), 'home-county-agencies-intro')
 
 # %%
 oakland_agency_list = agency_geography.query("county_group == 'Oakland County: reviewed'").sort_values('org_name')
@@ -1504,8 +1537,11 @@ report_display.display_table(
 # %% [markdown]
 # ## Article list: Institute for Justice Database of ALPR Abuse
 
-# %% [markdown]
-# The [Institute for Justice (IJ) Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/) catalogs reported ALPR incidents identified from media reports and public records. This section contains the subset of IJ articles with a "fuzzy match" against the agencies Novi is sharing Flock data with.
+# %% [markdown] tags=["markdown-template:ij-appendix-intro"]
+# The [Institute for Justice (IJ) Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/) catalogs reported ALPR incidents identified from media reports and public records. This section contains the subset of IJ articles with a "fuzzy match" against the agencies {LOCALITY_NAME} is sharing Flock data with.
+
+# %%
+report_markdown(notebook_markdown_template('ij-appendix-intro', globals(), notebook_path=NOTEBOOK_PATH), 'ij-appendix-intro')
 
 # %%
 ARTICLE_SUMMARY_OVERRIDES = {
