@@ -29,7 +29,11 @@
 #   - [ ] Headings shared with the guide (changes the guide)
 #   - [ ] (Not for Novi: the before/since sections)
 # - [✅] Outline test: `tests/test_notebook_outline.py` checks heading levels, template and display cells, placeholders in plain Markdown, and that report text outside `per-city` cells does not spell out the locality. (Two generic cells with examples that name Oakland County are tagged `per-city` for that reason.) The guide's skipped heading level is an expected failure until the shared-headings step.
-# - [ ] Fixes that change the output, one commit each: pie-title decimals, the caption inside the image
+# - [ ] Fixes that change the output, one commit each
+#   - [✅] Pie titles, text and alt text read one share label (no visible change in Novi; its shares do not round to 100%)
+#   - [✅] The "Agency home location" caption inside the image, with both pies as one image
+#   - [ ] Re-export the IJ matches with the shared review file (issue #82)
+#   - [ ] Heading structure and shared report/guide headings (issue #81)
 
 # %% [markdown] tags=["per-city"]
 # # Who Is Using Novi's Flock Data?
@@ -676,25 +680,18 @@ for name, outside_count, outside_label, local_count, local_label, share, title, 
     )
     figman.save_unnumbered(standalone_fig, name, bbox_inches=None)
 
-    report_fig, report_ax = plt.subplots(figsize=(3.2, 3.3), layout='constrained')
-    draw_agency_geography_pie(
-        report_ax, outside_count, outside_label, local_count, local_label, share, title, share_label,
-        title_size=11, legend_size=7.5,
-    )
-    figman.render(report_fig, f'{name}_print', alt_text=f'Searches {title}', numbered=False, row='agency-geography')
-
-fig, axes = plt.subplots(1, 2, figsize=(13.2, 5), layout='constrained')
+# The report shows both pies in one image, with a centered caption below them.
+fig, axes = plt.subplots(1, 2, figsize=(6.6, 3.7), layout='constrained')
 for ax, chart in zip(axes, geography_pies):
     _, outside_count, outside_label, local_count, local_label, share, title, share_label = chart
-    draw_agency_geography_pie(ax, outside_count, outside_label, local_count, local_label, share, title, share_label)
-display(fig)
-plt.close(fig)
-
-# %% [markdown] tags=["markdown-template:agency-geography-caption"]
-# Agency home location
-
-# %%
-report_markdown(notebook_markdown_template('agency-geography-caption', globals(), notebook_path=NOTEBOOK_PATH), 'agency-geography-caption')
+    draw_agency_geography_pie(
+        ax, outside_count, outside_label, local_count, local_label, share, title, share_label,
+        title_size=11, legend_size=7.5,
+    )
+fig.supxlabel('Agency home location', fontsize=11, fontstyle='italic')
+figman.render(
+    fig, 'agency_searches_by_home_location', numbered=False,
+    alt_text=f'Two pie charts of searches by agency home location: {OUTSIDE_HOME_COUNTY_SHARE_LABEL} outside {HOME_COUNTY} and {OUTSIDE_MICHIGAN_SHARE_LABEL} outside {HOME_STATE}.')
 
 # %% [markdown] tags=["markdown-template:agency-state-summary", "optional"]
 # {HOME_STATE} is not even the top searcher of {LOCALITY_NAME}'s Flock data; {state_above_home} performed {state_above_home_count:,} searches, {state_above_home_pct_more:.0%} more than {HOME_STATE}'s {home_state_search_count:,}. Other top states include {other_top_states[0]}, {other_top_states[1]}, {other_top_states[2]}, and {other_top_states[3]}.
