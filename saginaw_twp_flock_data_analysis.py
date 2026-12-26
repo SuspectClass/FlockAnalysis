@@ -1048,6 +1048,121 @@ if outside_agency_immigration_search_count > 0:
 # %% [markdown] tags=["data-methods-guide", "report_internal"]
 # We flagged records whose `Reason` contained “immigration,” ignoring case. We used the before-period rows for outside agencies. The {LOCALITY_NAME} immigration check scanned the supplied [Flock Organization Audit Log](#flock-organization-audit-log). For the civil and criminal breakdown, we looked for the specific recorded labels “Immigration (civil/administrative)” and “Immigration (criminal).” A row can match both labels, and a row containing “immigration” can match neither. These counts measure what users recorded as their reason.
 
+# %% [markdown] tags=["markdown-template:agencies-287g-heading", "data-methods-guide"]
+# ### Which agencies that searched {LOCALITY_NAME}'s Flock data are ICE 287(g) partners?
+
+# %%
+report_markdown(notebook_markdown_template('agencies-287g-heading', globals(), notebook_path=NOTEBOOK_PATH), 'agencies-287g-heading')
+
+# %% [markdown] tags=["report_internal"]
+# ## Internal: ICE 287(g) agencies: calculations
+
+# %%
+# Match exact Flock labels once; one crosswalk row per source label.
+ice_agency_names = query(
+    'SELECT DISTINCT org_name FROM network_august_typed '
+    'UNION SELECT DISTINCT org_name FROM network_september_typed', audit_db_con,
+).org_name.tolist()
+ice_agency_names += sharing_snapshot.organization_name.tolist()
+ice_287g_crosswalk = crosswalk(ice_agency_names, ice_287g_roster, ice_287g_aliases)
+ice_287g_sharing_detail = sharing_snapshot.merge(
+    ice_287g_crosswalk, left_on='organization_name', right_on='org_name', validate='one_to_one')
+ice_287g_sharing_detail['roster_match'] = ice_287g_sharing_detail.match_status.ne('Unmatched')
+ice_287g_sharing_detail['signed_by_snapshot'] = (
+    ice_287g_sharing_detail.roster_match
+    & ice_287g_sharing_detail.earliest_signed.le(pd.Timestamp(SHARING_SNAPSHOT_DATE))
+)
+# The primary period follows notebook parameters; supplemental scopes stay separate.
+ice_search_periods = [
+    (NETWORK_SHARING_ACTIVE_PERIOD_RANGE, 'network_august_typed', NETWORK_SHARING_ACTIVE_START, NETWORK_SHARING_ACTIVE_END),
+    ('Full August', 'network_august_typed', STUDY_MONTH_START, STUDY_MONTH_END),
+    (SUPPLEMENTAL_PERIOD_RANGE, 'network_september_typed', SUPPLEMENTAL_START, SUPPLEMENTAL_END),
+    ('Full September export', 'network_september_typed', SUPPLEMENTAL_EXPORT_START, SUPPLEMENTAL_EXPORT_END),
+]
+audit_db_con.register('ice_287g_crosswalk_df', ice_287g_crosswalk)
+ice_search_summaries, ice_search_agencies = [], []
+outside_immigration_ids = immigration_detail.loc[
+    immigration_detail.org_name.ne(LOCAL_AGENCY_LABEL), 'id'
+]
+for label, table, start, end in ice_search_periods:
+    # A single row per agency prevents multiple agreement models multiplying searches.
+    searches = query(f'''SELECT a.id,a.org_name,a.local_date,a.reason,a.source_file,a.source_record,
+        c.match_status,c.roster_agency_names,c.roster_records,c.models,c.earliest_signed
+        FROM {table} a LEFT JOIN ice_287g_crosswalk_df c USING(org_name)
+        WHERE a.agency_group='Outside' AND a.local_date>=CAST(? AS DATE) AND a.local_date<CAST(? AS DATE)''',
+        audit_db_con, [start, end])
+    if not searches.id.is_unique or not searches.match_status.notna().all():
+        raise ValueError(f'ICE crosswalk changed search grain or left an unmapped label: {label}')
+    searches['roster_match'] = searches.match_status.ne('Unmatched')
+    searches['signed_by_search'] = (
+        searches.roster_match & searches.earliest_signed.le(pd.to_datetime(searches.local_date)))
+    searches['immigration'] = (
+        searches.id.isin(outside_immigration_ids) if label == NETWORK_SHARING_ACTIVE_PERIOD_RANGE
+        else searches.reason.str.contains('immigration', case=False, na=False)
+    )
+    searches['civil'] = searches.reason.str.contains('Immigration (civil/administrative)', regex=False, na=False)
+    searches['criminal'] = searches.reason.str.contains('Immigration (criminal)', regex=False, na=False)
+    searches['signed_by_search_immigration'] = searches.signed_by_search & searches.immigration
+    searches['signed_by_search_civil'] = searches.signed_by_search & searches.civil
+    searches['signed_by_search_criminal'] = searches.signed_by_search & searches.criminal
+    searches['period'] = label
+    ice_search_summaries.append(dict(
+        period=label, outside_rows=len(searches),
+        roster_matched_rows=int(searches.roster_match.sum()),
+        signed_by_search_rows=int(searches.signed_by_search.sum()),
+        matched_agency_labels=searches.loc[searches.roster_match, 'org_name'].nunique(),
+        all_immigration_rows=int(searches.immigration.sum()),
+        roster_matched_immigration_rows=int((searches.roster_match & searches.immigration).sum()),
+        signed_by_search_immigration_rows=int(searches.signed_by_search_immigration.sum()),
+        signed_by_search_civil_rows=int(searches.signed_by_search_civil.sum()),
+        signed_by_search_criminal_rows=int(searches.signed_by_search_criminal.sum()),
+    ))
+    agency_searches = searches.groupby(['period', 'org_name'], as_index=False, dropna=False).agg(
+        search_rows=('id', 'size'), roster_matched_rows=('roster_match', 'sum'),
+        signed_by_search_rows=('signed_by_search', 'sum'), immigration_rows=('immigration', 'sum'),
+        signed_by_search_immigration_rows=('signed_by_search_immigration', 'sum'),
+        signed_by_search_civil_rows=('signed_by_search_civil', 'sum'),
+        signed_by_search_criminal_rows=('signed_by_search_criminal', 'sum'))
+    ice_search_agencies.append(agency_searches.merge(ice_287g_crosswalk, on='org_name', validate='many_to_one'))
+ice_287g_search_summary = pd.DataFrame(ice_search_summaries)
+ice_287g_search_agencies = pd.concat(ice_search_agencies, ignore_index=True)
+
+# The exported table: one row per Flock label, with its roster match, its primary-period searches and its sharing.
+ice_287g_search_columns = [
+    'search_rows', 'signed_by_search_rows', 'immigration_rows', 'signed_by_search_immigration_rows',
+    'signed_by_search_civil_rows', 'signed_by_search_criminal_rows']
+ice_287g_agencies = (
+    ice_287g_crosswalk
+    .merge(
+        ice_287g_search_agencies.loc[ice_287g_search_agencies.period.eq(NETWORK_SHARING_ACTIVE_PERIOD_RANGE), ['org_name', *ice_287g_search_columns]],
+        on='org_name', how='left', validate='one_to_one')
+    .merge(
+        ice_287g_sharing_detail[['org_name', 'outgoing', 'incoming', 'signed_by_snapshot']]
+        .rename(columns={'outgoing': 'shared_outward', 'incoming': 'shared_inward'}),
+        on='org_name', how='left', validate='one_to_one')
+)
+ice_287g_agencies[ice_287g_search_columns] = ice_287g_agencies[ice_287g_search_columns].fillna(0).astype(int)
+for flag in ['shared_outward', 'shared_inward', 'signed_by_snapshot']:
+    ice_287g_agencies[flag] = ice_287g_agencies[flag].fillna(False).astype(bool)
+
+ice_287g_searches = ice_287g_search_summary.set_index('period').loc[NETWORK_SHARING_ACTIVE_PERIOD_RANGE]
+ice_287g_matched_agency_count = int(ice_287g_searches.matched_agency_labels)
+ice_287g_matched_outside_search_count = int(ice_287g_searches.roster_matched_rows)
+ice_287g_matched_outside_immigration_search_count = int(ice_287g_searches.roster_matched_immigration_rows)
+
+# %% [markdown] tags=["markdown-template:287g-network-context"]
+# An ICE 287(g) agreement is an agreement that a state or local law enforcement agency will assist ICE with immigration enforcement.  There have been multiple reported incidents of agencies sharing Flock data with ICE with or without a 287(g) agreement (e.g. [this article from Minnesota](https://www.startribune.com/police-search-immigration-twin-cities-flock-license-plate-cameras-ice-dhs-metro-surge/601807825)), and of ICE engaging in illegal detentions (e.g. [Reuters reports at least 4,400 incidents of ICE jailing people illegally](https://kelo.com/2026/02/14/courts-have-ruled-4400-times-that-ice-jailed-people-illegally-it-hasnt-stopped/) and [Politico reported that courts have ruled challenged ICE detentions were illegal 90% of the time](https://www.politico.com/news/2026/05/13/10k-rulings-ice-mandatory-detention-trump-analysis-00914195).
+#
+# Cross-referencing an [ICE list of agencies with 287(g) agreements](https://www.ice.gov/file-download/download/public/209716) with the agencies that searched {LOCALITY_NAME}'s Flock data shows that **agencies with ICE 287(g) agreements performed {ice_287g_matched_outside_search_count:,} searches of {LOCALITY_NAME}'s Flock data** during {NETWORK_SHARING_ACTIVE_PERIOD_LABEL}, {ice_287g_matched_outside_immigration_search_count:,} of which were tagged as immigration-related.  {ice_287g_matched_agency_count:,} of the agencies that searched have ICE 287(g) agreements.
+
+# %%
+report_markdown(notebook_markdown_template('287g-network-context', globals(), notebook_path=NOTEBOOK_PATH), '287g-network-context')
+
+# %% [markdown] tags=["data-methods-guide", "report_internal"]
+# We separately compared Flock agency labels with the {GUIDE_ICE_CAPTURE} [ICE 287(g) Participating Agencies](#ice-287g-participating-agencies). We standardized punctuation and common abbreviations, such as “Police Department” and “PD,” and matched only within the same state. We also manually matched 3 agencies with slightly different names in Flock and ICE data. We combined multiple agreement entries for the same agency before linking to searches so each search row could contribute only once.
+#
+# We applied that match to the outward-sharing snapshot for the agency count and to the outside searches in the before period for the search count. The immigration-related subset uses the reason rule in the “How was {LOCALITY_NAME}'s Flock system used for immigration enforcement?” section. The reported match uses the full downloaded roster, including agreements signed after the search window. It measures activity by agencies appearing on that roster. The signing dates support separate comparisons when timing matters.
+
 # %% [markdown] tags=["report_internal"]
 # ## Internal: Misuse reports: calculations
 
@@ -1202,101 +1317,6 @@ figman.render(fig, 'local_documentation',
 # We read {LOCAL_POLICE_DEPARTMENT_NAME}’s Flock policy for its search documentation requirements. We obtained {LOCALITY_NAME}’s agreement through FOIA request {GUIDE_CONTRACT_FOIA}.
 #
 # We checked each local search row from Section 1 for a case entry or an added explanation in the reason field. We classified each row according to whether the case field was nonblank and whether the reason contained nonblank text after the first spaced dash. Masked case values counted as present. The “documentation gap” percentage is the number of searches with neither a case entry nor additional reason text divided by all searches in that {LOCALITY_NAME} cohort. This measures what is visible in the export.
-
-# %% [markdown] tags=["report_internal"]
-# ## Internal: ICE 287(g) agencies: calculations
-
-# %%
-# Match exact Flock labels once; one crosswalk row per source label.
-ice_agency_names = query(
-    'SELECT DISTINCT org_name FROM network_august_typed '
-    'UNION SELECT DISTINCT org_name FROM network_september_typed', audit_db_con,
-).org_name.tolist()
-ice_agency_names += sharing_snapshot.organization_name.tolist()
-ice_287g_crosswalk = crosswalk(ice_agency_names, ice_287g_roster, ice_287g_aliases)
-ice_287g_sharing_detail = sharing_snapshot.merge(
-    ice_287g_crosswalk, left_on='organization_name', right_on='org_name', validate='one_to_one')
-ice_287g_sharing_detail['roster_match'] = ice_287g_sharing_detail.match_status.ne('Unmatched')
-ice_287g_sharing_detail['signed_by_snapshot'] = (
-    ice_287g_sharing_detail.roster_match
-    & ice_287g_sharing_detail.earliest_signed.le(pd.Timestamp(SHARING_SNAPSHOT_DATE))
-)
-# The primary period follows notebook parameters; supplemental scopes stay separate.
-ice_search_periods = [
-    (NETWORK_SHARING_ACTIVE_PERIOD_RANGE, 'network_august_typed', NETWORK_SHARING_ACTIVE_START, NETWORK_SHARING_ACTIVE_END),
-    ('Full August', 'network_august_typed', STUDY_MONTH_START, STUDY_MONTH_END),
-    (SUPPLEMENTAL_PERIOD_RANGE, 'network_september_typed', SUPPLEMENTAL_START, SUPPLEMENTAL_END),
-    ('Full September export', 'network_september_typed', SUPPLEMENTAL_EXPORT_START, SUPPLEMENTAL_EXPORT_END),
-]
-audit_db_con.register('ice_287g_crosswalk_df', ice_287g_crosswalk)
-ice_search_summaries, ice_search_agencies = [], []
-outside_immigration_ids = immigration_detail.loc[
-    immigration_detail.org_name.ne(LOCAL_AGENCY_LABEL), 'id'
-]
-for label, table, start, end in ice_search_periods:
-    # A single row per agency prevents multiple agreement models multiplying searches.
-    searches = query(f'''SELECT a.id,a.org_name,a.local_date,a.reason,a.source_file,a.source_record,
-        c.match_status,c.roster_agency_names,c.roster_records,c.models,c.earliest_signed
-        FROM {table} a LEFT JOIN ice_287g_crosswalk_df c USING(org_name)
-        WHERE a.agency_group='Outside' AND a.local_date>=CAST(? AS DATE) AND a.local_date<CAST(? AS DATE)''',
-        audit_db_con, [start, end])
-    if not searches.id.is_unique or not searches.match_status.notna().all():
-        raise ValueError(f'ICE crosswalk changed search grain or left an unmapped label: {label}')
-    searches['roster_match'] = searches.match_status.ne('Unmatched')
-    searches['signed_by_search'] = (
-        searches.roster_match & searches.earliest_signed.le(pd.to_datetime(searches.local_date)))
-    searches['immigration'] = (
-        searches.id.isin(outside_immigration_ids) if label == NETWORK_SHARING_ACTIVE_PERIOD_RANGE
-        else searches.reason.str.contains('immigration', case=False, na=False)
-    )
-    searches['civil'] = searches.reason.str.contains('Immigration (civil/administrative)', regex=False, na=False)
-    searches['criminal'] = searches.reason.str.contains('Immigration (criminal)', regex=False, na=False)
-    searches['signed_by_search_immigration'] = searches.signed_by_search & searches.immigration
-    searches['signed_by_search_civil'] = searches.signed_by_search & searches.civil
-    searches['signed_by_search_criminal'] = searches.signed_by_search & searches.criminal
-    searches['period'] = label
-    ice_search_summaries.append(dict(
-        period=label, outside_rows=len(searches),
-        roster_matched_rows=int(searches.roster_match.sum()),
-        signed_by_search_rows=int(searches.signed_by_search.sum()),
-        matched_agency_labels=searches.loc[searches.roster_match, 'org_name'].nunique(),
-        all_immigration_rows=int(searches.immigration.sum()),
-        roster_matched_immigration_rows=int((searches.roster_match & searches.immigration).sum()),
-        signed_by_search_immigration_rows=int(searches.signed_by_search_immigration.sum()),
-        signed_by_search_civil_rows=int(searches.signed_by_search_civil.sum()),
-        signed_by_search_criminal_rows=int(searches.signed_by_search_criminal.sum()),
-    ))
-    agency_searches = searches.groupby(['period', 'org_name'], as_index=False, dropna=False).agg(
-        search_rows=('id', 'size'), roster_matched_rows=('roster_match', 'sum'),
-        signed_by_search_rows=('signed_by_search', 'sum'), immigration_rows=('immigration', 'sum'),
-        signed_by_search_immigration_rows=('signed_by_search_immigration', 'sum'),
-        signed_by_search_civil_rows=('signed_by_search_civil', 'sum'),
-        signed_by_search_criminal_rows=('signed_by_search_criminal', 'sum'))
-    ice_search_agencies.append(agency_searches.merge(ice_287g_crosswalk, on='org_name', validate='many_to_one'))
-ice_287g_search_summary = pd.DataFrame(ice_search_summaries)
-ice_287g_search_agencies = pd.concat(ice_search_agencies, ignore_index=True)
-
-# The exported table: one row per Flock label, with its roster match, its primary-period searches and its sharing.
-ice_287g_search_columns = [
-    'search_rows', 'signed_by_search_rows', 'immigration_rows', 'signed_by_search_immigration_rows',
-    'signed_by_search_civil_rows', 'signed_by_search_criminal_rows']
-ice_287g_agencies = (
-    ice_287g_crosswalk
-    .merge(
-        ice_287g_search_agencies.loc[ice_287g_search_agencies.period.eq(NETWORK_SHARING_ACTIVE_PERIOD_RANGE), ['org_name', *ice_287g_search_columns]],
-        on='org_name', how='left', validate='one_to_one')
-    .merge(
-        ice_287g_sharing_detail[['org_name', 'outgoing', 'incoming', 'signed_by_snapshot']]
-        .rename(columns={'outgoing': 'shared_outward', 'incoming': 'shared_inward'}),
-        on='org_name', how='left', validate='one_to_one')
-)
-ice_287g_agencies[ice_287g_search_columns] = ice_287g_agencies[ice_287g_search_columns].fillna(0).astype(int)
-for flag in ['shared_outward', 'shared_inward', 'signed_by_snapshot']:
-    ice_287g_agencies[flag] = ice_287g_agencies[flag].fillna(False).astype(bool)
-
-ice_287g_searches = ice_287g_search_summary.set_index('period').loc[NETWORK_SHARING_ACTIVE_PERIOD_RANGE]
-ice_287g_matched_outside_search_count = int(ice_287g_searches.roster_matched_rows)
-ice_287g_matched_outside_immigration_search_count = int(ice_287g_searches.roster_matched_immigration_rows)
 
 # %%
 
