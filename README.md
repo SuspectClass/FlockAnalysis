@@ -1,6 +1,8 @@
-# FlockData — Novi audit analysis
+# FlockData — Flock audit analysis
 
-This project builds a story-driven Jupyter report about searches recorded in Novi Police Department Flock audit exports. A network-audit row is treated as surveillance activity involving Novi’s shared Flock system whether or not a result was returned. The report distinguishes Novi-user organization-audit rows from outside-agency network-audit rows and documents the limits of both.
+This project builds a story-driven Jupyter report about searches recorded in a police department's Flock audit exports. A network-audit row is treated as surveillance activity involving the department's shared Flock system whether or not a result was returned. The report distinguishes the department's own organization-audit rows from outside-agency network-audit rows and documents the limits of both.
+
+Each city has its own notebook, `<city>_flock_data_analysis.py`, and its own reports in `config/reports.toml` (`<city>-analysis`, and `<city>-just-the-facts` for the version without owner commentary). In the commands below, `<city>` stands for the city's name in lower case: the same name in the report IDs, in the input folder `../data/<city>/` and in the notebook's `LOCALITY_DIR` setting, with hyphens in the IDs and folder names and underscores in the notebook's file name.
 
 ## What you can do
 
@@ -10,11 +12,11 @@ is available as a task too: `poetry run poe snapshot help` lists its commands.
 | I want to... | Run |
 | --- | --- |
 | Open the notebook | `poetry run poe notebook` |
-| Review IJ articles for a project | `poetry run poe ij prepare --data-dir ../data/novi`, review, then `ij import` and `ij export` |
+| Review IJ articles for a project | `poetry run poe ij prepare --data-dir ../data/<city>`, review, then `ij import` and `ij export` |
 | Run the report and refresh the standard outputs | `poetry run poe execute` |
 | Run it in an isolated directory | `poetry run poe execute-isolated` |
-| Publish the sealed exports | `poetry run poe publications push --to official-novi-analysis` ([details](#publishing-and-fetching-a-run)) |
-| Fetch a published run | `poetry run poe publications pull --from official-novi-analysis --to ../pulled/novi` |
+| Publish the sealed exports | `poetry run poe publications push --to official-<city>-analysis` ([details](#publishing-and-fetching-a-run)) |
+| Fetch a published run | `poetry run poe publications pull --from official-<city>-analysis --to ../pulled/<city>` |
 | Check lint, types, and unit tests | `poetry run poe check` |
 | Capture and accept a first snapshot | `poetry run poe snapshot capture`, then `poetry run poe snapshot accept` |
 | Compare a new run with the accepted snapshot | `poetry run poe snapshot repeat --open` |
@@ -55,14 +57,14 @@ To run the report and refresh the standard outputs, run:
 
 ```bash
 poetry run poe execute
-poetry run poe execute --report novi-just-the-facts
+poetry run poe execute --report <city>-just-the-facts
 ```
 
-The second is the same report without the owner commentary: `novi-just-the-facts` is a report of its own in
+The second is the same report without the owner commentary: `<city>-just-the-facts` is a report of its own in
 `config/reports.toml` that shares the notebook and lists the one parameter that differs
 (`INCLUDE_COMMENTARY = false`). This runs the tracked notebook source in a fresh kernel in a scratch area, the same way a
 snapshot runs one report, and only if the run succeeds and its output is valid replaces the
-files in the report's own folder (`../exports/novi-analysis/`, or `../exports/novi-just-the-facts/`) with the result and seals them (see
+files in the report's own folder (`../exports/<city>-analysis/`, or `../exports/<city>-just-the-facts/`) with the result and seals them (see
 [The run manifest](#the-run-manifest)). A failed run leaves the earlier files exactly as
 they were and marks their manifest `failed`; the executed notebook is kept in `failed-run/`.
 Files in the folder that the run did not produce are left alone and make the manifest
@@ -73,10 +75,10 @@ For a one-off isolated run, use:
 
 ```bash
 poetry run poe execute-isolated
-poetry run poe execute-isolated --report novi-just-the-facts
+poetry run poe execute-isolated --report <city>-just-the-facts
 ```
 
-Each isolated run creates a unique directory under `../exports/novi-runs/` containing
+Each isolated run creates a unique directory under `../exports/<city>-runs/` containing
 `source.ipynb`, the completed `executed.ipynb`, `execution.json`, and `exports/`
 with Markdown, DOCX, a Council presentation (`flock_council_highlights.pptx`),
 tables, figures, and the report run manifest. Export runs
@@ -84,12 +86,12 @@ after Papermill saves the completed notebook. Failed runs retain their notebook
 and status for diagnosis. The isolated command never overwrites the interactive
 notebook and never reuses an earlier output directory.
 
-Use a parallel input tree (containing `novi/`, `derived/`, and support files) or
+Use a parallel input tree (containing `<city>/`, `derived/`, and support files) or
 choose a different parent directory for isolated outputs:
 
 ```bash
 poetry run poe execute-isolated --input-dir ../redacted-data \
-  --output-dir ../exports/novi-redacted-runs --report novi-just-the-facts
+  --output-dir ../exports/<city>-redacted-runs --report <city>-just-the-facts
 ```
 
 Relative paths are resolved from `code/`. `--output-dir` selects a parent;
@@ -103,10 +105,10 @@ input bytes and live package source are not frozen snapshots by this command.
 For interactive work, save and synchronize edits deliberately with
 `poetry run poe sync`, then run all cells from top to bottom in a fresh kernel.
 The final cell previews the resolved executive summary and automatically writes
-the Markdown and DOCX to `../exports/novi-analysis/` using displays collected from
+the Markdown and DOCX to `../exports/<city>-analysis/` using displays collected from
 the current run. A full interactive run does not require an extra export command.
 The notebook writes a two-page HTML/CSS flyer to
-`../exports/novi-analysis/Novi_Flock_Flyer_HTML/`. Its wording, page composition,
+`../exports/<city>-analysis/<City>_Flock_Flyer_HTML/`. Its wording, page composition,
 image placement, and styling are configured in the `Two-Page Flyer (HTML + CSS)`
 section of the notebook.
 An automated run writes the same files from the same cell, in the run's own exports folder, and the runner seals
@@ -116,7 +118,7 @@ whose notebook ends without writing it fails and says so.
 The commentary lives in visible Markdown template cells; `{variable}` values
 are expanded into report outputs. The notebook's tagged parameter cell holds every default
 (`INCLUDE_COMMENTARY=True`, `REPRODUCE_PUBLICATION=''`, `INPUT_DIR='../data'`,
-`OUTPUT_DIR='../exports/novi-analysis'`, `TEMPLATE_NOTEBOOK_PATH=''`) as literals only.
+`OUTPUT_DIR='../exports/<city>-analysis'`, `TEMPLATE_NOTEBOOK_PATH=''`) as literals only.
 A report in `config/reports.toml` lists only the parameters it changes, and a name the
 notebook does not have is an error. A run supplies `INPUT_DIR`, `OUTPUT_DIR` and
 `TEMPLATE_NOTEBOOK_PATH` itself, so a report cannot set them: its folders are its `input_root`
@@ -138,7 +140,7 @@ output. A folder you fill by running cells in JupyterLab has no manifest and mak
 | --- | --- |
 | Which code made it? | `git.commit`, `git.clean` and `git.changed_files` (names only). The run is reproducible from the commit alone only when the tree was clean. |
 | In which environment? | `lock_sha256`, `environment_matches_lock`, `python`, `pandoc`. A run refuses to start or seal if the installed packages differ from `poetry.lock`, so, for a clean tree, the lockfile at `git.commit` (its hash is `lock_sha256`) is the list of what ran. |
-| With which settings? | `parameters`: the settings of the run (the notebook's defaults as the report changed them; today `INCLUDE_COMMENTARY`, so each run is the commentary version or `novi-just-the-facts`) and the `report_id` that made it, the same values the run injected into the notebook. |
+| With which settings? | `parameters`: the settings of the run (the notebook's defaults as the report changed them; today `INCLUDE_COMMENTARY`, so each run is the commentary version or `<city>-just-the-facts`) and the `report_id` that made it, the same values the run injected into the notebook. |
 | From which data? | `inputs`: a hash for each file the notebook read (it asks for each through `InputFiles`, which records it as the notebook runs; a file it opens any other way is not recorded). `unredacted_inputs` lists any that sit under a directory marked `.unredacted`. |
 | What did it produce? | `artifacts`: a hash for every file in the folder. |
 | Is the folder still one run's output? | `status`: `complete` when a run sealed its own exports (a run refuses to start unless its exports are empty); `mixed` once something else wrote into the folder (a re-export, `misuse-workflow`, the article-review files) or `poe execute` found files it did not produce; `failed` if the last run failed (the files are then from an earlier run). Treat only `complete` as one run's output. It cannot be kept true after it is written (a notebook cell run in JupyterLab writes into the folder without telling anyone), so `poe execute` checks the folder against the manifest after copying into it; anything else that relies on a manifest should check the folder again (`flock.seal.check_folder`). |
@@ -164,16 +166,16 @@ is exactly the folder to give to `publications push --from`, `compare-exports`, 
 it. `compare-exports`, `reproduce` and the bootstrap script end with the two exports folders and a `Result:` of
 `identical`, or how many files differ.
 
-`poe publications push` publishes the sealed exports folder (`../exports/novi-analysis`, else the newest
-run under `../exports/novi-runs`, or `--from DIR`) to a location, and `poe publications pull` fetches a published folder back. Locations are named in
+`poe publications push` publishes the sealed exports folder (`../exports/<city>-analysis`, else the newest
+run under `../exports/<city>-runs`, or `--from DIR`) to a location, and `poe publications pull` fetches a published folder back. Locations are named in
 `config/reports.toml`: a folder (or a Google Drive folder; other hosts are planned) and a mode (`update` or `new`).
 
 ```toml
 [storage]
-default = "official-novi-analysis"                 # used when --to / --from is not given
+default = "official-<city>-analysis"                 # used when --to / --from is not given
 
-[locations.official-novi-analysis]
-url = "../published/official-novi-analysis"        # measured from the project root, like ../data
+[locations.official-<city>-analysis]
+url = "../published/official-<city>-analysis"        # measured from the project root, like ../data
 mode = "update"                      # the same folder every time; each push adds versions
 
 [locations.releases]
@@ -183,18 +185,18 @@ mode = "new"                         # every push creates <report id>-<time>/ un
 
 `config/reports.local.toml` (not tracked; a worktree without its own copy uses the main checkout's) adds or overrides locations, so personal paths and
 folder ids stay out of the repository. Each report has its own exports folder, so publish each
-to its own location: `poe execute` then `poe publications push --to official-novi-analysis`, and
-`poe execute --report novi-just-the-facts` then `poe publications push --report novi-just-the-facts --to official-novi-just-the-facts`.
+to its own location: `poe execute` then `poe publications push --to official-<city>-analysis`, and
+`poe execute --report <city>-just-the-facts` then `poe publications push --report <city>-just-the-facts --to official-<city>-just-the-facts`.
 
 ```bash
 poetry run poe publications push                        # the default location
-poetry run poe publications list --at official-novi-analysis          # its publications, newest first
-poetry run poe publications verify --at official-novi-analysis        # check it against its publication.json
+poetry run poe publications list --at official-<city>-analysis          # its publications, newest first
+poetry run poe publications verify --at official-<city>-analysis        # check it against its publication.json
 poetry run poe publications reserve --to drive            # create the empty publication a guide's link can name
-poetry run poe publications rollback v1 --at official-novi-analysis    # a version from list, or the start of its date
-poetry run poe publications pull --from official-novi-analysis --to ../pulled/novi
+poetry run poe publications rollback v1 --at official-<city>-analysis    # a version from list, or the start of its date
+poetry run poe publications pull --from official-<city>-analysis --to ../pulled/<city>
 poetry run poe publications snapshots --at releases     # a "new" location's snapshot folders, newest first
-poetry run poe publications pull --from releases --snapshot <name> --to ../pulled/novi
+poetry run poe publications pull --from releases --snapshot <name> --to ../pulled/<city>
 ```
 
 `list`, `verify` and `pull` also take `--snapshot <name>` for a `new` location (without it, the newest
@@ -257,7 +259,7 @@ push` then records that location and its data record in `publication.json`, and 
 there.
 
 If an input has been corrected since a run was published, the current data no longer matches that run's
-manifest. `poe data pull --for-publication ../pulled/novi` fetches the version of the data that the pulled
+manifest. `poe data pull --for-publication ../pulled/<city>` fetches the version of the data that the pulled
 publication's manifest names (the newest version that holds every input at the hash the manifest records, or an
 error naming the inputs that differ); `--version` takes an earlier version or the start of its date, as
 `poe publications pull --version` does.
@@ -266,11 +268,11 @@ error naming the inputs that differ); `--version` takes an earlier version or th
 
 `poe compare-exports BASELINE [CANDIDATE]` compares two sealed exports folders, for example a
 published run you pulled and a rerun of it. `CANDIDATE` defaults to the newest run under
-`../exports/novi-runs`.
+`../exports/<city>-runs`.
 
 ```bash
-poetry run poe compare-exports ../pulled/novi
-poetry run poe compare-exports ../pulled/novi ../exports/novi-runs/<run>/exports --review review.html
+poetry run poe compare-exports ../pulled/<city>
+poetry run poe compare-exports ../pulled/<city> ../exports/<city>-runs/<run>/exports --review review.html
 ```
 
 The files are compared with the snapshot tool's engine: Word and PowerPoint files by their content
@@ -287,9 +289,9 @@ Someone who pulls a published run can rerun it from the code and lockfile it nam
 themselves that the outputs are the same, with three commands:
 
 ```bash
-poetry run poe publications pull --from official-novi-analysis --to ../pulled/novi   # the published run
-poetry run poe checkout-run ../pulled/novi                # the commit and lockfile its manifest names
-poetry run poe reproduce ../pulled/novi                   # rerun with its settings, then compare
+poetry run poe publications pull --from official-<city>-analysis --to ../pulled/<city>   # the published run
+poetry run poe checkout-run ../pulled/<city>                # the commit and lockfile its manifest names
+poetry run poe reproduce ../pulled/<city>                   # rerun with its settings, then compare
 ```
 
 `checkout-run` moves this checkout to the commit in the run's `manifest.json` (a detached `HEAD`;
@@ -423,7 +425,17 @@ The token lasts an hour; run `poe gdrive-token` again for a new one. The sign-in
 
 ## Inputs and setup
 
-The repository expects the complete audit CSVs and supporting data in `../data/novi/`. Split copies of the oversized files are not used. Directive 581 is linked from its official [PowerDMS document page](https://public.powerdms.com/NOVI/tree/documents/3182088), so no local PDF is required. The analysis also uses the ICE 287(g) roster and the prepared misuse workflow input described in `MISUSE_ARTICLE_REVIEW.md`.
+The repository expects the complete audit CSVs and supporting data in `../data/<city>/`. Split copies of the oversized files are not used. The analysis also uses the ICE 287(g) roster and the prepared misuse workflow input described in `MISUSE_ARTICLE_REVIEW.md`. Facts that belong to one city (what its records response contained, the policy documents it links, quirks of its files) are written in that city's notebook, in the cells tagged `per-city`, not here.
+
+### Preparing a city's input files
+
+The procedure is the same for every city:
+
+1. Keep the files exactly as received in `../unredacted-data/<city>/`. Nothing there is published or analyzed.
+2. Redact into a fresh folder with the city's redaction script (`scripts/redact_<city>_inputs.py`; `scripts/redact_novi_inputs.py` is the one to copy). It redacts the audit CSVs and copies the reviewed-safe files with their relative paths, and refuses to overwrite an existing output. See [Redaction](#data-preparation-local-redaction) below.
+3. Put the reviewed result in `../data/<city>/`. The notebook reads `../data` unless a run passes another `INPUT_DIR`, so a tree kept elsewhere is used by passing that folder (see [Run the report](#run-the-report)).
+4. Name the audit exports as Flock does, with the dates they cover (for example `Network Audit Log8_1_2026-8_31_2026-<Agency>-Network-Audit.csv`). The notebook finds each file by its role with `flock.sources.discover`, so no file list is edited. A study window that matches no file, or two, stops the run and names the candidates; combine several exports for one window into one CSV first.
+5. Put records from a response that the notebook does not read as data (the request, the agency's reply, production letters) in `../data/<city>/foia-other/`. The notebook records every file there as an input, so it is hashed in the run manifest and listed in `source_manifest.tsv`. A file that arrived with the response and is read as data stays beside the other data files and is recorded as a dataset.
 
 Reviewed agency geography is maintained in `../data/supplemental_agency_data.csv`, keyed by exact department name. It records county, state, and optional statewide jurisdiction, for the agencies of every county a report covers (the notebook names its home county). An agency whose jurisdiction crosses a county line lists each county, separated by `;` (`Genesee; Livingston; Oakland`), and counts as in the home county if any of them is. The report assumes every home-county agency label in the data is listed there; any other Michigan label, listed or not, is treated as outside the home county. State is inferred from unlisted department labels.
 
@@ -436,7 +448,7 @@ poetry run poe verify
 poetry run poe versions
 ```
 
-`poetry run poe setup` refreshes the locked dependencies into the project-local `.venv` and registers the `flockdata` Jupyter kernel in that environment. The tracked source is `novi_flock_data_analysis.py`, a Python file with notebook cell markers. The `.ipynb` is a local working copy and is ignored by Git. `poetry run poe notebook` creates it from the tracked source if it is missing; `poetry run poe sync` synchronizes changes between the paired files.
+`poetry run poe setup` refreshes the locked dependencies into the project-local `.venv` and registers the `flockdata` Jupyter kernel in that environment. The tracked source is `<city>_flock_data_analysis.py`, a Python file with notebook cell markers. The `.ipynb` is a local working copy and is ignored by Git. `poetry run poe notebook` creates it from the tracked source if it is missing; `poetry run poe sync` synchronizes changes between the paired files.
 
 In VS Code, select `.venv/bin/python` as the notebook kernel. The `flockdata` kernel is installed inside `.venv`; setup refreshes it for the current checkout. Pandoc is a separate system dependency required to create DOCX files and is reported by `poetry run poe versions`.
 
@@ -463,16 +475,15 @@ poetry run python -m spacy download en_core_web_sm
 
 The policy is designed for Flock audit CSV fields and may need adaptation for
 other data schemas. Before generating a copy, validate it against the input
-files. For example, these commands use the current project data; pass your own
-CSV paths when working with a different dataset:
+files. For example (use the paths of the city's own files):
 
 ```bash
 poetry run python scripts/validate_audit_samples.py \
-  --input "../data/novi/Flock Organization Audit Log8_1_2026-8_29_2026-Novi MI PD-Audit.csv" \
-  --input "../data/novi/Network Audit Log8_1_2026-8_31_2026-Novi MI PD-Network-Audit.csv" \
-  --input "../data/novi/Network Audit Log8_31_2026-9_29_2026-Novi MI PD-Network-Audit.csv"
+  --input "../data/<city>/<organization audit export>.csv" \
+  --input "../data/<city>/<network audit export, first window>.csv" \
+  --input "../data/<city>/<network audit export, second window>.csv"
 poetry run python scripts/validate_redaction.py \
-  --input ../data/novi/event-logs.csv
+  --input ../data/<city>/event-logs.csv
 ```
 
 The sample validator checks plate masking and preservation of selected
@@ -487,10 +498,10 @@ directory and Git repository; `--output` can select another location.
 
 ```bash
 poetry run python scripts/build_redaction_review.py \
-  --event-file ../data/novi/event-logs.csv \
-  --audit-file "../data/novi/Flock Organization Audit Log8_1_2026-8_29_2026-Novi MI PD-Audit.csv" \
-  --audit-file "../data/novi/Network Audit Log8_1_2026-8_31_2026-Novi MI PD-Network-Audit.csv" \
-  --audit-file "../data/novi/Network Audit Log8_31_2026-9_29_2026-Novi MI PD-Network-Audit.csv"
+  --event-file ../data/<city>/event-logs.csv \
+  --audit-file "../data/<city>/<organization audit export>.csv" \
+  --audit-file "../data/<city>/<network audit export, first window>.csv" \
+  --audit-file "../data/<city>/<network audit export, second window>.csv"
 ```
 
 Open `../tmp/redaction-review.html`. The page contains excerpts from source
@@ -501,10 +512,10 @@ autosave in that browser; **Export decisions JSON** saves statuses and
 identifiers, not the source excerpts. There is no importer for that JSON: use
 the review to refine the redaction policy, then rerun the validators.
 
-Build the standard redacted Novi input tree with:
+Build a city's redacted input tree with its script (Novi's is the example to copy):
 
 ```bash
-poetry run python scripts/redact_novi_inputs.py
+poetry run python scripts/redact_<city>_inputs.py
 ```
 
 The script redacts audit CSVs, copies the reviewed-safe FOIA and support files,
@@ -513,7 +524,7 @@ root is `../tmp/redacted-data`; use `--output-root` to choose a fresh location.
 It refuses to overwrite existing outputs. A full run can take hours. For one
 CSV, use `scripts/redact_inputs.py` with explicit `--input` and `--output`
 paths. Validate the generated event file with
-`scripts/validate_redaction.py --input ../tmp/redacted-data/novi/event-logs.csv`.
+`scripts/validate_redaction.py --input ../tmp/redacted-data/<city>/event-logs.csv`.
 The notebook reads from `../data/` by default; to analyze the generated tree,
 pass `../tmp/redacted-data` as Papermill's `INPUT_DIR` parameter as shown in
 [Run the report](#run-the-report). Treat generated output as a prototype until
@@ -542,13 +553,13 @@ worktree is its own project root.
 
 ```text
 FlockData/
-├── data/novi/                      # Audit exports, FOIA source records, and Directive 581 PDF
+├── data/<city>/                      # Audit exports, FOIA source records, and Directive 581 PDF
 │   └── foia-other/                 # FOIA request, response, and production records that are not read as data
 ├── data/derived/                   # Generated notebook input data
-├── exports/novi-analysis/          # Generated Markdown/Word reports and supporting data
+├── exports/<city>-analysis/          # Generated Markdown/Word reports and supporting data
 └── code/
-    ├── novi_flock_data_analysis.py  # Tracked notebook source
-    ├── novi_flock_data_analysis.ipynb # Local working copy, generated as needed
+    ├── <city>_flock_data_analysis.py  # Tracked notebook source
+    ├── <city>_flock_data_analysis.ipynb # Local working copy, generated as needed
     ├── scripts/ij.py              # IJ review workflow: prepare, import, export
     ├── scripts/misuse_workflow.py  # Review CLI for any other article batch
     ├── flock/                      # Analysis, quality, story helpers, exports
@@ -556,15 +567,15 @@ FlockData/
     └── EXPORTS.md                  # Export row grains and interpretation
 ```
 
-`novi_flock_data_analysis.py` is the reviewed, editable source for the narrative and analysis flow, including the Council presentation title, slide order, copy, notes, metrics, figure selection, and blog URL/QR settings. The QR code is regenerated from the configured URL for each notebook run. Standard slides use a visible, clickable URL and QR in the footer; the opening and closing slides use larger body callouts. Reusable PowerPoint composition lives in `flock/presentation.py`; slide figures are read from the unnumbered images generated in the same notebook run. The ignored `.ipynb` is generated from it when needed.
+`<city>_flock_data_analysis.py` is the reviewed, editable source for the narrative and analysis flow, including the Council presentation title, slide order, copy, notes, metrics, figure selection, and blog URL/QR settings. The QR code is regenerated from the configured URL for each notebook run. Standard slides use a visible, clickable URL and QR in the footer; the opening and closing slides use larger body callouts. Reusable PowerPoint composition lives in `flock/presentation.py`; slide figures are read from the unnumbered images generated in the same notebook run. The ignored `.ipynb` is generated from it when needed.
 
-The Markdown files in `../data/novi/foia-other/` are the source of truth for FOIA details. The notebook appendix reads those records directly; contact-email metadata is omitted from the rendered report.
+The Markdown files in `../data/<city>/foia-other/` are the source of truth for FOIA details. The notebook appendix reads those records directly; contact-email metadata is omitted from the rendered report.
 
 The article-by-article process and review decisions are documented in [MISUSE_ARTICLE_REVIEW.md](MISUSE_ARTICLE_REVIEW.md). Agent confidence is a review score, not a calibrated probability; the current provisional acceptance threshold is 0.90. The separate IJ review commands below prepare and apply the reviewed contents the report reads.
 
 The notebook reads the IJ export and two files written from the review decisions,
-`../data/novi/ij/ij_flock_matches.csv` and `../data/novi/ij/ij_corrections.csv`, with
-`poetry run poe ij export --data-dir ../data/novi`; MISUSE_ARTICLE_REVIEW.md has the column
+`../data/<city>/ij/ij_flock_matches.csv` and `../data/<city>/ij/ij_corrections.csv`, with
+`poetry run poe ij export --data-dir ../data/<city>`; MISUSE_ARTICLE_REVIEW.md has the column
 definitions. Review decisions live in the file every project shares, `../data/ij/ij_review.csv`.
 
 ## Review IJ articles and record corrections
@@ -577,7 +588,7 @@ on the list can be accepted. MISUSE_ARTICLE_REVIEW.md lists every file.
 From `code/`, prepare the review queue and generate its local page:
 
 ```bash
-poetry run poe ij prepare --data-dir ../data/novi
+poetry run poe ij prepare --data-dir ../data/<city>
 ```
 
 Open `ij/review/ij_review.html` in the data directory in a
@@ -600,7 +611,7 @@ Import the downloaded CSV to validate and persist the changes, then refresh the
 review page:
 
 ```bash
-poetry run poe ij import --data-dir ../data/novi "$HOME/Downloads/ij_review-changes.csv"
+poetry run poe ij import --data-dir ../data/<city> "$HOME/Downloads/ij_review-changes.csv"
 ```
 
 Import validates the whole CSV before writing, merges it into the durable
@@ -608,7 +619,7 @@ Import validates the whole CSV before writing, merges it into the durable
 `code/tmp/article-review-backups/`. Then write the files the notebook reads:
 
 ```bash
-poetry run poe ij export --data-dir ../data/novi
+poetry run poe ij export --data-dir ../data/<city>
 ```
 
 The notebook is not rerun automatically; run it after exporting to use the updated
@@ -666,8 +677,8 @@ Keep the template repository as the source of future shared changes. Do not patc
 the vendored core unless the change is also planned for contribution upstream. The
 source template is not a runtime dependency and is not modified by this integration.
 
-All reports run from the shared CLI. FlockData has two, `novi-analysis` and
-`novi-just-the-facts`, which share the notebook. To capture a first baseline:
+All reports run from the shared CLI. Each city has two, `<city>-analysis` and
+`<city>-just-the-facts`, which share the city's notebook. To capture a first baseline:
 
 ```bash
 poetry run poe snapshot capture .snapshots/pre-refactor-YYYY-MM-DD
