@@ -28,19 +28,33 @@ INCLUDE_COMMENTARY = True
 # What the guide tells readers to reproduce (a Drive id or a URL); empty leaves the section out.
 REPRODUCE_PUBLICATION = ''
 INPUT_DIR = '../data'
-OUTPUT_DIR = '../exports/novi-analysis'
+OUTPUT_DIR = '../exports/saginaw-twp-analysis'
 TEMPLATE_NOTEBOOK_PATH = ''
+
+# %% [markdown] tags=["report_internal", "per-city"]
+# ## Saginaw Township input files
+#
+# What the response contained, for whoever prepares or refreshes these files (the general steps are in the README, under
+# "Preparing a city's input files"):
+#
+# - Monthly Flock audit exports for August, September and October 2026 (Organization and Network Audit Logs), the
+#   SharedNetworks snapshot and the Event Log. Most came as PDFs printed from Flock's CSV exports, so they were rebuilt
+#   as CSVs with `pdflock` and redacted before they were copied into `../data/saginaw-twp/`; the August Network Audit
+#   Log came as a CSV. An xlsx re-send of the audit exports followed.
+# - The Flock policy and agreement, and the request and response correspondence, which the notebook does not read as data:
+#   the correspondence is in `foia-other/`.
 
 # %% tags=["report-declaration", "report_internal"]
 # What this report says about its own files; read without running the notebook (flock/report_contract.py).
 # REPORT_STEM names the .md, the .docx and the image folder.
-REPORT_STEM = 'Novi_Flock_Analysis'
+REPORT_STEM = 'Saginaw_Twp_Flock_Analysis'
 # Files the report writes besides those and SCHEMAS.md.
 EXTRA_REPORT_FILES = ()
 # Named report_markdown outputs with no template cell behind them: the report needs the first, may have the second.
 # A template cell is itself an output unless it is tagged `optional` (or `commentary`, which the data-only report omits).
-REQUIRED_OUTPUTS = ('article-appendix',)
-OPTIONAL_OUTPUTS = ('immigration-agencies-note',)
+# No agency shares with this locality's network now, so the article appendix (incidents at agencies it shares with) may be empty.
+REQUIRED_OUTPUTS = ()
+OPTIONAL_OUTPUTS = ('article-appendix', 'immigration-agencies-note')
 
 # %% tags=["report_internal"]
 # Reload locally edited modules automatically during interactive notebook work.
@@ -51,46 +65,42 @@ OPTIONAL_OUTPUTS = ('immigration-agencies-note',)
 from flock.config import BASE_DIR, CODE_DIR, PROJECT_ROOT, SUPPLEMENTAL_AGENCY_DATA
 from flock.agreements import ALIASES_FILE as ROSTER_ALIASES_FILE, ROSTER as DEFAULT_ROSTER, SOURCES_FILE as ROSTER_SOURCES_FILE
 from flock.input_files import InputFiles
-from flock.sources import discover, period, window_label
+from flock.sources import discover, extra_audits, period, window_label
 
 # Study inputs and primary local-date window. Keep source roles explicit here.
 from datetime import date, timedelta
 
 # The folder under INPUT_DIR holding this locality's records (its FOIA exports, IJ files and clippings). FOIA files that
 # are not read as data (the request and response text) go in its `foia-other/` folder, which the run records as inputs.
-LOCALITY_DIR = 'novi'
+LOCALITY_DIR = 'saginaw-twp'
 # The folder under INPUT_DIR holding the IJ misuse files (`ij/`). They are national, not one locality's, so they could move
-# out of the Novi folder.
-IJ_DATA_DIR = 'novi'
+# out of the locality folder.
+IJ_DATA_DIR = 'saginaw-twp'
 STUDY_START = '2026-08-01'
-STUDY_END = '2026-08-28'  # Exclusive; includes August 1 through 27 in Detroit.
+STUDY_END = '2026-09-01'  # Exclusive; includes August 1 through 31 in Detroit.
 SUPPLEMENTAL_START = '2026-09-01'
-SUPPLEMENTAL_END = '2026-09-28'  # Exclusive; includes September 1 through 27.
+SUPPLEMENTAL_END = '2026-10-01'  # Exclusive; includes September 1 through 30.
 # The supplemental Network Audit export as the locality received it, which may reach beyond the supplemental period.
-SUPPLEMENTAL_EXPORT_START = '2026-08-31'
-SUPPLEMENTAL_EXPORT_END = '2026-09-30'  # Exclusive
+SUPPLEMENTAL_EXPORT_START = '2026-09-01'
+SUPPLEMENTAL_EXPORT_END = '2026-10-01'  # Exclusive
 STUDY_TIMEZONE = 'America/Detroit'
-LOCAL_AGENCY_LABEL = 'Novi MI PD'
-LOCALITY_NAME = 'Novi'
-LOCAL_FLOCK_NETWORK_NAME = 'Novi MI PD'
+LOCAL_AGENCY_LABEL = 'Saginaw Township MI PD'
+LOCALITY_NAME = 'Saginaw Township'
+LOCAL_FLOCK_NETWORK_NAME = 'Saginaw Township MI PD'
 # The date of the sharing snapshot: the day the locality answered the request (the export itself carries no date).
-SHARING_SNAPSHOT_DATE = '2026-10-05'
+SHARING_SNAPSHOT_DATE = '2026-12-18'
 HOME_STATE = 'Michigan'
-HOME_COUNTY = 'Oakland County'
-LOCAL_POLICE_DEPARTMENT_NAME = 'Novi Police Department'
-GUIDE_AUDIT_FOIA = 'N000516-092926'
-GUIDE_SHARING_FOIA = 'N000517-092926'
-GUIDE_EVENT_FOIA = 'N000518-092926'
-GUIDE_CONTRACT_FOIA = 'N000433-082326'
-GUIDE_LOCAL_FOIA_TRACKER = 'https://docs.google.com/document/d/13OIKJsUKPPOreV17hzUSDyuOBFsEEm8vGT1KRYQHR_s/edit?usp=sharing'
-GUIDE_COUNTY_FOIA_TRACKER = 'https://docs.google.com/document/d/1dLzdO3O7ZzLCDfo6RlOh30K0bG898YKLMy9cWsW36Eg/edit?tab=t.0#heading=h.f07nrhgufu0k'
-GUIDE_NETWORK_PARTS = 'August 1–15 and August 16–31, 2026'
+HOME_COUNTY = 'Saginaw County'
+LOCAL_POLICE_DEPARTMENT_NAME = 'Saginaw Township Police Department'
+# The responses came through MuckRock: one request covered the audits, the SharedNetworks snapshot and the Event Log,
+# and one the policy and agreement.
+GUIDE_AUDIT_FOIA = '#228290 on MuckRock'
+GUIDE_SHARING_FOIA = GUIDE_AUDIT_FOIA
+GUIDE_EVENT_FOIA = GUIDE_AUDIT_FOIA
+GUIDE_CONTRACT_FOIA = '#228291 on MuckRock'
+GUIDE_NETWORK_PARTS = 'August 1–31, 2026'
 GUIDE_ICE_CAPTURE = 'October 20, 2026'
 GUIDE_IJ_CAPTURE = 'October 27, 2026'
-GUIDE_DIRECTIVE = 'Directive 581'
-GUIDE_DIRECTIVE_URL = 'https://public.powerdms.com/NOVI/documents/3182088'
-GUIDE_POLICY_DIRECTORY = 'https://public.powerdms.com/NOVI/tree'
-GUIDE_COMPARISON_CONTRACT = 'Oakland County’s signed contract 010599'
 GUIDE_SHARING_DATE = date.fromisoformat(SHARING_SNAPSHOT_DATE).strftime('%B %-d, %Y')
 # Automated runs supply the materialized source; interactive runs use the saved notebook.
 from pathlib import Path
@@ -103,23 +113,11 @@ IJ_REPORTS_START_MONTH = '2024-01'
 IJ_REPORTS_END_MONTH = '2026-09'
 
 # %% tags=["report_internal"]
-# The Data and Methods Guide's "Reproducibility check" section. It is written only when the run was given the
-# publication to point at (REPRODUCE_PUBLICATION: a Google Drive id or a file URL), and names the script by a tag,
-# so the guide's text does not change from one commit to the next.
-from flock.storage.bootstrap import command as reproduce_command
-
-GUIDE_REPRODUCE_REF = 'reproduce-v1'
-GUIDE_REPRODUCE_SECTION = (
-    '## Reproducibility check\n\n'
-    'Anyone can rerun this report from the code and data it was made from and check that the new outputs match '
-    'the published ones. Once the [prerequisites]'
-    '(https://github.com/SuspectClass/FlockAnalysis#prerequisites) are installed, run this in a terminal:\n\n'
-    f'```\n{reproduce_command(GUIDE_REPRODUCE_REF, REPRODUCE_PUBLICATION)}\n```\n\n'
-    'It downloads the published report, the exact code that produced it and the input data, installs the '
-    'code\'s locked environment, reruns the analysis and compares the results. It ends by saying whether the '
-    'outputs are identical.'
-    if REPRODUCE_PUBLICATION else ''
-)
+# The Data and Methods Guide's "Reproducibility check" section is left out for this report. The publication it would point
+# at comes from one setting for the whole checkout (`[storage] guide_location`), which is Novi's published report, so
+# this guide would tell readers to reproduce the wrong report. Issue #103 gives each report its own address; then this
+# cell goes back to building the section from REPRODUCE_PUBLICATION as Novi's notebook does.
+GUIDE_REPRODUCE_SECTION = ''
 
 # %% [markdown] tags=["data-methods-guide", "report_internal"]
 # {GUIDE_REPRODUCE_SECTION}
@@ -142,21 +140,15 @@ inputs = InputFiles(INPUT_ROOT, OUTPUT_ROOT if TEMPLATE_NOTEBOOK_PATH else None)
 # file, or two, it stops and says which.
 _found_sources = discover(
     INPUT_ROOT / LOCALITY_DIR, study=(STUDY_START, STUDY_END), supplemental=(SUPPLEMENTAL_START, SUPPLEMENTAL_END))
+# Audit exports beyond those two windows (the October exports) are read too, under names that give their role and month.
+_found_sources.update(extra_audits(INPUT_ROOT / LOCALITY_DIR, _found_sources.values()))
 AUDIT_SOURCES = {name: inputs.file(path.relative_to(INPUT_ROOT).as_posix()) for name, path in _found_sources.items()}
+AUDIT_TABLES = tuple(name for name in AUDIT_SOURCES if name not in ('shared_networks', 'event_logs'))
 # The export windows the guide names, read from the dates in the file names.
 GUIDE_ORG_EXPORT_WINDOW = window_label(*period(_found_sources['organization_audit']))
 GUIDE_SUPPLEMENTAL_EXPORT_WINDOW = window_label(*period(_found_sources['network_september']))
-# Google Drive ids of the locality's FOIA exports, by table, for the run's source manifest.
-LOCAL_SOURCE_IDS = {
-    'organization_audit': ('1xHnYLQe2HQzjgroxMRu9BvzLTqOybdkouO7HIiMbg',),
-    'network_august': (
-        '1EpCWAwq2AybYJ5r88H38jEVC0NIaej15Mh-j8gITJmo',
-        '1wL9Au51w9852U0bcnoT_Qd8PI0TqYrkayRuHpkJqbQk',
-    ),
-    'network_september': ('1qpRp8JKHUFpmTfw9-ZV96RvHR4NrhOe_',),
-    'shared_networks': ('1tNPgyWBY6kx5T_H_7sv1Ngl52Cj49NScBzvrMOnhQek',),
-    'event_logs': ('1FiXdf3encnY5GM0K1uk7y0wOLHqFYMf0qFW9CQUJUBI',),
-}
+# Google Drive ids of the locality's FOIA exports, by table, for the run's source manifest (none for this locality).
+LOCAL_SOURCE_IDS = {}
 # Every file in the locality's `foia-other/` folder is recorded; a locality without such files records none.
 try:
     FOIA_RECORD_FILES = tuple(inputs.files(f'{LOCALITY_DIR}/foia-other/*'))
@@ -186,7 +178,7 @@ STUDY_MONTH_END = (_study_start_date.replace(day=28) + timedelta(days=4)).replac
 # %%
 import logging
 logging.basicConfig(level=logging.INFO, format='%(levelname)s: %(message)s')
-logger = logging.getLogger('novi_analysis')
+logger = logging.getLogger('saginaw_twp_analysis')
 logger.setLevel(logging.WARNING)  # Keep status logs out of rendered notebook and DOCX.
 logger.info('Owner commentary included: %s', INCLUDE_COMMENTARY)
 
@@ -216,7 +208,7 @@ from flock.db import get_db, query
 from flock.report_display import ReportDisplay, report_markdown
 from flock.agency_names import identity
 from flock.agreements import load_287g_agencies, load_aliases, crosswalk
-from flock.rigor import require_claim, prepare, quality, manifest
+from flock.rigor import prepare, quality, manifest
 from flock.study import DETAIL_COLUMNS
 from flock.delivery import write_outputs
 from flock.plots import BLUE, GOLD, GRAY, FigureManager, style
@@ -226,7 +218,7 @@ from flock.ij_matches import load_ij_matches
 from flock.misuse import incident_type_label, incident_type_labels, load_ij_misuse_incidents
 
 logging.basicConfig(level=logging.INFO, format='%(levelname)s: %(message)s')
-logger = logging.getLogger('novi_analysis')
+logger = logging.getLogger('saginaw_twp_analysis')
 logger.setLevel(logging.WARNING)
 pd.set_option('display.max_columns', 20)
 pd.set_option('display.max_colwidth', 120)
@@ -246,9 +238,8 @@ report_display = ReportDisplay()
 #
 # ### Sources
 #
-# - **{LOCALITY_NAME} FOIA records.** The Flock Organization and Network Audit Logs came from request {GUIDE_AUDIT_FOIA}, the SharedNetworks Snapshot from {GUIDE_SHARING_FOIA}, the Flock Event Log from {GUIDE_EVENT_FOIA}, and the Flock agreement from {GUIDE_CONTRACT_FOIA}. [{LOCALITY_NAME} public FOIA tracker]({GUIDE_LOCAL_FOIA_TRACKER})
-# - **{HOME_COUNTY} FOIA records.** The county provided its signed Flock agreement. [{HOME_COUNTY} FOIA tracker entry]({GUIDE_COUNTY_FOIA_TRACKER})
-# - **{LOCAL_POLICE_DEPARTMENT_NAME} policy directory.** We used the department’s published Flock directive and related policies. [Public policy directory]({GUIDE_POLICY_DIRECTORY})
+# - **{LOCALITY_NAME} FOIA records.** The Flock Organization and Network Audit Logs came from request {GUIDE_AUDIT_FOIA}, the SharedNetworks Snapshot from {GUIDE_SHARING_FOIA}, the Flock Event Log from {GUIDE_EVENT_FOIA}, and the Flock agreement from {GUIDE_CONTRACT_FOIA}.
+# - **{LOCAL_POLICE_DEPARTMENT_NAME} policy.** We used the department’s Flock policy, which came with the agreement in {GUIDE_CONTRACT_FOIA}.
 # - **Institute for Justice Database of ALPR Abuse.** We used the database and the articles it cites. [Institute for Justice database](https://ij.org/the-ij-database-of-alpr-abuse/)
 # - **ICE 287(g) Participating Agencies.** We used ICE’s published list of agencies with 287(g) agreements. [ICE workbook](https://www.ice.gov/file-download/download/public/209716)
 #
@@ -268,7 +259,7 @@ report_display = ReportDisplay()
 #
 # #### Flock Network Audit Log
 #
-# These exports come from the {LOCALITY_NAME} FOIA records. We combined the {GUIDE_NETWORK_PARTS} exports to count outside-agency searches during the same study window as local searches. We kept the {GUIDE_SUPPLEMENTAL_EXPORT_WINDOW} export separate because the exports overlap. We used it to check for shared search IDs and to calculate separate September figures, including comparisons with the ICE list. We removed personally identifiable information from the copies used for analysis.
+# These exports come from the {LOCALITY_NAME} FOIA records. We used the {GUIDE_NETWORK_PARTS} export to count outside-agency searches during the same study window as local searches. We kept the {GUIDE_SUPPLEMENTAL_EXPORT_WINDOW} export separate. We used it to check for shared search IDs and to calculate separate September figures, including comparisons with the ICE list. We removed personally identifiable information from the copies used for analysis.
 #
 # Each row records a search involving {LOCALITY_NAME}’s shared network. The export provides no search results.
 #
@@ -300,7 +291,7 @@ audit_db_con = get_db(AUDIT_SOURCES)
 # Audit sources are in-memory DuckDB tables with normalized full source columns.
 # For a quick source check: query('SELECT * FROM organization_audit LIMIT 5', audit_db_con)
 prepare(audit_db_con, start=STUDY_START, end=STUDY_END,
-        timezone=STUDY_TIMEZONE, novi_agency=LOCAL_AGENCY_LABEL)
+        timezone=STUDY_TIMEZONE, novi_agency=LOCAL_AGENCY_LABEL, audits=AUDIT_TABLES)
 
 source_manifest = manifest(audit_db_con, AUDIT_SOURCES, provenance_files=FOIA_RECORD_FILES, source_ids=LOCAL_SOURCE_IDS)
 
@@ -340,7 +331,7 @@ misuse_articles = load_ij_matches(IJ_SOURCE, IJ_MATCHES_SOURCE, IJ_CORRECTIONS_S
 # ## Data Quality Check
 
 # %%
-audit_quality = quality(audit_db_con)
+audit_quality = quality(audit_db_con, AUDIT_TABLES)
 for field in ['missing_ids', 'repeated_id_rows', 'invalid_timestamps', 'unknown_agency_rows']:
     if audit_quality[field].sum():
         raise ValueError(f'Quality gate failed: {field}; inspect audit_quality before interpretation')
@@ -359,6 +350,14 @@ if (event_quality_row.invalid_timestamps or event_quality_row.missing_ids
 
 # %%
 EXPORTS_DIR.mkdir(parents=True, exist_ok=True)
+
+# %% [markdown] tags=["markdown-template:executive-summary", "per-city"]
+# # Executive summary (commentary)
+#
+# To be written for {LOCALITY_NAME}: what its Flock data shows and what the department should do about it.
+
+# %%
+# The executive summary is resolved in finalization, after its section metrics exist.
 
 # %% [markdown] tags=["markdown-template:local-use-heading"]
 # # How is {LOCALITY_NAME} using Flock data?
@@ -407,7 +406,7 @@ ax.set_xlim(pd.Timestamp(STUDY_START), pd.Timestamp(STUDY_END) - pd.Timedelta(da
 ax.xaxis.set_major_locator(mdates.DayLocator(interval=3))
 ax.xaxis.set_major_formatter(mdates.DateFormatter('%b %d'))
 ax.set_xlabel(f'{STUDY_TIMEZONE} date')
-figman.render(fig, 'novi_daily_activity',
+figman.render(fig, 'local_daily_activity',
               alt_text=f'Line chart of daily recorded {LOCALITY_NAME}-user searches in the primary local-date window.')
 
 # %% alt="Chart values and scope are described in the adjacent notebook text and exported tables."
@@ -424,7 +423,7 @@ ax.bar_label(local_reason_bars, labels=[f'{count:,}' for count in local_reason_c
 ax.set(title=f'Most common recorded {LOCALITY_NAME} search reasons', xlabel='Recorded searches')
 ax.grid(axis='x', alpha=.18)
 ax.set_axisbelow(True)
-figman.render(fig, 'novi_search_reasons',
+figman.render(fig, 'local_search_reasons',
               alt_text=f'Horizontal bars showing recorded {LOCALITY_NAME}-user searches by reported reason category.')
 
 # %% [markdown] tags=["data-methods-guide", "report_internal"]
@@ -458,8 +457,6 @@ study_period_label = STUDY_PERIOD_LABEL
 combined_recorded_search_count = outside_agency_search_count + local_search_count
 outside_agency_search_share_pct = outside_agency_search_count / combined_recorded_search_count
 
-
-require_claim(outside_agency_search_share_pct > .5, 'Flock is "primarily used as a tool for outside agencies"')
 
 # %% [markdown] tags=["data-methods-guide", "data-methods-source", "report_internal"]
 # #### Agency geography lookup
@@ -571,7 +568,7 @@ ax.annotate(
     arrowprops={'arrowstyle': '->', 'color': GOLD},
     color=GOLD, fontweight='bold',
 )
-figman.render(fig, 'novi_vs_outside_searches',
+figman.render(fig, 'local_vs_outside_searches',
               alt_text=f'Comparison of recorded {LOCALITY_NAME}-user and outside-agency searches in the matched primary window.')
 
 # %% [markdown] tags=["markdown-template:agency-geography-summary"]
@@ -855,8 +852,6 @@ documentation_counts = documentation_groups.value_counts().reindex(
 documentation_search_count = int(documentation_counts.sum())
 documentation_missing_case_and_reason_search_count = int(documentation_counts.loc['Neither'])
 documentation_gap_pct = documentation_missing_case_and_reason_search_count / documentation_search_count
-require_claim(documentation_missing_case_and_reason_search_count > 0,
-              'audit records show searches with neither a case field nor reason text, "in apparent violation" of the directive')
 
 # %%
 documentation_chart_total = int(documentation_counts.sum())
@@ -883,13 +878,13 @@ ax.set_title(
     f'{documentation_chart_total:,} recorded searches'
 )
 ax.set_aspect('equal')
-figman.render(fig, 'novi_directive_documentation',
-              alt_text=f'Recorded {LOCALITY_NAME} searches grouped by whether a case number or reason was present under Directive 581.')
+figman.render(fig, 'local_documentation',
+              alt_text=f'Recorded {LOCALITY_NAME} searches grouped by whether a case number or reason was present.')
 
 # %% [markdown] tags=["data-methods-guide", "report_internal"]
 # ## 5. Policies, agreements, and recorded documentation
 #
-# We read [{LOCAL_POLICE_DEPARTMENT_NAME} {GUIDE_DIRECTIVE}]({GUIDE_DIRECTIVE_URL}) for its search documentation requirements. We found related policies by browsing and searching [the police department’s public policy directory]({GUIDE_POLICY_DIRECTORY}) and read them for safeguards relevant to Flock. We obtained {LOCALITY_NAME}’s agreement through FOIA request {GUIDE_CONTRACT_FOIA} and compared its incorporated terms with the provisions of {GUIDE_COMPARISON_CONTRACT}, obtained through a [county FOIA request]({GUIDE_COUNTY_FOIA_TRACKER}).
+# We read {LOCAL_POLICE_DEPARTMENT_NAME}’s Flock policy for its search documentation requirements. We obtained {LOCALITY_NAME}’s agreement through FOIA request {GUIDE_CONTRACT_FOIA}.
 #
 # We checked each local search row from Section 1 for a case entry or an added explanation in the reason field. We classified each row according to whether the case field was nonblank and whether the reason contained nonblank text after the first spaced dash. Masked case values counted as present. The “documentation gap” percentage is the number of searches with neither a case entry nor additional reason text divided by all searches in that {LOCALITY_NAME} cohort. This measures what is visible in the export.
 
@@ -1098,7 +1093,8 @@ for article_row in agency_article_records.itertuples(index=False):
             f" ([{supplementary_source['text']}]({supplementary_source['url']}))"
         )
     article_bullets.append(bullet)
-report_markdown(chr(10).join(article_bullets), 'article-appendix')
+if article_bullets:
+    report_markdown(chr(10).join(article_bullets), 'article-appendix')
 
 # Export one flat row per accepted incident–article–agency match. The IJ incident
 # ID is the row's stable incident key; agency-level counts repeat on its rows.
@@ -1108,8 +1104,9 @@ ij_date_display_by_id = dict(zip(
     ij_all_incidents.incident_id.astype(str),
     ij_all_incidents.date_display.fillna('').astype(str),
 ))
-for department, department_records in agency_article_records.groupby(
-    'matched_department', sort=False
+# No agency is sharing with this locality's network now, so there may be no incidents to list (and no columns to group by).
+for department, department_records in (
+    agency_article_records.groupby('matched_department', sort=False) if len(agency_article_records) else ()
 ):
     first_record = department_records.iloc[0]
     department_names = {name.strip() for name in department.split(' | ') if name.strip()}
@@ -1158,7 +1155,7 @@ for department, department_records in agency_article_records.groupby(
             'incident_id': str(incident.incident_id),
             'flock_agency': department,
             'state_code': str(incident.matched_state_code),
-            'novi_searches_august': int(first_record.august_search_rows),
+            'local_searches_study_window': int(first_record.august_search_rows),
             'incident_type': incident_type,
             'date_display': incident_date_display,
             'date_raw': incident_date_raw,
@@ -1242,7 +1239,7 @@ agency_article_appendix = pd.DataFrame(agency_article_appendix_rows)
 #
 # ### FOIA, policy, and contract documents
 #
-# The report links the FOIA responses and the policies, agreements, and articles used to support its analysis. FOIA responses identify which records {LOCALITY_NAME} supplied. The policy and contract documents provide the written provisions compared in Section 5. We use the event records and audit data for claims about activity visible in the supplied exports. [{LOCALITY_NAME} FOIA tracker]({GUIDE_LOCAL_FOIA_TRACKER}) · [{HOME_COUNTY} FOIA tracker entry]({GUIDE_COUNTY_FOIA_TRACKER})
+# The report links the FOIA responses and the policies, agreements, and articles used to support its analysis. FOIA responses identify which records {LOCALITY_NAME} supplied. The policy and contract documents provide the written provisions compared in Section 5. We use the event records and audit data for claims about activity visible in the supplied exports.
 #
 # ## Appendix B. Institute for Justice source corrections
 #
@@ -1273,7 +1270,7 @@ export_tables = {
     'source_manifest': source_manifest,
     'outside_agencies': outside_agencies_classified,
     'immigration_agencies': immigration_agencies,
-    'novi_documentation': local_documentation,
+    'local_documentation': local_documentation,
     'ice_287g_agencies': ice_287g_agencies,
     'agency_article_appendix': agency_article_appendix,
 }
@@ -1289,6 +1286,11 @@ from flock.report_export import data_methods_markdown, preview_deferred_markdown
 
 import nbformat
 
+executive_summary_text = (
+    notebook_markdown_template('executive-summary', globals(), notebook_path=NOTEBOOK_PATH)
+    if INCLUDE_COMMENTARY else ''
+)
+preview_deferred_markdown('executive-summary', executive_summary_text)
 guide_template = data_methods_markdown(nbformat.read(NOTEBOOK_PATH, as_version=4))
 preview_deferred_markdown('data-methods-guide', guide_template.format_map(globals()))
 

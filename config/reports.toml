@@ -15,6 +15,12 @@ output_dir = "../exports/novi-just-the-facts"
 [reports.parameters]
 INCLUDE_COMMENTARY = false
 
+[[reports]]
+id = "saginaw-twp-analysis"
+source = "saginaw_twp_flock_data_analysis.py"
+input_root = "../data"
+output_dir = "../exports/saginaw-twp-analysis"
+
 [snapshot]
 png = "pixels"
 tsv = "unordered"
