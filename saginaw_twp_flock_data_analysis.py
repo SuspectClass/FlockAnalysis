@@ -943,8 +943,11 @@ figman.render(fig, 'outside_agency_searches_by_state',
 # %% [markdown]
 #
 
-# %% [markdown] tags=["data-methods-guide"]
-# ## Agencies that searched with reports in public ALPR abuse databases
+# %% [markdown] tags=["markdown-template:misuse-agencies-heading", "data-methods-guide"]
+# ## Which agencies that searched {LOCALITY_NAME}'s Flock data have been reported for misuse?
+
+# %%
+report_markdown(notebook_markdown_template('misuse-agencies-heading', globals(), notebook_path=NOTEBOOK_PATH), 'misuse-agencies-heading')
 
 # %%
 # Flock's own export pads some organization names with spaces; trim them so a name matches the same agency elsewhere.
@@ -1143,8 +1146,11 @@ report_display.preview_table(
 # %% [markdown] tags=["data-methods-guide", "report_internal"]
 # We flagged records whose `Reason` contained “immigration,” ignoring case. We used the before-period rows for outside agencies. The {LOCALITY_NAME} immigration check scanned the supplied [Flock Organization Audit Log](#flock-organization-audit-log). For the civil and criminal breakdown, we looked for the specific recorded labels “Immigration (civil/administrative)” and “Immigration (criminal).” A row can match both labels, and a row containing “immigration” can match neither. These counts measure what users recorded as their reason.
 
-# %% [markdown] tags=["data-methods-guide"]
-# ### Agencies that searched and are listed by ICE as 287(g) partners
+# %% [markdown] tags=["markdown-template:agencies-287g-heading", "data-methods-guide"]
+# ### Which agencies that searched {LOCALITY_NAME}'s Flock data are ICE 287(g) partners?
+
+# %%
+report_markdown(notebook_markdown_template('agencies-287g-heading', globals(), notebook_path=NOTEBOOK_PATH), 'agencies-287g-heading')
 
 # %%
 # Match exact Flock labels once; one crosswalk row per source label.
