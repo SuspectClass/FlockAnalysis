@@ -1097,7 +1097,7 @@ share_access_events = share_access_events.loc[
     & share_access_events.receiving_organization.astype('string').str.strip().ne('')
 ].copy()
 share_access_events['event_at_local'] = pd.to_datetime(share_access_events.event_at_local)
-share_access_events['recipient_key'] = share_access_events.receiving_organization.astype('string').str.strip()
+share_access_events['recipient_key'] = share_access_events.receiving_organization.astype('string')
 share_access_events = share_access_events.sort_values(['event_at_local', 'event_id'])
 
 share_event_log_start = share_access_events.event_at_local.min()
