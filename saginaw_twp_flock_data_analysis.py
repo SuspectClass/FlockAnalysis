@@ -863,25 +863,18 @@ for name, outside_count, outside_label, local_count, local_label, share, title, 
     )
     figman.save_unnumbered(standalone_fig, name, bbox_inches=None)
 
-    report_fig, report_ax = plt.subplots(figsize=(3.2, 3.3), layout='constrained')
-    draw_agency_geography_pie(
-        report_ax, outside_count, outside_label, local_count, local_label, share, title, share_label,
-        title_size=11, legend_size=7.5,
-    )
-    figman.render(report_fig, f'{name}_print', alt_text=f'Searches {title}', numbered=False, row='agency-geography')
-
-fig, axes = plt.subplots(1, 2, figsize=(13.2, 5), layout='constrained')
+# The report shows both pies in one image, with a centered caption below them.
+fig, axes = plt.subplots(1, 2, figsize=(6.6, 3.7), layout='constrained')
 for ax, chart in zip(axes, geography_pies):
     _, outside_count, outside_label, local_count, local_label, share, title, share_label = chart
-    draw_agency_geography_pie(ax, outside_count, outside_label, local_count, local_label, share, title, share_label)
-display(fig)
-plt.close(fig)
-
-# %% [markdown] tags=["markdown-template:agency-geography-caption"]
-# Agency home location
-
-# %%
-report_markdown(notebook_markdown_template('agency-geography-caption', globals(), notebook_path=NOTEBOOK_PATH), 'agency-geography-caption')
+    draw_agency_geography_pie(
+        ax, outside_count, outside_label, local_count, local_label, share, title, share_label,
+        title_size=11, legend_size=7.5,
+    )
+fig.supxlabel('Agency home location', fontsize=11, fontstyle='italic')
+figman.render(
+    fig, 'agency_searches_by_home_location', numbered=False,
+    alt_text=f'Two pie charts of searches by agency home location: {OUTSIDE_HOME_COUNTY_SHARE_LABEL} outside {HOME_COUNTY} and {OUTSIDE_MICHIGAN_SHARE_LABEL} outside {HOME_STATE}.')
 
 # %% [markdown] tags=["report_internal"]
 # ### Internal: Searches by home state
