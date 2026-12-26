@@ -1007,9 +1007,9 @@ CREVE_COEUR_SEARCH_COUNT = _agency_search_count('Creve Coeur IL PD')
 JOHNSON_COUNTY_TX_SEARCH_COUNT = _agency_search_count('Johnson County TX SO')
 
 # %% [markdown] tags=["markdown-template:misuse-sharing-summary"]
-# As discussed above, the [Institute for Justice Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/) collects public reports of misuse or failures of Flock, such as officers using Flock to [spy on romantic partners](https://www.firstalert4.com/2026/08/03/brentwood-officer-accused-using-license-plate-reader-stalk-ex-wife/), [accessing Flock after their employment ended (as in Oakland County)](https://www.cbsnews.com/detroit/news/oakland-county-sheriffs-office-investigate-flock-misuse/), or [wrongly detaining people based on Flock data](https://abc13.com/post/cypress-neighborhood-arrest-men-wrongfully-arrested-harris-county-sheriffs-office-investigation-deputies-wrong-suspects/13614720/).
+# The [Institute for Justice Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/) collects public reports of misuse or failures of Flock, such as officers using Flock to [spy on romantic partners](https://www.firstalert4.com/2026/08/03/brentwood-officer-accused-using-license-plate-reader-stalk-ex-wife/), [accessing Flock after their employment ended (as in Oakland County)](https://www.cbsnews.com/detroit/news/oakland-county-sheriffs-office-investigate-flock-misuse/), or [wrongly detaining people based on Flock data](https://abc13.com/post/cypress-neighborhood-arrest-men-wrongfully-arrested-harris-county-sheriffs-office-investigation-deputies-wrong-suspects/13614720/). Of the agencies that searched {LOCALITY_NAME}’s Flock data from {IJ_PERIOD_LABEL}, {searching_agency_with_ij_report_count:,} had at least one Flock misuse or failure report in this database. Those reports cover {ij_searching_agency_incident_count:,} distinct incidents nationwide. **NEEDS REVIEW:** We describe misuse across the country in full in “How has Flock data been misused throughout the country?” below.
 #
-# Of the agencies that searched {LOCALITY_NAME}’s Flock data from {IJ_PERIOD_LABEL}, {searching_agency_with_ij_report_count:,} had at least one Flock misuse or failure report in this database. Those reports cover {ij_searching_agency_incident_count:,} distinct incidents, and during those dates the matched agencies performed {ij_matched_agency_search_count:,} searches of {LOCALITY_NAME}’s data.
+# During those dates the matched agencies performed {ij_matched_agency_search_count:,} searches of {LOCALITY_NAME}’s data.
 #
 # The chart below shows distinct IJ incidents associated with those agencies, grouped by the reviewed incident type. An incident associated with more than one agency is counted once.
 #
@@ -1307,10 +1307,7 @@ report_markdown(notebook_markdown_template('since-township', globals(), notebook
 #
 # From {NETWORK_SHARING_ENDED_PERIOD_LABEL}, the network audit records {OUTSIDE_SEARCHES_AFTER:,} searches by other agencies. The list of shared networks printed {GUIDE_SHARING_DATE} shows {SNAPSHOT_OUTWARD_COUNT:,} external agencies with the ability to search Saginaw Township's Flock data.
 #
-# - **NEEDS REVIEW:** No other agency searched, so there are no searches to count by state or county.
-# - **NEEDS REVIEW:** Other agencies recorded no immigration-related searches.
-# - **NEEDS REVIEW:** No agency with reports in the Institute for Justice database or on the ICE 287(g) list searched.
-# - **NEEDS REVIEW:** There were no outside searches to check for a case number or a reason.
+# **NEEDS REVIEW:** No other agency searched, so there are no searches to count by state or county, and no agency with reports in the Institute for Justice database or on the ICE 287(g) list searched. Other agencies recorded no immigration-related searches, and there were no outside searches to check for a case number or a reason.
 #
 # **NEEDS REVIEW:** {OUTSIDE_AGENCIES_BEFORE:,} agencies searched {LOCALITY_NAME}'s Flock data before {SHARING_END_LABEL}, and the event log records shares created for {SHARES_CREATED_AGENCY_COUNT:,} agencies. The records do not show which other agencies had access without searching.
 #
