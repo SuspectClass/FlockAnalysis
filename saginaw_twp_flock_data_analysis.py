@@ -620,8 +620,8 @@ figman.render(fig, 'local_search_reasons',
 #
 # These calculations describe how often {LOCALITY_NAME} users searched and what reasons they recorded. The audit records the search activity and provides no search results.
 
-# %% [markdown] tags=["markdown-template:agency-use-heading"]
-# # How do other agencies use {LOCALITY_NAME}'s Flock data?
+# %% [markdown] tags=["markdown-template:agency-use-heading", "data-methods-guide"]
+# ## How did other agencies use {LOCALITY_NAME}'s Flock data when it was shared?
 
 # %%
 report_markdown(notebook_markdown_template('agency-use-heading', globals(), notebook_path=NOTEBOOK_PATH), 'agency-use-heading')
@@ -644,7 +644,7 @@ outside_agency_search_share_pct = outside_agency_search_count / combined_recorde
 # %% [markdown] tags=["data-methods-guide", "data-methods-source", "report_internal"]
 # #### Agency geography lookup
 #
-# We manually reviewed the {HOME_STATE} agencies in the Flock audit to identify which belonged in the {HOME_COUNTY} group and which had statewide jurisdiction. We recorded those assignments using the department names as they appear in Flock. For other agencies, we looked for an unambiguous state name or abbreviation in the Flock label. When we could not resolve a state, the searches stayed in the overall outside-agency count and were omitted from the state and county percentages. Section 2 explains how we counted searches by {HOME_STATE} agencies outside the {HOME_COUNTY} group.
+# We manually reviewed the {HOME_STATE} agencies in the Flock audit to identify which belonged in the {HOME_COUNTY} group and which had statewide jurisdiction. We recorded those assignments using the department names as they appear in Flock. For other agencies, we looked for an unambiguous state name or abbreviation in the Flock label. When we could not resolve a state, the searches stayed in the overall outside-agency count and were omitted from the state and county percentages. The “How did other agencies use {LOCALITY_NAME}'s Flock data when it was shared?” section explains how we counted searches by {HOME_STATE} agencies outside the {HOME_COUNTY} group.
 
 # %%
 SUPPLEMENTAL_AGENCY_SOURCE = inputs.file(SUPPLEMENTAL_AGENCY_DATA.relative_to(DEFAULT_DATA_DIR).as_posix())
@@ -716,7 +716,8 @@ OUTSIDE_HOME_COUNTY_SHARE_LABEL = format_percent_without_rounding_to_0_or_100(ou
 OUTSIDE_MICHIGAN_SHARE_LABEL = format_percent_without_rounding_to_0_or_100(outside_michigan_identified_search_share_pct)
 
 # %% [markdown] tags=["markdown-template:comparison-share-note"]
-# Outside agencies performed {outside_agency_search_count:,} searches during {study_period_label}, accounting for {outside_agency_search_share_pct:.1%} of all recorded searches, and making about {outside_searches_per_local_search:,.0f} times as many as the {local_search_count:,} searches as {LOCALITY_NAME} PD.
+# While network sharing was active, outside agencies performed {outside_agency_search_count:,} searches during {NETWORK_SHARING_ACTIVE_PERIOD_LABEL}, accounting for {outside_agency_search_share_pct:.1%} of all recorded searches, and making about {outside_searches_per_local_search:,.0f} times as many as the {local_search_count:,} searches as {LOCALITY_NAME} PD.
+
 
 # %%
 report_markdown(notebook_markdown_template('comparison-share-note', globals(), notebook_path=NOTEBOOK_PATH), 'comparison-share-note')
@@ -818,7 +819,7 @@ figman.render(
     alt_text=f'Two pie charts of searches by agency home location: {OUTSIDE_HOME_COUNTY_SHARE_LABEL} outside {HOME_COUNTY} and {OUTSIDE_MICHIGAN_SHARE_LABEL} outside {HOME_STATE}.')
 
 # %% [markdown] tags=["markdown-template:agency-state-summary", "optional"]
-# {HOME_STATE} is not even the top searcher of {LOCALITY_NAME}'s Flock data; {state_above_home} performed {state_above_home_count:,} searches, {state_above_home_pct_more:.0%} more than {HOME_STATE}'s {home_state_search_count:,}. Other top states include {other_top_states[0]}, {other_top_states[1]}, {other_top_states[2]}, and {other_top_states[3]}.
+# {HOME_STATE} was not even the top searcher of {LOCALITY_NAME}'s Flock data; {state_above_home} performed {state_above_home_count:,} searches, {state_above_home_pct_more:.0%} more than {HOME_STATE}'s {home_state_search_count:,}. Other top states include {other_top_states[0]}, {other_top_states[1]}, {other_top_states[2]}, and {other_top_states[3]}.
 
 # %%
 if has_state_above_home:
@@ -840,16 +841,14 @@ figman.render(fig, 'outside_agency_searches_by_state',
 
 
 # %% [markdown] tags=["data-methods-guide", "report_internal"]
-# ## 2. How do other agencies use {LOCALITY_NAME}’s Flock data?
-#
-# We used the main export of the [Flock Network Audit Log](#flock-network-audit-log) and applied the same local-date window as in Section 1. We counted rows with a nonblank organization label other than `{LOCAL_AGENCY_LABEL}` as outside searches. We used search IDs to check whether the same search appeared in both logs. We took local searches from the Flock Organization Audit Log and counted only outside-agency searches from the Flock Network Audit Log. The outside share is the outside count divided by the sum of the {LOCALITY_NAME} and outside counts. The search ratio is the outside count divided by the {LOCALITY_NAME} count.
+# We used the main export of the [Flock Network Audit Log](#flock-network-audit-log) and applied the same local-date window as in the “How did {LOCALITY_NAME} use Flock data?” section. We counted rows with a nonblank organization label other than `{LOCAL_AGENCY_LABEL}` as outside searches. We used search IDs to check whether the same search appeared in both logs. We took local searches from the Flock Organization Audit Log and counted only outside-agency searches from the Flock Network Audit Log. The outside share is the outside count divided by the sum of the {LOCALITY_NAME} and outside counts. The search ratio is the outside count divided by the {LOCALITY_NAME} count.
 #
 # For the geographic comparisons, we grouped searches by the organization label Flock supplied. We used the [Agency geography lookup](#agency-geography-lookup) where available and otherwise inferred the state from the agency label when possible. The classification describes the agency’s home jurisdiction. We manually classified agencies identified as being in {HOME_STATE} and counted searches by those we verified as being in {HOME_COUNTY}. Both geography percentages use outside searches with an identified state as the denominator. {guide_unknown_state_labels:,} agencies were omitted from these percentages because our parser could not identify their state. The outside-county numerator is that denominator minus the reviewed {HOME_COUNTY} total, so statewide {HOME_STATE} agencies contribute to the outside-county share.
 
 # %% [markdown]
 #
-# %% [markdown] tags=["markdown-template:immigration-use-heading"]
-# # How is {LOCALITY_NAME}'s Flock system being used for immigration enforcement?
+# %% [markdown] tags=["markdown-template:immigration-use-heading", "data-methods-guide"]
+# ## How was {LOCALITY_NAME}'s Flock system used for immigration enforcement?
 
 # %%
 report_markdown(notebook_markdown_template('immigration-use-heading', globals(), notebook_path=NOTEBOOK_PATH), 'immigration-use-heading')
@@ -894,7 +893,7 @@ outside_agency_immigration_search_count = int(immigration_summary.immigration_ro
 # %% [markdown] tags=["markdown-template:immigration-summary"]
 # Use of Flock for immigration enforcement deserves special scrutiny because of the widely reported illegal detentions by ICE under the auspices of immigration enforcement (see e.g. [Reuters reports at least 4,400 incidents of ICE jailing people illegally](https://kelo.com/2026/02/14/courts-have-ruled-4400-times-that-ice-jailed-people-illegally-it-hasnt-stopped/) and [Politico reported that courts have ruled challenged ICE detentions were illegal 90% of the time](https://www.politico.com/news/2026/05/13/10k-rulings-ice-mandatory-detention-trump-analysis-00914195) and of Flock data being shared with ICE indirectly even when ICE sharing has not been approved (see e.g. [this article from Minnesota](https://www.startribune.com/police-search-immigration-twin-cities-flock-license-plate-cameras-ice-dhs-metro-surge/601807825)).
 #
-# During {NETWORK_SHARING_ACTIVE_PERIOD_RANGE}, {LOCALITY_NAME}'s Flock data shows that {LOCALITY_NAME} PD performed {local_immigration_search_count:,} searches with an immigration-related reason, while outside agencies recorded {outside_agency_immigration_search_count:,} searches with an immigration-related reason.
+# While sharing was active from {NETWORK_SHARING_ACTIVE_PERIOD_LABEL}, {LOCALITY_NAME}'s Flock data shows that {LOCALITY_NAME} PD performed {local_immigration_search_count:,} searches with an immigration-related reason, and outside agencies recorded {outside_agency_immigration_search_count:,} searches with an immigration-related reason.
 
 # %%
 report_markdown(notebook_markdown_template('immigration-summary', globals(), notebook_path=NOTEBOOK_PATH), 'immigration-summary')
@@ -912,9 +911,7 @@ if outside_agency_immigration_search_count > 0:
     )
 
 # %% [markdown] tags=["data-methods-guide", "report_internal"]
-# ## 3. How is {LOCALITY_NAME}’s Flock system being used for immigration enforcement?
-#
-# We flagged records whose `Reason` contained “immigration,” ignoring case. We used the study window rows for outside agencies. The {LOCALITY_NAME} immigration check scanned the supplied [Flock Organization Audit Log](#flock-organization-audit-log). For the civil and criminal breakdown, we looked for the specific recorded labels “Immigration (civil/administrative)” and “Immigration (criminal).” A row can match both labels, and a row containing “immigration” can match neither. These counts measure what users recorded as their reason.
+# We flagged records whose `Reason` contained “immigration,” ignoring case. We used the before-period rows for outside agencies. The {LOCALITY_NAME} immigration check scanned the supplied [Flock Organization Audit Log](#flock-organization-audit-log). For the civil and criminal breakdown, we looked for the specific recorded labels “Immigration (civil/administrative)” and “Immigration (criminal).” A row can match both labels, and a row containing “immigration” can match neither. These counts measure what users recorded as their reason.
 
 # %% [markdown] tags=["report_internal"]
 # ## Internal: Misuse reports: calculations
