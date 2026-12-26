@@ -12,7 +12,7 @@ from flock.template_snapshot.snapshot_adapter import SnapshotAdapter
 
 
 def synthetic_inputs(root):
-    for name in ('novi/ij/ij_alpr_abuse.csv', 'novi/foia/N-example.md'):
+    for name in ('novi/ij/ij_alpr_abuse.csv', 'novi/foia-other/N-example.md'):
         (root / name).parent.mkdir(parents=True, exist_ok=True)
         (root / name).write_text('synthetic input')
     return root

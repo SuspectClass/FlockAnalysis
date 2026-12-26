@@ -96,7 +96,7 @@ To reproduce the prepared misuse tables, run `poetry run poe ij export --data-di
 
 ## FOIA source setup (November 7, 2026)
 
-- The report appendix reads the six current FOIA Markdown records from `../data/novi/foia/` directly. Their contact-email metadata is omitted from the rendered appendix; each input file's SHA-256 is recorded in `run_manifest.json`.
+- The report appendix reads the six current FOIA Markdown records from `../data/novi/foia-other/` directly. Their contact-email metadata is omitted from the rendered appendix; each input file's SHA-256 is recorded in `run_manifest.json`.
 - `flock/config.py` maps the audit, sharing, and event CSVs to the Drive IDs in those records. The August network CSV records both source links because it combines the Aug 1–15 and Aug 16–31 exports.
 - The notebook executed end-to-end with the updated appendix, and `make export` regenerated the Markdown and DOCX reports. `source_manifest.tsv` records the updated URLs and local row counts.
 - `git diff --check` passed.
