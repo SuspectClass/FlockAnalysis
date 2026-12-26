@@ -1,6 +1,6 @@
 import csv
 from flock import get_db, query
-from flock.rigor import prepare, detail_fields, manifest, require_claim
+from flock.rigor import prepare, detail_fields, manifest, record_type, require_claim
 from flock.config import AUDITS
 STUDY = dict(start='2026-08-01', end='2026-08-28', timezone='America/Detroit', novi_agency='Novi MI PD')
 
@@ -53,3 +53,13 @@ def test_manifest_lists_the_drive_ids_it_is_given_and_none_for_other_tables(tmp_
         rows = manifest(con, files, source_ids={'event_logs': ('abc', 'def')}).set_index('dataset')
     assert rows.loc['event_logs', 'drive_url'] == 'https://drive.google.com/file/d/abc/view; https://drive.google.com/file/d/def/view'
     assert rows.loc['organization_audit', 'drive_url'] == ''
+
+
+def test_informational_files_are_listed_with_their_type(tmp_path):
+    records = [tmp_path / 'N1-response.md', tmp_path / 'Response.PDF', tmp_path / 'notes', tmp_path / 'sheet.xlsx']
+    for record in records:
+        record.write_text('x')
+    rows = manifest(None, files={}, provenance_files=records, source_ids={})
+    assert list(rows.dataset) == ['foia_record'] * 4
+    assert list(rows.source_type) == ['markdown', 'pdf', 'file', 'xlsx']
+    assert record_type(tmp_path / 'a.MD') == 'markdown'

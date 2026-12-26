@@ -65,7 +65,8 @@ from flock.sources import discover, period, window_label
 # Study inputs and primary local-date window. Keep source roles explicit here.
 from datetime import date, timedelta
 
-# The folder under INPUT_DIR holding this locality's records (its FOIA exports, FOIA correspondence, IJ files and clippings).
+# The folder under INPUT_DIR holding this locality's records (its FOIA exports, IJ files and clippings). FOIA files that
+# are not read as data (the request and response text) go in its `foia-other/` folder, which the run records as inputs.
 LOCALITY_DIR = 'novi'
 # The folder under INPUT_DIR holding the IJ misuse files (`ij/`). They are national, not one locality's, so they could move
 # out of the Novi folder.
@@ -167,7 +168,11 @@ LOCAL_SOURCE_IDS = {
     'shared_networks': ('1tNPgyWBY6kx5T_H_7sv1Ngl52Cj49NScBzvrMOnhQek',),
     'event_logs': ('1FiXdf3encnY5GM0K1uk7y0wOLHqFYMf0qFW9CQUJUBI',),
 }
-FOIA_RECORD_FILES = tuple(inputs.files(f'{LOCALITY_DIR}/foia/N*.md'))
+# Every file in the locality's `foia-other/` folder is recorded; a locality without such files records none.
+try:
+    FOIA_RECORD_FILES = tuple(inputs.files(f'{LOCALITY_DIR}/foia-other/*'))
+except FileNotFoundError:
+    FOIA_RECORD_FILES = ()
 
 _study_start_date = date.fromisoformat(STUDY_START)
 _study_end_date = date.fromisoformat(STUDY_END) - timedelta(days=1)

@@ -543,7 +543,7 @@ worktree is its own project root.
 ```text
 FlockData/
 ├── data/novi/                      # Audit exports, FOIA source records, and Directive 581 PDF
-│   └── foia/                       # Current FOIA request, response, and production records
+│   └── foia-other/                 # FOIA request, response, and production records that are not read as data
 ├── data/derived/                   # Generated notebook input data
 ├── exports/novi-analysis/          # Generated Markdown/Word reports and supporting data
 └── code/
@@ -558,7 +558,7 @@ FlockData/
 
 `novi_flock_data_analysis.py` is the reviewed, editable source for the narrative and analysis flow, including the Council presentation title, slide order, copy, notes, metrics, figure selection, and blog URL/QR settings. The QR code is regenerated from the configured URL for each notebook run. Standard slides use a visible, clickable URL and QR in the footer; the opening and closing slides use larger body callouts. Reusable PowerPoint composition lives in `flock/presentation.py`; slide figures are read from the unnumbered images generated in the same notebook run. The ignored `.ipynb` is generated from it when needed.
 
-The Markdown files in `../data/novi/foia/` are the source of truth for FOIA details. The notebook appendix reads those records directly; contact-email metadata is omitted from the rendered report.
+The Markdown files in `../data/novi/foia-other/` are the source of truth for FOIA details. The notebook appendix reads those records directly; contact-email metadata is omitted from the rendered report.
 
 The article-by-article process and review decisions are documented in [MISUSE_ARTICLE_REVIEW.md](MISUSE_ARTICLE_REVIEW.md). Agent confidence is a review score, not a calibrated probability; the current provisional acceptance threshold is 0.90. The separate IJ review commands below prepare and apply the reviewed contents the report reads.
 

@@ -43,7 +43,7 @@ def main() -> int:
         "--input-root", str(args.input_root),
         "--output-root", str(args.output_root),
         "--redact-glob", "novi/*.csv",
-        "--copy-glob", "novi/foia/*.md",
+        "--copy-glob", "novi/foia-other/*",
     ]
     for relative_path in COPY_FILES:
         command.extend(("--copy-file", relative_path))

@@ -29,7 +29,7 @@ def test_run_preflight_and_failed_execution_retention(tmp_path, monkeypatch):
     runs = tmp_path / 'runs'
     with pytest.raises(ValueError, match='outside'):
         runner.execute(input_dir=inputs, output_root=inputs / 'exports')
-    for name in ('novi/ij/ij_alpr_abuse.csv', 'novi/foia/N-example.md'):
+    for name in ('novi/ij/ij_alpr_abuse.csv', 'novi/foia-other/N-example.md'):
         (inputs / name).parent.mkdir(parents=True, exist_ok=True)
         (inputs / name).write_text('synthetic placeholder')
     monkeypatch.setattr(runner.shutil, 'which', lambda _: '/synthetic/pandoc')
@@ -67,7 +67,7 @@ def test_isolated_run_refuses_a_drifted_environment_before_it_starts(tmp_path, m
 def test_isolated_run_seals_with_the_inputs_it_read(tmp_path, monkeypatch):
     inputs = tmp_path / 'inputs'
     runs = tmp_path / 'runs'
-    for name in ('novi/ij/ij_alpr_abuse.csv', 'novi/foia/N-example.md'):
+    for name in ('novi/ij/ij_alpr_abuse.csv', 'novi/foia-other/N-example.md'):
         (inputs / name).parent.mkdir(parents=True, exist_ok=True)
         (inputs / name).write_text('placeholder from a non-default input directory')
     monkeypatch.setattr(runner.shutil, 'which', lambda _: '/synthetic/pandoc')
@@ -78,7 +78,7 @@ def test_isolated_run_seals_with_the_inputs_it_read(tmp_path, monkeypatch):
         # behind: the executed notebook, recording the parameters it was given.
         injected = kwargs['parameters']
         Path(injected['OUTPUT_DIR']).mkdir(parents=True, exist_ok=True)
-        InputFiles(injected['INPUT_DIR'], injected['OUTPUT_DIR']).files('novi/ij/*.csv', 'novi/foia/N*.md')  # what the notebook reads
+        InputFiles(injected['INPUT_DIR'], injected['OUTPUT_DIR']).files('novi/ij/*.csv', 'novi/foia-other/*')  # what the notebook reads
         Path(saved).write_text(json.dumps({'cells': [], 'metadata': {'papermill': {'parameters': injected}}}))
 
     def export_report(self, executed, mirror):
@@ -95,7 +95,7 @@ def test_isolated_run_seals_with_the_inputs_it_read(tmp_path, monkeypatch):
     assert manifest['report_id'] == 'novi-just-the-facts'
     expected = hashlib.sha256(b'placeholder from a non-default input directory').hexdigest()
     assert manifest['status'] == 'complete'
-    assert set(manifest['inputs']) == {'novi/ij/ij_alpr_abuse.csv', 'novi/foia/N-example.md'}  # what the notebook read
+    assert set(manifest['inputs']) == {'novi/ij/ij_alpr_abuse.csv', 'novi/foia-other/N-example.md'}  # what the notebook read
     assert set(manifest['inputs'].values()) == {expected}  # every hash is of the files this run read
     assert sorted(manifest['artifacts']) == ['Novi_Flock_Analysis.md']
 

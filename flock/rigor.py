@@ -95,6 +95,12 @@ def quality(con):
     return pd.DataFrame(rows)
 
 
+def record_type(path: Path) -> str:
+    """The `source_type` shown for an informational file: `markdown` for `.md`, else its extension without the dot."""
+    suffix = Path(path).suffix.lower().lstrip('.')
+    return 'markdown' if suffix == 'md' else suffix or 'file'
+
+
 def manifest(con, files=None, provenance_files=(), source_ids=None):
     """`source_ids` maps table -> Drive file ids; the default is Novi's, so another locality passes its own (or {})."""
     files = DATASET_FILES if files is None else files
@@ -108,7 +114,7 @@ def manifest(con, files=None, provenance_files=(), source_ids=None):
             drive_url='; '.join(drive_urls)))
     for source in provenance_files:
         source=Path(source)
-        rows.append(dict(dataset='foia_record',source_type='markdown',source_file=source.name,
+        rows.append(dict(dataset='foia_record',source_type=record_type(source),source_file=source.name,
             bytes=source.stat().st_size,sha256=fingerprint(source),rows=1,drive_url=''))
     return pd.DataFrame(rows)
 
