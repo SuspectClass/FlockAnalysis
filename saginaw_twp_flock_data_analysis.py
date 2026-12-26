@@ -13,6 +13,17 @@
 #     name: python3
 # ---
 
+# %% [markdown] tags=["per-city"]
+# # Who Is Using Saginaw Township's Flock Data?
+#
+# ## Introduction
+# To better understand who is using Saginaw Township's Flock system and why, and what safeguards are in place, we made several FOIA requests for Saginaw Township's Flock usage, search, and audit records.  We filed the requests through [MuckRock](https://www.muckrock.com/), a site that files and publishes public-records requests, and each request below links to its MuckRock page, where the Township's responses are posted.  This report presents an analysis of that data, along with our own interpretation and commentary. The records show that Saginaw Township stopped sharing its Flock data with other agencies partway through the period, so the report covers what changed first, and then how the data was used before.  It also incorporates an [ICE list of agencies with 287(g) agreements](https://www.ice.gov/file-download/download/public/209716), and the Institute for Justice’s [Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/).
+#
+#
+# According to Flock's Terms and Conditions, which the Township's agreement with Flock incorporates, Saginaw Township owns the data collected by its Flock cameras, so requests to access this data must be allowed by Saginaw Township, and these requests and any searches are logged by Flock.
+#
+# In this document we look at which agencies have been allowed to search the Saginaw Township-owned Flock data, the searches they did, and the self-reported reasons for those searches.  The data we have does not tell us how many results were returned for these searches, but in analyzing the privacy implications and safeguards, the ability to search is what matters, not whether that search returns results.  Nonetheless, if Saginaw Township PD or Flock provides more detailed data, we will happily incorporate it.
+
 # %% [markdown] tags=["data-methods-guide", "report_internal"]
 # # {LOCALITY_NAME} Flock Data and Methods Guide
 #
@@ -391,9 +402,13 @@ if (event_quality_row.invalid_timestamps or event_quality_row.missing_ids
 EXPORTS_DIR.mkdir(parents=True, exist_ok=True)
 
 # %% [markdown] tags=["markdown-template:executive-summary", "per-city"]
-# # Executive summary (commentary)
+# # Executive summary
 #
-# To be written for {LOCALITY_NAME}: what its Flock data shows and what the department should do about it.
+# On {SHARING_END_LABEL}, {LOCALITY_NAME} appeared to stop sharing its Flock data with other agencies. The last search by another agency came the same afternoon, and the records show none from then until {DATA_LAST_LABEL}. {ALL_SHARES_REMOVED_SENTENCE} The records do not say why sharing ended; the Township's own public statements are summarized in the report, and we take them at face value but not as the whole story.
+#
+# Prior to that, {LOCALITY_NAME}'s Flock system was primarily a tool for outside agencies to search {LOCALITY_NAME}'s data.  From {NETWORK_SHARING_ACTIVE_PERIOD_LABEL}, {OUTSIDE_AGENCIES_BEFORE:,} outside agencies performed {outside_agency_search_count:,} searches involving {LOCALITY_NAME}’s Flock data, compared with {local_search_count:,} searches by {LOCALITY_NAME} PD; **outside agencies accounted for {outside_agency_search_share_pct:.1%} of {LOCALITY_NAME} Flock searches**. {SHARING_CHECKS_SENTENCE}
+#
+# The Township's own use of the system is governed by Saginaw Township Police Policy and Procedure 50A. It limits use to investigating misdemeanors and felonies or a specific threat to someone's well-being, requires a case number and a written justification for each search, keeps data for at most 30 days, and calls for quarterly audits by the Administrative Lieutenant. The sections below compare the records with these requirements.
 
 # %%
 # The executive summary is resolved in finalization, after its section metrics exist.
@@ -1869,6 +1884,12 @@ from flock.report_export import data_methods_markdown, preview_deferred_markdown
 
 import nbformat
 
+SHARING_CHECKS_287G = (f'{ice_287g_matched_agency_count:,} have 287(g) immigration enforcement agreements with ICE, whose illegal '
+                       'detention of legal immigrants and citizens has been widely reported')
+SHARING_CHECKS_SENTENCE = (
+    f'Of the agencies that searched, {searching_agency_with_ij_report_count:,} have at least one report of Flock misuse or failure in the '
+    'Institute for Justice (IJ) [Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/), and '
+    f'{SHARING_CHECKS_287G}.')
 executive_summary_text = (
     notebook_markdown_template('executive-summary', globals(), notebook_path=NOTEBOOK_PATH)
     if INCLUDE_COMMENTARY else ''
