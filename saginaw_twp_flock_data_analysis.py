@@ -110,12 +110,12 @@ SHARING_SNAPSHOT_DATE = '2026-12-18'
 HOME_STATE = 'Michigan'
 HOME_COUNTY = 'Saginaw County'
 LOCAL_POLICE_DEPARTMENT_NAME = 'Saginaw Township Police Department'
-# The responses came through MuckRock: one request covered the audits, the SharedNetworks snapshot and the Event Log,
-# and one the policy and agreement.
-GUIDE_AUDIT_FOIA = '#228290 on MuckRock'
+# The Township's responses came through MuckRock. One request covered the audits, the Shared Networks export and the Event Log.
+# These are markdown links, so the report and guide name each request and link to its MuckRock page.
+GUIDE_AUDIT_FOIA = '[the Nov 30 FOIA request to Saginaw Twp. PD for audit records](https://www.muckrock.com/foi/saginaw-17164/flock-audit-2026-08-01-to-2026-10-31-228290/)'
 GUIDE_SHARING_FOIA = GUIDE_AUDIT_FOIA
 GUIDE_EVENT_FOIA = GUIDE_AUDIT_FOIA
-GUIDE_CONTRACT_FOIA = '#228291 on MuckRock'
+GUIDE_CONTRACT_FOIA = '[the Nov 30 FOIA request to Saginaw Twp. PD for policies and agreements](https://www.muckrock.com/foi/saginaw-17164/flock-policies-228291/)'
 GUIDE_NETWORK_PARTS = 'August 1–31, 2026'
 GUIDE_ICE_CAPTURE = 'October 20, 2026'
 GUIDE_IJ_CAPTURE = 'October 27, 2026'
@@ -729,7 +729,8 @@ outside_michigan_identified_search_share_pct = (
 )
 # Everything that quotes these shares uses these strings, so the text, the pie titles and the alt text always agree.
 # `format_percent_without_rounding_to_0_or_100` adds decimals when a fraction is within a hair of 100%, so it never prints as "100%".
-OUTSIDE_HOME_COUNTY_SHARE_LABEL = format_percent_without_rounding_to_0_or_100(outside_home_county_identified_search_share_pct)
+# The county share is so close to 100% that two decimals say more than one, so this label asks for at least two.
+OUTSIDE_HOME_COUNTY_SHARE_LABEL = format_percent_without_rounding_to_0_or_100(outside_home_county_identified_search_share_pct, min_decimals=2)
 OUTSIDE_MICHIGAN_SHARE_LABEL = format_percent_without_rounding_to_0_or_100(outside_michigan_identified_search_share_pct)
 
 # %% [markdown] tags=["markdown-template:comparison-share-note"]
