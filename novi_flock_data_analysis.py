@@ -498,7 +498,8 @@ require_claim(outside_agency_search_share_pct > .5, 'Flock is "primarily used as
 SUPPLEMENTAL_AGENCY_SOURCE = inputs.file(SUPPLEMENTAL_AGENCY_DATA.relative_to(DEFAULT_DATA_DIR).as_posix())
 supplemental_agency_data = pd.read_csv(
     SUPPLEMENTAL_AGENCY_SOURCE, dtype=str, keep_default_na=False)
-agency_geography = classify_agencies(outside_agencies, supplemental_agency_data)
+agency_geography = classify_agencies(outside_agencies, supplemental_agency_data, home_county=HOME_COUNTY.removesuffix(' County'))
+HOME_COUNTY_GROUP = f'{HOME_COUNTY}: reviewed'  # the county_group classify_agencies gives the home county's agencies
 agency_state_breakdown = (
     agency_geography.groupby('state_group', as_index=False)
     .agg(agency_labels=('org_name', 'nunique'), search_rows=('rows', 'sum'))
@@ -522,7 +523,7 @@ identified_state_search_count = int(state_searches.loc[
     ~state_searches.state_group.eq('Unknown / multistate / federal'), 'search_rows'
 ].sum())
 outside_searches_other_state_count = int(state_searches.loc[
-    ~state_searches.state_group.isin(['Unknown / multistate / federal', 'Michigan']), 'search_rows'
+    ~state_searches.state_group.isin(['Unknown / multistate / federal', HOME_STATE]), 'search_rows'
 ].sum())
 identified_state_searches = state_searches.loc[
     ~state_searches.state_group.eq('Unknown / multistate / federal')
@@ -548,7 +549,7 @@ michigan_agencies = agency_geography.loc[
 ]
 michigan_search_count = int(michigan_agencies.rows.sum())
 home_county_search_count = int(agency_geography.loc[
-    agency_geography.county_group.eq('Oakland County: reviewed'), 'rows'
+    agency_geography.county_group.eq(HOME_COUNTY_GROUP), 'rows'
 ].sum())
 outside_home_county_identified_search_count = identified_state_search_count - home_county_search_count
 outside_home_county_identified_search_share_pct = (
@@ -639,16 +640,16 @@ def draw_agency_geography_pie(
 
 geography_pies = [
     (
-        'agency_searches_outside_oakland_county',
-        outside_home_county_identified_search_count, 'Outside Oakland County',
-        home_county_search_count, 'Oakland County',
-        outside_home_county_identified_search_share_pct, 'outside Oakland County', OUTSIDE_HOME_COUNTY_SHARE_LABEL,
+        'agency_searches_outside_home_county',
+        outside_home_county_identified_search_count, f'Outside {HOME_COUNTY}',
+        home_county_search_count, HOME_COUNTY,
+        outside_home_county_identified_search_share_pct, f'outside {HOME_COUNTY}', OUTSIDE_HOME_COUNTY_SHARE_LABEL,
     ),
     (
-        'agency_searches_outside_michigan',
-        outside_searches_other_state_count, 'Outside Michigan',
-        michigan_search_count, 'Michigan',
-        outside_michigan_identified_search_share_pct, 'outside Michigan', OUTSIDE_MICHIGAN_SHARE_LABEL,
+        'agency_searches_outside_home_state',
+        outside_searches_other_state_count, f'Outside {HOME_STATE}',
+        michigan_search_count, HOME_STATE,
+        outside_michigan_identified_search_share_pct, f'outside {HOME_STATE}', OUTSIDE_MICHIGAN_SHARE_LABEL,
     ),
 ]
 for name, outside_count, outside_label, local_count, local_label, share, title, share_label in geography_pies:
@@ -690,7 +691,7 @@ ax.set(
 ax.grid(axis='x', alpha=.18)
 ax.set_axisbelow(True)
 figman.render(fig, 'outside_agency_searches_by_state',
-              alt_text='Horizontal bars show outside-agency searches by identified agency home state, with Texas first; agency home location is not search location.')
+              alt_text=f'Horizontal bars show outside-agency searches by identified agency home state, with {top_identified_states.state_group.iloc[-1]} first; agency home location is not search location.')
 
 
 # %% [markdown] tags=["data-methods-guide", "report_internal"]
@@ -1576,13 +1577,13 @@ report_markdown(notebook_markdown_template('home-county-agencies-heading', globa
 report_markdown(notebook_markdown_template('home-county-agencies-intro', globals(), notebook_path=NOTEBOOK_PATH), 'home-county-agencies-intro')
 
 # %%
-home_county_agency_list = agency_geography.query("county_group == 'Oakland County: reviewed'").sort_values('org_name')
+home_county_agency_list = agency_geography.query('county_group == @HOME_COUNTY_GROUP').sort_values('org_name')
 report_display.display_table(
     home_county_agency_list[['org_name', 'rows']].rename(
         columns={'org_name': 'Agency label', 'rows': 'Recorded searches'}
     ).reset_index(drop=True),
-    'Agency labels classified as Oakland County',
-    name='oakland-agencies',
+    f'Agency labels classified as {HOME_COUNTY}',
+    name='home-county-agencies',
 )
 
 # %% [markdown]
@@ -1989,12 +1990,12 @@ slide = presentation_deck.add_slide(
     'The Vast Majority of Searches Are from Other States',
 )
 presentation_deck.image(
-    slide, presentation_figure('agency_searches_outside_oakland_county'),
+    slide, presentation_figure('agency_searches_outside_home_county'),
     0.62, 1.65, 5.9, PRESENTATION_CONTENT_HEIGHT_INCHES,
     'Pie chart comparing identified-state agency searches inside and outside Oakland County.',
 )
 presentation_deck.image(
-    slide, presentation_figure('agency_searches_outside_michigan'),
+    slide, presentation_figure('agency_searches_outside_home_state'),
     6.82, 1.65, 5.9, PRESENTATION_CONTENT_HEIGHT_INCHES,
     'Pie chart comparing identified-state agency searches inside and outside Michigan.',
 )
@@ -2664,8 +2665,8 @@ BLOG_BODY_STAGE_PATH.write_text(BLOG_POST_BODY, encoding='utf-8')
 
 BLOG_FIGURE_EXPORTS = {
     'novi_vs_outside_searches_slide': 'novi-vs-outside-searches.png',
-    'agency_searches_outside_oakland_county': 'outside-oakland-county.png',
-    'agency_searches_outside_michigan': 'outside-michigan.png',
+    'agency_searches_outside_home_county': 'outside-oakland-county.png',
+    'agency_searches_outside_home_state': 'outside-michigan.png',
     'sharing_access_timeline': 'sharing-access-timeline.png',
     'ij_novi_access_report_types': 'ij-novi-access-report-types.png',
 }
