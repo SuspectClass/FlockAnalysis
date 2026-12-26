@@ -824,7 +824,7 @@ report_markdown(notebook_markdown_template('agency-geography-summary', globals()
 
 # %%
 def draw_agency_geography_pie(
-    ax, outside_count, outside_label, local_count, local_label, outside_share, title,
+    ax, outside_count, outside_label, local_count, local_label, outside_share, title, share_label,
     *, title_size=14, legend_size=10,
 ):
     """Draw one independently titled pie using the identified-state denominator."""
@@ -832,7 +832,7 @@ def draw_agency_geography_pie(
         [outside_count, local_count], startangle=90, colors=[BLUE, GOLD],
         wedgeprops={'edgecolor': 'white', 'linewidth': 1},
     )
-    ax.set_title(f'{outside_share:.0%} {title}', fontweight='bold', fontsize=title_size)
+    ax.set_title(f'{share_label} {title}', fontweight='bold', fontsize=title_size)
     ax.legend(
         wedges,
         [
@@ -849,33 +849,33 @@ geography_pies = [
         'agency_searches_outside_home_county',
         outside_home_county_identified_search_count, f'Outside {HOME_COUNTY}',
         home_county_search_count, HOME_COUNTY,
-        outside_home_county_identified_search_share_pct, f'outside {HOME_COUNTY}',
+        outside_home_county_identified_search_share_pct, f'outside {HOME_COUNTY}', OUTSIDE_HOME_COUNTY_SHARE_LABEL,
     ),
     (
         'agency_searches_outside_michigan',
         outside_searches_other_state_count, 'Outside Michigan',
         michigan_search_count, 'Michigan',
-        outside_michigan_identified_search_share_pct, 'outside Michigan',
+        outside_michigan_identified_search_share_pct, 'outside Michigan', OUTSIDE_MICHIGAN_SHARE_LABEL,
     ),
 ]
-for name, outside_count, outside_label, local_count, local_label, share, title in geography_pies:
+for name, outside_count, outside_label, local_count, local_label, share, title, share_label in geography_pies:
     standalone_fig, standalone_ax = plt.subplots(figsize=(6.6, 5), layout='constrained')
     draw_agency_geography_pie(
-        standalone_ax, outside_count, outside_label, local_count, local_label, share, title,
+        standalone_ax, outside_count, outside_label, local_count, local_label, share, title, share_label,
     )
     figman.save_unnumbered(standalone_fig, name, bbox_inches=None)
 
     report_fig, report_ax = plt.subplots(figsize=(3.2, 3.3), layout='constrained')
     draw_agency_geography_pie(
-        report_ax, outside_count, outside_label, local_count, local_label, share, title,
+        report_ax, outside_count, outside_label, local_count, local_label, share, title, share_label,
         title_size=11, legend_size=7.5,
     )
     figman.render(report_fig, f'{name}_print', alt_text=f'Searches {title}', numbered=False, row='agency-geography')
 
 fig, axes = plt.subplots(1, 2, figsize=(13.2, 5), layout='constrained')
 for ax, chart in zip(axes, geography_pies):
-    _, outside_count, outside_label, local_count, local_label, share, title = chart
-    draw_agency_geography_pie(ax, outside_count, outside_label, local_count, local_label, share, title)
+    _, outside_count, outside_label, local_count, local_label, share, title, share_label = chart
+    draw_agency_geography_pie(ax, outside_count, outside_label, local_count, local_label, share, title, share_label)
 display(fig)
 plt.close(fig)
 
