@@ -33,7 +33,7 @@ Keep short-term plans in a file under `plans/`, not in GitHub issues or the note
 # Notebook organization
 The notebook will be cloned for other cities, so keep it usable as a template.
 - Report text never spells out a locality's name, county, state, numbers or dates. Use the locality variables (`LOCALITY_NAME`, `HOME_COUNTY`, `HOME_STATE` and so on) and computed values. Code names are generic (`local_`, `home_county_`), not a city's name.
-- Content that belongs to one city (its policies, contract comparison, asks, council artifacts) goes in clearly marked per-city blocks. A clone replaces those blocks and edits nothing else.
+- Content that belongs to one city (its policies, contract comparison, asks, council artifacts) goes in cells tagged `per-city`. A clone rewrites or removes every `per-city` cell and edits nothing else. The blog post, presentation, flyer and cheat sheet (the `report_internal` cells from "Internal: Blog Post" on) are also one city's.
 - A fact the text asserts comes from the data, not from typing. If it can go stale, add a guard check.
 - Each narrative section has a calculation cell, a `markdown-template` cell, and a one-line display cell, in that order. Group the calculations under an "Internal: ..." heading tagged `report_internal`.
 - A heading used in both the report and the guide is one cell tagged for both. Do not number sections; refer to a section by its quoted title.
