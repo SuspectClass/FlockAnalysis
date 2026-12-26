@@ -613,6 +613,12 @@ pass `../tmp/redacted-data` as Papermill's `INPUT_DIR` parameter as shown in
 [Run the report](#run-the-report). Treat generated output as a prototype until
 you have reviewed and accepted it.
 
+### Replacing people's names with IDs
+
+Some departments' exports name the officers who searched, in the `Name` and `User` columns and in event details, hotlist names and audience lists, and a department's own masking can miss some of these fields. `scripts/redact_data_tree.py` can replace them itself: with `--pseudonymize-people --pseudonym-salt-file FILE` every such name becomes `Officer-<10 hex digits>`, the same ID for the same person in every file of the run, and `Case #` is masked. It is off by default, and the two options must be given together.
+
+The salt is a secret of at least 16 characters. Keep it with the city's other unredacted files, in `../unredacted-data/<city>/pseudonym-salt.txt`, readable only by you (`chmod 600`), and use one salt per city so that a person is not given the same ID in two cities' data. The same salt gives the same IDs on every run, so keep a second copy somewhere safe, such as a password manager: if it is lost, the IDs cannot be reproduced and anything built on them has to be redone. Anyone who has it can check a guessed name against an ID, so it is never published, committed or printed, and it is never put in the redacted data.
+
 ## Working from a Git worktree
 
 A worktree has its own code, but the data, exports and snapshots are the main
