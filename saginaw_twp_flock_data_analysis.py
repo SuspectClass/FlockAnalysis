@@ -448,8 +448,6 @@ EXPORTS_DIR.mkdir(parents=True, exist_ok=True)
 # Prior to that, {LOCALITY_NAME}'s Flock system was primarily a tool for outside agencies to search {LOCALITY_NAME}'s data.  From {NETWORK_SHARING_ACTIVE_PERIOD_LABEL}, {OUTSIDE_AGENCIES_BEFORE:,} outside agencies performed {outside_agency_search_count:,} searches involving {LOCALITY_NAME}’s Flock data, compared with {novi_search_count:,} searches by {LOCALITY_NAME} PD; **outside agencies accounted for {outside_agency_search_share_pct:.1%} of {LOCALITY_NAME} Flock searches**. {SHARING_CHECKS_SENTENCE}
 #
 # The Township's own use of the system is governed by Saginaw Township Police Policy and Procedure 50A. It limits use to investigating misdemeanors and felonies or a specific threat to someone's well-being, requires a case number and a written justification for each search, keeps data for at most 30 days, and calls for quarterly audits by the Administrative Lieutenant. The sections below compare the records with these requirements.
-#
-# {IJ_PRESERVE_PARAGRAPH}
 
 # %%
 # The executive summary is resolved in finalization, after its section metrics exist.
@@ -1121,15 +1119,16 @@ outside_agency_immigration_search_count = int(immigration_summary.immigration_ro
 report_markdown(notebook_markdown_template('novi-immigration-summary', globals(), notebook_path=NOTEBOOK_PATH), 'novi-immigration-summary')
 
 # %% alt="Chart values and scope are described in the adjacent notebook text and exported tables."
-report_display.preview_table(
-    immigration_agencies,
-    'Outside agencies with immigration-related searches',
-    columns=['org_name', 'immigration_rows'],
-    limit=50,
-    rename={'org_name': 'Outside agency', 'immigration_rows': 'Immigration-related searches'},
-    export_name='immigration_agencies.tsv',
-    name='immigration-agencies',
-)
+if outside_agency_immigration_search_count > 0:
+    report_display.preview_table(
+        immigration_agencies,
+        'Outside agencies with immigration-related searches',
+        columns=['org_name', 'immigration_rows'],
+        limit=50,
+        rename={'org_name': 'Outside agency', 'immigration_rows': 'Immigration-related searches'},
+        export_name='immigration_agencies.tsv',
+        name='immigration-agencies',
+    )
 
 # %% [markdown] tags=["data-methods-guide", "report_internal"]
 # We flagged records whose `Reason` contained “immigration,” ignoring case. We used the before-period rows for outside agencies. The {LOCALITY_NAME} immigration check scanned the supplied [Flock Organization Audit Log](#flock-organization-audit-log). For the civil and criminal breakdown, we looked for the specific recorded labels “Immigration (civil/administrative)” and “Immigration (criminal).” A row can match both labels, and a row containing “immigration” can match neither. These counts measure what users recorded as their reason.
@@ -1295,7 +1294,6 @@ LOCAL_AFTER_NO_CASE_OR_REASON_COUNT = int((~_after_has_case & ~_after_has_reason
 LOCAL_AFTER_DOCUMENTATION_SENTENCE = (
     'Every one of these searches has a case number or a reason.' if not LOCAL_AFTER_NO_CASE_OR_REASON_COUNT
     else f'{LOCAL_AFTER_NO_CASE_OR_REASON_COUNT:,} of these searches have neither a case number nor a reason.')
-LOCAL_AFTER_IMMIGRATION_COUNT = int(_local_after.reason.str.contains('immigration', case=False, na=False).sum())
 _after_top_reasons = [str(reason).lower() for reason in
                       _local_after.reason.str.split(' - ', n=1).str[0].str.strip().value_counts().head(3).index]
 LOCAL_AFTER_TOP_REASONS = (_after_top_reasons[0] if len(_after_top_reasons) == 1
@@ -1306,7 +1304,7 @@ LOCAL_AFTER_TOP_REASONS = (_after_top_reasons[0] if len(_after_top_reasons) == 1
 #
 # From {NETWORK_SHARING_ENDED_PERIOD_LABEL}, {LOCALITY_NAME}'s own users made {LOCAL_SEARCHES_AFTER:,} searches, about {LOCAL_PER_DAY_AFTER:.1f} a day, compared with {LOCAL_PER_DAY_BEFORE:.1f} a day before {SHARING_END_LABEL}.
 #
-# **NEEDS REVIEW:** The most common recorded reasons were {LOCAL_AFTER_TOP_REASONS}. {LOCAL_AFTER_DOCUMENTATION_SENTENCE} {LOCALITY_NAME} users ran {LOCAL_AFTER_IMMIGRATION_COUNT:,} searches with an immigration-related reason.
+# The most common recorded reasons were {LOCAL_AFTER_TOP_REASONS}. {LOCAL_AFTER_DOCUMENTATION_SENTENCE}
 
 # %%
 report_markdown(notebook_markdown_template('since-township', globals(), notebook_path=NOTEBOOK_PATH), 'since-township')
@@ -1333,7 +1331,7 @@ report_markdown(notebook_markdown_template('since-agencies', globals(), notebook
 # %% [markdown] tags=["data-methods-guide", "report_internal"]
 # ## How has {LOCALITY_NAME}'s Flock data been used since {SHARING_END_LABEL}?
 #
-# **NEEDS REVIEW:** For {NETWORK_SHARING_ENDED_PERIOD_LABEL}, we counted searches by `{LOCAL_AGENCY_LABEL}` in the [Flock Organization Audit Log](#flock-organization-audit-log) and searches by every other agency in the [Flock Network Audit Log](#flock-network-audit-log), using the same local-date conversion as for the earlier period. We checked the {LOCALITY_NAME} searches with the same case-number and reason rule as before, and flagged immigration-related searches by the same “immigration” match in the `Reason` field. The most common reasons are the categories recorded at the start of that field. The statements about shared networks come from the [SharedNetworks Snapshot](#sharednetworks-snapshot) and the [Flock Event Log](#flock-event-log).
+# **NEEDS REVIEW:** For {NETWORK_SHARING_ENDED_PERIOD_LABEL}, we counted searches by `{LOCAL_AGENCY_LABEL}` in the [Flock Organization Audit Log](#flock-organization-audit-log) and searches by every other agency in the [Flock Network Audit Log](#flock-network-audit-log), using the same local-date conversion as for the earlier period. We checked the {LOCALITY_NAME} searches with the same case-number and reason rule as before. The most common reasons are the categories recorded at the start of that field. The statements about shared networks come from the [SharedNetworks Snapshot](#sharednetworks-snapshot) and the [Flock Event Log](#flock-event-log).
 
 # %% [markdown] tags=["markdown-template:whats-next"]
 # # What changes in 2027?
@@ -2008,11 +2006,6 @@ SHARING_CHECKS_SENTENCE = (
     f'Of the agencies that searched, {searching_agency_with_ij_report_count:,} have at least one report of Flock misuse or failure in the '
     'Institute for Justice (IJ) [Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/), and '
     f'{SHARING_CHECKS_287G}.')
-IJ_PRESERVE_PARAGRAPH = (
-    f'For the {searching_agency_with_ij_report_count:,} agencies with at least one report of Flock misuse or failure, '
-    f'{LOCALITY_NAME} Police should ask Flock and those agencies to preserve relevant records, and should review each '
-    f'documented misuse case in which the agency could search {LOCALITY_NAME}’s data, to determine whether '
-    f'{LOCALITY_NAME} residents or visitors were affected.')
 executive_summary_text = (
     notebook_markdown_template('executive-summary', globals(), notebook_path=NOTEBOOK_PATH)
     if INCLUDE_COMMENTARY else ''
