@@ -53,8 +53,8 @@ EXTRA_REPORT_FILES = ()
 # Named report_markdown outputs with no template cell behind them: the report needs the first, may have the second.
 # A template cell is itself an output unless it is tagged `optional` (or `commentary`, which the data-only report omits).
 # No agency shares with this locality's network now, so the article appendix (incidents at agencies it shares with) may be empty.
-REQUIRED_OUTPUTS = ()
-OPTIONAL_OUTPUTS = ('article-appendix', 'immigration-agencies-note')
+REQUIRED_OUTPUTS = ('article-appendix',)
+OPTIONAL_OUTPUTS = ('immigration-agencies-note',)
 
 # %% tags=["report_internal"]
 # Reload locally edited modules automatically during interactive notebook work.
@@ -220,7 +220,7 @@ from flock.study import DETAIL_COLUMNS
 from flock.delivery import write_outputs
 from flock.plots import BLUE, GOLD, GRAY, FigureManager, style
 from flock.story import (classify_agencies, novi_reason_summary as summarize_local_reasons, format_percent_without_rounding_to_0_or_100,
-                         article_records, misuse_detail_from_csv, notebook_markdown_template)
+                         article_records, misuse_detail_from_csv, misuse_direction_summary, notebook_markdown_template)
 from flock.ij_matches import load_ij_matches
 from flock.misuse import incident_type_label, incident_type_labels, load_ij_misuse_incidents
 
@@ -847,6 +847,141 @@ figman.render(fig, 'outside_agency_searches_by_state',
 
 # %% [markdown]
 #
+# %% [markdown] tags=["markdown-template:misuse-agencies-heading", "data-methods-guide"]
+# ## Which agencies that searched {LOCALITY_NAME}'s Flock data have public reports of misuse?
+
+# %%
+report_markdown(notebook_markdown_template('misuse-agencies-heading', globals(), notebook_path=NOTEBOOK_PATH), 'misuse-agencies-heading')
+
+# %% [markdown] tags=["report_internal"]
+# ## Internal: Agencies with misuse reports: calculations
+
+# %%
+sharing_snapshot = query('''SELECT *, row_number() OVER ()+1 AS source_record,
+      coalesce(length(trim(networks_i_m_sharing))>0,false) AS outgoing,
+      coalesce(length(trim(networks_shared_with_me))>0,false) AS incoming
+      FROM shared_networks ORDER BY organization_name''', audit_db_con)
+
+# The agencies that had access are the ones that searched. The records do not say who else was approved.
+searching_agency_count = len(outside_agencies)
+
+
+# %%
+ij_agency_activity = outside_agencies[['org_name', 'rows', 'immigration_reason_rows']].copy()
+ij_agency_activity[['matched_state_code', 'matched_agency_key']] = pd.DataFrame(
+    [identity(name, None) for name in ij_agency_activity.org_name], index=ij_agency_activity.index)
+ij_agency_activity = (
+    ij_agency_activity.groupby(['matched_state_code', 'matched_agency_key'], as_index=False)
+    .agg(august_search_rows=('rows', 'sum'), august_immigration_rows=('immigration_reason_rows', 'sum'))
+)
+# One row per agency identity among the agencies that searched; labels of one identity are joined so each is matched.
+searching_agency_identities = pd.DataFrame(
+    [(*identity(name, None), name) for name in outside_agencies.org_name],
+    columns=['snapshot_state_code', 'snapshot_agency_key', 'organization_name'],
+).groupby(['snapshot_state_code', 'snapshot_agency_key'], as_index=False).agg(
+    organization_name=('organization_name', lambda names: ' | '.join(sorted(set(names)))))
+searching_agency_identities['outgoing'] = True
+searching_agency_identities['incoming'] = False
+misuse_snapshot_detail = misuse_detail_from_csv(misuse_articles, searching_agency_identities, ij_agency_activity)
+misuse_shared_agency_summary = misuse_direction_summary(misuse_snapshot_detail, LOCALITY_NAME)
+misuse_outward_sharing = misuse_shared_agency_summary.set_index('relationship_group').loc[f'{LOCALITY_NAME} sharing outward']
+searching_agency_with_ij_report_count = int(misuse_outward_sharing.agencies_with_accepted_incidents)
+
+ij_searching_agency_agencies = set(
+    misuse_snapshot_detail.loc[
+        misuse_snapshot_detail.outgoing.astype(bool)
+        & pd.to_numeric(misuse_snapshot_detail.misuse_incident_rows, errors='coerce').fillna(0).gt(0),
+        'organization_name',
+    ].dropna().astype(str).str.strip()
+)
+ij_searching_agency_incidents = misuse_articles.loc[
+    misuse_articles.matched_department.fillna('').astype(str).str.strip().isin(ij_searching_agency_agencies)
+].drop_duplicates('incident_id').copy()
+ij_searching_agency_incidents['incident_type'] = (
+    ij_searching_agency_incidents.report_incident_type.fillna(ij_searching_agency_incidents.incident_type)
+    .fillna('Not specified').replace('', 'Not specified')
+    .replace({
+        'Error': 'Misidentification',
+        'Other Misuse': 'Other / Not Specified',
+        'Not specified': 'Other / Not Specified',
+    })
+)
+ij_searching_agency_type_counts = ij_searching_agency_incidents.incident_type.value_counts()
+require_claim(not ij_searching_agency_type_counts.empty, 'some IJ incident matches an agency that searched')
+ij_searching_agency_incident_count = int(ij_searching_agency_type_counts.sum())
+
+searching_agency_with_ij_report_pct = (
+    searching_agency_with_ij_report_count / searching_agency_count
+)
+ij_matched_agency_search_count = int(misuse_outward_sharing.august_search_rows)
+ij_matched_agency_search_share_pct = ij_matched_agency_search_count / outside_agency_search_count
+IJ_PERIOD_LABEL = f'{NETWORK_SHARING_ACTIVE_PERIOD_LABEL}, {_study_end_date.year}'
+
+
+def _agency_search_count(label):
+    # Searches of this Township's network by one agency, by its exact Flock label (other agencies with similar names are separate).
+    count = int(outside_agencies.loc[outside_agencies.org_name.str.strip().eq(label), 'rows'].sum())
+    require_claim(count > 0, f'{label} searched the Township\'s data (the examples in the misuse summary name it)')
+    return count
+
+
+MATTESON_SEARCH_COUNT = _agency_search_count('Matteson IL PD')
+KENOSHA_COUNTY_SEARCH_COUNT = _agency_search_count('Kenosha County WI SO')
+SAVANNAH_SEARCH_COUNT = _agency_search_count('Savannah PD - GA')
+AKRON_SEARCH_COUNT = _agency_search_count('Akron OH PD')
+CREVE_COEUR_SEARCH_COUNT = _agency_search_count('Creve Coeur IL PD')
+JOHNSON_COUNTY_TX_SEARCH_COUNT = _agency_search_count('Johnson County TX SO')
+
+# %% [markdown] tags=["markdown-template:misuse-sharing-summary", "per-city"]
+# The [Institute for Justice Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/) collects public reports of misuse or failures of Flock, such as officers using Flock to [spy on romantic partners](https://www.firstalert4.com/2026/08/03/brentwood-officer-accused-using-license-plate-reader-stalk-ex-wife/), [accessing Flock after their employment ended (as in Oakland County)](https://www.cbsnews.com/detroit/news/oakland-county-sheriffs-office-investigate-flock-misuse/), or [wrongly detaining people based on Flock data](https://abc13.com/post/cypress-neighborhood-arrest-men-wrongfully-arrested-harris-county-sheriffs-office-investigation-deputies-wrong-suspects/13614720/). Of the agencies that searched {LOCALITY_NAME}’s Flock data from {IJ_PERIOD_LABEL}, {searching_agency_with_ij_report_count:,} had at least one Flock misuse or failure report in this database. Those reports cover {ij_searching_agency_incident_count:,} distinct incidents nationwide. We describe misuse across the country below in “How has Flock data been misused throughout the country?”
+#
+# During those dates the matched agencies performed {ij_matched_agency_search_count:,} searches of {LOCALITY_NAME}’s data.
+#
+# The chart below shows distinct IJ incidents associated with those agencies, grouped by the reviewed incident type. An incident associated with more than one agency is counted once.
+#
+# Some additional examples from agencies that searched {LOCALITY_NAME}’s data ({IJ_PERIOD_LABEL}):
+#
+# - **Matteson IL PD** ({MATTESON_SEARCH_COUNT:,} searches of {LOCALITY_NAME}’s data) — [Internal documents obtained by StopFlock](https://stopflock.org/foias/matteson-internal-investigation.pdf) indicate that Officer Jaila Cole-Clark ran hundreds of Flock searches involving a former domestic partner and that person's new partner; she resigned during the investigation.
+# - **Kenosha County WI SO** ({KENOSHA_COUNTY_SEARCH_COUNT:,} searches of {LOCALITY_NAME}’s data) — The sheriff’s office said an internal investigation found that Deputy Frank McGrath allegedly used Flock to track a coworker for personal reasons. The criminal complaint says he searched the coworker’s plate without official cause and also monitored their live squad-car GPS and body-camera locations; prosecutors charged him with two felony counts. ([FOX6 Milwaukee](https://www.fox6now.com/news/flock-misuse-former-kenosha-county-sheriffs-deputy-charged.amp))
+# - Savannah GA PD ({SAVANNAH_SEARCH_COUNT:,} searches of {LOCALITY_NAME}’s data) — According to [WJCL](https://www.wjcl.com/article/savannah-police-officer-ice-agent-flock-access/74135816), a Savannah officer gave her husband, a federal ICE agent, her Flock login. An internal audit flagged 983 searches covering 97 plates from six states between January and July 2026. The department fired her for sharing her credentials, effective September 26, 2026. The husband told investigators the searches were for people with active ICE warrants and denied personal use; the article reports no criminal charges.
+# - Akron OH PD ({AKRON_SEARCH_COUNT:,} searches of {LOCALITY_NAME}’s data) — [Signal Akron reported](https://signalakron.org/akron-flock-cameras-part-of-controversial-nationwide-network/) that in 2025 an Akron police analyst and an officer searched Flock for the car of a prominent critic of the department, giving “activist recording” as the reason for one search. The department's internal investigation found the searches were not retaliatory but broke policy because the stated reasons were too vague, and the city's independent police auditor agreed the searches did not identify a crime or public-safety purpose. The article reports no discipline.
+# - Creve Coeur IL PD ({CREVE_COEUR_SEARCH_COUNT:,} searches of {LOCALITY_NAME}’s data) — [WCBU reported](https://www.wcbu.org/local-news/2026-09-12/creve-coeur-police-in-state-of-chaos-as-former-chief-investigated-for-misconduct) that the village accepted its police chief's resignation on August 21, 2026, without explaining why. Court filings in his ex-wife's request for an order of protection allege that he used the village's Flock cameras to track her while he was chief and told other officers to do the same. The Illinois State Police confirmed an active investigation; the article reports no charges, and the allegations are unproven.
+# - Johnson County TX SO ({JOHNSON_COUNTY_TX_SEARCH_COUNT:,} searches of {LOCALITY_NAME}’s data) — [404 Media reported](https://www.404media.co/a-texas-cop-searched-license-plate-cameras-nationwide-for-a-woman-who-got-an-abortion/) in May 2025 that Texas authorities searched more than 83,000 license plate reader cameras nationwide, including in states where abortion is legal, for a woman the sheriff said had self-administered an abortion; the sheriff said her family was worried for her safety. The Institute for Justice database attributes the search to an officer of the Johnson County Sheriff's Office. We could read only the free preview of the article, so we have not confirmed the agency from the article itself.
+#
+#
+# For a full list of these incidents, see “Article list: Institute for Justice Database of ALPR Abuse” in the Appendix.
+#
+
+# %%
+report_markdown(notebook_markdown_template('misuse-sharing-summary', globals(), notebook_path=NOTEBOOK_PATH), 'misuse-sharing-summary')
+
+# %% alt="Pie chart of distinct IJ incidents associated with agencies that searched the locality's Flock data, grouped by incident type."
+# One color per incident type, shared with the pie chart in "How has Flock data been misused?".
+ij_report_type_colors = [BLUE, GOLD, '#6E9D75', '#A65D5D', GRAY, '#8A6FB0']
+ij_searching_agency_total = ij_searching_agency_incident_count
+fig, ax = plt.subplots(figsize=(8.4, 5.2), layout='constrained')
+ij_searching_agency_wedges, _ = ax.pie(
+    ij_searching_agency_type_counts,
+    startangle=90,
+    colors=[ij_report_type_colors[index % len(ij_report_type_colors)]
+            for index in range(len(ij_searching_agency_type_counts))],
+    wedgeprops={'edgecolor': 'white', 'linewidth': 1},
+)
+ij_searching_agency_legend = [
+    f'{name}: {int(count):,} ({int(count) / ij_searching_agency_total:.1%})'
+    for name, count in ij_searching_agency_type_counts.items()
+]
+ax.legend(
+    ij_searching_agency_wedges, ij_searching_agency_legend, title='Report Type',
+    loc='center left', bbox_to_anchor=(1, 0.5), frameon=False,
+)
+ax.set_title(
+    f'Types of Flock Misuse by Agencies That Searched {LOCALITY_NAME} Flock Data'
+)
+ax.set_aspect('equal')
+figman.render(fig, 'ij_searching_agency_report_types',
+              alt_text=f'Pie chart of distinct IJ incidents associated with agencies that searched {LOCALITY_NAME}’s Flock data, grouped by incident type, with counts and percentages in the legend.')
+
 # %% [markdown] tags=["markdown-template:immigration-use-heading", "data-methods-guide"]
 # ## How was {LOCALITY_NAME}'s Flock system used for immigration enforcement?
 
@@ -1067,28 +1202,6 @@ figman.render(fig, 'local_documentation',
 # We read {LOCAL_POLICE_DEPARTMENT_NAME}’s Flock policy for its search documentation requirements. We obtained {LOCALITY_NAME}’s agreement through FOIA request {GUIDE_CONTRACT_FOIA}.
 #
 # We checked each local search row from Section 1 for a case entry or an added explanation in the reason field. We classified each row according to whether the case field was nonblank and whether the reason contained nonblank text after the first spaced dash. Masked case values counted as present. The “documentation gap” percentage is the number of searches with neither a case entry nor additional reason text divided by all searches in that {LOCALITY_NAME} cohort. This measures what is visible in the export.
-
-# %% [markdown] tags=["report_internal"]
-# ## Internal: Agencies with access: calculations
-
-# %%
-sharing_snapshot = query('''SELECT *, row_number() OVER ()+1 AS source_record,
-      coalesce(length(trim(networks_i_m_sharing))>0,false) AS outgoing,
-      coalesce(length(trim(networks_shared_with_me))>0,false) AS incoming
-      FROM shared_networks ORDER BY organization_name''', audit_db_con)
-
-# %% [markdown] tags=["report_internal"]
-# ## Internal: Agencies with misuse reports: calculations
-
-# %%
-ij_agency_activity = outside_agencies[['org_name', 'rows', 'immigration_reason_rows']].copy()
-ij_agency_activity[['matched_state_code', 'matched_agency_key']] = pd.DataFrame(
-    [identity(name, None) for name in ij_agency_activity.org_name], index=ij_agency_activity.index)
-ij_agency_activity = (
-    ij_agency_activity.groupby(['matched_state_code', 'matched_agency_key'], as_index=False)
-    .agg(august_search_rows=('rows', 'sum'), august_immigration_rows=('immigration_reason_rows', 'sum'))
-)
-misuse_snapshot_detail = misuse_detail_from_csv(misuse_articles, sharing_snapshot, ij_agency_activity)
 
 # %% [markdown] tags=["report_internal"]
 # ## Internal: ICE 287(g) agencies: calculations
