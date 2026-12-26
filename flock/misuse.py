@@ -20,6 +20,29 @@ MISUSE_SEARCH_COUNT_WINDOW = 'August 1–27, 2026 (America/Detroit)'
 MISUSE_SOURCE_URL = 'https://ij.org/the-ij-database-of-alpr-abuse/'
 CODE_DIR = Path(__file__).resolve().parents[1]
 
+# How the report names IJ's incident types: IJ's "Error" is a misidentification, and "Other Misuse" and an incident with
+# no type are one group.
+INCIDENT_TYPE_LABELS = {
+    'Error': 'Misidentification',
+    'Other Misuse': 'Other / Not Specified',
+    'Not specified': 'Other / Not Specified',
+}
+
+
+def incident_type_label(incident_type):
+    """The report's name for one incident type; a type with no relabeling stays as it is."""
+    return INCIDENT_TYPE_LABELS.get(incident_type, incident_type)
+
+
+def incident_type_labels(reviewed_types, original_types):
+    """The report's names for a column of incident types: the reviewed type, else the original, else "Not specified"."""
+    return (
+        reviewed_types.fillna(original_types)
+        .fillna('Not specified').replace('', 'Not specified')
+        .replace(INCIDENT_TYPE_LABELS)
+    )
+
+
 # Article checks are explicit, source-linked decisions. All other candidate
 # articles remain pending review; this is not a training or fuzzy-match rule.
 ARTICLE_CONFIRMED_AGENCIES = {

@@ -230,7 +230,7 @@ from flock.story import (classify_agencies, novi_reason_summary as summarize_loc
                          misuse_detail_from_csv, notebook_markdown_template,
                          reconstruct_access)
 from flock.ij_matches import load_ij_matches
-from flock.misuse import load_ij_misuse_incidents
+from flock.misuse import incident_type_label, incident_type_labels, load_ij_misuse_incidents
 
 logging.basicConfig(level=logging.INFO, format='%(levelname)s: %(message)s')
 logger = logging.getLogger('novi_analysis')
@@ -791,15 +791,7 @@ ij_overlay_corrections = (misuse_articles[
     ['incident_id', 'report_incident_type', 'report_date_display']
 ].drop_duplicates('incident_id', keep='last'))
 ij_all_incidents = ij_all_incidents.merge(ij_overlay_corrections, on='incident_id', how='left', validate='one_to_one')
-ij_all_incidents['incident_type'] = (
-    ij_all_incidents.report_incident_type.fillna(ij_all_incidents.incident_type)
-    .fillna('Not specified').replace('', 'Not specified')
-    .replace({
-        'Error': 'Misidentification',
-        'Other Misuse': 'Other / Not Specified',
-        'Not specified': 'Other / Not Specified',
-    })
-)
+ij_all_incidents['incident_type'] = incident_type_labels(ij_all_incidents.report_incident_type, ij_all_incidents.incident_type)
 ij_all_incident_dates = pd.to_datetime(ij_all_incidents.date_raw, errors='coerce')
 ij_overlay_corrected_dates = pd.to_datetime(ij_all_incidents.report_date_display, errors='coerce')
 ij_all_incidents['date_raw'] = ij_overlay_corrected_dates.fillna(ij_all_incident_dates)
@@ -1280,15 +1272,8 @@ ij_local_access_agencies = set(
 ij_local_access_incidents = misuse_articles.loc[
     misuse_articles.matched_department.fillna('').astype(str).str.strip().isin(ij_local_access_agencies)
 ].drop_duplicates('incident_id').copy()
-ij_local_access_incidents['incident_type'] = (
-    ij_local_access_incidents.report_incident_type.fillna(ij_local_access_incidents.incident_type)
-    .fillna('Not specified').replace('', 'Not specified')
-    .replace({
-        'Error': 'Misidentification',
-        'Other Misuse': 'Other / Not Specified',
-        'Not specified': 'Other / Not Specified',
-    })
-)
+ij_local_access_incidents['incident_type'] = incident_type_labels(
+    ij_local_access_incidents.report_incident_type, ij_local_access_incidents.incident_type)
 ij_local_access_type_counts = ij_local_access_incidents.incident_type.value_counts()
 if ij_local_access_type_counts.empty:
     raise ValueError(f'No reviewed IJ incidents matched agencies in {LOCALITY_NAME}’s outward-sharing snapshot')
@@ -1692,12 +1677,7 @@ for department, department_records in agency_article_records.groupby(
         )
         incident_date_raw = report_value('date_raw', 'date_raw')
         reviewed_incident_type = report_value('report_incident_type', 'incident_type')
-        incident_type = reviewed_incident_type
-        incident_type = {
-            'Error': 'Misidentification',
-            'Other Misuse': 'Other / Not Specified',
-            'Not specified': 'Other / Not Specified',
-        }.get(incident_type, incident_type)
+        incident_type = incident_type_label(reviewed_incident_type)
         correction_parts = []
         if (reviewed_source_title != original_source_title
                 or reviewed_source_url != original_source_url):
