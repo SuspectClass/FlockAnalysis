@@ -28,6 +28,7 @@
 #   - [✅] Guard checks and conditional tables (the daily range and top reasons in the usage introduction, and the immigration table)
 #   - [ ] Headings shared with the guide (changes the guide)
 #   - [ ] (Not for Novi: the before/since sections)
+# - [✅] Outline test: `tests/test_notebook_outline.py` checks heading levels, template and display cells, placeholders in plain Markdown, and that report text outside `per-city` cells does not spell out the locality. (Two generic cells with examples that name Oakland County are tagged `per-city` for that reason.) The guide's skipped heading level is an expected failure until the shared-headings step.
 # - [ ] Fixes that change the output, one commit each: pie-title decimals, the caption inside the image
 
 # %% [markdown] tags=["per-city"]
@@ -823,7 +824,7 @@ ij_chart_date_start_label = pd.Period(IJ_REPORTS_START_MONTH, freq='M').to_times
 ij_chart_date_end_label = pd.Period(IJ_REPORTS_END_MONTH, freq='M').to_timestamp().strftime('%B %Y')
 ij_excluded_partial_month_label = 'October 2026'
 
-# %% [markdown] tags=["markdown-template:ij-risks-summary"]
+# %% [markdown] tags=["markdown-template:ij-risks-summary", "per-city"]
 # # How has Flock Data Been Misused?
 #
 # The [Institute for Justice (IJ) Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/) records publicly reported incidents involving misuse or failures of automated license plate reader systems like Flock.
@@ -1296,7 +1297,7 @@ ij_local_access_incident_count = int(ij_local_access_type_counts.sum())
 
 ij_matched_agency_search_count = int(misuse_outward_sharing.august_search_rows)
 
-# %% [markdown] tags=["markdown-template:misuse-sharing-summary"]
+# %% [markdown] tags=["markdown-template:misuse-sharing-summary", "per-city"]
 # As discussed above, the [Institute for Justice Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/) collects public reports of misuse or failures of Flock, such as officers using Flock to [spy on romantic partners](https://www.firstalert4.com/2026/08/03/brentwood-officer-accused-using-license-plate-reader-stalk-ex-wife/), [accessing Flock after their employment ended (as in Oakland County)](https://www.cbsnews.com/detroit/news/oakland-county-sheriffs-office-investigate-flock-misuse/), or [wrongly detaining people based on Flock data](https://abc13.com/post/cypress-neighborhood-arrest-men-wrongfully-arrested-harris-county-sheriffs-office-investigation-deputies-wrong-suspects/13614720/).
 #
 # Of the agencies {LOCALITY_NAME} has approved for sharing, {outward_agency_with_accepted_ij_incident_count:,} had at least one Flock misuse or failure report in this database. Those reports cover {ij_local_access_incident_count:,} distinct incidents, and the matched agencies performed {ij_matched_agency_search_count:,} searches.
