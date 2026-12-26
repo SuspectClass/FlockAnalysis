@@ -538,8 +538,14 @@ ax_local.set_xlabel(f'{STUDY_TIMEZONE} date')
 figman.render(fig, 'sharing_cutoff_daily_searches',
               alt_text=f'Two stacked daily bar charts for {study_days[0]:%B} {study_days[0].day} to {study_days[-1]:%B} {study_days[-1].day}: searches by other agencies run in the thousands per day, then stop after {last_outside_search_date:%B} {last_outside_search_date.day}, while searches by local users continue at a lower rate.')
 
-# %% [markdown] tags=["markdown-template:local-use-heading"]
-# # How is {LOCALITY_NAME} using Flock data?
+# %% [markdown] tags=["markdown-template:before-sharing-ended"]
+# # How was {LOCALITY_NAME}'s Flock data used before {SHARING_END_LABEL}?
+
+# %%
+report_markdown(notebook_markdown_template('before-sharing-ended', globals(), notebook_path=NOTEBOOK_PATH), 'before-sharing-ended')
+
+# %% [markdown] tags=["markdown-template:local-use-heading", "data-methods-guide"]
+# ## How did {LOCALITY_NAME} use Flock data?
 
 # %%
 report_markdown(notebook_markdown_template('local-use-heading', globals(), notebook_path=NOTEBOOK_PATH), 'local-use-heading')
@@ -554,6 +560,12 @@ local_documentation_detail = query(f'''SELECT {DETAIL_COLUMNS},
 
 # Headline count uses the primary window; this detail is reused for safeguards.
 local_search_count = len(local_documentation_detail)
+
+# %% [markdown] tags=["markdown-template:novi-flock-usage-intro"]
+# From {NETWORK_SHARING_ACTIVE_PERIOD_LABEL}, records show {local_search_count:,} Flock searches by {LOCALITY_NAME} PD, between around 10 and 80 depending on the day.  Top reasons given for searches were theft (including vehicle theft), wanted persons, and property damage.
+
+# %%
+report_markdown(notebook_markdown_template('novi-flock-usage-intro', globals(), notebook_path=NOTEBOOK_PATH), 'novi-flock-usage-intro')
 
 # %% alt="Chart values and scope are described in the adjacent notebook text and exported tables."
 local_daily_activity = daily_activity.loc[
@@ -600,11 +612,9 @@ figman.render(fig, 'local_search_reasons',
               alt_text=f'Horizontal bars showing recorded {LOCALITY_NAME}-user searches by reported reason category.')
 
 # %% [markdown] tags=["data-methods-guide", "report_internal"]
-# ## 1. How is {LOCALITY_NAME} using Flock data?
-#
 # We used the [Flock Organization Audit Log](#flock-organization-audit-log) for the {LOCAL_POLICE_DEPARTMENT_NAME} search totals.
 #
-# We converted the recorded search timestamps from UTC to local time ({STUDY_TIMEZONE}), then selected entries labeled `{LOCAL_AGENCY_LABEL}` during the study window ({NETWORK_SHARING_ACTIVE_PERIOD_LABEL}, inclusive). We used the same dates for the outside-agency comparison so both counts cover the same period. We counted each qualifying audit row as one recorded search, regardless of how many networks it queried. Grouping those rows by local calendar date produced the daily activity chart.
+# We converted the recorded search timestamps from UTC to local time ({STUDY_TIMEZONE}), then selected entries labeled `{LOCAL_AGENCY_LABEL}` during the before period ({NETWORK_SHARING_ACTIVE_PERIOD_LABEL}, inclusive). We used the same dates for the outside-agency comparison so both counts cover the same period. We counted each qualifying audit row as one recorded search, regardless of how many networks it queried. Grouping those rows by local calendar date produced the daily activity chart.
 #
 # For the search-reason chart, we grouped the same rows by the category recorded at the start of the `Reason` field. Where the entry contained a spaced dash (` - `), we treated the text before the first spaced dash as the category and the rest as additional detail. This reflects the pattern in the export. We omitted blank categories from the reason chart and kept those searches in the overall count. The chart shows the ten most frequent categories and includes any recorded immigration-related categories that fall outside the top ten.
 #
