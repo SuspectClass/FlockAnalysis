@@ -729,7 +729,8 @@ outside_michigan_identified_search_share_pct = (
 )
 # Everything that quotes these shares uses these strings, so the text, the pie titles and the alt text always agree.
 # `format_percent_without_rounding_to_0_or_100` adds decimals when a fraction is within a hair of 100%, so it never prints as "100%".
-OUTSIDE_HOME_COUNTY_SHARE_LABEL = format_percent_without_rounding_to_0_or_100(outside_home_county_identified_search_share_pct)
+# The county share is so close to 100% that two decimals say more than one, so this label asks for at least two.
+OUTSIDE_HOME_COUNTY_SHARE_LABEL = format_percent_without_rounding_to_0_or_100(outside_home_county_identified_search_share_pct, min_decimals=2)
 OUTSIDE_MICHIGAN_SHARE_LABEL = format_percent_without_rounding_to_0_or_100(outside_michigan_identified_search_share_pct)
 
 # %% [markdown] tags=["markdown-template:comparison-share-note"]
