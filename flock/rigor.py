@@ -9,6 +9,7 @@ from importlib.metadata import version
 from pathlib import Path
 import pandas as pd
 from .config import AUDITS, DATASET_FILES, SOURCE_IDS
+from .agency_names import normalize_agency_name
 from .db import query
 
 TIMESTAMP_FORMAT = '%m/%d/%Y, %I:%M:%S %p UTC'
@@ -79,7 +80,7 @@ def quality(con):
           count(*) FILTER(WHERE networks_searched IS NULL OR networks_searched < 0) AS invalid_network_scope,
           min(search_at_local) AS first_local, max(search_at_local) AS last_local,
           count(*) FILTER(WHERE reason IS NULL OR trim(reason)='') AS blank_reasons,
-          count(*) FILTER(WHERE org_name != trim(org_name)) AS padded_agency_rows
+          count(*) FILTER(WHERE org_name_as_exported != org_name) AS padded_agency_rows
           FROM {table}_typed''',con).iloc[0].to_dict()
         if q['repeated_id_rows'] or q['missing_ids']:
             # Only ambiguous IDs make an exact-row check necessary. When all
@@ -134,6 +135,7 @@ def event_details(con):
     parsed=events.entity_details.map(lambda x: detail_fields(x if pd.notna(x) else ''))
     for key,new in [('Network Name','network_name'),('Receiving Organization','receiving_organization'),('Permissions','permissions')]:
         events[new]=parsed.map(lambda d:d.get(key))
+    events['receiving_organization']=events.receiving_organization.map(normalize_agency_name)
     return events
 
 

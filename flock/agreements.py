@@ -1,8 +1,8 @@
 """ICE roster provenance and conservative, state-aware agency linkage."""
 from difflib import SequenceMatcher
-import re
 import pandas as pd
 from openpyxl import load_workbook
+from .agency_names import STATES, identity, normalize_agency_name
 from .config import DATA_DIR
 
 ROSTER = DATA_DIR / 'ParticipatingAgencies10202026pm.xlsx'
@@ -13,8 +13,6 @@ ROSTER = DATA_DIR / 'ParticipatingAgencies10202026pm.xlsx'
 # is published and pinned with it; a file's modification time is not, and a copy loses it.
 SOURCES_FILE = 'ice_287g_sources.csv'
 SOURCES_COLUMNS = ['source_file', 'download_url', 'landing_url', 'captured_utc', 'capture_basis']
-STATE_NAMES = 'AL:Alabama|AK:Alaska|AZ:Arizona|AR:Arkansas|CA:California|CO:Colorado|CT:Connecticut|DE:Delaware|FL:Florida|GA:Georgia|HI:Hawaii|ID:Idaho|IL:Illinois|IN:Indiana|IA:Iowa|KS:Kansas|KY:Kentucky|LA:Louisiana|ME:Maine|MD:Maryland|MA:Massachusetts|MI:Michigan|MN:Minnesota|MS:Mississippi|MO:Missouri|MT:Montana|NE:Nebraska|NV:Nevada|NH:New Hampshire|NJ:New Jersey|NM:New Mexico|NY:New York|NC:North Carolina|ND:North Dakota|OH:Ohio|OK:Oklahoma|OR:Oregon|PA:Pennsylvania|RI:Rhode Island|SC:South Carolina|SD:South Dakota|TN:Tennessee|TX:Texas|UT:Utah|VT:Vermont|VA:Virginia|WA:Washington|WV:West Virginia|WI:Wisconsin|WY:Wyoming|GU:Guam|MP:Northern Mariana Islands|DC:District of Columbia'
-STATES = dict(x.split(':') for x in STATE_NAMES.split('|'))
 # Match pandas.read_excel's default NA interpretation without reading the
 # workbook a second time through pandas.
 EXCEL_DEFAULT_NA = {
@@ -22,31 +20,6 @@ EXCEL_DEFAULT_NA = {
     '1.#IND', '1.#QNAN', '<NA>', 'N/A', 'NA', 'NULL', 'NaN', 'None',
     'n/a', 'nan', 'null',
 }
-
-
-def identity(name, state=None):
-    """Keep jurisdiction/type; normalize spelling and common department suffixes."""
-    s=str(name).strip()
-    if state:
-        code=next((k for k,v in STATES.items() if v.casefold()==str(state).strip().casefold()), '')
-    else:
-        codes=set(re.findall(r'\b(?:'+'|'.join(STATES)+r')\b', s))
-        full=[k for k,v in STATES.items() if re.search(r'\b'+v+r'\b',s,re.I)]
-        code=next(iter(codes)) if len(codes)==1 else (full[0] if len(set(full))==1 and not codes else '')
-    if code:
-        s=re.sub(r'\b'+code+r'\b',' ',s)
-        s=re.sub(r'\b'+STATES[code]+r'\b',' ',s,flags=re.I)
-    s=s.casefold().replace('’', "'")
-    s=re.sub(r"sheriff'?s? (office|department)", 'so',s)
-    s=re.sub(r'police department','pd',s)
-    s=re.sub(r'department of public safety','dps',s)
-    s=re.sub(r'\btwp\b','township',s)
-    s=re.sub(r'\bco\.?\b','county',s)
-    s=re.sub(r'\bsaint\b','st',s)
-    s=re.sub(r'^(city|town|village) of\s+','',s)
-    s=re.sub(r'[^a-z0-9 ]',' ',s)
-    s=' '.join(s.split())
-    return code,s
 
 
 def roster_source(path):
@@ -120,10 +93,10 @@ def load_aliases(path):
             raise ValueError(f'{path}, line {number}: {row.state_code!r} is not a state code')
         if pd.isna(pd.to_datetime(row.reviewed_at, errors='coerce', utc=True)):
             raise ValueError(f'{path}, line {number}: reviewed_at {row.reviewed_at!r} is not a date or time')
-    labels = table.org_name.str.strip()
+    labels = table.org_name.map(normalize_agency_name)
     if labels.duplicated().any():
         raise ValueError(f'{path} lists a label more than once: {sorted(labels[labels.duplicated()])}')
-    return {label: (code, name.strip()) for label, code, name in zip(labels, table.state_code, table.roster_agency_name)}
+    return {label: (code, normalize_agency_name(name)) for label, code, name in zip(labels, table.state_code, table.roster_agency_name)}
 
 
 def crosswalk(names, roster, aliases):
@@ -134,7 +107,7 @@ def crosswalk(names, roster, aliases):
     rows=[]
     for name in sorted(set(names)):
         state,key=identity(name)
-        alias=aliases.get(name.strip())
+        alias=aliases.get(normalize_agency_name(name))
         if alias:
             state,key=identity(alias[1],STATES[alias[0]])
         g=groups.get((state,key))

@@ -1,7 +1,14 @@
 """Materialized DuckDB tables over original CSVs; retain text and provenance."""
 import re
 import duckdb
+from duckdb.sqltypes import VARCHAR
+from .agency_names import normalize_agency_name
 from .config import DATASET_FILES, validate_required_files
+
+# The columns that hold an agency name in the Flock exports. get_db normalizes them once, at load, so every query counts
+# and joins the same name; the text as exported stays in a column with the suffix below.
+AGENCY_NAME_COLUMNS = ('org_name', 'organization_name')
+AS_EXPORTED = '_as_exported'
 
 
 def column_name(name):
@@ -12,6 +19,7 @@ def get_db(files=None):
     files = DATASET_FILES if files is None else files
     validate_required_files(files)
     con = duckdb.connect(':memory:')
+    con.create_function('normalize_agency_name', normalize_agency_name, [VARCHAR], VARCHAR)
     try:
         for name, path in files.items():
             if not re.fullmatch(r'[a-z][a-z0-9_]*', name):
@@ -36,6 +44,11 @@ def get_db(files=None):
             relation.project(projection + f", '{source}' AS source_file").create_view(staging)
             con.execute(f'CREATE TABLE "{name}" AS SELECT * FROM "{staging}"')
             con.execute(f'DROP VIEW "{staging}"')
+            for column in AGENCY_NAME_COLUMNS:
+                if column in names:
+                    con.execute(f'''CREATE OR REPLACE TABLE "{name}" AS
+                        SELECT * REPLACE (normalize_agency_name("{column}") AS "{column}"),
+                               "{column}" AS "{column}{AS_EXPORTED}" FROM "{name}"''')
         return con
     except Exception:
         con.close()

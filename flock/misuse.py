@@ -6,7 +6,8 @@ import shutil
 
 import pandas as pd
 
-from .agreements import identity, load_287g_agencies
+from .agency_names import identity, normalize_agency_name
+from .agreements import load_287g_agencies
 from .config import BASE_DIR, DERIVED_DATA_DIR, EXPORTS_DIR, DATASET_FILES
 from .maintained import write_guarded
 from .rigor import fingerprint
@@ -425,7 +426,8 @@ def collect_audit_names():
         if column is None:
             raise ValueError(f'No organization-name column in {path}')
         values = pd.read_csv(path, usecols=[column], dtype='string', encoding='utf-8-sig')[column]
-        names.update(v.strip() for v in values.dropna() if v.strip() and v.strip().casefold() != 'novi mi pd')
+        normalized = (normalize_agency_name(v) for v in values.dropna())
+        names.update(v for v in normalized if v and v.casefold() != 'novi mi pd')
     return names
 
 
@@ -486,7 +488,6 @@ def build_match_file(output_path=MISUSE_MATCH_FILE):
 def apply_article_reviews(results_path=ARTICLE_RESULTS_FILE, match_path=MISUSE_MATCH_FILE,
                           min_agent_confidence=0.90):
     """Apply confidence-qualified agent recommendations to candidate rows."""
-    from .agreements import identity
     results = pd.read_csv(results_path, encoding='utf-8-sig', dtype=str).fillna('')
     required = ['original_source_url', *ARTICLE_REVIEW_FIELDS]
     if any(c not in results for c in required) or results.original_source_url.eq('').any() or results.original_source_url.duplicated().any():
