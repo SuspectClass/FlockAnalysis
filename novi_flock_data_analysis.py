@@ -21,11 +21,16 @@
 # - [✅] Section headings use the locality variables
 # - [✅] Replace the literal "Novi", "Oakland County" and period labels in the generic analysis text with variables (the first-person introduction and the hand-written findings are per-city content, below)
 # - [✅] Rename the `novi_*` and `oakland_*` code names to generic names (file and table names that carry the name, and the SQL views the library creates, are left alone)
-# - [ ] Mark the content that is specific to Novi (policies, the contract comparison, the council asks, the council artifacts) as per-city blocks
-# - [ ] Bring over Saginaw's structure: compute/template/render cells, internal calculation headings, headings shared with the guide, guard checks, conditional tables, and the before/since sections
+# - [✅] Mark the content that is specific to Novi as per-city blocks. A cell tagged `per-city` belongs to Novi: a clone rewrites or removes it. They are the title and introduction, the executive summary, the hand-written usage findings, the policies, agreements and safeguards text, the commentary, the legal risks, the conclusion and asks, the FAQ and the scope notes. The blog post, presentation, flyer and cheat sheet (everything tagged `report_internal` from "Internal: Blog Post" on) are also Novi's.
+# - [ ] Bring over Saginaw's structure
+#   - [✅] Compute, template and render cells (nine cells that rendered in the middle or at the end of a long cell are split)
+#   - [ ] Internal calculation headings
+#   - [ ] Guard checks and conditional tables
+#   - [ ] Headings shared with the guide (changes the guide)
+#   - [ ] (Not for Novi: the before/since sections)
 # - [ ] Fixes that change the output, one commit each: pie-title decimals, the caption inside the image
 
-# %% [markdown]
+# %% [markdown] tags=["per-city"]
 # # Who Is Using Novi's Flock Data?
 #
 # # Introduction
@@ -367,7 +372,7 @@ if (event_quality_row.invalid_timestamps or event_quality_row.missing_ids
 # %%
 EXPORTS_DIR.mkdir(parents=True, exist_ok=True)
 
-# %% [markdown] tags=["markdown-template:executive-summary"]
+# %% [markdown] tags=["markdown-template:executive-summary", "per-city"]
 # # Executive summary (commentary)
 #
 # Novi's Flock system is primarily used as a tool for outside agencies to surveil Novi residents and visitors.  During August 1–27, outside agencies performed {outside_agency_search_count:,} searches involving Novi’s Flock data, compared with {local_search_count:,} searches by Novi PD; **outside agencies account for {outside_agency_search_share_pct:.1%} of Novi Flock searches**.
@@ -389,9 +394,6 @@ EXPORTS_DIR.mkdir(parents=True, exist_ok=True)
 # %%
 report_markdown(notebook_markdown_template('local-use-heading', globals(), notebook_path=NOTEBOOK_PATH), 'local-use-heading')
 
-# %% [markdown] tags=["markdown-template:local-usage-intro"]
-# From {STUDY_PERIOD_LABEL}, records show {local_search_count:,} Flock searches by {LOCALITY_NAME} PD, between around 10 and 80 depending on the day.  Top reasons given for searches are theft (including vehicle theft), wanted persons, and property damage.
-
 # %%
 local_documentation_detail = query(f'''SELECT {DETAIL_COLUMNS},
       strpos(reason,' - ')>0 AND length(trim(substr(reason,strpos(reason,' - ')+3)))>0 AS has_reason_suffix
@@ -400,6 +402,10 @@ local_documentation_detail = query(f'''SELECT {DETAIL_COLUMNS},
 # Headline count uses the primary window; this detail is reused for safeguards.
 local_search_count = len(local_documentation_detail)
 
+# %% [markdown] tags=["markdown-template:local-usage-intro", "per-city"]
+# From {STUDY_PERIOD_LABEL}, records show {local_search_count:,} Flock searches by {LOCALITY_NAME} PD, between around 10 and 80 depending on the day.  Top reasons given for searches are theft (including vehicle theft), wanted persons, and property damage.
+
+# %%
 report_markdown(notebook_markdown_template('local-usage-intro', globals(), notebook_path=NOTEBOOK_PATH), 'local-usage-intro')
 
 # %% alt="Chart values and scope are described in the adjacent notebook text and exported tables."
@@ -468,9 +474,6 @@ figman.render(fig, 'novi_search_reasons',
 
 # %%
 report_markdown(notebook_markdown_template('agency-use-heading', globals(), notebook_path=NOTEBOOK_PATH), 'agency-use-heading')
-
-# %% [markdown] tags=["markdown-template:comparison-share-note"]
-# Outside agencies performed {outside_agency_search_count:,} searches during {study_period_label}, accounting for {outside_agency_search_share_pct:.1%} of all recorded searches, and making about {outside_searches_per_local_search:,.0f} times as many as the {local_search_count:,} searches as {LOCALITY_NAME} PD.
 
 # %% alt="Chart values and scope are described in the adjacent notebook text and exported tables."
 outside_agencies = query('''SELECT org_name,count(*) AS rows, count(*)*100.0/(SELECT count(*) FROM outside_primary) AS pct_of_outside_rows,
@@ -552,7 +555,13 @@ outside_michigan_identified_search_share_pct = (
     outside_searches_other_state_count / identified_state_search_count
 )
 
+# %% [markdown] tags=["markdown-template:comparison-share-note"]
+# Outside agencies performed {outside_agency_search_count:,} searches during {study_period_label}, accounting for {outside_agency_search_share_pct:.1%} of all recorded searches, and making about {outside_searches_per_local_search:,.0f} times as many as the {local_search_count:,} searches as {LOCALITY_NAME} PD.
+
+# %%
 report_markdown(notebook_markdown_template('comparison-share-note', globals(), notebook_path=NOTEBOOK_PATH), 'comparison-share-note')
+
+# %%
 local_search_share_pct = local_search_count / combined_recorded_search_count
 fig, ax = plt.subplots(figsize=(8, 5.2), layout='constrained')
 share_wedges, _ = ax.pie(
@@ -699,12 +708,7 @@ figman.render(fig, 'outside_agency_searches_by_state',
 # %%
 report_markdown(notebook_markdown_template('immigration-use-heading', globals(), notebook_path=NOTEBOOK_PATH), 'immigration-use-heading')
 
-# %% [markdown] tags=["markdown-template:immigration-summary"]
-# Use of Flock for immigration enforcement deserves special scrutiny because of the widely reported illegal detentions by ICE under the auspices of immigration enforcement (see e.g. [Reuters reports at least 4,400 incidents of ICE jailing people illegally](https://kelo.com/2026/02/14/courts-have-ruled-4400-times-that-ice-jailed-people-illegally-it-hasnt-stopped/) and [Politico reported that courts have ruled challenged ICE detentions were illegal 90% of the time](https://www.politico.com/news/2026/05/13/10k-rulings-ice-mandatory-detention-trump-analysis-00914195) and of Flock data being shared with ICE indirectly even when ICE sharing has not been approved (see e.g. [this article from Minnesota](https://www.startribune.com/police-search-immigration-twin-cities-flock-license-plate-cameras-ice-dhs-metro-surge/601807825)).
-#
-# During {STUDY_PERIOD_RANGE}, {LOCALITY_NAME}'s Flock data shows that {LOCALITY_NAME} PD performed {local_immigration_search_count:,} searches with an immigration-related reason, while outside agencies recorded {outside_agency_immigration_search_count:,} searches with an immigration-related reason.
-
-# %% alt="Chart values and scope are described in the adjacent notebook text and exported tables."
+# %%
 immigration_detail = query(f'''SELECT {DETAIL_COLUMNS},
       contains(reason,'Immigration (civil/administrative)') AS civil_category,
       contains(reason,'Immigration (criminal)') AS criminal_category
@@ -737,7 +741,16 @@ local_immigration_detail = immigration_detail.loc[
 local_immigration_search_count = len(local_immigration_detail)
 immigration_summary = immigration_categories.iloc[0]
 outside_agency_immigration_search_count = int(immigration_summary.immigration_rows)
+
+# %% [markdown] tags=["markdown-template:immigration-summary"]
+# Use of Flock for immigration enforcement deserves special scrutiny because of the widely reported illegal detentions by ICE under the auspices of immigration enforcement (see e.g. [Reuters reports at least 4,400 incidents of ICE jailing people illegally](https://kelo.com/2026/02/14/courts-have-ruled-4400-times-that-ice-jailed-people-illegally-it-hasnt-stopped/) and [Politico reported that courts have ruled challenged ICE detentions were illegal 90% of the time](https://www.politico.com/news/2026/05/13/10k-rulings-ice-mandatory-detention-trump-analysis-00914195) and of Flock data being shared with ICE indirectly even when ICE sharing has not been approved (see e.g. [this article from Minnesota](https://www.startribune.com/police-search-immigration-twin-cities-flock-license-plate-cameras-ice-dhs-metro-surge/601807825)).
+#
+# During {STUDY_PERIOD_RANGE}, {LOCALITY_NAME}'s Flock data shows that {LOCALITY_NAME} PD performed {local_immigration_search_count:,} searches with an immigration-related reason, while outside agencies recorded {outside_agency_immigration_search_count:,} searches with an immigration-related reason.
+
+# %%
 report_markdown(notebook_markdown_template('immigration-summary', globals(), notebook_path=NOTEBOOK_PATH), 'immigration-summary')
+
+# %% alt="Chart values and scope are described in the adjacent notebook text and exported tables."
 report_display.preview_table(
     immigration_agencies,
     'Outside agencies with immigration-related searches',
@@ -752,6 +765,38 @@ report_display.preview_table(
 # ## 3. How is {LOCALITY_NAME}’s Flock system being used for immigration enforcement?
 #
 # We flagged records whose `Reason` contained “immigration,” ignoring case. We used the study window rows for outside agencies. The {LOCALITY_NAME} immigration check scanned the supplied [Flock Organization Audit Log](#flock-organization-audit-log). For the civil and criminal breakdown, we looked for the specific recorded labels “Immigration (civil/administrative)” and “Immigration (criminal).” A row can match both labels, and a row containing “immigration” can match neither. These counts measure what users recorded as their reason.
+
+# %%
+ij_overlay_corrections = (misuse_articles[
+    ['incident_id', 'report_incident_type', 'report_date_display']
+].drop_duplicates('incident_id', keep='last'))
+ij_all_incidents = ij_all_incidents.merge(ij_overlay_corrections, on='incident_id', how='left', validate='one_to_one')
+ij_all_incidents['incident_type'] = (
+    ij_all_incidents.report_incident_type.fillna(ij_all_incidents.incident_type)
+    .fillna('Not specified').replace('', 'Not specified')
+    .replace({
+        'Error': 'Misidentification',
+        'Other Misuse': 'Other / Not Specified',
+        'Not specified': 'Other / Not Specified',
+    })
+)
+ij_all_incident_dates = pd.to_datetime(ij_all_incidents.date_raw, errors='coerce')
+ij_overlay_corrected_dates = pd.to_datetime(ij_all_incidents.report_date_display, errors='coerce')
+ij_all_incidents['date_raw'] = ij_overlay_corrected_dates.fillna(ij_all_incident_dates)
+ij_all_date_start = ij_all_incidents.date_raw.min()
+ij_all_date_end = ij_all_incidents.date_raw.max()
+ij_all_incident_count = len(ij_all_incidents)
+ij_missing_date_count = int(ij_all_incidents.date_raw.isna().sum())
+ij_all_report_type_count = ij_all_incidents.incident_type.nunique()
+ij_incident_counts_by_type = ij_all_incidents.incident_type.value_counts().to_dict()
+ij_stalking_count = ij_incident_counts_by_type.get('Stalking', 0)
+ij_misidentification_count = ij_incident_counts_by_type.get('Misidentification', 0)
+ij_non_law_enforcement_use_count = ij_incident_counts_by_type.get('Non Law-Enforcement Use', 0)
+ij_other_or_unspecified_count = ij_incident_counts_by_type.get('Other / Not Specified', 0)
+ij_all_date_range_label = f'{ij_all_date_start:%B %Y}–{ij_all_date_end:%B %Y}'
+ij_chart_date_start_label = pd.Period(IJ_REPORTS_START_MONTH, freq='M').to_timestamp().strftime('%B %Y')
+ij_chart_date_end_label = pd.Period(IJ_REPORTS_END_MONTH, freq='M').to_timestamp().strftime('%B %Y')
+ij_excluded_partial_month_label = 'October 2026'
 
 # %% [markdown] tags=["markdown-template:ij-risks-summary"]
 # # How has Flock Data Been Misused?
@@ -809,36 +854,6 @@ report_display.preview_table(
 #
 
 # %%
-ij_overlay_corrections = (misuse_articles[
-    ['incident_id', 'report_incident_type', 'report_date_display']
-].drop_duplicates('incident_id', keep='last'))
-ij_all_incidents = ij_all_incidents.merge(ij_overlay_corrections, on='incident_id', how='left', validate='one_to_one')
-ij_all_incidents['incident_type'] = (
-    ij_all_incidents.report_incident_type.fillna(ij_all_incidents.incident_type)
-    .fillna('Not specified').replace('', 'Not specified')
-    .replace({
-        'Error': 'Misidentification',
-        'Other Misuse': 'Other / Not Specified',
-        'Not specified': 'Other / Not Specified',
-    })
-)
-ij_all_incident_dates = pd.to_datetime(ij_all_incidents.date_raw, errors='coerce')
-ij_overlay_corrected_dates = pd.to_datetime(ij_all_incidents.report_date_display, errors='coerce')
-ij_all_incidents['date_raw'] = ij_overlay_corrected_dates.fillna(ij_all_incident_dates)
-ij_all_date_start = ij_all_incidents.date_raw.min()
-ij_all_date_end = ij_all_incidents.date_raw.max()
-ij_all_incident_count = len(ij_all_incidents)
-ij_missing_date_count = int(ij_all_incidents.date_raw.isna().sum())
-ij_all_report_type_count = ij_all_incidents.incident_type.nunique()
-ij_incident_counts_by_type = ij_all_incidents.incident_type.value_counts().to_dict()
-ij_stalking_count = ij_incident_counts_by_type.get('Stalking', 0)
-ij_misidentification_count = ij_incident_counts_by_type.get('Misidentification', 0)
-ij_non_law_enforcement_use_count = ij_incident_counts_by_type.get('Non Law-Enforcement Use', 0)
-ij_other_or_unspecified_count = ij_incident_counts_by_type.get('Other / Not Specified', 0)
-ij_all_date_range_label = f'{ij_all_date_start:%B %Y}–{ij_all_date_end:%B %Y}'
-ij_chart_date_start_label = pd.Period(IJ_REPORTS_START_MONTH, freq='M').to_timestamp().strftime('%B %Y')
-ij_chart_date_end_label = pd.Period(IJ_REPORTS_END_MONTH, freq='M').to_timestamp().strftime('%B %Y')
-ij_excluded_partial_month_label = 'October 2026'
 report_markdown(notebook_markdown_template('ij-risks-summary', globals(), notebook_path=NOTEBOOK_PATH), 'ij-risks-summary')
 
 # %% alt="Pie chart of all IJ database incidents in the supplied export, grouped by reviewed report type where available."
@@ -918,12 +933,12 @@ figman.render(fig, 'ij_all_reports_by_month',
 #
 # We used the saved {GUIDE_IJ_CAPTURE} extract of the [Institute for Justice Database of ALPR Abuse](#institute-for-justice-database-of-alpr-abuse). The analysis counts database incident IDs. Where the incident-to-agency file supplied a corrected date or type for the same incident ID, we used that value. For the charts, we grouped “Error” under “Misidentification” and combined “Other Misuse” and unspecified types under “Other / Not Specified.” The type chart includes all {ij_all_incident_count:,} incidents in the extract. The number of incidents without a usable date was {ij_missing_date_count:,}. For the trend chart, we counted incidents by recorded month from {ij_chart_date_start_label} through {ij_chart_date_end_label}. Months with no dated entries show zero reports in the extract. We excluded {ij_excluded_partial_month_label} from the trend because the extract was taken before the end of that month. These charts describe the reports in the database. The cases highlighted in the report illustrate what the cited records describe.
 
-# %% [markdown]
+# %% [markdown] tags=["per-city"]
 # # Policies and Agreements
 #
 # Protecting Novi residents' license plate data requires rules for how police use the system, requirements for how Flock protects the data, and a process for checking that both are followed.
 
-# %% [markdown]
+# %% [markdown] tags=["per-city"]
 # ## Novi's Policies
 #
 # [Novi Police Directive 581, Flock Cameras](https://public.powerdms.com/NOVI/documents/3182088) restricts searches to authorized law enforcement purposes, prohibits personal use and searches based solely on protected characteristics, requires individual credentials and search documentation, and requires officers to verify alerts before taking enforcement action.
@@ -940,7 +955,7 @@ figman.render(fig, 'ij_all_reports_by_month',
 #
 # No policy provided by the city requires that the effectiveness of Flock be periodically reevaluated, and I saw no evidence an evaluation of its effectiveness has been performed.
 
-# %% [markdown]
+# %% [markdown] tags=["per-city"]
 # ## Agreements with Flock
 #
 # In FOIA request N000433-082326, I obtained [Novi's 2023 agreement with Flock](https://www.suspectclass.com/sgifford/documents/flock-novi/novi-flock-contract-2023.pdf). Novi signed a single-page acceptance of Flock's online [Terms and Conditions](https://drive.google.com/file/d/1Rbyeojdp0Wvi4F_Hpn6j1LUJXLwCj292/view), accompanied by a cover page, pricing and billing schedules, and product descriptions; Flocks Terms and Conditions incorporates a [Customer InfoSec Addendum](https://www.flocksafety.com/legal/customer-infosec-addendum) with some limited safeguards.
@@ -965,10 +980,6 @@ figman.render(fig, 'ij_all_reports_by_month',
 #
 # This comparison shows that a local government can put specific security obligations, evidence requirements, and oversight rights directly into its agreement with Flock. Novi's short order form instead relies on incorporated vendor terms.
 
-# %% [markdown] tags=["markdown-template:documentation-requirements"]
-# ## Recorded adherence to documentation requirements
-# [Novi Police Directive 581, Flock Cameras](https://public.powerdms.com/NOVI/documents/3182088) requires that Flock users record an offense type, a case number when available, and a brief reason when no such number is available.  While that policy is often followed, analysis of Novi's Flock logs did not show either a case number or a reason for {documentation_missing_case_and_reason_search_count:,} cases ({documentation_gap_pct:.1%}), in apparent violation of our policy.
-
 # %%
 has_case = local_documentation_detail.case_status.ne('Blank')
 has_reason = local_documentation_detail.has_reason_suffix.fillna(False).astype(bool)
@@ -982,7 +993,14 @@ documentation_search_count = int(documentation_counts.sum())
 documentation_missing_case_and_reason_search_count = int(documentation_counts.loc['Neither'])
 documentation_gap_pct = documentation_missing_case_and_reason_search_count / documentation_search_count
 
+# %% [markdown] tags=["markdown-template:documentation-requirements", "per-city"]
+# ## Recorded adherence to documentation requirements
+# [Novi Police Directive 581, Flock Cameras](https://public.powerdms.com/NOVI/documents/3182088) requires that Flock users record an offense type, a case number when available, and a brief reason when no such number is available.  While that policy is often followed, analysis of Novi's Flock logs did not show either a case number or a reason for {documentation_missing_case_and_reason_search_count:,} cases ({documentation_gap_pct:.1%}), in apparent violation of our policy.
+
+# %%
 report_markdown(notebook_markdown_template('documentation-requirements', globals(), notebook_path=NOTEBOOK_PATH), 'documentation-requirements')
+
+# %%
 documentation_chart_total = int(documentation_counts.sum())
 documentation_chart_colors = ['#27658A', '#6B9E78', '#D6A84B', '#B84A4A']
 fig, ax = plt.subplots(figsize=(8.5, 5.2), layout='constrained')
@@ -1010,7 +1028,7 @@ ax.set_aspect('equal')
 figman.render(fig, 'novi_directive_documentation',
               alt_text=f'Recorded {LOCALITY_NAME} searches grouped by whether a case number or reason was present under Directive 581.')
 
-# %% [markdown] tags=["markdown-template:safeguards-commentary", "commentary"]
+# %% [markdown] tags=["markdown-template:safeguards-commentary", "commentary", "per-city"]
 # ## Novi Safeguards Commentary
 # Novi has meaningful written safeguards, but those rules need a defined process for checking compliance. For example, the audit records show {documentation_missing_case_and_reason_search_count:,} searches ({documentation_gap_pct:.1%}) with neither a case field nor added reason text, in apparent violation of Directive 581's documentation requirement.
 #
@@ -1033,10 +1051,6 @@ if INCLUDE_COMMENTARY:
 
 # %% [markdown]
 # # What safeguards are in place to prevent misuse by agencies we share with?
-
-# %% [markdown] tags=["markdown-template:sharing-access-overview"]
-# ## Which agencies have access?
-# As mentioned above, a total of {outward_sharing_agency_count:,} agencies have approved access to search {LOCALITY_NAME}'s Flock data, and those agencies used their access to perform {outside_agency_search_count:,} searches from {STUDY_PERIOD_LABEL}; {outward_agencies_added_during_event_log_period_count:,} of these agencies were newly added during the period we have logs for, {share_event_log_period_label}.
 
 # %% alt="Stacked area chart of reconstructed outward-sharing agency counts by approval pathway over the recorded event-log period."
 sharing_snapshot = query('''SELECT *, row_number() OVER ()+1 AS source_record,
@@ -1085,24 +1099,17 @@ outward_agencies_added_during_event_log_period_count = int((
     & access_agency_history.in_final_snapshot
 ).sum())
 
+# %% [markdown] tags=["markdown-template:sharing-access-overview"]
+# ## Which agencies have access?
+# As mentioned above, a total of {outward_sharing_agency_count:,} agencies have approved access to search {LOCALITY_NAME}'s Flock data, and those agencies used their access to perform {outside_agency_search_count:,} searches from {STUDY_PERIOD_LABEL}; {outward_agencies_added_during_event_log_period_count:,} of these agencies were newly added during the period we have logs for, {share_event_log_period_label}.
+
+# %%
 report_markdown(notebook_markdown_template('sharing-access-overview', globals(), notebook_path=NOTEBOOK_PATH), 'sharing-access-overview')
 
 # %% [markdown]
 # ## How are agencies approved?
 
-# %% [markdown] tags=["markdown-template:share-approval-settings"]
-# The approval data we have covers {share_event_log_period_label}, and during that time {share_creation_event_count:,} agencies were approved for access to {LOCALITY_NAME}'s Flock data, with {auto_approved_share_creation_count:,} ({auto_approved_share_creation_pct:.1%}) automatically approved, and {named_actor_share_creation_count:,} manually approved (the remaining {outward_agencies_assumed_preexisting_count:,} shares happened prior to {share_event_log_start_date_label}).
-#
-# We can see in the event log a configured auto-approval rule on July 22, with these settings:
-#
-# - Automatic approval enabled for requests within **500 miles** or within **Michigan**.
-# - Discoverability enabled within **50 miles**, within **Michigan**, and **nationwide**.
-# - Automatic permissions listed as **Search, Alerts, Analytics**.
-#
-# Directive 581 does not establish criteria or a recurring review process for external sharing. Directive 891 restricts dissemination of CJI, but does not establish a complete process for approving, reviewing, and terminating Flock partner-agency access or requiring equivalent safeguards from recipients.
-#
-
-# %% alt="Pie chart of recorded share-creation events by actor label, with counts and shares."
+# %%
 AUTO_APPROVED_ACTOR = 'Auto-approved'
 share_actors = query('''SELECT event_type,
       CASE WHEN "user"='Auto-approved' THEN 'Auto-approved' ELSE 'Named actor' END AS actor_type,
@@ -1121,7 +1128,22 @@ outward_agencies_assumed_preexisting_count = (
 )
 share_event_log_start_date_label = share_event_log_start.strftime('%B %-d')
 
+# %% [markdown] tags=["markdown-template:share-approval-settings", "per-city"]
+# The approval data we have covers {share_event_log_period_label}, and during that time {share_creation_event_count:,} agencies were approved for access to {LOCALITY_NAME}'s Flock data, with {auto_approved_share_creation_count:,} ({auto_approved_share_creation_pct:.1%}) automatically approved, and {named_actor_share_creation_count:,} manually approved (the remaining {outward_agencies_assumed_preexisting_count:,} shares happened prior to {share_event_log_start_date_label}).
+#
+# We can see in the event log a configured auto-approval rule on July 22, with these settings:
+#
+# - Automatic approval enabled for requests within **500 miles** or within **Michigan**.
+# - Discoverability enabled within **50 miles**, within **Michigan**, and **nationwide**.
+# - Automatic permissions listed as **Search, Alerts, Analytics**.
+#
+# Directive 581 does not establish criteria or a recurring review process for external sharing. Directive 891 restricts dissemination of CJI, but does not establish a complete process for approving, reviewing, and terminating Flock partner-agency access or requiring equivalent safeguards from recipients.
+#
+
+# %%
 report_markdown(notebook_markdown_template('share-approval-settings', globals(), notebook_path=NOTEBOOK_PATH), 'share-approval-settings')
+
+# %% alt="Pie chart of recorded share-creation events by actor label, with counts and shares."
 access_path_order = access_timeline.columns.tolist()
 fig, ax = plt.subplots(figsize=(11, 5.4), layout='constrained')
 ax.stackplot(
@@ -1198,23 +1220,6 @@ figman.render(fig, 'sharing_approval_actors',
 # %%
 report_markdown(notebook_markdown_template('misuse-agencies-heading', globals(), notebook_path=NOTEBOOK_PATH), 'misuse-agencies-heading')
 
-# %% [markdown] tags=["markdown-template:misuse-sharing-summary"]
-# As discussed above, the [Institute for Justice Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/) collects public reports of misuse or failures of Flock, such as officers using Flock to [spy on romantic partners](https://www.firstalert4.com/2026/08/03/brentwood-officer-accused-using-license-plate-reader-stalk-ex-wife/), [accessing Flock after their employment ended (as in Oakland County)](https://www.cbsnews.com/detroit/news/oakland-county-sheriffs-office-investigate-flock-misuse/), or [wrongly detaining people based on Flock data](https://abc13.com/post/cypress-neighborhood-arrest-men-wrongfully-arrested-harris-county-sheriffs-office-investigation-deputies-wrong-suspects/13614720/).
-#
-# Of the agencies {LOCALITY_NAME} has approved for sharing, {outward_agency_with_accepted_ij_incident_count:,} had at least one Flock misuse or failure report in this database. Those reports cover {ij_local_access_incident_count:,} distinct incidents, and the matched agencies performed {ij_matched_agency_search_count:,} searches.
-#
-# The chart below shows distinct IJ incidents associated with those agencies, grouped by the reviewed incident type. An incident associated with more than one agency is counted once.
-#
-# Some additional examples from agencies on that sharing list:
-#
-# - **Kettering OH PD** — [The Dayton Daily News reported](https://www.daytondailynews.com/local/use-of-kettering-flock-cameras-for-immigration-violates-prior-police-pledge/article_04815c0e-b328-5878-a561-f6e7f51ad906.html) that Kettering's Flock system was used 184 times for immigration-related searches in January 2026, despite the police chief's pledge that the cameras would not be used for that reason.
-# - **Matteson IL PD** — [Internal documents obtained by StopFlock](https://stopflock.org/foias/matteson-internal-investigation.pdf) indicate that Officer Jaila Cole-Clark ran hundreds of Flock searches involving a former domestic partner and that person's new partner; she resigned during the investigation.
-# - **Kenosha County WI SO** — The sheriff’s office said an internal investigation found that Deputy Frank McGrath allegedly used Flock to track a coworker for personal reasons. The criminal complaint says he searched the coworker’s plate without official cause and also monitored their live squad-car GPS and body-camera locations; prosecutors charged him with two felony counts. ([FOX6 Milwaukee](https://www.fox6now.com/news/flock-misuse-former-kenosha-county-sheriffs-deputy-charged.amp))
-#
-#
-# For a full list of these incidents, see “Article list: Institute for Justice Database of ALPR Abuse” in the Appendix.
-#
-
 # %%
 ij_agency_activity = outside_agencies[['org_name', 'rows', 'immigration_reason_rows']].copy()
 ij_agency_activity[['matched_state_code', 'matched_agency_key']] = pd.DataFrame(
@@ -1253,6 +1258,25 @@ if ij_local_access_type_counts.empty:
 ij_local_access_incident_count = int(ij_local_access_type_counts.sum())
 
 ij_matched_agency_search_count = int(misuse_outward_sharing.august_search_rows)
+
+# %% [markdown] tags=["markdown-template:misuse-sharing-summary"]
+# As discussed above, the [Institute for Justice Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/) collects public reports of misuse or failures of Flock, such as officers using Flock to [spy on romantic partners](https://www.firstalert4.com/2026/08/03/brentwood-officer-accused-using-license-plate-reader-stalk-ex-wife/), [accessing Flock after their employment ended (as in Oakland County)](https://www.cbsnews.com/detroit/news/oakland-county-sheriffs-office-investigate-flock-misuse/), or [wrongly detaining people based on Flock data](https://abc13.com/post/cypress-neighborhood-arrest-men-wrongfully-arrested-harris-county-sheriffs-office-investigation-deputies-wrong-suspects/13614720/).
+#
+# Of the agencies {LOCALITY_NAME} has approved for sharing, {outward_agency_with_accepted_ij_incident_count:,} had at least one Flock misuse or failure report in this database. Those reports cover {ij_local_access_incident_count:,} distinct incidents, and the matched agencies performed {ij_matched_agency_search_count:,} searches.
+#
+# The chart below shows distinct IJ incidents associated with those agencies, grouped by the reviewed incident type. An incident associated with more than one agency is counted once.
+#
+# Some additional examples from agencies on that sharing list:
+#
+# - **Kettering OH PD** — [The Dayton Daily News reported](https://www.daytondailynews.com/local/use-of-kettering-flock-cameras-for-immigration-violates-prior-police-pledge/article_04815c0e-b328-5878-a561-f6e7f51ad906.html) that Kettering's Flock system was used 184 times for immigration-related searches in January 2026, despite the police chief's pledge that the cameras would not be used for that reason.
+# - **Matteson IL PD** — [Internal documents obtained by StopFlock](https://stopflock.org/foias/matteson-internal-investigation.pdf) indicate that Officer Jaila Cole-Clark ran hundreds of Flock searches involving a former domestic partner and that person's new partner; she resigned during the investigation.
+# - **Kenosha County WI SO** — The sheriff’s office said an internal investigation found that Deputy Frank McGrath allegedly used Flock to track a coworker for personal reasons. The criminal complaint says he searched the coworker’s plate without official cause and also monitored their live squad-car GPS and body-camera locations; prosecutors charged him with two felony counts. ([FOX6 Milwaukee](https://www.fox6now.com/news/flock-misuse-former-kenosha-county-sheriffs-deputy-charged.amp))
+#
+#
+# For a full list of these incidents, see “Article list: Institute for Justice Database of ALPR Abuse” in the Appendix.
+#
+
+# %%
 report_markdown(notebook_markdown_template('misuse-sharing-summary', globals(), notebook_path=NOTEBOOK_PATH), 'misuse-sharing-summary')
 
 # %% alt="Pie chart of distinct reviewed IJ incidents associated with agencies in Novi's outward-sharing snapshot, grouped by incident type."
@@ -1295,11 +1319,6 @@ figman.render(fig, 'ij_novi_access_report_types',
 
 # %%
 report_markdown(notebook_markdown_template('agencies-287g-heading', globals(), notebook_path=NOTEBOOK_PATH), 'agencies-287g-heading')
-
-# %% [markdown] tags=["markdown-template:287g-network-context"]
-# An ICE 287(g) agreement is an agreement that a state or local law enforcement agency will assist ICE with immigration enforcement.  There have been multiple reported incidents of agencies sharing Flock data with ICE with or without a 287(g) agreement (e.g. [this article from Minnesota](https://www.startribune.com/police-search-immigration-twin-cities-flock-license-plate-cameras-ice-dhs-metro-surge/601807825)), and of ICE engaging in illegal detentions (e.g. [Reuters reports at least 4,400 incidents of ICE jailing people illegally](https://kelo.com/2026/02/14/courts-have-ruled-4400-times-that-ice-jailed-people-illegally-it-hasnt-stopped/) and [Politico reported that courts have ruled challenged ICE detentions were illegal 90% of the time](https://www.politico.com/news/2026/05/13/10k-rulings-ice-mandatory-detention-trump-analysis-00914195).
-#
-# Cross-referencing an [ICE list of agencies with 287(g) agreements](https://www.ice.gov/file-download/download/public/209716) with {LOCALITY_NAME}'s sharing data shows that **{LOCALITY_NAME} has approved {outward_agency_with_ice_287g_match_count:,} agencies with ICE 287(g) agreements to access our Flock camera data**.  These agencies used their access to perform {ice_287g_matched_outside_search_count:,} searches of {LOCALITY_NAME}'s Flock data during {STUDY_PERIOD_RANGE}, {ice_287g_matched_outside_immigration_search_count:,} of which were tagged as immigration-related.
 
 # %%
 # Match exact Flock labels once; one crosswalk row per source label.
@@ -1409,6 +1428,13 @@ outward_agency_with_ice_287g_match_count = int(ice_287g_outward_sharing.roster_m
 ice_287g_searches = ice_287g_search_summary.set_index('period').loc[STUDY_PERIOD_RANGE]
 ice_287g_matched_outside_search_count = int(ice_287g_searches.roster_matched_rows)
 ice_287g_matched_outside_immigration_search_count = int(ice_287g_searches.roster_matched_immigration_rows)
+
+# %% [markdown] tags=["markdown-template:287g-network-context"]
+# An ICE 287(g) agreement is an agreement that a state or local law enforcement agency will assist ICE with immigration enforcement.  There have been multiple reported incidents of agencies sharing Flock data with ICE with or without a 287(g) agreement (e.g. [this article from Minnesota](https://www.startribune.com/police-search-immigration-twin-cities-flock-license-plate-cameras-ice-dhs-metro-surge/601807825)), and of ICE engaging in illegal detentions (e.g. [Reuters reports at least 4,400 incidents of ICE jailing people illegally](https://kelo.com/2026/02/14/courts-have-ruled-4400-times-that-ice-jailed-people-illegally-it-hasnt-stopped/) and [Politico reported that courts have ruled challenged ICE detentions were illegal 90% of the time](https://www.politico.com/news/2026/05/13/10k-rulings-ice-mandatory-detention-trump-analysis-00914195).
+#
+# Cross-referencing an [ICE list of agencies with 287(g) agreements](https://www.ice.gov/file-download/download/public/209716) with {LOCALITY_NAME}'s sharing data shows that **{LOCALITY_NAME} has approved {outward_agency_with_ice_287g_match_count:,} agencies with ICE 287(g) agreements to access our Flock camera data**.  These agencies used their access to perform {ice_287g_matched_outside_search_count:,} searches of {LOCALITY_NAME}'s Flock data during {STUDY_PERIOD_RANGE}, {ice_287g_matched_outside_immigration_search_count:,} of which were tagged as immigration-related.
+
+# %%
 report_markdown(notebook_markdown_template('287g-network-context', globals(), notebook_path=NOTEBOOK_PATH), '287g-network-context')
 
 # %% [markdown] tags=["data-methods-guide", "report_internal"]
@@ -1418,7 +1444,7 @@ report_markdown(notebook_markdown_template('287g-network-context', globals(), no
 #
 # We applied that match to the outward-sharing snapshot for the agency count and to the outside searches in the study window for the search count. The immigration-related subset uses the reason rule in Section 3. The reported match uses the full downloaded roster, including agreements signed after the search window. It measures activity by agencies appearing on that roster. The signing dates support separate comparisons when timing matters.
 
-# %% [markdown] tags=["markdown-template:external-agency-commentary", "commentary"]
+# %% [markdown] tags=["markdown-template:external-agency-commentary", "commentary", "per-city"]
 # ## External Agency Safeguards Commentary
 # Looking at the above data, it appears that Novi is placing a very low value on the privacy of its residents and visitors, treating their license plate data as a low-value commodity, available to nearly any agency for the asking; the risks of these low standards are apparent from the {outward_agency_with_accepted_ij_incident_count:,} agencies who continue to have access to our data despite reports of Flock misuse.  Novi has policies which offer some protections for its own use of Flock, but the policies reviewed do not establish a requirement that Flock partner agencies demonstrate equivalent safeguards as a condition of access, or undergo recurring review to retain that access.  The privacy of Novi residents deserves serious protection, not an automatic approval of any agency who wants access for any purpose based only on their location.
 
@@ -1428,7 +1454,7 @@ if INCLUDE_COMMENTARY:
 
 # %%
 
-# %% [markdown] vscode={"languageId": "raw"}
+# %% [markdown] tags=["per-city"] vscode={"languageId": "raw"}
 # # Legal Risks to Novi
 #
 # Recent lawsuits show that public agencies can be named in claims alleging harmful or retaliatory use of Flock data.  Here are just a few examples:
@@ -1448,7 +1474,7 @@ if INCLUDE_COMMENTARY:
 #
 # In short, this is an area of the law which is still unsettled, and there is a risk of expensive lawsuits for misuse of data collected by our Flock systems, regardless of whether it's misused by Novi or one of the hundreds of agents we share our data with.
 
-# %% [markdown] tags=["markdown-template:conclusion-and-asks", "commentary"]
+# %% [markdown] tags=["markdown-template:conclusion-and-asks", "commentary", "per-city"]
 # # Conclusion and Asks (Commentary)
 # While Flock may offer some public safety advantages, its privacy risks are well documented (for more information see [Privacy Protections for Flock Cameras in Novi](https://www.suspectclass.com/sgifford/takes/flock-novi/)), and having these cameras in our community requires controls to protect the privacy of our residents and visitors. These privacy protections should be created by the City Council, who play an oversight role in our city government, trading the risks and benefits of policy choices among all of the city's stakeholders.
 #
@@ -1477,7 +1503,7 @@ if INCLUDE_COMMENTARY:
 # %% [markdown]
 # ## Frequently asked questions
 
-# %% [markdown]
+# %% [markdown] tags=["per-city"]
 # **Do other Novi policies provide safeguards beyond the Flock directive?** Yes. [Directive 581, Flock Cameras](https://public.powerdms.com/NOVI/documents/3182088) should be read alongside Novi PD's broader policies, available through the [public policy directory](https://public.powerdms.com/NOVI/tree).  Some additional related policies:
 #
 # - **[Directive 856, Computer Passwords](https://public.powerdms.com/NOVI/documents/436162), §§III–IV:** Requires at least eight characters, upper- and lowercase letters, changes every 90 days, and password confidentiality. It does not establish a requirement for MFA on every Flock account.
@@ -1669,7 +1695,7 @@ agency_article_appendix = pd.DataFrame(agency_article_appendix_rows)
 # %% [markdown]
 # ## Scope and sources
 
-# %% [markdown]
+# %% [markdown] tags=["per-city"]
 # - Primary comparison: August 1–27, 2026, America/Detroit. Novi’s count comes from the organization audit; the outside count comes from the August network audit.
 # - The organization export contains 834 Novi searches; 832 are dated within the matched window. Two August 28 searches fall outside that comparison.
 # - No organization-audit records dated August 29–30 appear in the local exports. This could mean no searches occurred or that coverage is missing; the export alone does not resolve which. These dates are outside the August 1–27 reporting window.
