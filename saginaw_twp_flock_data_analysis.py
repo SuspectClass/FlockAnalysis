@@ -1231,6 +1231,135 @@ report_markdown(notebook_markdown_template('since-agencies', globals(), notebook
 #
 # For {NETWORK_SHARING_ENDED_PERIOD_LABEL}, we counted searches by `{LOCAL_AGENCY_LABEL}` in the [Flock Organization Audit Log](#flock-organization-audit-log) and searches by every other agency in the [Flock Network Audit Log](#flock-network-audit-log), using the same local-date conversion as for the earlier period. We checked the {LOCALITY_NAME} searches with the same case-number and reason rule as before. The most common reasons are the categories recorded at the start of that field. The statements about shared networks come from the [SharedNetworks Snapshot](#sharednetworks-snapshot) and the [Flock Event Log](#flock-event-log).
 
+# %% [markdown] tags=["markdown-template:whats-next"]
+# # What will change in 2027?
+#
+# The Department has told us that {LOCALITY_NAME} expects to resume sharing its Flock data with other agencies in January 2027. It limited access to the Township's own officers because the system did not require a case number, and  {LOCALITY_NAME} reports that Flock will allow requiring one for every agency's searches starting in January.
+#
+# What we do not yet know:
+#
+# - Which agencies will be allowed to search, and who approves them. The policy says outside agencies may be given search access with the Chief's approval, and that federal agencies are not allowed.
+# - How the policy requiring a written justification as well as a case number will be enforced
+# - Whether the quarterly audits the policy calls for will be done, and whether their results will be public.
+#
+
+# %%
+report_markdown(notebook_markdown_template('whats-next', globals(), notebook_path=NOTEBOOK_PATH), 'whats-next')
+
+# %% [markdown] tags=["per-city"]
+# # Policies and Agreements
+#
+# Protecting Saginaw Township residents' license plate data requires rules for how police use the system, requirements for how Flock protects the data, and a process for checking that both are followed.
+
+# %% [markdown] tags=["per-city", "markdown-template:saginaw-policies"]
+# ## Saginaw Township's policies
+#
+# Saginaw Township Police Policy and Procedure 50A, "Automated License Plate and Vehicle Recognition Reader" (effective April 27, 2026, revised September 28, 2026), came with the Township's response to {GUIDE_CONTRACT_FOIA}. It covers:
+#
+# - **Allowed and prohibited uses (III, VII).** Officers may use the system to investigate misdemeanors or felonies, or when there is a specific threat to someone's well-being. The examples are stolen or wanted vehicles, stolen plates, missing persons, active warrants, suspect interdiction and stolen property recovery. Harassment or intimidation, use based on a protected characteristic, personal use, use that infringes First Amendment rights, and general surveillance are prohibited, and violations can bring criminal prosecution, civil liability and discipline up to termination.
+# - **Case number and justification (IV.C.3).** Adding a plate to a hot list or doing a search requires a case number and an articulated justification. In an emergency where delay could endanger lives, and with a supervisor's approval, a plate may be entered or a search run without a case number.
+# - **Acting on an alert (IV.C.5).** An alert alone is not a basis for police action. Officers must confirm the plate is still of interest and visually verify the plate and vehicle before a stop, and need reasonable suspicion or probable cause to stop the driver.
+# - **Sharing with other agencies (IV.C.6).** The data is for official use only. Outside agencies may request specific queries, and only matching returns are shared. Federal agencies are not allowed search access and are handled like other outside requests. Trained Township staff may search for outside agencies, entering the requesting agency's name, its case number and the incident type as the reason. Outside agencies in the Flock network "may be allowed search access" for legitimate law enforcement purposes with the approval of the Chief of Police or a designee. Sharing with third parties, including private litigants, is prohibited except as the law requires.
+# - **Retention (IV.C.6.e, V).** Data is kept for at most 30 days, unless it is or may become evidence, in which case it moves to the department's evidence storage.
+# - **Audits and accountability (VI).** The Administrative Lieutenant conducts quarterly audits: a random sample of searches with a review of the justification entries, a review of suspicious uses flagged by Flock's AI monitoring, and a review of who has access. Results are recorded in a system called Guardian Tracking. Violations, including non-compliant searches by outside agencies, are documented and sent to the Chief. The department's Web page must link to Flock's public transparency portal.
+# - **Administration and training (III.D, IV.B, VIII).** Flock manages installation, maintenance, and data retention and access. The Chief and the Patrol, Administrative and Investigations Lieutenants have administrative oversight, and officers must complete training before using the system.
+#
+# We have not independently verified the audit results the policy calls for.
+
+# %%
+report_markdown(notebook_markdown_template('saginaw-policies', globals(), notebook_path=NOTEBOOK_PATH), 'saginaw-policies')
+
+# %% [markdown] tags=["markdown-template:saginaw-agreements"]
+# ## Agreements with Flock
+#
+# The Township's response to {GUIDE_CONTRACT_FOIA} included a five-page order form with Flock, signed in late May 2026. It sets a 24-month initial term that renews automatically for 24 months unless either side gives notice 30 days before the term ends, and a 30-day retention period. The contract total is $245,100: $137,100 in the first year, including $29,100 in one-time installation fees, and $108,000 for the second year, which is also the annual recurring amount. It covers 34 cameras in two phases, 31 Flock LPR cameras and 3 solar long-range cameras. Its features include unlimited users and custom hotlists, state and nationwide lookup of other agencies' data, access to community and law enforcement networks, vehicle fingerprint search, real-time NCIC alerts, and analytics and audit tools.
+#
+# The order form is short. By signing, the customer agrees to Flock's online [Terms and Conditions](https://www.flocksafety.com/legal/terms-and-conditions), which the response did not include. We read the copy on Flock's Web site, which we assume is the version that applies. In what we received, the Township has no security, audit, inspection or breach-notification terms of its own.
+#
+# ### InfoSec assessment and notification clause
+#
+# Flock's Terms incorporate a [Customer InfoSec Addendum](https://www.flocksafety.com/legal/customer-infosec-addendum) with some limited safeguards. Section 8.2 promises that:
+#
+# > Flock will promptly investigate all reported or detected security issues and assess the impact. If a confirmed incident affects Customer Data, Flock will notify Customer within the timeframe required by Applicable Law, and in any event within seventy-two (72) hours, at the email address provided by Customer for reporting security incidents.
+#
+# This gives the Township a way to learn whether its data was involved in a security incident, but only for a confirmed incident that affects the Township's data.
+
+# %%
+report_markdown(notebook_markdown_template('saginaw-agreements', globals(), notebook_path=NOTEBOOK_PATH), 'saginaw-agreements')
+
+# %% [markdown] tags=["report_internal"]
+# ## Internal: Documentation adherence: calculation
+
+# %%
+has_case = local_documentation_detail.case_status.ne('Blank')
+has_reason = local_documentation_detail.has_reason_suffix.fillna(False).astype(bool)
+documentation_groups = pd.Series('Neither', index=local_documentation_detail.index)
+documentation_groups.loc[has_case & ~has_reason] = 'Case number only'
+documentation_groups.loc[~has_case & has_reason] = 'Reason text only'
+documentation_groups.loc[has_case & has_reason] = 'Both fields'
+documentation_counts = documentation_groups.value_counts().reindex(
+    ['Both fields', 'Case number only', 'Reason text only', 'Neither'], fill_value=0)
+documentation_search_count = int(documentation_counts.sum())
+documentation_missing_case_and_reason_search_count = int(documentation_counts.loc['Neither'])
+documentation_gap_pct = documentation_missing_case_and_reason_search_count / documentation_search_count
+
+# %% [markdown] tags=["markdown-template:documentation-requirements"]
+# ## Recorded adherence to documentation requirements
+# We checked each search by {LOCALITY_NAME} PD for a case number or a reason. Analysis of {LOCALITY_NAME}'s Flock logs did not show either a case number or a reason for {documentation_missing_case_and_reason_search_count:,} searches ({documentation_gap_pct:.1%}).
+#
+# Section IV.C.3 of the Township's policy (PP 50A) requires a case number and an articulated justification for each search, except in emergencies with a supervisor's approval. Before {SHARING_END_LABEL}, {OUTSIDE_NO_CASE_COUNT:,} of the {OUTSIDE_SEARCHES_BEFORE:,} searches by other agencies ({OUTSIDE_NO_CASE_PCT:.1%}) have no case number in the network audit, although every one has a reason. The Department told us the system did not require a case number, and that Flock will require one from every agency starting in January. For searches that outside agencies ask Township staff to run, the policy has its own rule: staff enter the requesting agency, its case number and the incident type, and non-compliant outside searches are to be documented and sent to the Chief.
+
+# %%
+report_markdown(notebook_markdown_template('documentation-requirements', globals(), notebook_path=NOTEBOOK_PATH), 'documentation-requirements')
+
+# %%
+documentation_chart_total = int(documentation_counts.sum())
+documentation_chart_colors = ['#27658A', '#6B9E78', '#D6A84B', '#B84A4A']
+fig, ax = plt.subplots(figsize=(8.5, 5.2), layout='constrained')
+documentation_wedges, _, _ = ax.pie(
+    documentation_counts.values,
+    startangle=90,
+    counterclock=False,
+    colors=documentation_chart_colors,
+    autopct=lambda pct: f'{pct:.1f}%\n({int(round(pct * documentation_chart_total / 100)):,})',
+    pctdistance=.68,
+    wedgeprops={'edgecolor': 'white', 'linewidth': 1.5},
+    textprops={'fontsize': 10},
+)
+ax.legend(
+    documentation_wedges,
+    [f'{label}: {count:,}' for label, count in documentation_counts.items()],
+    title='Recorded documentation',
+    loc='center left', bbox_to_anchor=(1, .5), frameon=False,
+)
+ax.set_title(
+    f'{LOCALITY_NAME} searches by case field and reason text · '
+    f'{documentation_chart_total:,} recorded searches'
+)
+ax.set_aspect('equal')
+figman.render(fig, 'local_documentation',
+              alt_text=f'Recorded {LOCALITY_NAME} searches grouped by whether a case number or reason was present.')
+
+# %% [markdown] tags=["data-methods-guide", "report_internal"]
+# ## Policies, agreements, and recorded documentation
+#
+# We read the department's Flock policy (PP 50A) and the order form with Flock, both received in {GUIDE_CONTRACT_FOIA}, and summarized what they say. The order form is a scan of images, so we read its pages by eye. We took Flock's Terms and Conditions and Customer InfoSec Addendum from Flock's Web site, because the response did not include them. We compared the policy's requirements with the audit logs and the event log: the case-number requirement against the case field of each search, and the sharing provisions against the share requests and shares in the event log.
+#
+# We checked each local search row from the “How did {LOCALITY_NAME} use Flock data?” section for a case entry or an added explanation in the reason field. We classified each row according to whether the case field was nonblank and whether the reason contained nonblank text after the first spaced dash. Masked case values counted as present. The “documentation gap” percentage is the number of searches with neither a case entry nor additional reason text divided by all searches in that {LOCALITY_NAME} cohort. This measures what is visible in the export.
+
+# %% [markdown] tags=["markdown-template:township-statements"]
+# ## What the Township has said publicly
+#
+# These are the Township's own public statements, as reported by the news media. We take them at face value but not as the whole story, and set them beside what the records show.
+#
+# - On May 29, 2026, [WNEM reported](https://www.wnem.com/2026/05/29/saginaw-township-approves-flock-camera-system/) that the Township's board of trustees had approved 34 Flock cameras. It quoted Police Chief Scott Malace: "We're not going to share data with anybody that doesn't have a criminal case, that they're looking for information," and "We're going to have quarterly audits." The article does not say which agencies could search. The audit records show {OUTSIDE_AGENCIES_BEFORE:,} other agencies performing {OUTSIDE_SEARCHES_BEFORE:,} searches of {LOCALITY_NAME}'s data from {NETWORK_SHARING_ACTIVE_PERIOD_LABEL}; we have not assessed whether each had a criminal case.
+# - On August 24, 2026, [WNEM reported](https://www.wnem.com/2026/08/24/new-portal-shows-how-saginaw-twp-police-use-flock-safety-cameras/) that the department had launched a [public Flock transparency portal](https://transparency.flocksafety.com/saginaw-township-mi-pd) showing when searches were conducted, the type of offense they were tied to, and how many cameras were searched. The article does not mention sharing with other agencies. In the event log, the network shares were removed on {SHARES_REMOVED_DATE_LABEL}.
+#
+# We found no public statement, press release or meeting minutes from the Township saying that it ended or changed its sharing; township board minutes were not searched directly.
+
+# %%
+report_markdown(notebook_markdown_template('township-statements', globals(), notebook_path=NOTEBOOK_PATH), 'township-statements')
+
 # %% [markdown] tags=["report_internal"]
 # ## Internal: Misuse reports: calculations
 
@@ -1334,57 +1463,6 @@ figman.render(fig, 'ij_all_reports_by_month',
 # ## 4. How has Flock data been misused?
 #
 # We used the saved {GUIDE_IJ_CAPTURE} extract of the [Institute for Justice Database of ALPR Abuse](#institute-for-justice-database-of-alpr-abuse). The analysis counts database incident IDs. Where the incident-to-agency file supplied a corrected date or type for the same incident ID, we used that value. For the charts, we grouped “Error” under “Misidentification” and combined “Other Misuse” and unspecified types under “Other / Not Specified.” The type chart includes all {ij_all_incident_count:,} incidents in the extract. The number of incidents without a usable date was {ij_missing_date_count:,}. For the trend chart, we counted incidents by recorded month from {ij_chart_date_start_label} through {ij_chart_date_end_label}. Months with no dated entries show zero reports in the extract. We excluded {ij_excluded_partial_month_label} from the trend because the extract was taken before the end of that month. These charts describe the reports in the database. The cases highlighted in the report illustrate what the cited records describe.
-
-# %% [markdown] tags=["report_internal"]
-# ## Internal: Documentation adherence: calculations
-
-# %%
-has_case = local_documentation_detail.case_status.ne('Blank')
-has_reason = local_documentation_detail.has_reason_suffix.fillna(False).astype(bool)
-documentation_groups = pd.Series('Neither', index=local_documentation_detail.index)
-documentation_groups.loc[has_case & ~has_reason] = 'Case number only'
-documentation_groups.loc[~has_case & has_reason] = 'Reason text only'
-documentation_groups.loc[has_case & has_reason] = 'Both fields'
-documentation_counts = documentation_groups.value_counts().reindex(
-    ['Both fields', 'Case number only', 'Reason text only', 'Neither'], fill_value=0)
-documentation_search_count = int(documentation_counts.sum())
-documentation_missing_case_and_reason_search_count = int(documentation_counts.loc['Neither'])
-documentation_gap_pct = documentation_missing_case_and_reason_search_count / documentation_search_count
-
-# %%
-documentation_chart_total = int(documentation_counts.sum())
-documentation_chart_colors = ['#27658A', '#6B9E78', '#D6A84B', '#B84A4A']
-fig, ax = plt.subplots(figsize=(8.5, 5.2), layout='constrained')
-documentation_wedges, _, _ = ax.pie(
-    documentation_counts.values,
-    startangle=90,
-    counterclock=False,
-    colors=documentation_chart_colors,
-    autopct=lambda pct: f'{pct:.1f}%\n({int(round(pct * documentation_chart_total / 100)):,})',
-    pctdistance=.68,
-    wedgeprops={'edgecolor': 'white', 'linewidth': 1.5},
-    textprops={'fontsize': 10},
-)
-ax.legend(
-    documentation_wedges,
-    [f'{label}: {count:,}' for label, count in documentation_counts.items()],
-    title='Recorded documentation',
-    loc='center left', bbox_to_anchor=(1, .5), frameon=False,
-)
-ax.set_title(
-    f'{LOCALITY_NAME} searches by case field and reason text · '
-    f'{documentation_chart_total:,} recorded searches'
-)
-ax.set_aspect('equal')
-figman.render(fig, 'local_documentation',
-              alt_text=f'Recorded {LOCALITY_NAME} searches grouped by whether a case number or reason was present.')
-
-# %% [markdown] tags=["data-methods-guide", "report_internal"]
-# ## 5. Policies, agreements, and recorded documentation
-#
-# We read {LOCAL_POLICE_DEPARTMENT_NAME}’s Flock policy for its search documentation requirements. We obtained {LOCALITY_NAME}’s agreement through FOIA request {GUIDE_CONTRACT_FOIA}.
-#
-# We checked each local search row from Section 1 for a case entry or an added explanation in the reason field. We classified each row according to whether the case field was nonblank and whether the reason contained nonblank text after the first spaced dash. Masked case values counted as present. The “documentation gap” percentage is the number of searches with neither a case entry nor additional reason text divided by all searches in that {LOCALITY_NAME} cohort. This measures what is visible in the export.
 
 # %%
 
