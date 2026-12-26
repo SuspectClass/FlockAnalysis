@@ -1,6 +1,6 @@
 import csv
 from flock import get_db, query
-from flock.rigor import prepare, detail_fields, manifest, record_type, require_claim
+from flock.rigor import prepare, quality, detail_fields, manifest, record_type, require_claim
 from flock.config import AUDITS
 STUDY = dict(start='2026-08-01', end='2026-08-28', timezone='America/Detroit', novi_agency='Novi MI PD')
 
@@ -63,6 +63,15 @@ def test_informational_files_are_listed_with_their_type(tmp_path):
     assert list(rows.dataset) == ['foia_record'] * 4
     assert list(rows.source_type) == ['markdown', 'pdf', 'file', 'xlsx']
     assert record_type(tmp_path / 'a.MD') == 'markdown'
+
+
+def test_quality_covers_the_usual_audits_unless_told_otherwise(tmp_path):
+    files = make_inputs(tmp_path)
+    files['network_audit_2026_10'] = files['network_august']
+    with get_db(files) as con:
+        prepare(con, **STUDY, audits=(*AUDITS, 'network_audit_2026_10'))
+        assert set(quality(con).dataset) == set(AUDITS)
+        assert set(quality(con, audits=(*AUDITS, 'network_audit_2026_10')).dataset) == {*AUDITS, 'network_audit_2026_10'}
 
 
 def test_extra_audit_tables_are_typed_too(tmp_path):

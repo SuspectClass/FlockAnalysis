@@ -87,7 +87,7 @@ def discover(directory, *, study, supplemental):
 def extra_audits(directory, used):
     """The audit exports in `directory` that `discover` did not assign to a window: {table name: path}.
 
-    A locality that supplied more months than the study and supplemental windows (Saginaw's October
+    A locality that supplied more months than the study and supplemental windows (a third month of
     exports, say) still wants them read. Each takes the name ``<role>_<year>_<month>`` of the month its
     file name starts in, so the tables of an unusual locality are as predictable as the usual ones.
     """

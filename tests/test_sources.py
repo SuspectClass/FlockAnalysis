@@ -67,6 +67,12 @@ def test_months_beyond_the_windows_are_named_by_role_and_month(tmp_path):
         'network_audit_2026_10': SAGINAW[5]}
 
 
+def test_there_are_no_extra_exports_when_the_windows_cover_every_audit(tmp_path):
+    directory = folder(tmp_path, NOVI)
+    used = discover(directory, study=('2026-08-01', '2026-08-28'), supplemental=('2026-09-01', '2026-09-28')).values()
+    assert extra_audits(directory, used) == {}
+
+
 def test_two_extra_exports_for_one_month_are_refused(tmp_path):
     names = SAGINAW + ['10_1_2026-10_15_2026-Saginaw Township MI PD-Network-Audit.csv']
     directory = folder(tmp_path, names)
