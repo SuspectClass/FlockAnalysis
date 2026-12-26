@@ -175,6 +175,7 @@ SUPPLEMENTAL_PERIOD_LABEL = f'{_supplemental_start_date:%B} {_supplemental_start
 # The same periods as table labels, with en dashes.
 NETWORK_SHARING_ACTIVE_PERIOD_RANGE = NETWORK_SHARING_ACTIVE_PERIOD_LABEL.replace('-', '–')
 SUPPLEMENTAL_PERIOD_RANGE = SUPPLEMENTAL_PERIOD_LABEL.replace('-', '–')
+STUDY_YEAR = _study_end_date.year
 # The whole calendar month of the study period.
 STUDY_MONTH_START = _study_start_date.replace(day=1).isoformat()
 STUDY_MONTH_END = (_study_start_date.replace(day=28) + timedelta(days=4)).replace(day=1).isoformat()  # Exclusive
@@ -1565,6 +1566,22 @@ if INCLUDE_COMMENTARY:
 # %% [markdown]
 # ## Frequently asked questions
 
+# %% [markdown] tags=["markdown-template:faq-saginaw", "per-city"]
+# **Who could search Saginaw Township's Flock data?** Until {SHARING_END_LABEL}, {OUTSIDE_AGENCIES_BEFORE:,} agencies other than the Township's own searched it. The policy says outside agencies may be given search access with the Chief's approval, and that federal agencies are not allowed. No searching agency is labeled as a federal agency, though a label alone cannot rule out a task force or a federal partner.
+#
+# **Is the data still shared?** It appears not. The event log records {SHARES_REMOVED_COUNT:,} network shares removed on {SHARES_REMOVED_DATE_LABEL}, and the {SHARING_SNAPSHOT_DATE} list shows no external agencies.
+#
+# **How long is the data kept?** At most 30 days, according to both the policy and the order form, unless it becomes evidence.
+#
+# **Does a search need a case number?** The Township's policy says yes, except in emergencies with a supervisor's approval. Its own officers' searches show a case number or a reason. For {OUTSIDE_NO_CASE_PCT:.1%} of other agencies' searches before {SHARING_END_LABEL} there is no case number, and the Department told us Flock's system did not require one until a change planned for January.
+#
+# **Who audits the searches?** The policy calls for quarterly audits by the Administrative Lieutenant. We have not seen audit results.
+#
+# **Who is responsible if the data is misused?** Flock's Terms assign the Township ownership of the data and responsibility for approving access, and cap Flock's liability at what the Township paid in the previous 12 months.
+
+# %%
+report_markdown(notebook_markdown_template('faq-saginaw', globals(), notebook_path=NOTEBOOK_PATH), 'faq-saginaw')
+
 # %% [markdown] tags=["markdown-template:home-county-agencies-heading"]
 # ## Agencies classified as {HOME_COUNTY}
 
@@ -1721,6 +1738,20 @@ agency_article_appendix = pd.DataFrame(agency_article_appendix_rows)
 
 # %% [markdown]
 # ## Scope and sources
+
+# %% tags=["report_internal"]
+org_export_search_count = int(query("SELECT count(*) AS n FROM all_organization_searches WHERE agency_group='Local'", audit_db_con).n.iloc[0])
+
+# %% [markdown] tags=["markdown-template:scope-and-sources", "per-city"]
+# - The report splits the searches at {SHARING_END_LABEL}, the last day another agency searched. "Before" is {NETWORK_SHARING_ACTIVE_PERIOD_RANGE}, {STUDY_YEAR}, from the first day of the search data, and "since" is {NETWORK_SHARING_ENDED_PERIOD_LABEL}, to the last day of the search data. Dates are {STUDY_TIMEZONE}. {LOCALITY_NAME}'s count comes from the organization audit; the outside count comes from the network audit for the same days.
+# - The organization audits contain {org_export_search_count:,} {LOCALITY_NAME} searches in all; {local_search_count:,} are dated before sharing ended.
+# - The September and October network audits list only searches by {LOCAL_POLICE_DEPARTMENT_NAME}, as received. The August network audit is the only export that shows searches by other agencies.
+# - For the Michigan breakdown, agencies on a reviewed list are identified as {HOME_COUNTY}. We assume the list includes every {HOME_COUNTY} agency; unlisted Michigan agencies are counted outside the county.
+# - The shared-networks list was printed {GUIDE_SHARING_DATE}, after outward sharing had ended, and the event log and the search audit cover earlier dates, so they are separate populations. The ICE file was downloaded {GUIDE_ICE_CAPTURE}; search counts use all agency-name matches to that file, without a signing-date filter.
+
+# %%
+report_markdown(notebook_markdown_template('scope-and-sources', globals(), notebook_path=NOTEBOOK_PATH), 'scope-and-sources')
+
 
 # %% [markdown] tags=["data-methods-guide", "report_internal"]
 # ## Appendix A. Data sources and schemas
