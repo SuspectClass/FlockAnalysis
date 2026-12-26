@@ -142,8 +142,6 @@ LOCAL_POLICE_DEPARTMENT_NAME = 'Saginaw Township Police Department'
 # The Township's responses came through MuckRock. One request covered the audits, the Shared Networks export and the Event Log.
 # These are markdown links, so the report and guide name each request and link to its MuckRock page.
 GUIDE_AUDIT_FOIA = '[the Nov 30 FOIA request to Saginaw Twp. PD for audit records](https://www.muckrock.com/foi/saginaw-17164/flock-audit-2026-08-01-to-2026-10-31-228290/)'
-GUIDE_SHARING_FOIA = GUIDE_AUDIT_FOIA
-GUIDE_EVENT_FOIA = GUIDE_AUDIT_FOIA
 GUIDE_CONTRACT_FOIA = '[the Nov 30 FOIA request to Saginaw Twp. PD for policies and agreements](https://www.muckrock.com/foi/saginaw-17164/flock-policies-228291/)'
 GUIDE_ICE_CAPTURE = 'October 20, 2026'
 GUIDE_IJ_CAPTURE = 'October 27, 2026'
@@ -323,7 +321,7 @@ report_display = ReportDisplay()
 #
 # ### Sources
 #
-# - **{LOCALITY_NAME} FOIA records.** We filed both requests through [MuckRock](https://www.muckrock.com/), a site that files and publishes public-records requests; each link below goes to the request's MuckRock page. The Flock Organization and Network Audit Logs came from {GUIDE_AUDIT_FOIA}, the SharedNetworks Snapshot from {GUIDE_SHARING_FOIA}, the Flock Event Log from {GUIDE_EVENT_FOIA}, and the Flock agreement and policy from {GUIDE_CONTRACT_FOIA}.
+# - **{LOCALITY_NAME} FOIA records.** We filed both requests through [MuckRock](https://www.muckrock.com/), a site that files and publishes public-records requests; each link below goes to the request's MuckRock page. The Flock Organization and Network Audit Logs, the SharedNetworks Snapshot, and the Flock Event Log all came from {GUIDE_AUDIT_FOIA}. The Flock agreement and policy came from {GUIDE_CONTRACT_FOIA}.
 # - **{LOCAL_POLICE_DEPARTMENT_NAME} policy and agreement.** The Flock policy (Policy and Procedure 50A, effective April 27, 2026 and revised September 28, 2026) and the order form with Flock (signed May 2026) came with {GUIDE_CONTRACT_FOIA}. The order form incorporates Flock's online Terms and Conditions, which the response did not include. We used the copy on [Flock's Web site](https://www.flocksafety.com/legal/terms-and-conditions), which we assume is the version that applies; it is the same document we used for our report on Novi.
 # - **Institute for Justice Database of ALPR Abuse.** We used the database and the articles it cites. [Institute for Justice database](https://ij.org/the-ij-database-of-alpr-abuse/)
 # - **ICE 287(g) Participating Agencies.** We used ICE’s published list of agencies with 287(g) agreements. [ICE workbook](https://www.ice.gov/file-download/download/public/209716)
