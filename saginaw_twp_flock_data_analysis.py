@@ -597,35 +597,6 @@ ax_local.set_xlabel(f'{STUDY_TIMEZONE} date')
 figman.render(fig, 'sharing_cutoff_daily_searches',
               alt_text=f'Two stacked daily bar charts for {study_days[0]:%B} {study_days[0].day} to {study_days[-1]:%B} {study_days[-1].day}: searches by other agencies run in the thousands per day, then stop after {last_outside_search_date:%B} {last_outside_search_date.day}, while searches by local users continue at a lower rate.')
 
-# %% [markdown] tags=["report_internal"]
-# ## Internal: Since sharing ended: calculations
-
-# %% tags=["report_internal"]
-# The searches and the shared-networks snapshot since sharing ended.
-NETWORK_SHARING_ENDED_START = (date.fromisoformat(SHARING_END_DATE) + timedelta(days=1)).isoformat()
-NETWORK_SHARING_ENDED_PERIOD_LABEL = _day_label(NETWORK_SHARING_ENDED_START, DATA_LAST_DATE).replace('–', ' to ') if pd.Timestamp(NETWORK_SHARING_ENDED_START).month != pd.Timestamp(DATA_LAST_DATE).month else _day_label(NETWORK_SHARING_ENDED_START, DATA_LAST_DATE)
-OUTSIDE_SEARCHES_AFTER = _count('all_network_searches', 'Outside', '>')
-LOCAL_SEARCHES_BEFORE = _count('all_organization_searches', 'Local', '<=')
-LOCAL_SEARCHES_AFTER = _count('all_organization_searches', 'Local', '>')
-_days_before = (pd.Timestamp(SHARING_END_DATE) - pd.Timestamp(DATA_FIRST_DATE)).days + 1
-_days_after = (pd.Timestamp(DATA_LAST_DATE) - pd.Timestamp(SHARING_END_DATE)).days
-LOCAL_PER_DAY_BEFORE = LOCAL_SEARCHES_BEFORE / _days_before
-LOCAL_PER_DAY_AFTER = LOCAL_SEARCHES_AFTER / _days_after
-
-# %% [markdown] tags=["markdown-template:sharing-since"]
-# ## Since {SHARING_END_LABEL}
-#
-# From {NETWORK_SHARING_ENDED_PERIOD_LABEL}, the network audit records {OUTSIDE_SEARCHES_AFTER:,} searches by other agencies. {LOCALITY_NAME}'s own users made {LOCAL_SEARCHES_AFTER:,} searches in the same period, about {LOCAL_PER_DAY_AFTER:.1f} a day, compared with {LOCAL_PER_DAY_BEFORE:.1f} a day before {SHARING_END_LABEL}. The list of shared networks printed {GUIDE_SHARING_DATE} shows {SNAPSHOT_OUTWARD_COUNT:,} external agencies with the ability to search Saginaw Township's Flock data.
-#
-# There are limits to what we can say:
-#
-# - The search records end on {DATA_LAST_LABEL}, and the shared-networks list was printed {GUIDE_SHARING_DATE}. Nothing we have covers the time between.
-# - {ALL_SHARES_REMOVED_SENTENCE} The event log names the receiving agency for each share. It records {SHARES_CREATED_COUNT:,} shares created for {SHARES_CREATED_AGENCY_COUNT:,} agencies and removals for {SHARES_REMOVED_AGENCY_COUNT:,} of them. {SHARES_NOT_REMOVED_COUNT} agencies, {SHARES_NOT_REMOVED_LIST}, have no removal in the log, although the {SHARING_SNAPSHOT_DATE} list shows no external agencies, so the log does not explain if or how their access ended.
-#
-
-# %%
-report_markdown(notebook_markdown_template('sharing-since', globals(), notebook_path=NOTEBOOK_PATH), 'sharing-since')
-
 # %% [markdown] tags=["markdown-template:township-statements"]
 # ## What the Township has said publicly
 #
@@ -1033,6 +1004,80 @@ report_display.preview_table(
 
 # %% [markdown] tags=["data-methods-guide", "report_internal"]
 # We flagged records whose `Reason` contained “immigration,” ignoring case. We used the before-period rows for outside agencies. The {LOCALITY_NAME} immigration check scanned the supplied [Flock Organization Audit Log](#flock-organization-audit-log). For the civil and criminal breakdown, we looked for the specific recorded labels “Immigration (civil/administrative)” and “Immigration (criminal).” A row can match both labels, and a row containing “immigration” can match neither. These counts measure what users recorded as their reason.
+
+# %% [markdown] tags=["markdown-template:since-heading"]
+# # How has {LOCALITY_NAME}'s Flock data been used since {SHARING_END_LABEL}?
+
+# %%
+report_markdown(notebook_markdown_template('since-heading', globals(), notebook_path=NOTEBOOK_PATH), 'since-heading')
+
+# %% [markdown] tags=["report_internal"]
+# ## Internal: Since sharing ended: calculations
+
+# %% tags=["report_internal"]
+# The searches and the shared-networks snapshot since sharing ended.
+NETWORK_SHARING_ENDED_START = (date.fromisoformat(SHARING_END_DATE) + timedelta(days=1)).isoformat()
+NETWORK_SHARING_ENDED_PERIOD_LABEL = _day_label(NETWORK_SHARING_ENDED_START, DATA_LAST_DATE).replace('–', ' to ') if pd.Timestamp(NETWORK_SHARING_ENDED_START).month != pd.Timestamp(DATA_LAST_DATE).month else _day_label(NETWORK_SHARING_ENDED_START, DATA_LAST_DATE)
+OUTSIDE_SEARCHES_AFTER = _count('all_network_searches', 'Outside', '>')
+LOCAL_SEARCHES_BEFORE = _count('all_organization_searches', 'Local', '<=')
+LOCAL_SEARCHES_AFTER = _count('all_organization_searches', 'Local', '>')
+_days_before = (pd.Timestamp(SHARING_END_DATE) - pd.Timestamp(DATA_FIRST_DATE)).days + 1
+_days_after = (pd.Timestamp(DATA_LAST_DATE) - pd.Timestamp(SHARING_END_DATE)).days
+LOCAL_PER_DAY_BEFORE = LOCAL_SEARCHES_BEFORE / _days_before
+LOCAL_PER_DAY_AFTER = LOCAL_SEARCHES_AFTER / _days_after
+
+# %% tags=["report_internal"]
+# The Township's own searches since sharing ended, checked with the same case-number and reason rule as the "before" sections.
+_local_after = query(f'''SELECT {DETAIL_COLUMNS},
+      strpos(reason,' - ')>0 AND length(trim(substr(reason,strpos(reason,' - ')+3)))>0 AS has_reason_suffix
+      FROM all_organization_searches
+      WHERE agency_group='Local' AND local_date > DATE '{SHARING_END_DATE}' ORDER BY search_at_utc,id''', audit_db_con)
+if len(_local_after) != LOCAL_SEARCHES_AFTER:
+    raise ValueError(f'Expected {LOCAL_SEARCHES_AFTER} searches by {LOCAL_AGENCY_LABEL} since sharing ended, found {len(_local_after)}')
+_after_has_case = _local_after.case_status.ne('Blank')
+_after_has_reason = _local_after.has_reason_suffix.fillna(False).astype(bool)
+LOCAL_AFTER_NO_CASE_OR_REASON_COUNT = int((~_after_has_case & ~_after_has_reason).sum())
+LOCAL_AFTER_DOCUMENTATION_SENTENCE = (
+    'Every one of these searches has a case number or a reason.' if not LOCAL_AFTER_NO_CASE_OR_REASON_COUNT
+    else f'{LOCAL_AFTER_NO_CASE_OR_REASON_COUNT:,} of these searches have neither a case number nor a reason.')
+LOCAL_AFTER_IMMIGRATION_COUNT = int(_local_after.reason.str.contains('immigration', case=False, na=False).sum())
+_after_top_reasons = [str(reason).lower() for reason in
+                      _local_after.reason.str.split(' - ', n=1).str[0].str.strip().value_counts().head(3).index]
+LOCAL_AFTER_TOP_REASONS = (_after_top_reasons[0] if len(_after_top_reasons) == 1
+                           else ', '.join(_after_top_reasons[:-1]) + f' and {_after_top_reasons[-1]}')
+
+# %% [markdown] tags=["markdown-template:since-township"]
+# ## How did {LOCALITY_NAME} use it?
+#
+# From {NETWORK_SHARING_ENDED_PERIOD_LABEL}, {LOCALITY_NAME}'s own users made {LOCAL_SEARCHES_AFTER:,} searches, about {LOCAL_PER_DAY_AFTER:.1f} a day, compared with {LOCAL_PER_DAY_BEFORE:.1f} a day before {SHARING_END_LABEL}.
+#
+# **NEEDS REVIEW:** The most common recorded reasons were {LOCAL_AFTER_TOP_REASONS}. {LOCAL_AFTER_DOCUMENTATION_SENTENCE} {LOCALITY_NAME} users ran {LOCAL_AFTER_IMMIGRATION_COUNT:,} searches with an immigration-related reason.
+
+# %%
+report_markdown(notebook_markdown_template('since-township', globals(), notebook_path=NOTEBOOK_PATH), 'since-township')
+
+# %% [markdown] tags=["markdown-template:since-agencies"]
+# ## How did other agencies use it?
+#
+# From {NETWORK_SHARING_ENDED_PERIOD_LABEL}, the network audit records {OUTSIDE_SEARCHES_AFTER:,} searches by other agencies. The list of shared networks printed {GUIDE_SHARING_DATE} shows {SNAPSHOT_OUTWARD_COUNT:,} external agencies with the ability to search Saginaw Township's Flock data.
+#
+# - **NEEDS REVIEW:** No other agency searched, so there are no searches to count by state or county.
+# - **NEEDS REVIEW:** Other agencies recorded no immigration-related searches.
+# - **NEEDS REVIEW:** No agency with reports in the Institute for Justice database or on the ICE 287(g) list searched.
+# - **NEEDS REVIEW:** There were no outside searches to check for a case number or a reason.
+#
+# There are limits to what we can say:
+#
+# - The search records end on {DATA_LAST_LABEL}, and the shared-networks list was printed {GUIDE_SHARING_DATE}. Nothing we have covers the time between.
+# - {ALL_SHARES_REMOVED_SENTENCE} The event log names the receiving agency for each share. It records {SHARES_CREATED_COUNT:,} shares created for {SHARES_CREATED_AGENCY_COUNT:,} agencies and removals for {SHARES_REMOVED_AGENCY_COUNT:,} of them. {SHARES_NOT_REMOVED_COUNT} agencies, {SHARES_NOT_REMOVED_LIST}, have no removal in the log, although the {SHARING_SNAPSHOT_DATE} list shows no external agencies, so the log does not explain if or how their access ended.
+
+# %%
+report_markdown(notebook_markdown_template('since-agencies', globals(), notebook_path=NOTEBOOK_PATH), 'since-agencies')
+
+# %% [markdown] tags=["data-methods-guide", "report_internal"]
+# ## How has {LOCALITY_NAME}'s Flock data been used since {SHARING_END_LABEL}?
+#
+# **NEEDS REVIEW:** For {NETWORK_SHARING_ENDED_PERIOD_LABEL}, we counted searches by `{LOCAL_AGENCY_LABEL}` in the [Flock Organization Audit Log](#flock-organization-audit-log) and searches by every other agency in the [Flock Network Audit Log](#flock-network-audit-log), using the same local-date conversion as for the earlier period. We checked the {LOCALITY_NAME} searches with the same case-number and reason rule as before, and flagged immigration-related searches by the same “immigration” match in the `Reason` field. The most common reasons are the categories recorded at the start of that field. The statements about shared networks come from the [SharedNetworks Snapshot](#sharednetworks-snapshot) and the [Flock Event Log](#flock-event-log).
 
 # %% [markdown]
 # # Policies and Agreements
