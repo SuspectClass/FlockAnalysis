@@ -16,6 +16,12 @@ The user edits the notebook while you work, so the working tree usually holds th
 
 The user's editor can overwrite your edits to any line of the notebook, not only the TODO list. Before you report that a change or a tick is in place, check that it is still in the file.
 
+Open every pull request against `main`, even when it builds on another unmerged PR. Branch from the earlier branch so the code is there; stacking is fine, waiting for each PR to merge is not. Do not use a feature branch as a PR's base, because merging into it does not put the change on `main`, unless the user asks for a different base. After the user says a PR is merged, confirm the change is on `origin/main` before moving on.
+
+Write PR titles, descriptions, commit messages and branch names for a reviewer reading them later, who does not know where the change fell in the sequence of work. Say what changed and why, and leave out "step 3/7" and "stacked on #NN", unless the user asks for them. Put workflow notes, such as which PR to merge first, in the reply to the user.
+
+Keep short-term plans in a file under `plans/`, not in GitHub issues or the notebook, unless the notebook already has a TODO list for that work, or the user asks for notebook tracking or an issue. The notebook TODO list is for larger projects with external work, such as a FOIA request still to be filed.
+
 # Notebook mechanics
 - A plain markdown cell is not formatted, so `{VARS}` print literally. Anything that contains a variable must be a `markdown-template:<name>` cell plus a display cell.
 - A markdown blockquote needs a blank line before it, or it runs into the paragraph above.
@@ -33,4 +39,4 @@ The notebook will be cloned for other cities, so keep it usable as a template.
 - A heading used in both the report and the guide is one cell tagged for both. Do not number sections; refer to a section by its quoted title.
 - Keep the notebook readable as a plain notebook. Do not hide wording or structure in config registries.
 - When the same code appears in more than one notebook (for example a chart function), move it into the library with a test, so a fix is made once.
-- Moving a section renumbers figures and tables, so treat it as a step that changes the output, with its own commit. Check an output-neutral refactor by running `poe execute-isolated` before and after and comparing the two runs with `poe compare-exports`. Never use `--in-place` for the comparison, and always pass `--report`.
+- Moving a section renumbers figures and tables, so treat it as a step that changes the output, with its own commit. Check a change that should not alter the output with `poe snapshot repeat` (add `--report <id>` for one report) from a clean commit, and report every difference from the accepted snapshot, including blank-line-only ones. Ask the user before accepting. Skip the run for changes that cannot affect the output (docs, tests, plans). For quick iteration while writing, `poe execute-isolated --report <id>` is fine, and `poe compare-exports` compares two such runs; never use `--in-place` for a comparison, and always pass `--report`.
