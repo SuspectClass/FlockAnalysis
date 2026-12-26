@@ -102,6 +102,8 @@ IJ_DATA_DIR = 'saginaw-twp'
 # The last day on which another agency searched Saginaw Township's Flock data, and the day its network shares were removed.
 # A cell below checks this against the searches, so it fails if the data says otherwise.
 SHARING_END_DATE = '2026-08-17'
+# The date as the report writes it; the "What changed" heading uses it before that section's calculations run.
+SHARING_END_LABEL = f'{date.fromisoformat(SHARING_END_DATE):%B} {date.fromisoformat(SHARING_END_DATE).day}'
 # The "before" window runs from the start of the search data to the sharing end date; the report treats what follows
 # separately, because sharing was so different.
 NETWORK_SHARING_ACTIVE_START = '2026-08-01'
@@ -451,8 +453,14 @@ EXPORTS_DIR.mkdir(parents=True, exist_ok=True)
 # %%
 # The executive summary is resolved in finalization, after its section metrics exist.
 
+# %% [markdown] tags=["markdown-template:sharing-change-heading"]
+# # What changed on {SHARING_END_LABEL}
+
+# %%
+report_markdown(notebook_markdown_template('sharing-change-heading', globals(), notebook_path=NOTEBOOK_PATH), 'sharing-change-heading')
+
 # %% [markdown] tags=["report_internal"]
-# # Internal: What changed: calculations
+# ## Internal: What changed: calculations
 
 # %% tags=["report_internal"]
 # The sharing change as the records show it: the share events, the searches before and after, and the shared-networks snapshot.
@@ -526,7 +534,6 @@ _last_outside_at = pd.Timestamp(query("SELECT max(search_at_local) AS t FROM all
                                       audit_db_con).t.iloc[0])
 LAST_OUTSIDE_SEARCH_TIME = f'{_last_outside_at:%-I:%M %p}'
 LAST_OUTSIDE_SEARCH_LABEL = _day_label(_last_outside_at, _last_outside_at)
-SHARING_END_LABEL = _day_label(SHARING_END_DATE, SHARING_END_DATE)
 DATA_LAST_LABEL = _day_label(DATA_LAST_DATE, DATA_LAST_DATE)
 
 
@@ -544,8 +551,6 @@ OUTSIDE_NO_CASE_COUNT = int(query(f"""SELECT count(*) AS n FROM all_network_sear
 OUTSIDE_NO_CASE_PCT = OUTSIDE_NO_CASE_COUNT / OUTSIDE_SEARCHES_BEFORE
 
 # %% [markdown] tags=["markdown-template:sharing-change-summary"]
-# # What changed on {SHARING_END_LABEL}
-#
 # On {SHARING_END_LABEL}, {LOCALITY_NAME} appeared to stop sharing its Flock data with other agencies.
 #
 # **What the records show.** The administrative event log records {SHARES_CREATED_COUNT:,} network shares created ({SHARES_CREATED_DATE_LABEL}) and {SHARES_REMOVED_COUNT:,} removed. All of the removals are on {SHARES_REMOVED_DATE_LABEL}, between {SHARES_REMOVED_FIRST_TIME} and {SHARES_REMOVED_LAST_TIME}, by {SHARES_REMOVED_ACTOR_PHRASE}. The last search of {LOCALITY_NAME}'s data by another agency is at {LAST_OUTSIDE_SEARCH_TIME} that day. Before then, other agencies searched every day the search records cover: {OUTSIDE_SEARCHES_BEFORE:,} searches by {OUTSIDE_AGENCIES_BEFORE:,} agencies from {NETWORK_SHARING_ACTIVE_PERIOD_LABEL}. {ALL_SHARES_REMOVED_SENTENCE}
