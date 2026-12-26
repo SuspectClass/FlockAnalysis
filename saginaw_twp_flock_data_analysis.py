@@ -1384,6 +1384,7 @@ report_markdown(notebook_markdown_template('saginaw-policies', globals(), notebo
 # ### InfoSec assessment and notification clause
 #
 # Flock's Terms incorporate a [Customer InfoSec Addendum](https://www.flocksafety.com/legal/customer-infosec-addendum) with some limited safeguards. Section 8.2 promises that:
+#
 # > Flock will promptly investigate all reported or detected security issues and assess the impact. If a confirmed incident affects Customer Data, Flock will notify Customer within the timeframe required by Applicable Law, and in any event within seventy-two (72) hours, at the email address provided by Customer for reporting security incidents.
 #
 # This gives the Township a way to learn whether its data was involved in a security incident, but only for a confirmed incident that affects the Township's data.
@@ -1691,8 +1692,11 @@ report_markdown(notebook_markdown_template('faq-saginaw', globals(), notebook_pa
 # %% [markdown]
 # ## Agencies classified as Saginaw County
 
-# %% [markdown]
+# %% [markdown] tags=["markdown-template:home-county-agencies-intro"]
 # This table lists the Michigan agencies in Saginaw County who searched {LOCALITY_NAME}'s Flock Data.  We reviewed agency names provided by Flock and determined which were in {HOME_COUNTY}, with remaining agencies counted as outside of {HOME_COUNTY}.
+
+# %%
+report_markdown(notebook_markdown_template('home-county-agencies-intro', globals(), notebook_path=NOTEBOOK_PATH), 'home-county-agencies-intro')
 
 # %%
 home_county_agency_list = agency_geography.loc[agency_geography.county_group.eq(f'{HOME_COUNTY}: reviewed')].sort_values('org_name')
