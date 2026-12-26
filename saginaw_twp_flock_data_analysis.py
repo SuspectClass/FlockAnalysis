@@ -999,6 +999,13 @@ ax.set_aspect('equal')
 figman.render(fig, 'ij_searching_agency_report_types',
               alt_text=f'Pie chart of distinct IJ incidents associated with agencies that searched {LOCALITY_NAME}’s Flock data, grouped by incident type, with counts and percentages in the legend.')
 
+# %% [markdown] tags=["data-methods-guide", "report_internal"]
+# ### Reported ALPR misuse or failures
+#
+# We used the agency matches prepared from the [Institute for Justice Database of ALPR Abuse](#institute-for-justice-database-of-alpr-abuse) to identify which of the agencies that searched {LOCALITY_NAME}’s Flock data (the “How did other agencies use {LOCALITY_NAME}'s Flock data when it was shared?” section) were associated with reports in the Institute for Justice database. We counted each linked agency once and each distinct Institute for Justice incident once, even when an incident involved several agencies.
+#
+# To measure how often those agencies used {LOCALITY_NAME}’s network, we selected outside searches in the before period by the matched agencies and counted their search rows. We matched the agency using its state and standardized name. State helps distinguish agencies in different states that have the same name. The incidents can fall outside the before period.
+
 # %% [markdown] tags=["markdown-template:immigration-use-heading", "data-methods-guide"]
 # ## How was {LOCALITY_NAME}'s Flock system used for immigration enforcement?
 
@@ -1838,7 +1845,7 @@ report_markdown(notebook_markdown_template('scope-and-sources', globals(), noteb
 #
 # ### FOIA, policy, and contract documents
 #
-# The report links the FOIA responses and the policies, agreements, and articles used to support its analysis. FOIA responses identify which records {LOCALITY_NAME} supplied. The policy and contract documents provide the written provisions compared in Section 5. We use the event records and audit data for claims about activity visible in the supplied exports.
+# The report links the FOIA responses and the policies, agreements, and articles used to support its analysis. FOIA responses identify which records {LOCALITY_NAME} supplied. We use the event records and audit data for claims about activity visible in the supplied exports.
 #
 # ## Appendix B. Institute for Justice source corrections
 #
