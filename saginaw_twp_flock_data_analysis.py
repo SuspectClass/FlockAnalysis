@@ -21,13 +21,12 @@
 #   - [✅] Check the before-sections' present-tense text, and the report title
 #   - [✅] Methods guide: describe the before and since periods
 # - [✅] Rewrite the sharing sections around the agencies that searched, and drop the `SHARING_DETAILS_AVAILABLE` guard
-# - [ ] De-Novify
+# - [✅] De-Novify
 #   - [✅] Use Saginaw County instead of Oakland County (agency list, county table)
 #   - [✅] Council artifacts (presentation, blog, flyer, cheat sheet): dropped; copy them from the Novi notebook if wanted, and have whoever presents write them
 # - [✅] IJ review (match the agencies that searched; drop the `IJ_REVIEW_AVAILABLE` guard)
 # - [✅] Get & review policies from FOIA (PP 50A, Flock agreement), then rewrite the policy, safeguards, legal-risk and FAQ sections
-#   - [ ] Decide what other VOIA docs to include and where
-# - [ ] Remove/update asks and the partner-agency commentary
+#   - [✅] Decide what other FOIA docs to include and where
 # - [ ] Incorporate department comparison from scratch notebook (We aren't even the largest agency to use this data!)
 # - [✅] Ask the agency for the original CSV files (event log, shared networks) in place of the PDFs
 #   - [✅] Contact PD
@@ -35,6 +34,23 @@
 # - [✅] Ask the agency to confirm that network sharing is disabled
 #   - [✅] Contact PD
 #   - [✅] Get Response
+# - [✅] Word review comments (2026-12-26)
+#   - [✅] Drop the recommendation to ask Flock and the 118 agencies to preserve records (the draft lays out facts, not asks)
+#   - [✅] Move "What the Township has said publicly" down, to after the policies
+#   - [✅] Move the removals-and-snapshot paragraph (82 removals, 2 agencies without a removal) into "What changed"
+#   - [✅] Delete the "What safeguards were in place…" section (too light)
+#   - [✅] Make the immigration table conditional on the search count being above zero
+#   - [✅] Delete the NEEDS REVIEW marker and the "0 immigration-related reason" sentence in the since section
+#   - [✅] Replace the four bullets in the since-section agencies part with plain narrative
+#   - [✅] Remove "As discussed above," in the misuse-agencies paragraph; end it with a forward reference to the full section
+#   - [✅] Say the "183 distinct incidents" figure is nationwide, and move it to the previous paragraph
+#   - [✅] Show more decimal places instead of "100% outside…"
+#   - [✅] Put a year in "August 17" next to "2,509" (reads as the year 2509)
+#   - [✅] Say which agencies had access, so the "records end Oct 14, list printed Dec 18" item makes sense
+#   - [✅] MuckRock: introduce what MuckRock is and link the request references (no formal agency number exists)
+#   - [✅] Center the "Agency home location" table caption below the image and make it look like a caption
+#   - [✅] Fix the formatting of the quoted Flock security-incident clause
+#   - [✅] Fix the unsubstituted `{LOCALITY_NAME}` / `{HOME_COUNTY}` in "This table lists the Michigan agencies…"
 # - [ ] Final review: clear the remaining NEEDS REVIEW markers
 #
 
@@ -42,7 +58,7 @@
 # # Who Is Using Saginaw Township's Flock Data?
 #
 # ## Introduction
-# To better understand who is using Saginaw Township's Flock system and why, and what safeguards are in place, we made several FOIA requests for Saginaw Township's Flock usage, search, and audit records.  **NEEDS REVIEW:** We filed the requests through [MuckRock](https://www.muckrock.com/), a site that files and publishes public-records requests, and each request below links to its MuckRock page, where the Township's responses are posted.  This report presents an analysis of that data, along with our own interpretation and commentary. The records show that Saginaw Township stopped sharing its Flock data with other agencies partway through the period, so the report covers what changed first, and then how the data was used before.  It also incorporates an [ICE list of agencies with 287(g) agreements](https://www.ice.gov/file-download/download/public/209716), and the Institute for Justice’s [Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/).
+# To better understand who is using Saginaw Township's Flock system and why, and what safeguards are in place, we made several FOIA requests for Saginaw Township's Flock usage, search, and audit records.  We filed the requests through [MuckRock](https://www.muckrock.com/), a site that files and publishes public-records requests, and each request below links to its MuckRock page, where the Township's responses are posted.  This report presents an analysis of that data, along with our own interpretation and commentary. The records show that Saginaw Township stopped sharing its Flock data with other agencies partway through the period, so the report covers what changed first, and then how the data was used before.  It also incorporates an [ICE list of agencies with 287(g) agreements](https://www.ice.gov/file-download/download/public/209716), and the Institute for Justice’s [Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/).
 #
 #
 # According to Flock's Terms and Conditions, which the Township's agreement with Flock incorporates, Saginaw Township owns the data collected by its Flock cameras, so requests to access this data must be allowed by Saginaw Township, and these requests and any searches are logged by Flock.
@@ -441,7 +457,7 @@ if (event_quality_row.invalid_timestamps or event_quality_row.missing_ids
 EXPORTS_DIR.mkdir(parents=True, exist_ok=True)
 
 # %% [markdown] tags=["markdown-template:executive-summary"]
-# # Executive summary (commentary)
+# # Executive summary
 #
 # On {SHARING_END_LABEL}, {LOCALITY_NAME} appeared to stop sharing its Flock data with other agencies. The last search by another agency came the same afternoon, and the records show none from then until {DATA_LAST_LABEL}. {ALL_SHARES_REMOVED_SENTENCE} The records do not say why sharing ended; the Township's own public statements are summarized in the report, and we take them at face value but not as the whole story.
 #
@@ -507,6 +523,10 @@ SHARES_REMOVED_AGENCY_COUNT = len(_removed_for)
 _not_removed = sorted(_created_for - _removed_for)
 SHARES_NOT_REMOVED_COUNT = len(_not_removed)
 SHARES_NOT_REMOVED_LIST = ' and '.join(_not_removed) if len(_not_removed) < 3 else ', '.join(_not_removed[:-1]) + ', and ' + _not_removed[-1]
+_searches_by_agency = query('SELECT org_name, count(*) AS n FROM all_network_searches GROUP BY 1', audit_db_con)
+NOT_REMOVED_AGENCY_SEARCH_COUNT = int(_searches_by_agency[_searches_by_agency.org_name.isin(_not_removed)].n.sum())
+if NOT_REMOVED_AGENCY_SEARCH_COUNT:
+    raise ValueError(f'Agencies with no removal in the log did search ({NOT_REMOVED_AGENCY_SEARCH_COUNT:,} searches), so "didn\'t appear to search" no longer holds')
 
 # The share requests choose agencies in bulk, by distance or by state, rather than one at a time.
 _requests = query('''SELECT event_at_local, entity_details FROM events
@@ -923,7 +943,7 @@ figman.render(fig, 'outside_agency_searches_by_state',
 #
 
 # %% [markdown] tags=["markdown-template:misuse-agencies-heading", "data-methods-guide"]
-# ## Which agencies that searched {LOCALITY_NAME}'s Flock data have been reported for misuse?
+# ## Which agencies that searched {LOCALITY_NAME}'s Flock data have public reports of misuse?
 
 # %%
 report_markdown(notebook_markdown_template('misuse-agencies-heading', globals(), notebook_path=NOTEBOOK_PATH), 'misuse-agencies-heading')
@@ -1007,7 +1027,7 @@ CREVE_COEUR_SEARCH_COUNT = _agency_search_count('Creve Coeur IL PD')
 JOHNSON_COUNTY_TX_SEARCH_COUNT = _agency_search_count('Johnson County TX SO')
 
 # %% [markdown] tags=["markdown-template:misuse-sharing-summary"]
-# The [Institute for Justice Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/) collects public reports of misuse or failures of Flock, such as officers using Flock to [spy on romantic partners](https://www.firstalert4.com/2026/08/03/brentwood-officer-accused-using-license-plate-reader-stalk-ex-wife/), [accessing Flock after their employment ended (as in Oakland County)](https://www.cbsnews.com/detroit/news/oakland-county-sheriffs-office-investigate-flock-misuse/), or [wrongly detaining people based on Flock data](https://abc13.com/post/cypress-neighborhood-arrest-men-wrongfully-arrested-harris-county-sheriffs-office-investigation-deputies-wrong-suspects/13614720/). Of the agencies that searched {LOCALITY_NAME}’s Flock data from {IJ_PERIOD_LABEL}, {searching_agency_with_ij_report_count:,} had at least one Flock misuse or failure report in this database. Those reports cover {ij_searching_agency_incident_count:,} distinct incidents nationwide. **NEEDS REVIEW:** We describe misuse across the country in full in “How has Flock data been misused throughout the country?” below.
+# The [Institute for Justice Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/) collects public reports of misuse or failures of Flock, such as officers using Flock to [spy on romantic partners](https://www.firstalert4.com/2026/08/03/brentwood-officer-accused-using-license-plate-reader-stalk-ex-wife/), [accessing Flock after their employment ended (as in Oakland County)](https://www.cbsnews.com/detroit/news/oakland-county-sheriffs-office-investigate-flock-misuse/), or [wrongly detaining people based on Flock data](https://abc13.com/post/cypress-neighborhood-arrest-men-wrongfully-arrested-harris-county-sheriffs-office-investigation-deputies-wrong-suspects/13614720/). Of the agencies that searched {LOCALITY_NAME}’s Flock data from {IJ_PERIOD_LABEL}, {searching_agency_with_ij_report_count:,} had at least one Flock misuse or failure report in this database. Those reports cover {ij_searching_agency_incident_count:,} distinct incidents nationwide. We describe misuse across the country below in “How has Flock data been misused throughout the country?”
 #
 # During those dates the matched agencies performed {ij_matched_agency_search_count:,} searches of {LOCALITY_NAME}’s data.
 #
@@ -1305,15 +1325,14 @@ report_markdown(notebook_markdown_template('since-township', globals(), notebook
 # %% [markdown] tags=["markdown-template:since-agencies"]
 # ## How did other agencies use it?
 #
-# From {NETWORK_SHARING_ENDED_PERIOD_LABEL}, the network audit records {OUTSIDE_SEARCHES_AFTER:,} searches by other agencies. The list of shared networks printed {GUIDE_SHARING_DATE} shows {SNAPSHOT_OUTWARD_COUNT:,} external agencies with the ability to search Saginaw Township's Flock data.
+# From {NETWORK_SHARING_ENDED_PERIOD_LABEL}, the list of shared networks printed {GUIDE_SHARING_DATE} shows {SNAPSHOT_OUTWARD_COUNT:,} external agencies with the ability to search Saginaw Township's Flock data.  Likely as a result, the network audit records {OUTSIDE_SEARCHES_AFTER:,} searches by other agencies. 
 #
-# **NEEDS REVIEW:** No other agency searched, so there are no searches to count by state or county, and no agency with reports in the Institute for Justice database or on the ICE 287(g) list searched. Other agencies recorded no immigration-related searches, and there were no outside searches to check for a case number or a reason.
-#
-# **NEEDS REVIEW:** {OUTSIDE_AGENCIES_BEFORE:,} agencies searched {LOCALITY_NAME}'s Flock data before {SHARING_END_LABEL}, and the event log records shares created for {SHARES_CREATED_AGENCY_COUNT:,} agencies. The records do not show which other agencies had access without searching.
+# Since no other agency searched, so there are no searches to count by state or county, and no agency with reports in the Institute for Justice database or on the ICE 287(g) list searched or with an immigration-related search reason.  
 #
 # There are limits to what we can say:
 #
-# - The search records end on {DATA_LAST_LABEL}, and the shared-networks list was printed {GUIDE_SHARING_DATE}. Nothing we have covers the time between.
+# - The search records end on {DATA_LAST_LABEL}, and the shared-networks list was printed {GUIDE_SHARING_DATE}. Though the data shows no actual searches by agencies were performed, it does not show which agencies may have had access in the meantime
+# - The data shows {SHARES_CREATED_AGENCY_COUNT:,} agencies added, but only {SHARES_REMOVED_AGENCY_COUNT:,} agencies removed on {SHARES_REMOVED_DATE_LABEL}.  The {SHARES_NOT_REMOVED_COUNT} remaining agencies, {SHARES_NOT_REMOVED_LIST}, didn't appear to search but may have had access and may still have access.
 
 # %%
 report_markdown(notebook_markdown_template('since-agencies', globals(), notebook_path=NOTEBOOK_PATH), 'since-agencies')
@@ -1321,22 +1340,19 @@ report_markdown(notebook_markdown_template('since-agencies', globals(), notebook
 # %% [markdown] tags=["data-methods-guide", "report_internal"]
 # ## How has {LOCALITY_NAME}'s Flock data been used since {SHARING_END_LABEL}?
 #
-# **NEEDS REVIEW:** For {NETWORK_SHARING_ENDED_PERIOD_LABEL}, we counted searches by `{LOCAL_AGENCY_LABEL}` in the [Flock Organization Audit Log](#flock-organization-audit-log) and searches by every other agency in the [Flock Network Audit Log](#flock-network-audit-log), using the same local-date conversion as for the earlier period. We checked the {LOCALITY_NAME} searches with the same case-number and reason rule as before. The most common reasons are the categories recorded at the start of that field. The statements about shared networks come from the [SharedNetworks Snapshot](#sharednetworks-snapshot) and the [Flock Event Log](#flock-event-log).
+# For {NETWORK_SHARING_ENDED_PERIOD_LABEL}, we counted searches by `{LOCAL_AGENCY_LABEL}` in the [Flock Organization Audit Log](#flock-organization-audit-log) and searches by every other agency in the [Flock Network Audit Log](#flock-network-audit-log), using the same local-date conversion as for the earlier period. We checked the {LOCALITY_NAME} searches with the same case-number and reason rule as before. The most common reasons are the categories recorded at the start of that field. The statements about shared networks come from the [SharedNetworks Snapshot](#sharednetworks-snapshot) and the [Flock Event Log](#flock-event-log).
 
 # %% [markdown] tags=["markdown-template:whats-next"]
-# # What changes in 2027?
+# # What will change in 2027?
 #
-# **NEEDS REVIEW:** The Department has told us that {LOCALITY_NAME} expects to resume sharing its Flock data with other agencies in January 2027. It limited access to the Township's own officers because the system did not require a case number, and Flock will require one for every agency's searches starting in January.
+# The Department has told us that {LOCALITY_NAME} expects to resume sharing its Flock data with other agencies in January 2027. It limited access to the Township's own officers because the system did not require a case number, and  {LOCALITY_NAME} reports that Flock will allow requiring one for every agency's searches starting in January.
 #
-# **NEEDS REVIEW:** Before {SHARING_END_LABEL}, {OUTSIDE_NO_CASE_PCT:.1%} of the {OUTSIDE_SEARCHES_BEFORE:,} searches by other agencies had no case number in the network audit. A required case number would close that gap in the records. It would not show which agencies are approved to search, what the searches were for, or whether the limits in the Township's policy are followed.
-#
-# **NEEDS REVIEW:** What we do not yet know:
+# What we do not yet know:
 #
 # - Which agencies will be allowed to search, and who approves them. The policy says outside agencies may be given search access with the Chief's approval, and that federal agencies are not allowed.
+# - How the policy requiring a written justification as well as a case number will be enforced
 # - Whether the quarterly audits the policy calls for will be done, and whether their results will be public.
-# - Whether searches will need a written justification as well as a case number, as the policy requires.
 #
-# We will add to this section as we learn more.
 
 # %%
 report_markdown(notebook_markdown_template('whats-next', globals(), notebook_path=NOTEBOOK_PATH), 'whats-next')
@@ -1456,7 +1472,7 @@ figman.render(fig, 'novi_directive_documentation',
 report_markdown(notebook_markdown_template('township-statements', globals(), notebook_path=NOTEBOOK_PATH), 'township-statements')
 
 # %% [markdown] tags=["markdown-template:misuse-heading"]
-# # How has Flock data been misused?
+# # How has Flock data been misused throughout the country?
 
 # %%
 report_markdown(notebook_markdown_template('misuse-heading', globals(), notebook_path=NOTEBOOK_PATH), 'misuse-heading')
