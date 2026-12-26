@@ -71,16 +71,32 @@ def test_there_are_notebooks_to_check():
     assert NOTEBOOKS
 
 
-@pytest.mark.parametrize('which', [
-    report_cells,
-    pytest.param(guide_cells, marks=pytest.mark.xfail(
-        strict=True, reason='The Novi guide jumps from level 2 to level 4; fixing that is tracked in issue #81')),
-], ids=['report', 'guide'])
+@pytest.mark.parametrize('which', [report_cells, guide_cells], ids=['report', 'guide'])
+def test_a_document_starts_with_a_title_block_not_a_heading(notebook, which):
+    first = which(notebook)[0].source.splitlines()[0]
+    assert first.startswith('% '), f'The first line should be a Pandoc title block ("% Title"), not {first!r}'
+
+
+@pytest.mark.parametrize('which', [report_cells, guide_cells], ids=['report', 'guide'])
 def test_heading_levels_do_not_skip(notebook, which):
     previous = 0
     for level, line in headings(which(notebook)):
         assert level <= previous + 1, f'Heading level jumps from {previous} to {level}: {line!r}'
         previous = level
+
+
+def test_a_heading_in_both_the_report_and_the_guide_has_the_same_level(notebook):
+    def levels(cells):
+        return {line.lstrip('# ').strip(): level for level, line in headings(cells)}
+    in_report, in_guide = levels(report_cells(notebook)), levels(guide_cells(notebook))
+    different = {text: (in_report[text], in_guide[text]) for text in in_report.keys() & in_guide.keys()
+                 if in_report[text] != in_guide[text]}
+    assert not different, f'Headings with different levels in the report and the guide: {different}'
+
+
+def test_the_guides_headings_are_not_numbered(notebook):
+    numbered = [line for _, line in headings(guide_cells(notebook)) if re.match(r'#+ \d+\.? ', line)]
+    assert not numbered, f'Refer to a guide section by its title, not its number: {numbered}'
 
 
 def test_every_template_cell_has_one_display_call_and_the_reverse(notebook):

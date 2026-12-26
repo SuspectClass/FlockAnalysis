@@ -14,7 +14,7 @@
 # ---
 
 # %% [markdown] tags=["per-city"]
-# # Who Is Using Novi's Flock Data?
+# % Who Is Using Novi's Flock Data?
 #
 # # Introduction
 # To better understand who is using Novi's Flock system and why, and what safeguards are in place, I made several FOIA requests for Novi's Flock usage, search, and audit records.  This report presents an analysis of that data, along with my own interpretation and commentary, for August 1-27, 2026.  It also incorporates an [ICE list of agencies with 287(g) agreements](https://www.ice.gov/file-download/download/public/209716), the Institute for Justice’s [Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/), and [Novi Police Directive 581](https://public.powerdms.com/NOVI/documents/3182088).
@@ -23,7 +23,7 @@
 # According to the Flock user agreement, Novi owns the data collected by our Flock cameras, so requests to access this data must be allowed by Novi, and these requests and any searches are logged by Flock.  In this document we look at which agencies are allowed to search the Novi-owned Flock data, the searches they do, and the self-reported reasons for those searches.  The data we have does not tell us how many results were returned for these searches, but in analyzing the privacy implications and safeguards, the ability to search is what matters, not whether that search returns results.  Nonetheless, if Novi PD or Flock provides more detailed data, we will happily incorporate it.
 
 # %% [markdown] tags=["data-methods-guide", "report_internal"]
-# # {LOCALITY_NAME} Flock Data and Methods Guide
+# % {LOCALITY_NAME} Flock Data and Methods Guide
 #
 # This guide accompanies *Who Is Using {LOCALITY_NAME}'s Flock Data?* It explains how we turned the records {LOCALITY_NAME} supplied and the public sources we reviewed into the counts, comparisons, and charts in the report. Appendix A describes what each input contains and defines the fields used across the analyses.
 
@@ -255,9 +255,9 @@ report_display = ReportDisplay()
 # ## Load Data
 
 # %% [markdown] tags=["data-methods-guide", "data-methods-source", "report_internal"]
-# ## Data Collection & Preparation
+# # Data Collection & Preparation
 #
-# ### Sources
+# ## Sources
 #
 # - **{LOCALITY_NAME} FOIA records.** The Flock Organization and Network Audit Logs came from request {GUIDE_AUDIT_FOIA}, the SharedNetworks Snapshot from {GUIDE_SHARING_FOIA}, the Flock Event Log from {GUIDE_EVENT_FOIA}, and the Flock agreement from {GUIDE_CONTRACT_FOIA}. [{LOCALITY_NAME} public FOIA tracker]({GUIDE_LOCAL_FOIA_TRACKER})
 # - **{HOME_COUNTY} FOIA records.** The county provided its signed Flock agreement. [{HOME_COUNTY} FOIA tracker entry]({GUIDE_COUNTY_FOIA_TRACKER})
@@ -265,11 +265,11 @@ report_display = ReportDisplay()
 # - **Institute for Justice Database of ALPR Abuse.** We used the database and the articles it cites. [Institute for Justice database](https://ij.org/the-ij-database-of-alpr-abuse/)
 # - **ICE 287(g) Participating Agencies.** We used ICE’s published list of agencies with 287(g) agreements. [ICE workbook](https://www.ice.gov/file-download/download/public/209716)
 #
-# ### Data Files & Preparation
+# ## Data Files & Preparation
 #
 # Appendix A provides additional field definitions.
 #
-# #### Flock Organization Audit Log
+# ### Flock Organization Audit Log
 #
 # The {GUIDE_ORG_EXPORT_WINDOW} export comes from the {LOCALITY_NAME} FOIA records. Each row records a search by a {LOCALITY_NAME} user. We removed personally identifiable information from the copy used for analysis.
 #
@@ -279,7 +279,7 @@ report_display = ReportDisplay()
 # - `Reason` is the recorded reason text. The export came without a definition of the field’s structure, but from the pattern of the entries we inferred that it starts with a category and can include additional text after a spaced dash.
 # - `Case #` records the case reference. A blank field has no recorded entry, and asterisks indicate a masked value.
 #
-# #### Flock Network Audit Log
+# ### Flock Network Audit Log
 #
 # These exports come from the {LOCALITY_NAME} FOIA records. We combined the {GUIDE_NETWORK_PARTS} exports to count outside-agency searches during the same study window as local searches. We kept the {GUIDE_SUPPLEMENTAL_EXPORT_WINDOW} export separate because the exports overlap. We used it to check for shared search IDs and to calculate separate September figures, including comparisons with the ICE list. We removed personally identifiable information from the copies used for analysis.
 #
@@ -289,7 +289,7 @@ report_display = ReportDisplay()
 # - `ID`, `Search Time`, and `Reason` have the same meanings as in the [Flock Organization Audit Log](#flock-organization-audit-log).
 # - `Total Networks Searched` gives the scope of the search. Each row contributes one search, regardless of that value.
 #
-# #### SharedNetworks Snapshot
+# ### SharedNetworks Snapshot
 #
 # The snapshot comes from the {LOCALITY_NAME} FOIA records. Each row describes a sharing relationship as of {GUIDE_SHARING_DATE}.
 #
@@ -297,7 +297,7 @@ report_display = ReportDisplay()
 # - `Networks I'm Sharing` is populated when {LOCALITY_NAME} shared with the agency.
 # - `Networks Shared With Me` is populated when the agency shared with {LOCALITY_NAME}. Both fields can be populated.
 #
-# #### Flock Event Log
+# ### Flock Event Log
 #
 # This log comes from the {LOCALITY_NAME} FOIA records. Each row records an action in the Flock system, such as creating or deleting a network share, updating a user account or role, editing a hotlist, or creating a data export. Camera captures and user searches are separate types of records. [Flock’s description of captures and search audits](https://www.flocksafety.com/blog/how-flock-license-plate-reader-cameras-work-what-they-capture-what-they-dont-and-the-guardrails-around-their-use)
 #
@@ -318,7 +318,7 @@ prepare(audit_db_con, start=STUDY_START, end=STUDY_END,
 source_manifest = manifest(audit_db_con, AUDIT_SOURCES, provenance_files=FOIA_RECORD_FILES, source_ids=LOCAL_SOURCE_IDS)
 
 # %% [markdown] tags=["data-methods-guide", "data-methods-source", "report_internal"]
-# #### ICE 287(g) Participating Agencies
+# ### ICE 287(g) Participating Agencies
 #
 # The [ICE roster workbook](https://www.ice.gov/file-download/download/public/209716) we downloaded on {GUIDE_ICE_CAPTURE} lists law enforcement agencies and their agreements. We use agency name and state to identify matches. A single agency can have multiple agreements, each with its own recorded signing date.
 
@@ -330,7 +330,7 @@ ICE_ALIASES_SOURCE = inputs.file((DEFAULT_ROSTER.parent / ROSTER_ALIASES_FILE).r
 ice_287g_aliases = load_aliases(ICE_ALIASES_SOURCE)
 
 # %% [markdown] tags=["data-methods-guide", "data-methods-source", "report_internal"]
-# #### Institute for Justice Database of ALPR Abuse
+# ### Institute for Justice Database of ALPR Abuse
 #
 # The {GUIDE_IJ_CAPTURE} extract of the [Institute for Justice Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/) contains one row per reported incident. We use the incident ID, date, and type to summarize the database and the summaries and linked articles to understand individual incidents.
 
@@ -389,7 +389,7 @@ EXPORTS_DIR.mkdir(parents=True, exist_ok=True)
 # %%
 # The executive summary is resolved in finalization, after its section metrics exist.
 
-# %% [markdown] tags=["markdown-template:local-use-heading"]
+# %% [markdown] tags=["markdown-template:local-use-heading", "data-methods-guide"]
 # # How is {LOCALITY_NAME} using Flock data?
 
 # %%
@@ -474,8 +474,6 @@ figman.render(fig, 'novi_search_reasons',
               alt_text=f'Horizontal bars showing recorded {LOCALITY_NAME}-user searches by reported reason category.')
 
 # %% [markdown] tags=["data-methods-guide", "report_internal"]
-# ## 1. How is {LOCALITY_NAME} using Flock data?
-#
 # We used the [Flock Organization Audit Log](#flock-organization-audit-log) for the {LOCAL_POLICE_DEPARTMENT_NAME} search totals.
 #
 # We converted the recorded search timestamps from UTC to local time ({STUDY_TIMEZONE}), then selected entries labeled `{LOCAL_AGENCY_LABEL}` during the study window ({STUDY_PERIOD_LABEL}, inclusive). We used the same dates for the outside-agency comparison so both counts cover the same period. We counted each qualifying audit row as one recorded search, regardless of how many networks it queried. Grouping those rows by local calendar date produced the daily activity chart.
@@ -484,7 +482,7 @@ figman.render(fig, 'novi_search_reasons',
 #
 # These calculations describe how often {LOCALITY_NAME} users searched and what reasons they recorded. The audit records the search activity and provides no search results.
 
-# %% [markdown] tags=["markdown-template:agency-use-heading"]
+# %% [markdown] tags=["markdown-template:agency-use-heading", "data-methods-guide"]
 # # How do other agencies use {LOCALITY_NAME}'s Flock data?
 
 # %%
@@ -508,9 +506,9 @@ outside_agency_search_share_pct = outside_agency_search_count / combined_recorde
 require_claim(outside_agency_search_share_pct > .5, 'Flock is "primarily used as a tool for outside agencies"')
 
 # %% [markdown] tags=["data-methods-guide", "data-methods-source", "report_internal"]
-# #### Agency geography lookup
+# ## Agency geography lookup
 #
-# We manually reviewed the {HOME_STATE} agencies in the Flock audit to identify which belonged in the {HOME_COUNTY} group and which had statewide jurisdiction. We recorded those assignments using the department names as they appear in Flock. For other agencies, we looked for an unambiguous state name or abbreviation in the Flock label. When we could not resolve a state, the searches stayed in the overall outside-agency count and were omitted from the state and county percentages. Section 2 explains how we counted searches by {HOME_STATE} agencies outside the {HOME_COUNTY} group.
+# We manually reviewed the {HOME_STATE} agencies in the Flock audit to identify which belonged in the {HOME_COUNTY} group and which had statewide jurisdiction. We recorded those assignments using the department names as they appear in Flock. For other agencies, we looked for an unambiguous state name or abbreviation in the Flock label. When we could not resolve a state, the searches stayed in the overall outside-agency count and were omitted from the state and county percentages. the section “How do other agencies use {LOCALITY_NAME}'s Flock data?” explains how we counted searches by {HOME_STATE} agencies outside the {HOME_COUNTY} group.
 
 # %%
 SUPPLEMENTAL_AGENCY_SOURCE = inputs.file(SUPPLEMENTAL_AGENCY_DATA.relative_to(DEFAULT_DATA_DIR).as_posix())
@@ -713,15 +711,13 @@ figman.render(fig, 'outside_agency_searches_by_state',
 
 
 # %% [markdown] tags=["data-methods-guide", "report_internal"]
-# ## 2. How do other agencies use {LOCALITY_NAME}’s Flock data?
-#
-# We used the main export of the [Flock Network Audit Log](#flock-network-audit-log) and applied the same local-date window as in Section 1. We counted rows with a nonblank organization label other than `{LOCAL_AGENCY_LABEL}` as outside searches. We used search IDs to check whether the same search appeared in both logs. We took local searches from the Flock Organization Audit Log and counted only outside-agency searches from the Flock Network Audit Log. The outside share is the outside count divided by the sum of the {LOCALITY_NAME} and outside counts. The search ratio is the outside count divided by the {LOCALITY_NAME} count.
+# We used the main export of the [Flock Network Audit Log](#flock-network-audit-log) and applied the same local-date window as in the section “How is {LOCALITY_NAME} using Flock data?”. We counted rows with a nonblank organization label other than `{LOCAL_AGENCY_LABEL}` as outside searches. We used search IDs to check whether the same search appeared in both logs. We took local searches from the Flock Organization Audit Log and counted only outside-agency searches from the Flock Network Audit Log. The outside share is the outside count divided by the sum of the {LOCALITY_NAME} and outside counts. The search ratio is the outside count divided by the {LOCALITY_NAME} count.
 #
 # For the geographic comparisons, we grouped searches by the organization label Flock supplied. We used the [Agency geography lookup](#agency-geography-lookup) where available and otherwise inferred the state from the agency label when possible. The classification describes the agency’s home jurisdiction. We manually classified agencies identified as being in {HOME_STATE} and counted searches by those we verified as being in {HOME_COUNTY}. Both geography percentages use outside searches with an identified state as the denominator. {guide_unknown_state_labels:,} agencies were omitted from these percentages because our parser could not identify their state. The outside-county numerator is that denominator minus the reviewed {HOME_COUNTY} total, so statewide {HOME_STATE} agencies contribute to the outside-county share.
 
 # %% [markdown]
 #
-# %% [markdown] tags=["markdown-template:immigration-use-heading"]
+# %% [markdown] tags=["markdown-template:immigration-use-heading", "data-methods-guide"]
 # # How is {LOCALITY_NAME}'s Flock system being used for immigration enforcement?
 
 # %%
@@ -785,8 +781,6 @@ if outside_agency_immigration_search_count > 0:
     )
 
 # %% [markdown] tags=["data-methods-guide", "report_internal"]
-# ## 3. How is {LOCALITY_NAME}’s Flock system being used for immigration enforcement?
-#
 # We flagged records whose `Reason` contained “immigration,” ignoring case. We used the study window rows for outside agencies. The {LOCALITY_NAME} immigration check scanned the supplied [Flock Organization Audit Log](#flock-organization-audit-log). For the civil and criminal breakdown, we looked for the specific recorded labels “Immigration (civil/administrative)” and “Immigration (criminal).” A row can match both labels, and a row containing “immigration” can match neither. These counts measure what users recorded as their reason.
 
 # %% [markdown] tags=["report_internal"]
@@ -816,9 +810,13 @@ ij_chart_date_start_label = pd.Period(IJ_REPORTS_START_MONTH, freq='M').to_times
 ij_chart_date_end_label = pd.Period(IJ_REPORTS_END_MONTH, freq='M').to_timestamp().strftime('%B %Y')
 ij_excluded_partial_month_label = 'October 2026'
 
+# %% [markdown] tags=["markdown-template:misuse-heading", "data-methods-guide"]
+# # How has Flock data been misused?
+
+# %%
+report_markdown(notebook_markdown_template('misuse-heading', globals(), notebook_path=NOTEBOOK_PATH), 'misuse-heading')
+
 # %% [markdown] tags=["markdown-template:ij-risks-summary", "per-city"]
-# # How has Flock Data Been Misused?
-#
 # The [Institute for Justice (IJ) Database of ALPR Abuse](https://ij.org/the-ij-database-of-alpr-abuse/) records publicly reported incidents involving misuse or failures of automated license plate reader systems like Flock.
 #
 # Between **{ij_all_date_range_label}**, IJ reported **{ij_all_incident_count:,} ALPR misuse or failure incidents** in the US.
@@ -947,8 +945,6 @@ figman.render(fig, 'ij_all_reports_by_month',
               alt_text='Line chart of supplied IJ ALPR abuse incidents by corrected recorded month in the selected chart window.')
 
 # %% [markdown] tags=["data-methods-guide", "report_internal"]
-# ## 4. How has Flock data been misused?
-#
 # We used the saved {GUIDE_IJ_CAPTURE} extract of the [Institute for Justice Database of ALPR Abuse](#institute-for-justice-database-of-alpr-abuse). The analysis counts database incident IDs. Where the incident-to-agency file supplied a corrected date or type for the same incident ID, we used that value. For the charts, we grouped “Error” under “Misidentification” and combined “Other Misuse” and unspecified types under “Other / Not Specified.” The type chart includes all {ij_all_incident_count:,} incidents in the extract. The number of incidents without a usable date was {ij_missing_date_count:,}. For the trend chart, we counted incidents by recorded month from {ij_chart_date_start_label} through {ij_chart_date_end_label}. Months with no dated entries show zero reports in the extract. We excluded {ij_excluded_partial_month_label} from the trend because the extract was taken before the end of that month. These charts describe the reports in the database. The cases highlighted in the report illustrate what the cited records describe.
 
 # %% [markdown] tags=["per-city"]
@@ -1066,11 +1062,11 @@ if INCLUDE_COMMENTARY:
     report_markdown(notebook_markdown_template('safeguards-commentary', globals(), notebook_path=NOTEBOOK_PATH), 'safeguards-commentary')
 
 # %% [markdown] tags=["data-methods-guide", "report_internal"]
-# ## 5. Policies, agreements, and recorded documentation
+# # Policies, agreements, and recorded documentation
 #
 # We read [{LOCAL_POLICE_DEPARTMENT_NAME} {GUIDE_DIRECTIVE}]({GUIDE_DIRECTIVE_URL}) for its search documentation requirements. We found related policies by browsing and searching [the police department’s public policy directory]({GUIDE_POLICY_DIRECTORY}) and read them for safeguards relevant to Flock. We obtained {LOCALITY_NAME}’s agreement through FOIA request {GUIDE_CONTRACT_FOIA} and compared its incorporated terms with the provisions of {GUIDE_COMPARISON_CONTRACT}, obtained through a [county FOIA request]({GUIDE_COUNTY_FOIA_TRACKER}).
 #
-# We checked each local search row from Section 1 for a case entry or an added explanation in the reason field. We classified each row according to whether the case field was nonblank and whether the reason contained nonblank text after the first spaced dash. Masked case values counted as present. The “documentation gap” percentage is the number of searches with neither a case entry nor additional reason text divided by all searches in that {LOCALITY_NAME} cohort. This measures what is visible in the export.
+# We checked each local search row from the section “How is {LOCALITY_NAME} using Flock data?” for a case entry or an added explanation in the reason field. We classified each row according to whether the case field was nonblank and whether the reason contained nonblank text after the first spaced dash. Masked case values counted as present. The “documentation gap” percentage is the number of searches with neither a case entry nor additional reason text divided by all searches in that {LOCALITY_NAME} cohort. This measures what is visible in the export.
 
 # %% [markdown]
 # # What safeguards are in place to prevent misuse by agencies we share with?
@@ -1236,7 +1232,7 @@ figman.render(fig, 'sharing_approval_actors',
               alt_text='Pie chart of recorded sharing approvals by automatic or manual approval, with counts and percentages in the legend.')
 
 # %% [markdown] tags=["data-methods-guide", "report_internal"]
-# ## 6. Which agencies have access, and how was it approved?
+# # Which agencies have access, and how was it approved?
 #
 # We used the [SharedNetworks Snapshot](#sharednetworks-snapshot) to count which organizations {LOCALITY_NAME} shared with on {GUIDE_SHARING_DATE}.
 #
@@ -1334,9 +1330,9 @@ figman.render(fig, 'ij_novi_access_report_types',
 
 
 # %% [markdown] tags=["data-methods-guide", "report_internal"]
-# ## 7. Which agencies with {LOCALITY_NAME} access appear in abuse reports or on the ICE roster?
+# # Which agencies with {LOCALITY_NAME} access appear in abuse reports or on the ICE roster?
 #
-# ### Reported ALPR misuse or failures
+# ## Reported ALPR misuse or failures
 #
 # We used the agency matches prepared from the [Institute for Justice Database of ALPR Abuse](#institute-for-justice-database-of-alpr-abuse) to identify which organizations on the {GUIDE_SHARING_DATE} outward-sharing list were associated with reports in the Institute for Justice database. We counted each linked agency once and each distinct Institute for Justice incident once, even when an incident involved several agencies.
 #
@@ -1470,11 +1466,11 @@ ice_287g_matched_outside_immigration_search_count = int(ice_287g_searches.roster
 report_markdown(notebook_markdown_template('287g-network-context', globals(), notebook_path=NOTEBOOK_PATH), '287g-network-context')
 
 # %% [markdown] tags=["data-methods-guide", "report_internal"]
-# ### ICE 287(g) roster
+# ## ICE 287(g) roster
 #
 # We separately compared Flock agency labels with the {GUIDE_ICE_CAPTURE} [ICE 287(g) Participating Agencies](#ice-287g-participating-agencies). We standardized punctuation and common abbreviations, such as “Police Department” and “PD,” and matched only within the same state. We also manually matched 3 agencies with slightly different names in Flock and ICE data. We combined multiple agreement entries for the same agency before linking to searches so each search row could contribute only once.
 #
-# We applied that match to the outward-sharing snapshot for the agency count and to the outside searches in the study window for the search count. The immigration-related subset uses the reason rule in Section 3. The reported match uses the full downloaded roster, including agreements signed after the search window. It measures activity by agencies appearing on that roster. The signing dates support separate comparisons when timing matters.
+# We applied that match to the outward-sharing snapshot for the agency count and to the outside searches in the study window for the search count. The immigration-related subset uses the reason rule in the section “How is {LOCALITY_NAME}'s Flock system being used for immigration enforcement?”. The reported match uses the full downloaded roster, including agreements signed after the search window. It measures activity by agencies appearing on that roster. The signing dates support separate comparisons when timing matters.
 
 # %% [markdown] tags=["markdown-template:external-agency-commentary", "commentary", "per-city"]
 # ## External Agency Safeguards Commentary
@@ -1733,11 +1729,11 @@ agency_article_appendix = pd.DataFrame(agency_article_appendix_rows)
 #
 
 # %% [markdown] tags=["data-methods-guide", "report_internal"]
-# ## Appendix A. Data sources and schemas
+# # Appendix A. Data sources and schemas
 #
 # The tables describe the input fields used in the report. Field names appear in monospace and follow the source headers.
 #
-# ### Flock Organization and Network Audit Logs
+# ## Flock Organization and Network Audit Logs
 #
 # One row represents one recorded search. The calculations use the actual parsed timestamps.
 #
@@ -1750,7 +1746,7 @@ agency_article_appendix = pd.DataFrame(agency_article_appendix_rows)
 # | `Case #` | Recorded case field. The analysis distinguishes blank entries, masked values containing only asterisks, and other populated values. |
 # | `Total Networks Searched` | Recorded network scope of the search. The search itself contributes one audit row. |
 #
-# ### Sharing snapshot and event log
+# ## Sharing snapshot and event log
 #
 # The {GUIDE_SHARING_DATE} snapshot has one row per organization in the sharing export. The event log has one row per logged event.
 #
@@ -1764,7 +1760,7 @@ agency_article_appendix = pd.DataFrame(agency_article_appendix_rows)
 # | Event log | `User` | Recorded actor label, including the system label `Auto-approved`. |
 # | Event log | `Entity Details` | Event-specific text that can contain the network name, recipient, permissions, or settings. |
 #
-# ### Reviewed agency geography
+# ## Reviewed agency geography
 #
 # The agency geography lookup contains one row per reviewed department label.
 #
@@ -1775,7 +1771,7 @@ agency_article_appendix = pd.DataFrame(agency_article_appendix_rows)
 # | `county` | County, where recorded. |
 # | `jurisdiction` | Statewide designation, where applicable. |
 #
-# ### Institute for Justice incident extract and incident-to-agency links with manual review
+# ## Institute for Justice incident extract and incident-to-agency links with manual review
 #
 # The saved IJ extract has one row per database incident. The reviewed notebook input carries the accepted associations between incidents and outward-sharing agencies, with review decisions and corrections.
 #
@@ -1788,7 +1784,7 @@ agency_article_appendix = pd.DataFrame(agency_article_appendix_rows)
 # | Reviewed links | `review_status`, `human_reviewer`, `correction_notes` | Review decision, reviewer, and context for corrections when recorded. |
 # | Reviewed links | `report_date_display`, `report_incident_type`, `report_source_url` | Reviewed date, type, and citation used where applicable. |
 #
-# ### ICE 287(g) Participating Agencies
+# ## ICE 287(g) Participating Agencies
 #
 # The {GUIDE_ICE_CAPTURE} workbook lists agreement entries. One agency can have several entries.
 #
@@ -1799,11 +1795,11 @@ agency_article_appendix = pd.DataFrame(agency_article_appendix_rows)
 # | `SUPPORT TYPE` | Agreement model. |
 # | `SIGNED` | Recorded signing date. |
 #
-# ### FOIA, policy, and contract documents
+# ## FOIA, policy, and contract documents
 #
-# The report links the FOIA responses and the policies, agreements, and articles used to support its analysis. FOIA responses identify which records {LOCALITY_NAME} supplied. The policy and contract documents provide the written provisions compared in Section 5. We use the event records and audit data for claims about activity visible in the supplied exports. [{LOCALITY_NAME} FOIA tracker]({GUIDE_LOCAL_FOIA_TRACKER}) · [{HOME_COUNTY} FOIA tracker entry]({GUIDE_COUNTY_FOIA_TRACKER})
+# The report links the FOIA responses and the policies, agreements, and articles used to support its analysis. FOIA responses identify which records {LOCALITY_NAME} supplied. The policy and contract documents provide the written provisions compared in the section “Policies, agreements, and recorded documentation”. We use the event records and audit data for claims about activity visible in the supplied exports. [{LOCALITY_NAME} FOIA tracker]({GUIDE_LOCAL_FOIA_TRACKER}) · [{HOME_COUNTY} FOIA tracker entry]({GUIDE_COUNTY_FOIA_TRACKER})
 #
-# ## Appendix B. Institute for Justice source corrections
+# # Appendix B. Institute for Justice source corrections
 #
 # | Record | Change and reason |
 # | --- | --- |
