@@ -5,6 +5,17 @@ STATE_NAMES = 'AL:Alabama|AK:Alaska|AZ:Arizona|AR:Arkansas|CA:California|CO:Colo
 STATES = dict(x.split(':') for x in STATE_NAMES.split('|'))
 
 
+def normalize_agency_name(name: str | None) -> str | None:
+    """An agency name with edge whitespace removed and each run of whitespace inside it made one space.
+
+    Flock's exports and the hand-kept agency files pad some names with spaces ("Novi MI PD " and "Novi MI PD" are one
+    agency). Every loader passes agency names through this function so that they match, join and count as one name. Case,
+    punctuation and spelling are left alone, so a name still reads as exported; `identity()` is what folds those for
+    matching against the roster. `None` stays `None`.
+    """
+    return None if name is None else ' '.join(str(name).split())
+
+
 def identity(name, state=None):
     """Keep jurisdiction/type; normalize spelling and common department suffixes."""
     s=str(name).strip()

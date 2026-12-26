@@ -2,7 +2,7 @@
 from difflib import SequenceMatcher
 import pandas as pd
 from openpyxl import load_workbook
-from .agency_names import STATES, identity
+from .agency_names import STATES, identity, normalize_agency_name
 from .config import DATA_DIR
 
 ROSTER = DATA_DIR / 'ParticipatingAgencies10202026pm.xlsx'
@@ -93,10 +93,10 @@ def load_aliases(path):
             raise ValueError(f'{path}, line {number}: {row.state_code!r} is not a state code')
         if pd.isna(pd.to_datetime(row.reviewed_at, errors='coerce', utc=True)):
             raise ValueError(f'{path}, line {number}: reviewed_at {row.reviewed_at!r} is not a date or time')
-    labels = table.org_name.str.strip()
+    labels = table.org_name.map(normalize_agency_name)
     if labels.duplicated().any():
         raise ValueError(f'{path} lists a label more than once: {sorted(labels[labels.duplicated()])}')
-    return {label: (code, name.strip()) for label, code, name in zip(labels, table.state_code, table.roster_agency_name)}
+    return {label: (code, normalize_agency_name(name)) for label, code, name in zip(labels, table.state_code, table.roster_agency_name)}
 
 
 def crosswalk(names, roster, aliases):
@@ -107,7 +107,7 @@ def crosswalk(names, roster, aliases):
     rows=[]
     for name in sorted(set(names)):
         state,key=identity(name)
-        alias=aliases.get(name.strip())
+        alias=aliases.get(normalize_agency_name(name))
         if alias:
             state,key=identity(alias[1],STATES[alias[0]])
         g=groups.get((state,key))

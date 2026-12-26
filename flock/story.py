@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from .agency_names import STATES, identity
+from .agency_names import STATES, identity, normalize_agency_name
 from .config import CODE_DIR
 
 def format_percent_without_rounding_to_0_or_100(fraction: float, min_decimals: int = 0) -> str:
@@ -60,12 +60,16 @@ def classify_agencies(outside_agencies, supplemental_agencies, home_county):
     missing = required - set(supplemental_agencies.columns)
     if missing:
         raise ValueError(f'Supplemental agency data is missing columns: {sorted(missing)}')
+    supplemental_agencies = supplemental_agencies.assign(
+        department_name=supplemental_agencies.department_name.map(normalize_agency_name))
+    # A department listed twice under one name (for example once with a trailing space) counts once when the rows agree.
+    supplemental_agencies = supplemental_agencies.drop_duplicates()
     if supplemental_agencies.department_name.duplicated().any():
-        raise ValueError('Supplemental department_name values must be unique')
+        raise ValueError('Supplemental department_name values must be unique, or the rows for one name must agree')
     reviewed = supplemental_agencies.set_index('department_name').to_dict('index')
     rows = []
     for row in outside_agencies.itertuples(index=False):
-        record = reviewed.get(row.org_name.strip())
+        record = reviewed.get(normalize_agency_name(row.org_name))
         if record is None:
             code, state, basis = state_for_agency_label(row.org_name)
             county = ''
