@@ -71,6 +71,12 @@ def test_there_are_notebooks_to_check():
     assert NOTEBOOKS
 
 
+@pytest.mark.parametrize('which', [report_cells, guide_cells], ids=['report', 'guide'])
+def test_a_document_starts_with_a_title_block_not_a_heading(notebook, which):
+    first = which(notebook)[0].source.splitlines()[0]
+    assert first.startswith('% '), f'The first line should be a Pandoc title block ("% Title"), not {first!r}'
+
+
 @pytest.mark.parametrize('which', [
     report_cells,
     pytest.param(guide_cells, marks=pytest.mark.xfail(

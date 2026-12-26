@@ -405,18 +405,18 @@ def data_methods_markdown(notebook):
 def write_data_methods_guide(notebook, output_dir):
     """Export the rendered guide saved during notebook finalization."""
     markdown = data_methods_markdown(notebook)
-    if markdown.startswith('# {'):
+    if markdown.startswith('% {'):
         saved = [
             output.get('data', {}).get(DEFERRED_MARKDOWN_MIME, {})['data-methods-guide']
             for cell in notebook.cells
             for output in cell.get('outputs', [])
             if 'data-methods-guide' in output.get('data', {}).get(DEFERRED_MARKDOWN_MIME, {})
         ]
-        if len(saved) != 1 or not isinstance(saved[0], str) or not saved[0].startswith('# '):
+        if len(saved) != 1 or not isinstance(saved[0], str) or not saved[0].startswith('% '):
             raise ValueError('Missing or duplicate rendered Data and Methods Guide; run notebook finalization')
         markdown = saved[0]
     output_dir = Path(output_dir)
-    stem = re.sub(r'[^\w-]+', '_', markdown.splitlines()[0].removeprefix('# ')).strip('_')
+    stem = re.sub(r'[^\w-]+', '_', markdown.splitlines()[0].removeprefix('% ')).strip('_')
     return write_markdown_docx(
         markdown,
         output_dir / f'{stem}.md',
