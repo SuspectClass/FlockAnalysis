@@ -79,6 +79,8 @@ IJ_DATA_DIR = 'saginaw-twp'
 # The last day on which another agency searched Saginaw Township's Flock data, and the day its network shares were removed.
 # A cell below checks this against the searches, so it fails if the data says otherwise.
 SHARING_END_DATE = '2026-08-17'
+# The date as the report writes it.
+SHARING_END_LABEL = f'{date.fromisoformat(SHARING_END_DATE):%B} {date.fromisoformat(SHARING_END_DATE).day}'
 # The "before" window runs from the start of the search data to the sharing end date; the report treats what follows
 # separately, because sharing was so different.
 NETWORK_SHARING_ACTIVE_START = '2026-08-01'
@@ -248,6 +250,14 @@ report_display = ReportDisplay()
 # - **Institute for Justice Database of ALPR Abuse.** We used the database and the articles it cites. [Institute for Justice database](https://ij.org/the-ij-database-of-alpr-abuse/)
 # - **ICE 287(g) Participating Agencies.** We used ICE’s published list of agencies with 287(g) agreements. [ICE workbook](https://www.ice.gov/file-download/download/public/209716)
 #
+# ### Time periods
+#
+# The report splits the records at {SHARING_END_LABEL}, the last day another agency searched {LOCALITY_NAME}'s Flock data. The *before* period runs from {NETWORK_SHARING_ACTIVE_PERIOD_LABEL}, starting with the first day of the search records. The *since* period runs from {NETWORK_SHARING_ENDED_PERIOD_LABEL}, ending with the last day the search records cover.
+#
+# We set the cutoff from the network audit, where the last search by another agency falls on {SHARING_END_LABEL}, and the notebook stops with an error if that day changes. We assign each search to a period by its {STUDY_TIMEZONE} local date, converted from the UTC timestamps in the exports.
+#
+# The searches and agencies in the report's sections cover the before period only.
+#
 # ### Data Files & Preparation
 #
 # Appendix A provides additional field definitions.
@@ -308,6 +318,18 @@ for _kind, _view in (('network', 'all_network_searches'), ('organization', 'all_
 _search_span = query('''SELECT min(local_date) AS first_date, max(local_date) AS last_date FROM all_network_searches''', audit_db_con).iloc[0]
 DATA_FIRST_DATE, DATA_LAST_DATE = _search_span.first_date, _search_span.last_date
 _last_outside = query("SELECT max(local_date) AS last_date FROM all_network_searches WHERE agency_group='Outside'", audit_db_con).last_date.iloc[0]
+
+
+def _day_label(first, last):
+    first, last = pd.Timestamp(first), pd.Timestamp(last)
+    if first.date() == last.date():
+        return f'{first:%B} {first.day}'
+    return f'{first:%B} {first.day}–{last.day}' if first.month == last.month else f'{first:%B} {first.day}–{last:%B} {last.day}'
+
+
+# The "since" period starts the day after the sharing end date and ends with the last day the search records cover.
+NETWORK_SHARING_ENDED_START = (date.fromisoformat(SHARING_END_DATE) + timedelta(days=1)).isoformat()
+NETWORK_SHARING_ENDED_PERIOD_LABEL = _day_label(NETWORK_SHARING_ENDED_START, DATA_LAST_DATE).replace('–', ' to ') if pd.Timestamp(NETWORK_SHARING_ENDED_START).month != pd.Timestamp(DATA_LAST_DATE).month else _day_label(NETWORK_SHARING_ENDED_START, DATA_LAST_DATE)
 require_claim(str(_last_outside)[:10] == SHARING_END_DATE,
               f'SHARING_END_DATE is {SHARING_END_DATE} (the last day another agency searched), but the last such search is on {_last_outside}')
 
