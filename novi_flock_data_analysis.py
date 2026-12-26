@@ -225,7 +225,7 @@ from flock.rigor import require_claim, prepare, quality, manifest, event_details
 from flock.study import DETAIL_COLUMNS
 from flock.delivery import write_outputs
 from flock.plots import BLUE, GOLD, GRAY, FigureManager, style
-from flock.story import (classify_agencies, novi_reason_summary as summarize_local_reasons,
+from flock.story import (classify_agencies, novi_reason_summary as summarize_local_reasons, format_percent_without_rounding_to_0_or_100,
                          article_records, misuse_direction_summary,
                          misuse_detail_from_csv, notebook_markdown_template,
                          reconstruct_access)
@@ -571,9 +571,9 @@ outside_michigan_identified_search_share_pct = (
     outside_searches_other_state_count / identified_state_search_count
 )
 # Everything that quotes these shares uses these strings, so the text, the pie titles and the alt text always agree.
-# Use more decimals when a share is within a hair of 100%, or it prints as "100%".
-OUTSIDE_HOME_COUNTY_SHARE_LABEL = f'{outside_home_county_identified_search_share_pct:.0%}'
-OUTSIDE_MICHIGAN_SHARE_LABEL = f'{outside_michigan_identified_search_share_pct:.0%}'
+# `format_percent_without_rounding_to_0_or_100` adds decimals when a fraction is within a hair of 100%, so it never prints as "100%".
+OUTSIDE_HOME_COUNTY_SHARE_LABEL = format_percent_without_rounding_to_0_or_100(outside_home_county_identified_search_share_pct)
+OUTSIDE_MICHIGAN_SHARE_LABEL = format_percent_without_rounding_to_0_or_100(outside_michigan_identified_search_share_pct)
 
 # %% [markdown] tags=["markdown-template:comparison-share-note"]
 # Outside agencies performed {outside_agency_search_count:,} searches during {study_period_label}, accounting for {outside_agency_search_share_pct:.1%} of all recorded searches, and making about {outside_searches_per_local_search:,.0f} times as many as the {local_search_count:,} searches as {LOCALITY_NAME} PD.
