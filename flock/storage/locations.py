@@ -28,20 +28,13 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from ..project_root import shared_file
+from ..local_config import local_overrides
 from . import gdrive, local
 from .base import LocationError, Storage
 
 BACKENDS = (gdrive, local)  # the first whose parse_url recognises a url opens it; local folders take plain paths
 
 MODES = ("new", "update")
-LOCAL_OVERRIDES = "reports.local.toml"
-
-
-def local_overrides(config: Path) -> Path:
-    """The untracked overrides beside `config`: a worktree's own, else the main checkout's."""
-    return shared_file(config.with_name(LOCAL_OVERRIDES))
-
 
 @dataclass(frozen=True)
 class Location:

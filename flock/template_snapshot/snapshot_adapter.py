@@ -18,10 +18,15 @@ from .snapshot_base import (
     saved_selection,
 )
 from ..git_provenance import git_state as read_git_state, warn_if_unclean
+from .. import local_config
 from ..project_root import find as find_project_root
 from ..report_parameters import RESERVED, effective_parameters
 from ..report_contract import Declaration, read_declaration, read_declaration_file
 from ..seal import seal_exports
+
+# What "equal" means is recorded in every capture, so it stays in the tracked config that every checkout shares;
+# the rest of [snapshot] (directory, timeout, cleanup) can be overridden in the untracked reports.local.toml.
+COMPARISON_POLICY_KEYS = ("png", "tsv")
 
 
 @dataclass(frozen=True)
@@ -73,7 +78,8 @@ class SnapshotAdapter(SnapshotBase):
             raise ValueError("Report config must be inside the project root")
         with self.config_path.open("rb") as stream:
             data = tomllib.load(stream)
-        settings = data.get("snapshot", {})
+        settings = local_config.table(self.config_path, "snapshot", data.get("snapshot", {}),
+                                      locked=COMPARISON_POLICY_KEYS)
         (self.comparison_policy, self.cleanup_enabled, self.cleanup_keep) = parse_snapshot_settings(settings)
         self.snapshot_dir = snapshot_directory(settings)
         if "timeout" in settings:  # else the class default, DEFAULT_CELL_TIMEOUT

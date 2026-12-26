@@ -418,6 +418,37 @@ def test_the_snapshot_directory_can_be_set_and_may_leave_the_checkout(tmp_path):
     assert adapter.comparison_policy == {"png": "pixels", "tsv": "unordered"}  # settings that are not comparison policy
 
 
+def test_the_untracked_local_config_can_move_the_snapshot_directory(tmp_path):
+    root = make_project(tmp_path / "project")
+    (root / "config" / "reports.local.toml").write_text('[snapshot]\ndirectory = "../elsewhere"\n')
+    adapter = SnapshotAdapter(root)
+    assert adapter.baseline_root == root.resolve().parent / "elsewhere"
+    assert adapter.comparison_policy == {"png": "pixels", "tsv": "unordered"}  # the tracked policy is untouched
+
+
+def test_without_a_local_config_the_snapshot_directory_is_the_tracked_one(tmp_path):
+    root = make_project(tmp_path / "project")
+    (root / "config" / "reports.local.toml").write_text('[storage]\ndefault = "somewhere"\n')
+    assert SnapshotAdapter(root).baseline_root == root.resolve() / ".snapshots"
+
+
+def test_the_local_config_can_set_the_timeout_and_one_cleanup_key_without_dropping_the_others(tmp_path):
+    root = make_project(tmp_path / "project", cleanup=True)  # tracked: enabled = true, keep_newest = 3
+    (root / "config" / "reports.local.toml").write_text("[snapshot]\ntimeout = 900\n[snapshot.cleanup]\nkeep_newest = 2\n")
+    adapter = SnapshotAdapter(root)
+    assert adapter.execution_timeout == 900
+    assert (adapter.cleanup_enabled, adapter.cleanup_keep) == (True, 2)  # `enabled` stays as the tracked file has it
+    assert adapter.comparison_policy == {"png": "pixels", "tsv": "unordered"}
+
+
+@pytest.mark.parametrize("key", ["png", "tsv"])
+def test_the_local_config_cannot_change_the_comparison_policy(tmp_path, key):
+    root = make_project(tmp_path / "project")
+    (root / "config" / "reports.local.toml").write_text(f'[snapshot]\n{key} = "bytes"\n')
+    with pytest.raises(ValueError, match="cannot set"):
+        SnapshotAdapter(root)
+
+
 @pytest.mark.parametrize("value", ['"/abs/snapshots"', '""', '"a\\\\b"', "5"])
 def test_the_snapshot_directory_must_be_a_relative_path(tmp_path, value):
     root = make_project(tmp_path / "project")
