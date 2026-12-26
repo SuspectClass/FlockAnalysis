@@ -8,6 +8,22 @@ import pandas as pd
 from .agreements import STATES, identity
 from .config import CODE_DIR
 
+def format_percent_without_rounding_to_0_or_100(fraction: float, min_decimals: int = 0) -> str:
+    """A fraction as a percentage for report text, with enough decimals that it never reads as 100% or 0% unless it is.
+
+    `fraction` is a number from 0 to 1 (for example, outside searches divided by all searches). `min_decimals` is the fewest
+    decimals to show: 0 gives ``98%``; a fraction of 0.9993 would round to ``100%``, so it gives ``99.9%``. A fraction
+    that is exactly 0 or 1 prints as ``0%`` or ``100%``. At most six decimals are tried.
+    """
+    if fraction <= 0 or fraction >= 1:
+        return f'{fraction:.{min_decimals}%}'
+    for decimals in range(min_decimals, 7):
+        label = f'{fraction:.{decimals}%}'
+        if label not in ('0%', '100%') and float(label.rstrip('%')) not in (0.0, 100.0):
+            return label
+    return f'{fraction:.6%}'
+
+
 def state_for_agency_label(label):
     """Resolve only a state stated in the label; ambiguous labels stay unknown."""
     value = str(label).strip()
