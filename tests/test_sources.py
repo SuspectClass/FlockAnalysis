@@ -1,5 +1,7 @@
 import pytest
-from flock.sources import discover, period
+from datetime import date
+
+from flock.sources import discover, period, window_label
 
 NOVI = ['Flock Organization Audit Log8_1_2026-8_29_2026-Novi MI PD-Audit.csv',
         'Network Audit Log8_1_2026-8_31_2026-Novi MI PD-Network-Audit.csv',
@@ -49,3 +51,9 @@ def test_several_exports_in_one_window_are_refused(tmp_path):
 def test_missing_role_is_refused(tmp_path):
     with pytest.raises(FileNotFoundError, match=r'event-logs\.csv'):
         discover(folder(tmp_path, SAGINAW[:-1]), study=('2026-08-01', '2026-09-01'), supplemental=('2026-09-01', '2026-10-01'))
+
+
+def test_window_label_for_the_ranges_a_report_names():
+    assert window_label(date(2026, 8, 1), date(2026, 8, 29)) == 'August 1–29, 2026'
+    assert window_label(date(2026, 8, 31), date(2026, 9, 29)) == 'August 31–September 29, 2026'
+    assert window_label(date(2026, 12, 15), date(2027, 1, 14)) == 'December 15, 2026–January 14, 2027'

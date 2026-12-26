@@ -34,6 +34,15 @@ def period(path):
     return date(y1, m1, d1), date(y2, m2, d2)
 
 
+def window_label(first, last):
+    """A date range in words for report text: ``August 1–29, 2026``, ``August 31–September 29, 2026``."""
+    if first.year != last.year:
+        return f'{first:%B} {first.day}, {first.year}–{last:%B} {last.day}, {last.year}'
+    if first.month != last.month:
+        return f'{first:%B} {first.day}–{last:%B} {last.day}, {last.year}'
+    return f'{first:%B} {first.day}–{last.day}, {last.year}'
+
+
 def _overlapping(directory, role, start, end):
     """Files of `role` whose name-dated period overlaps [start, end), as dates (end exclusive)."""
     found = []
