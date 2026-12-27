@@ -1,22 +1,19 @@
-[[reports]]
-id = "novi-analysis"
+[reports.novi-analysis]
 source = "novi_flock_data_analysis.py"
 input_root = "../data"
 output_dir = "../exports/novi-analysis"
 
 # A variant of a report is another report that shares the notebook and lists only the parameters that differ from the
 # notebook's own defaults (its `parameters` cell). The run supplies INPUT_DIR, OUTPUT_DIR and TEMPLATE_NOTEBOOK_PATH.
-[[reports]]
-id = "novi-just-the-facts"
+[reports.novi-just-the-facts]
 source = "novi_flock_data_analysis.py"
 input_root = "../data"
 output_dir = "../exports/novi-just-the-facts"
 
-[reports.parameters]
+[reports.novi-just-the-facts.parameters]
 INCLUDE_COMMENTARY = false
 
-[[reports]]
-id = "saginaw-twp-analysis"
+[reports.saginaw-twp-analysis]
 source = "saginaw_twp_flock_data_analysis.py"
 input_root = "../data"
 output_dir = "../exports/saginaw-twp-analysis"
@@ -42,11 +39,13 @@ default = "official-novi-analysis"
 [locations.official-novi-analysis]
 url = "../published/official-novi-analysis"   # one folder, updated in place, with version history
 mode = "update"
+report = "novi-analysis"   # the one report published here: commands then need only --to / --from / --at, or only --report
 # data = "source-data"          # where the input data of these runs is published (see `poe data`)
 
 [locations.official-novi-just-the-facts]
 url = "../published/official-novi-just-the-facts"
 mode = "update"
+report = "novi-just-the-facts"
 
 [locations.releases]
 url = "../published/releases"   # every push creates a new <report id>-<time> folder here

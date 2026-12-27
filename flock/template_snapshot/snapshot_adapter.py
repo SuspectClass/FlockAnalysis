@@ -20,6 +20,7 @@ from .snapshot_base import (
 from ..git_provenance import git_state as read_git_state, warn_if_unclean
 from .. import local_config
 from ..project_root import find as find_project_root
+from ..registry import report_entries
 from ..report_parameters import RESERVED, effective_parameters
 from ..report_contract import Declaration, read_declaration, read_declaration_file
 from ..seal import seal_exports
@@ -85,7 +86,7 @@ class SnapshotAdapter(SnapshotBase):
         if "timeout" in settings:  # else the class default, DEFAULT_CELL_TIMEOUT
             self.execution_timeout = snapshot_timeout(settings)
 
-        reports = [self.read_report(entry) for entry in data.get("reports", [])]  # the notebook is read for its declaration
+        reports = [self.read_report(entry) for entry in report_entries(data)] if "reports" in data else []  # the notebook is read for its declaration
         if not reports:
             raise ValueError("Configure at least one report")
         check_report_ids(entry.id for entry in reports)

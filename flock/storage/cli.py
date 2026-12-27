@@ -2,6 +2,7 @@
 
     poe publications push                          # the default location, from the report's exports
     poe publications push --to official-novi-analysis           # a named location (see config/reports.toml)
+    poe publications --report ID push                            # the location that declares `report = "ID"`
     poe publications pull --from official-novi-analysis --to ../pulled/novi-analysis
     poe publications list --at official-novi-analysis            # its publications, newest first (also the default)
     poe publications snapshots --at releases       # the snapshot folders of a "new" location, newest first
@@ -22,6 +23,7 @@ from pathlib import Path
 
 from .. import labels
 from ..config import CODE_DIR, PROJECT_ROOT
+from ..registry import report_entries
 from ..run_manifest import read_manifest
 from .base import Entry, LocationError, Storage, StorageError
 from .bootstrap import command, script_url
@@ -50,7 +52,8 @@ def git_remote(code_dir: Path) -> str | None:
 def report_settings(config: Path, report: str | None) -> tuple[str, str]:
     """The report id and its `output_dir` from the config."""
     with config.open("rb") as stream:
-        reports = tomllib.load(stream).get("reports", [])
+        config_data = tomllib.load(stream)
+    reports = report_entries(config_data) if "reports" in config_data else []
     chosen = [entry for entry in reports if report in (None, entry["id"])]
     if not chosen:
         raise StorageError(f"Unknown report: {report}")
@@ -69,11 +72,47 @@ def default_source(exports: Path) -> Path:
     return sealed[-1].parent
 
 
+# The option that names the location, per subcommand (`pull` uses --to for its destination).
+LOCATION_OPTION = {"push": "--to", "reserve": "--to", "pull": "--from",
+                   "list": "--at", "snapshots": "--at", "verify": "--at", "rollback": "--at"}
+
+
+def locate(command: str, report: str | None, choice: str | None, locations: dict[str, Location],
+           default: str | None) -> tuple[str | None, str | None]:
+    """The report and location a command is for, each filled in from the other where a location declares `report`.
+
+    A named location that declares a report supplies it, and a `--report` that is given must be that one. With only
+    `--report`, the location is the default if it declares that report, else the one location that does. A folder
+    given directly is taken as it is.
+    """
+    if choice is not None:
+        held = locations[choice].report if choice in locations else None
+        if held and report not in (None, held):
+            raise LocationError(f"Location {choice!r} holds the report {held!r}, not {report!r}")
+        return report or held, choice
+    held = locations[default].report if default else None
+    if report is None:
+        return held, None
+    if held == report:
+        return report, default
+    holders = [name for name, location in locations.items() if location.report == report]
+    if len(holders) == 1:
+        return report, holders[0]
+    option = LOCATION_OPTION[command]
+    if holders:
+        raise LocationError(f"Several locations declare the report {report!r} ({', '.join(holders)}); "
+                            f"choose one with {option}")
+    if held:
+        raise LocationError(f"No location declares the report {report!r}, and the default location {default!r} holds "
+                            f"{held!r}; name one with {option}, or add report = {report!r} to a location")
+    return report, None
+
+
 def parser() -> argparse.ArgumentParser:
     root = argparse.ArgumentParser(prog="publications", description=__doc__,
                                    formatter_class=argparse.RawDescriptionHelpFormatter)
     root.add_argument("--config", type=Path, help="Report config (default: config/reports.toml)")
-    root.add_argument("--report", help="Report id (default: the first report)")
+    root.add_argument("--report", help="Report id (default: the one the location declares, else the first report)")
     commands = root.add_subparsers(dest="command")
     push = commands.add_parser("push", help="Publish the sealed exports folder to a location")
     push.add_argument("--from", dest="source", type=Path,
@@ -83,6 +122,8 @@ def parser() -> argparse.ArgumentParser:
     push.add_argument("--strict", action="store_true", help="Refuse if the folder holds files its manifest does not list")
     push.add_argument("--pin", action=argparse.BooleanOptionalAction, default=True,
                       help="Keep every published version from being expired by the host (default: on)")
+    push.add_argument("--replaces", metavar="OLD_ID",
+                      help="Publish over the publication of OLD_ID, the earlier id of a renamed report")
     reserved = commands.add_parser("reserve", help="Create the empty publication that a guide can name before anything is published")
     reserved.add_argument("--to", help="Location name, or a folder (default: [storage] default)")
     pulled = commands.add_parser("pull", help="Fetch a published folder, checked against its publication")
@@ -110,9 +151,12 @@ def main(argv: list[str] | None = None, *, code_dir: Path = CODE_DIR, project_ro
     args = parser().parse_args(argv)
     config = args.config or code_dir / "config" / "reports.toml"
     try:
-        report_id, output_dir = report_settings(config, args.report)
         locations, default = load_locations(config)
         command = args.command or "list"  # no subcommand: list the default location
+        attribute = {"--to": "to", "--from": "source", "--at": "at"}[LOCATION_OPTION[command]]
+        report, choice = locate(command, args.report, getattr(args, attribute, None), locations, default)
+        setattr(args, attribute, choice)
+        report_id, output_dir = report_settings(config, report)
         if command == "push":
             return run_push(args, resolve(args.to, locations, default), locations, project_root, report_id, output_dir,
                             code_dir, config)
@@ -212,7 +256,7 @@ def run_push(args, location, locations, project_root, report_id, output_dir, cod
     storage, label = (open_reserved(location, project_root, reserved[1].folder) if reserved
                       else open_for_push(location, project_root, report_id))
     result = publish(source, storage, git_remote=git_remote(code_dir), data=data, pin=args.pin,
-                     allow_dirty=args.allow_dirty, strict=args.strict)
+                     allow_dirty=args.allow_dirty, strict=args.strict, replaces=args.replaces)
     if reserved:  # the folder now holds the snapshot: name it for that, and record that it is used
         state, reservation = reserved
         name = finish_reserved(location, project_root, reservation.folder, report_id)

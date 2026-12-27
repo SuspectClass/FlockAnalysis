@@ -348,19 +348,64 @@ cannot check it out), the run read input files but no data is published for it (
 location with `data = "<name>"` on the one the report is published to), or the published data lacks an input the run
 used or holds another version of it. None of them stops the push.
 
+### One location per report
+
+A location holds one report's publication. With several reports, give each its own locations and
+say which report each holds:
+
+```toml
+[reports.novi-analysis]
+guide_location = "official-novi-analysis"      # what this report's guide tells readers to reproduce
+
+[locations.official-novi-analysis]
+url = "../published/official-novi-analysis"
+report = "novi-analysis"
+```
+
+(`[reports.novi-analysis]` here stands for the report's existing table.) A command that names a
+location then needs no `--report`, and one that names only `--report` uses the default location if
+it holds that report, else the one location that does. A `--report` that disagrees with the location
+is refused, as is a push over a publication of another report.
+
+#### Rename a report or move its publication
+
+To **move** a publication, change the location's `url` (or add a location and point `guide_location`
+at it), run the report and push. The old publication stays where it was, and reproduce lines already
+handed out still point at it. A new Google Drive location needs `publications reserve` before the run.
+
+To **rename** a report, change its table name `[reports.<id>]` and the `report =` of its locations,
+commit, run it, and push once with the earlier id:
+
+```bash
+poetry run poe publications --report new-id push --replaces old-id
+```
+
+The publication keeps its address, so reproduce lines already handed out now reproduce the renamed
+report; `publications rollback` restores the earlier one. Also:
+
+- A `new` location lists only snapshots named for the current id. Pull an earlier one by giving its
+  folder to `--from`.
+- A reservation is recorded under the report id: run `publications reserve` again.
+- `exports/old-id/` is left behind; delete it by hand.
+- Snapshot comparisons show the old id removed and the new one added: check, then accept a new capture.
+
 ### Adding a reproducibility check to the guide
 
 The Data and Methods guide can carry the one-line rerun for the live publication, so a reader of the report has it
-in hand. In `config/reports.local.toml` (your own settings file, not tracked), add `guide_location` to the `[storage]`
-table. Its value is the name of a location defined in `config/reports.toml` or in that same file under
+in hand. Add `guide_location` to the report's table in `config/reports.toml`. Its value is the name of a location defined in `config/reports.toml` or in that same file under
 `[locations.<name>]`, as in [Publishing and fetching a run](#publishing-and-fetching-a-run). It can be a location
 that is updated in place (mode `update`, the live publication) or one that makes a snapshot per push (mode `new`,
 [below](#a-snapshots-own-check)):
 
 ```toml
-[storage]
-guide_location = "drive"
+[reports.novi-analysis]
+guide_location = "drive"   # added to the report's existing table
 ```
+
+`[storage] guide_location` is the default for a report with none. To point a report elsewhere on
+one computer, repeat its table with only `guide_location` in `config/reports.local.toml`; nothing
+else of a report can be changed there. A location that declares `report` can only be the guide
+location of that report.
 
 `guide_location` only says where to look up the publication's address; the address is not committed because it is
 particular to your storage. A run looks it up before it starts and hands it to the notebook as the report parameter
