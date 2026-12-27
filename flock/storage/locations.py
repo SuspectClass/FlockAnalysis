@@ -14,6 +14,8 @@
     [locations.official]
     data = "source-data"            # the location of the input data these runs were made from (see `poe data`)
     report = "synthetic-voting"     # the one report published here; commands then need only the location
+    ignore = ["flyer.pdf"]          # files that live in the folder but are not part of the publication; not reported
+    copies = { "old-name.docx" = "report.docx" }   # publish report.docx also under old-name.docx, so a link to it stays current
 
 `config/reports.local.toml` (not tracked) overrides or adds locations key by key, so
 folder ids and personal paths stay out of the repository. A worktree without its own copy uses the
@@ -44,6 +46,13 @@ class Location:
     name: str | None = None  # None: given directly on the command line
     data: str | None = None  # the name of the location that holds the input data of what is published here
     report: str | None = None  # the one report published here
+    ignore: tuple[str, ...] = ()  # files in the folder that are not ours: never reported as left over
+    copies: tuple[tuple[str, str], ...] = ()  # (extra name, published file it copies), in name order
+
+    @property
+    def leave_alone(self) -> frozenset[str]:
+        """Names in the folder that are not published files: the ignored ones and the copies' extra names."""
+        return frozenset(self.ignore) | {extra for extra, _ in self.copies}
 
 
 def _read(path: Path) -> dict[str, Any]:
@@ -51,6 +60,25 @@ def _read(path: Path) -> dict[str, Any]:
         return {}
     with path.open("rb") as stream:
         return tomllib.load(stream)
+
+
+def _names(location: str, table: dict[str, Any], key: str) -> tuple[str, ...]:
+    value = table.get(key, [])
+    if not isinstance(value, list) or not all(isinstance(item, str) and item for item in value):
+        raise LocationError(f"Location {location!r}: {key} must be a list of file names")
+    return tuple(value)
+
+
+def _copies(location: str, table: dict[str, Any]) -> tuple[tuple[str, str], ...]:
+    value = table.get("copies", {})
+    if not isinstance(value, dict) or not all(isinstance(k, str) and isinstance(v, str) and k and v
+                                              for k, v in value.items()):
+        raise LocationError(f"Location {location!r}: copies must map an extra file name to the published file it copies")
+    for extra, source in value.items():
+        if "/" in extra or extra == source:
+            raise LocationError(f"Location {location!r}: copies names {extra!r}, which must be a plain file name that "
+                                "differs from the file it copies")
+    return tuple(sorted(value.items()))
 
 
 def load_locations(config: Path) -> tuple[dict[str, Location], str | None]:
@@ -65,7 +93,8 @@ def load_locations(config: Path) -> tuple[dict[str, Location], str | None]:
         mode = table.get("mode", "update")
         if "url" not in table or mode not in MODES:
             raise LocationError(f"Location {name!r} needs a url and a mode of {' or '.join(MODES)}")
-        locations[name] = Location(table["url"], mode, name, table.get("data"), table.get("report"))
+        locations[name] = Location(table["url"], mode, name, table.get("data"), table.get("report"),
+                                   _names(name, table, "ignore"), _copies(name, table))
     for location in locations.values():
         if location.data is not None and location.data not in locations:
             raise LocationError(f"Location {location.name!r} names {location.data!r} as its data, "

@@ -36,3 +36,6 @@ Each edit FlockData makes to a copied file, with the file and the reason, so the
 - `flock/storage/cli.py`, `guide locations`: `main` has no `--project-root` (it takes `code_dir` and `project_root` as
   arguments) and `report_settings` reads the registry through `report_entries`; the template's `locate` and `--replaces`
   are added to this file's own `main`, not copied over it.
+- `flock/storage/locations.py`, `flock/storage/publication.py`, `flock/storage/cli.py`, `guide locations`: a location's `ignore` (files in
+  the folder that are not ours, never reported as left over) and `copies` (a published file also written under another
+  name, so an existing link to that name keeps showing the current version). Not in the template; proposed for it.
