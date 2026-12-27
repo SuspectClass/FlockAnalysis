@@ -702,6 +702,20 @@ Code and `config/` stay in the worktree; `.snapshots/` is the main checkout's, s
 the worktree compares against its accepted snapshot. A checkout that is not a
 worktree is its own project root.
 
+Remove a worktree with `poetry run poe worktree-remove NAME` from the main checkout
+(NAME is a folder under `.claude/worktrees`, or give a path), not with a bare
+`git worktree remove`: Poetry keeps one virtualenv per worktree folder in
+`~/Library/Caches/pypoetry/virtualenvs`, and Git leaves it behind. The command removes
+that worktree's environments with `poetry env remove --all`, then runs
+`git worktree remove`. It refuses the main checkout, a folder that is not a linked
+worktree of this repository, and uncommitted changes (`--force` removes them anyway).
+Run it from outside the worktree. It keeps the branch; add `--delete-branch` after the PR
+is merged to run `git branch -d` on it (Git refuses if the branch is unmerged, and it is then kept).
+
+A worktree whose folder was deleted some other way leaves an orphan environment. List
+`~/Library/Caches/pypoetry/virtualenvs` (names look like `flock-data-<hash>-py3.14`) and
+delete by hand the ones no worktree uses.
+
 ## Project layout
 
 ```text

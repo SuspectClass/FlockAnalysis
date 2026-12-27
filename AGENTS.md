@@ -40,3 +40,8 @@ The notebook will be cloned for other cities, so keep it usable as a template.
 - Keep the notebook readable as a plain notebook. Do not hide wording or structure in config registries.
 - When the same code appears in more than one notebook (for example a chart function), move it into the library with a test, so a fix is made once.
 - Moving a section renumbers figures and tables, so treat it as a step that changes the output, with its own commit. Check a change that should not alter the output with `poe snapshot repeat` (add `--report <id>` for one report) from a clean commit, and report every difference from the accepted snapshot, including blank-line-only ones. Ask the user before accepting. Skip the run for changes that cannot affect the output (docs, tests, plans). For quick iteration while writing, `poe execute-isolated --report <id>` is fine, and `poe compare-exports` compares two such runs; never use `--in-place` for a comparison, and always pass `--report`.
+
+# Worktrees
+- Remove a worktree with `poetry run poe worktree-remove NAME` from the main checkout, never with a bare `git worktree remove`: Poetry keeps one virtualenv per worktree in `~/Library/Caches/pypoetry/virtualenvs`, which Git leaves behind and which fills the disk. Run it from outside the worktree. It refuses uncommitted changes (`--force` overrides) and keeps the branch; add `--delete-branch` once the PR is merged.
+- Remove every worktree you create with this command when you are done with it.
+- A worktree folder deleted any other way leaves an orphan environment named `flock-data-<hash>-py3.14` in that folder; delete it by hand when no worktree uses it.
