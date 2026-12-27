@@ -745,6 +745,17 @@ outside_michigan_identified_search_share_pct = (
 OUTSIDE_HOME_COUNTY_SHARE_LABEL = format_percent_without_rounding_to_0_or_100(outside_home_county_identified_search_share_pct, min_decimals=2)
 OUTSIDE_MICHIGAN_SHARE_LABEL = format_percent_without_rounding_to_0_or_100(outside_michigan_identified_search_share_pct)
 
+# %%
+# How the home agency's own searches compare with the individual agencies that searched its data in the same period.
+outside_agency_count = len(outside_agencies)
+agencies_above_local = outside_agencies.loc[outside_agencies.rows.gt(local_search_count)]
+agencies_above_local_count = len(agencies_above_local)
+has_agency_above_local = local_search_count > 0 and agencies_above_local_count > 0
+if has_agency_above_local:
+    top_agency_name = str(outside_agencies.iloc[0].org_name)
+    top_agency_search_count = int(outside_agencies.iloc[0].rows)
+    top_agency_times_local = top_agency_search_count / local_search_count
+
 # %% [markdown] tags=["markdown-template:comparison-share-note"]
 # While network sharing was active, outside agencies performed {outside_agency_search_count:,} searches during {NETWORK_SHARING_ACTIVE_PERIOD_LABEL}, accounting for {outside_agency_search_share_pct:.1%} of all recorded searches, and making about {outside_searches_per_local_search:,.0f} times as many as the {local_search_count:,} searches as {LOCALITY_NAME} PD.
 
@@ -869,6 +880,35 @@ ax.set_axisbelow(True)
 figman.render(fig, 'outside_agency_searches_by_state',
               alt_text=f'Horizontal bars show outside-agency searches by identified agency home state, with {top_identified_states.state_group.iloc[-1]} first; agency home location is not search location.')
 
+
+# %% [markdown] tags=["markdown-template:agency-volume-comparison", "optional"]
+# {agencies_above_local_count:,} of the {outside_agency_count:,} outside agencies searched {LOCALITY_NAME}'s Flock data more often than {LOCALITY_NAME} PD did ({local_search_count:,} searches). {top_agency_name} searched the most, {top_agency_search_count:,} times, about {top_agency_times_local:,.0f} times as often as {LOCALITY_NAME} PD.
+
+# %%
+if has_agency_above_local:
+    report_markdown(notebook_markdown_template('agency-volume-comparison', globals(), notebook_path=NOTEBOOK_PATH), 'agency-volume-comparison')
+
+# %%
+top_outside_agencies = outside_agencies.head(12)[['org_name', 'rows']]
+agency_volume_chart_data = pd.concat([
+    top_outside_agencies,
+    pd.DataFrame({'org_name': [f'{LOCALITY_NAME} PD'], 'rows': [local_search_count]}),
+]).sort_values('rows')
+agency_volume_colors = [GOLD if name == f'{LOCALITY_NAME} PD' else BLUE for name in agency_volume_chart_data.org_name]
+fig, ax = plt.subplots(figsize=(13, 5.6), layout='constrained')
+agency_volume_bars = ax.barh(agency_volume_chart_data.org_name, agency_volume_chart_data.rows, color=agency_volume_colors)
+ax.bar_label(agency_volume_bars, labels=[f'{count:,}' for count in agency_volume_chart_data.rows], padding=3)
+ax.set(
+    title=f'Searches of {LOCALITY_NAME}\'s Flock data by agency · top 12 outside agencies and {LOCALITY_NAME} PD',
+    xlabel='Recorded searches',
+)
+ax.grid(axis='x', alpha=.18)
+ax.set_axisbelow(True)
+figman.render(fig, 'searches_by_agency',
+              alt_text=f'Horizontal bars show searches of {LOCALITY_NAME}\'s Flock data by the {len(top_outside_agencies)} outside agencies that searched most, with {top_outside_agencies.org_name.iloc[0]} first, next to the {local_search_count:,} searches by {LOCALITY_NAME} PD.')
+
+# %% [markdown] tags=["data-methods-guide", "report_internal"]
+# For the comparison by agency, we counted outside searches by the organization label Flock supplied, over the same window as the other comparisons in this section, and compared each agency's count with the {local_search_count:,} searches by {LOCALITY_NAME} PD. The chart shows the twelve outside agencies with the most searches and {LOCALITY_NAME} PD for comparison. Agency labels are shown as Flock recorded them.
 
 # %% [markdown] tags=["data-methods-guide", "report_internal"]
 # We used the main export of the [Flock Network Audit Log](#flock-network-audit-log) and applied the same local-date window as in the “How did {LOCALITY_NAME} use Flock data?” section. We counted rows with a nonblank organization label other than `{LOCAL_AGENCY_LABEL}` as outside searches. We used search IDs to check whether the same search appeared in both logs. We took local searches from the Flock Organization Audit Log and counted only outside-agency searches from the Flock Network Audit Log. The outside share is the outside count divided by the sum of the {LOCALITY_NAME} and outside counts. The search ratio is the outside count divided by the {LOCALITY_NAME} count.
