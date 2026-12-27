@@ -6,6 +6,11 @@ the worktree, then asks Git to remove the worktree. Poetry follows the project f
 active environment, so this is safe under `poetry run`; VIRTUAL_ENV and CONDA_PREFIX are still dropped from
 its environment so nothing can redirect it. The branch is kept unless --delete-branch is given.
 
+Poetry finds its project by walking up from the folder it runs in, and worktrees live inside the main checkout, so a
+worktree without its own pyproject.toml would make `poetry env remove --all` delete the main checkout's environments.
+That, a locked worktree, a worktree folder that is already gone, and a detached HEAD whose commit is on no branch
+are all refused before Poetry runs.
+
     python -m flock.worktree_remove NAME_OR_PATH [--force] [--delete-branch]
 """
 import argparse
@@ -55,6 +60,8 @@ def run_poetry(arguments: list[str], cwd: Path) -> Result:
 class Worktree:
     path: Path
     branch: str | None
+    locked: str | None = None  # None: not locked; otherwise the lock reason (possibly empty)
+    detached: bool = False
 
 
 def list_worktrees(git: Runner, cwd: Path) -> list[Worktree]:
@@ -63,22 +70,28 @@ def list_worktrees(git: Runner, cwd: Path) -> list[Worktree]:
     if result.returncode != 0:
         raise RefusedError(f'Not inside a Git repository (run this from the main checkout): {result.output}')
     found: list[Worktree] = []
-    path, branch = None, None
+    path, branch, locked, detached = None, None, None, False
     for line in result.output.splitlines() + ['']:
         if line.startswith('worktree '):
-            path, branch = Path(line[len('worktree '):]).resolve(), None
+            path, branch, locked, detached = Path(line[len('worktree '):]).resolve(), None, None, False
         elif line.startswith('branch '):
             branch = line[len('branch '):].removeprefix('refs/heads/')
+        elif line == 'detached':
+            detached = True
+        elif line == 'locked' or line.startswith('locked '):
+            locked = line[len('locked'):].strip()
         elif not line and path is not None:
-            found.append(Worktree(path, branch))
+            found.append(Worktree(path, branch, locked, detached))
             path = None
     return found
 
 
 def find_target(name_or_path: str, worktrees: list[Worktree], cwd: Path) -> Worktree:
     main = worktrees[0]
+    name_or_path = name_or_path.rstrip('/') or name_or_path
     named = (main.path / WORKTREES_FOLDER / name_or_path)
-    candidate = named if '/' not in name_or_path and named.exists() else Path(name_or_path)
+    listed = {worktree.path for worktree in worktrees}
+    candidate = named if '/' not in name_or_path and (named.exists() or named.resolve() in listed) else Path(name_or_path)
     path = candidate.resolve() if candidate.is_absolute() else (cwd / candidate).resolve()
     if path == main.path:
         raise RefusedError(f'{path} is the main checkout; only linked worktrees can be removed.')
@@ -94,6 +107,30 @@ def remove(name_or_path: str, cwd: Path, *, force: bool = False, delete_branch: 
     target = find_target(name_or_path, list_worktrees(git, cwd), cwd)
     if cwd == target.path or target.path in cwd.parents:
         raise RefusedError(f'The current directory is inside {target.path}; run this from the main checkout.')
+    if not target.path.is_dir():
+        raise RefusedError(f'The folder {target.path} no longer exists, but Git still lists it as a worktree. Run '
+                           f'`git worktree prune` to drop the stale entry, then delete any orphan Poetry environment '
+                           f'(flock-data-<hash>-py3.14 in ~/Library/Caches/pypoetry/virtualenvs) by hand when no '
+                           f'worktree uses it. Nothing was removed.')
+    if target.locked is not None:
+        reason = f' (reason: {target.locked})' if target.locked else ''
+        raise RefusedError(f'{target.path} is locked{reason}. Nothing was removed; if it is safe to proceed, run '
+                           f'`git worktree unlock {target.path}` and then this command again.')
+    if not (target.path / 'pyproject.toml').is_file():
+        raise RefusedError(f'{target.path} has no pyproject.toml of its own, so Poetry would use the project it sits '
+                           f'inside, and its environment cannot be told apart from the main checkout\'s. Nothing was '
+                           f'removed. Remove the worktree by hand: `git worktree remove {target.path}`, then delete '
+                           f'its environment (flock-data-<hash>-py3.14 in ~/Library/Caches/pypoetry/virtualenvs) '
+                           f'if there is one.')
+    if target.detached and not force:
+        contained = git(['for-each-ref', '--contains', 'HEAD', '--format=%(refname)', 'refs/heads', 'refs/remotes'],
+                        target.path)
+        if contained.returncode != 0:
+            raise RefusedError(f'Could not check the detached HEAD of {target.path}: {contained.output}')
+        if not contained.output:
+            raise RefusedError(f'{target.path} is on a detached HEAD whose commit is on no branch or remote branch, '
+                               f'so removing it would lose that commit (nothing was removed). Create a branch for it '
+                               f'or pass --force.')
     if not force:
         status = git(['-C', str(target.path), 'status', '--porcelain'], cwd)
         if status.returncode != 0:
@@ -114,6 +151,8 @@ def remove(name_or_path: str, cwd: Path, *, force: bool = False, delete_branch: 
     print(f'Removed worktree {target.path}')
 
     if target.branch is None:
+        if delete_branch:
+            print('The worktree was on a detached HEAD, so there is no branch to delete.')
         return
     if not delete_branch:
         print(f'Kept branch {target.branch} (use --delete-branch to delete it once merged).')

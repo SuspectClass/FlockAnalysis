@@ -1,6 +1,8 @@
 import os
 import stat
+import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -12,12 +14,28 @@ def git(cwd: Path, *args: str) -> str:
     return subprocess.run(['git', '-C', str(cwd), *args], capture_output=True, text=True, check=True).stdout
 
 
+PYPROJECT = """[project]
+name = "fakeproject"
+version = "0.0.1"
+requires-python = ">=3.10"
+
+[tool.poetry]
+package-mode = false
+
+[build-system]
+requires = ["poetry-core"]
+build-backend = "poetry.core.masonry.api"
+"""
+
+
 @pytest.fixture
 def repo(tmp_path):
     main = tmp_path / 'main'
     main.mkdir()
     git(main, 'init', '-q', '-b', 'main')
-    git(main, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'init')
+    (main / 'pyproject.toml').write_text(PYPROJECT)
+    git(main, 'add', 'pyproject.toml')
+    git(main, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'init')
     work = main / '.claude' / 'worktrees' / 'work'
     git(main, 'worktree', 'add', '-q', str(work), '-b', 'work')
     return main.resolve(), work.resolve()
@@ -156,4 +174,121 @@ def test_poetry_subprocess_does_not_see_the_active_environment(repo, tmp_path, m
     monkeypatch.setenv('CONDA_PREFIX', '/some/conda')
     wr.remove('work', main)
     assert seen.read_text().strip() == 'VIRTUAL_ENV=unset CONDA_PREFIX=unset'
+    assert not work.exists()
+
+
+def commit(cwd, message='more'):
+    git(cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', message)
+
+
+def test_worktree_without_its_own_pyproject_is_refused(repo):
+    main, work = repo
+    git(work, 'rm', '-q', 'pyproject.toml')
+    commit(work)
+    poetry = FakePoetry()
+    with pytest.raises(wr.RefusedError, match='no pyproject.toml of its own') as refused:
+        wr.remove('work', main, force=True, poetry=poetry)
+    assert 'git worktree remove' in str(refused.value)
+    assert poetry.calls == [] and work.is_dir()
+
+
+@pytest.mark.skipif(shutil.which('poetry') is None, reason='needs Poetry')
+def test_refusal_keeps_the_parent_projects_real_poetry_environment(repo, tmp_path, monkeypatch):
+    """Real Poetry, throwaway cache: from a folder with no pyproject.toml it would remove the parent's environment."""
+    main, work = repo
+    monkeypatch.setenv('POETRY_CACHE_DIR', str(tmp_path / 'poetry-cache'))
+    monkeypatch.delenv('POETRY_VIRTUALENVS_IN_PROJECT', raising=False)
+    monkeypatch.delenv('VIRTUAL_ENV', raising=False)
+    made = wr.run_poetry(['env', 'use', sys.executable], main)
+    assert made.returncode == 0, made.output
+    environments = tmp_path / 'poetry-cache' / 'virtualenvs'
+    before = sorted(p.name for p in environments.glob('fakeproject-*'))
+    assert before
+    git(work, 'rm', '-q', 'pyproject.toml')
+    commit(work)
+    with pytest.raises(wr.RefusedError, match='no pyproject.toml'):
+        wr.remove('work', main)
+    assert sorted(p.name for p in environments.glob('fakeproject-*')) == before
+    # Without the refusal, Poetry run from that folder does remove the parent's environment.
+    assert wr.run_poetry(['env', 'remove', '--all'], work).returncode == 0
+    assert not list(environments.glob('fakeproject-*'))
+
+
+def test_locked_worktree_is_refused_before_the_environment_is_touched(repo):
+    main, work = repo
+    git(main, 'worktree', 'lock', '--reason', 'claude session 42', str(work))
+    poetry = FakePoetry()
+    with pytest.raises(wr.RefusedError, match='locked') as refused:
+        wr.remove('work', main, force=True, poetry=poetry)
+    assert 'claude session 42' in str(refused.value) and 'git worktree unlock' in str(refused.value)
+    assert poetry.calls == [] and work.is_dir()
+
+
+def test_locked_worktree_without_a_reason_is_refused(repo):
+    main, work = repo
+    git(main, 'worktree', 'lock', str(work))
+    with pytest.raises(wr.RefusedError, match='is locked'):
+        wr.remove('work', main, poetry=FakePoetry())
+    assert work.is_dir()
+
+
+def detach(work):
+    git(work, 'checkout', '-q', '--detach')
+
+
+def test_detached_head_on_a_branch_is_allowed(repo):
+    main, work = repo
+    detach(work)
+    wr.remove('work', main, poetry=FakePoetry())
+    assert not work.exists()
+
+
+def test_detached_head_with_an_unreferenced_commit_is_refused_without_force(repo):
+    main, work = repo
+    detach(work)
+    commit(work, 'only here')
+    poetry = FakePoetry()
+    with pytest.raises(wr.RefusedError, match='detached HEAD') as refused:
+        wr.remove('work', main, poetry=poetry)
+    assert '--force' in str(refused.value)
+    assert poetry.calls == [] and work.is_dir()
+
+
+def test_detached_head_with_an_unreferenced_commit_is_removed_with_force(repo, capsys):
+    main, work = repo
+    detach(work)
+    commit(work, 'only here')
+    wr.remove('work', main, force=True, delete_branch=True, poetry=FakePoetry())
+    assert not work.exists()
+    assert 'no branch to delete' in capsys.readouterr().out
+
+
+def test_delete_branch_on_a_detached_head_says_there_is_no_branch(repo, capsys):
+    main, work = repo
+    detach(work)
+    wr.remove('work', main, delete_branch=True, poetry=FakePoetry())
+    assert 'no branch to delete' in capsys.readouterr().out
+    assert 'work' in git(main, 'branch')
+
+
+@pytest.mark.parametrize('force', [False, True])
+def test_stale_worktree_is_refused_without_running_poetry(repo, force):
+    main, work = repo
+    shutil.rmtree(work)
+    poetry = FakePoetry()
+    with pytest.raises(wr.RefusedError, match='no longer exists') as refused:
+        wr.remove('work', main, force=force, poetry=poetry)
+    assert 'git worktree prune' in str(refused.value) and 'by hand' in str(refused.value)
+    assert poetry.calls == []
+
+
+def test_a_trailing_slash_on_the_name_is_ignored(repo):
+    main, work = repo
+    wr.remove('work/', main, poetry=FakePoetry())
+    assert not work.exists()
+
+
+def test_a_relative_path_is_resolved_from_the_current_directory(repo):
+    main, work = repo
+    wr.remove('.claude/worktrees/work/', main, poetry=FakePoetry())
     assert not work.exists()

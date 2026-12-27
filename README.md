@@ -732,13 +732,21 @@ Remove a worktree with `poetry run poe worktree-remove NAME` from the main check
 `~/Library/Caches/pypoetry/virtualenvs`, and Git leaves it behind. The command removes
 that worktree's environments with `poetry env remove --all`, then runs
 `git worktree remove`. It refuses the main checkout, a folder that is not a linked
-worktree of this repository, and uncommitted changes (`--force` removes them anyway).
-Run it from outside the worktree. It keeps the branch; add `--delete-branch` after the PR
+worktree of this repository, uncommitted changes (`--force` removes them anyway), a
+locked worktree, a worktree folder that no longer exists, a worktree with no
+`pyproject.toml` of its own (Poetry would then act on the main checkout's environment, so
+remove that one by hand), and a detached HEAD whose commit is on no branch (`--force`
+removes it anyway; a detached HEAD already on a branch needs no `--force`). Unlock a
+locked worktree first with `git worktree unlock PATH`; the command never unlocks it. Files
+Git ignores in the worktree (such as `.venv`, caches and local config) are deleted with it.
+Run it from outside the worktree. NAME may end in a slash; a relative path is resolved from the
+repository root (the directory `poe` runs in). It keeps the branch; add `--delete-branch` after the PR
 is merged to run `git branch -d` on it (Git refuses if the branch is unmerged, and it is then kept).
 
 A worktree whose folder was deleted some other way leaves an orphan environment. List
 `~/Library/Caches/pypoetry/virtualenvs` (names look like `flock-data-<hash>-py3.14`) and
-delete by hand the ones no worktree uses.
+delete by hand the ones no worktree uses. If Git still lists the deleted folder, the command
+says so and starts nothing: run `git worktree prune`, then delete the orphan environment.
 
 ## Project layout
 
