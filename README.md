@@ -508,28 +508,28 @@ Reviewed agency geography is maintained in `../data/supplemental_agency_data.csv
 Install Poetry 2.x once as a separate command-line tool (for example, with pipx). Use Python 3.14 for the tested environment; Python 3.11–3.14 are supported. Poetry reads dependencies from `pyproject.toml` and the committed `poetry.lock`. From `code/`, install the locked environment first; Poe then provides the project tasks:
 
 ```bash
-POETRY_VIRTUALENVS_IN_PROJECT=true poetry sync
+poetry sync
 poetry run poe setup
 poetry run poe verify
 poetry run poe versions
 ```
 
-`poetry run poe setup` refreshes the locked dependencies into the project-local `.venv` and registers the `flockdata` Jupyter kernel in that environment. The tracked source is `<city>_flock_data_analysis.py`, a Python file with notebook cell markers. The `.ipynb` is a local working copy and is ignored by Git. `poetry run poe notebook` creates it from the tracked source if it is missing; `poetry run poe sync` synchronizes changes between the paired files. Both take `--report <report id>`, one of the ids in `config/reports.toml`, and default to `novi-analysis`.
+`poetry run poe setup` refreshes the locked dependencies into Poetry's environment for this checkout and registers the `flockdata` Jupyter kernel in that environment. The tracked source is `<city>_flock_data_analysis.py`, a Python file with notebook cell markers. The `.ipynb` is a local working copy and is ignored by Git. `poetry run poe notebook` creates it from the tracked source if it is missing; `poetry run poe sync` synchronizes changes between the paired files. Both take `--report <report id>`, one of the ids in `config/reports.toml`, and default to `novi-analysis`.
 
-The `flockdata` kernel is installed inside `.venv`; setup refreshes it for the current checkout. Pandoc is a separate system dependency required to create DOCX files and is reported by `poetry run poe versions`.
+The `flockdata` kernel is installed inside that environment; setup refreshes it for the current checkout. Pandoc is a separate system dependency required to create DOCX files and is reported by `poetry run poe versions`.
 
 ### Using VS Code
 
 Each checkout or worktree needs its own setup. Open its folder in VS Code, then in the integrated terminal run:
 
 ```bash
-POETRY_VIRTUALENVS_IN_PROJECT=true poetry sync
+poetry sync
 poetry run poe setup
 poetry run poe vscode
 ```
 
 1. Install the Python, Jupyter, Ruff and Mypy Type Checker extensions (`poe vscode` prints their ids).
-2. From the Command Palette, run **Python: Select Interpreter** and choose the interpreter whose path `poe vscode` printed (normally `.venv/bin/python`), then run **Developer: Reload Window**.
+2. From the Command Palette, run **Python: Select Interpreter** and choose the interpreter whose path `poe vscode` printed, then run **Developer: Reload Window**.
 3. If the `.ipynb` does not exist yet, create it with `poetry run jupytext --to ipynb <city>_flock_data_analysis.py`.
 4. Open the `.ipynb` and choose the same interpreter as its kernel.
 

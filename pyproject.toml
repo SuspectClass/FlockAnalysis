@@ -117,7 +117,6 @@ research-status = { cmd = "python scripts/flock_research_batch.py status", help 
 
 [tool.poe.tasks._install]
 cmd = "poetry sync"
-env = { POETRY_VIRTUALENVS_IN_PROJECT = "true" }
 
 [tool.poe.tasks.integration]
 cmd = "python -m pytest -m integration"
