@@ -17,6 +17,7 @@ INCLUDE_COMMENTARY = false
 source = "saginaw_twp_flock_data_analysis.py"
 input_root = "../data"
 output_dir = "../exports/saginaw-twp-analysis"
+guide_location = "official-saginaw-twp-analysis"   # a location on this computer; point it at a published one in config/reports.local.toml
 
 [snapshot]
 png = "pixels"
@@ -46,6 +47,11 @@ report = "novi-analysis"   # the one report published here: commands then need o
 url = "../published/official-novi-just-the-facts"
 mode = "update"
 report = "novi-just-the-facts"
+
+[locations.official-saginaw-twp-analysis]
+url = "../published/official-saginaw-twp-analysis"
+mode = "update"
+report = "saginaw-twp-analysis"
 
 [locations.releases]
 url = "../published/releases"   # every push creates a new <report id>-<time> folder here

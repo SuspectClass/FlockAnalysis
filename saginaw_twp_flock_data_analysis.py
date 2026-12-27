@@ -131,11 +131,23 @@ IJ_REPORTS_START_MONTH = '2024-01'
 IJ_REPORTS_END_MONTH = '2026-09'
 
 # %% tags=["report_internal"]
-# The Data and Methods Guide's "Reproducibility check" section is left out for this report. The publication it would point
-# at comes from one setting for the whole checkout (`[storage] guide_location`), which is Novi's published report, so
-# this guide would tell readers to reproduce the wrong report. Issue #103 gives each report its own address; then this
-# cell goes back to building the section from REPRODUCE_PUBLICATION as Novi's notebook does.
-GUIDE_REPRODUCE_SECTION = ''
+# The Data and Methods Guide's "Reproducibility check" section. It is written only when the run was given the
+# publication to point at (REPRODUCE_PUBLICATION: a Google Drive id or a file URL), and names the script by a tag,
+# so the guide's text does not change from one commit to the next.
+from flock.storage.bootstrap import command as reproduce_command
+
+GUIDE_REPRODUCE_REF = 'reproduce-v1'
+GUIDE_REPRODUCE_SECTION = (
+    '## Reproducibility check\n\n'
+    'Anyone can rerun this report from the code and data it was made from and check that the new outputs match '
+    'the published ones. Once the [prerequisites]'
+    '(https://github.com/SuspectClass/FlockAnalysis#prerequisites) are installed, run this in a terminal:\n\n'
+    f'```\n{reproduce_command(GUIDE_REPRODUCE_REF, REPRODUCE_PUBLICATION)}\n```\n\n'
+    'It downloads the published report, the exact code that produced it and the input data, installs the '
+    'code\'s locked environment, reruns the analysis and compares the results. It ends by saying whether the '
+    'outputs are identical.'
+    if REPRODUCE_PUBLICATION else ''
+)
 
 # %% [markdown] tags=["data-methods-guide", "report_internal"]
 # {GUIDE_REPRODUCE_SECTION}
