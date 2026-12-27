@@ -1,5 +1,6 @@
 import importlib.util
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -34,7 +35,8 @@ def test_vscode_keeps_other_settings(tmp_path, monkeypatch):
     path.parent.mkdir()
     path.write_text('{"editor.rulers": [120]}')
     project_tasks.vscode()
-    assert json.loads(path.read_text()) == {"editor.rulers": [120], **project_tasks.VSCODE_SETTINGS}
+    assert json.loads(path.read_text()) == {
+        "editor.rulers": [120], **project_tasks.VSCODE_SETTINGS, "python.defaultInterpreterPath": sys.executable}
 
 
 def test_vscode_leaves_a_file_it_cannot_parse(tmp_path, monkeypatch):

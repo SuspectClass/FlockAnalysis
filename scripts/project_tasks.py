@@ -15,7 +15,6 @@ CODE_DIR = Path(__file__).resolve().parents[1]
 DEFAULT_REPORT = "novi-analysis"
 # Ruff and Mypy report problems, as configured in pyproject.toml. Pylance keeps completion and hover only.
 VSCODE_SETTINGS = {
-    "python.defaultInterpreterPath": "${workspaceFolder}/.venv/bin/python",
     "python.analysis.ignore": ["*"],
     "ruff.importStrategy": "fromEnvironment",
     "mypy-type-checker.importStrategy": "fromEnvironment",
@@ -55,11 +54,13 @@ def vscode() -> None:
                 f"{path} is not plain JSON ({error}); it is unchanged. "
                 "Remove its comments and trailing commas, then run this again."
             )
+    # The environment running this task is the one VS Code should use, wherever Poetry created it.
+    settings = {**settings, **VSCODE_SETTINGS, "python.defaultInterpreterPath": sys.executable}
     path.parent.mkdir(exist_ok=True)
-    path.write_text(json.dumps({**settings, **VSCODE_SETTINGS}, indent=2) + "\n", encoding="utf-8")
+    path.write_text(json.dumps(settings, indent=2) + "\n", encoding="utf-8")
     print(f"Wrote {path}")
     print("Install the VS Code extensions: " + ", ".join(VSCODE_EXTENSIONS))
-    print("Then run 'Python: Select Interpreter' (.venv/bin/python) and 'Developer: Reload Window'.")
+    print(f"Then run 'Python: Select Interpreter' ({sys.executable}) and 'Developer: Reload Window'.")
 
 
 def versions() -> None:

@@ -529,9 +529,9 @@ poetry run poe vscode
 ```
 
 1. Install the Python, Jupyter, Ruff and Mypy Type Checker extensions (`poe vscode` prints their ids).
-2. From the Command Palette, run **Python: Select Interpreter** and choose `.venv/bin/python`, then run **Developer: Reload Window**.
+2. From the Command Palette, run **Python: Select Interpreter** and choose the interpreter whose path `poe vscode` printed (normally `.venv/bin/python`), then run **Developer: Reload Window**.
 3. If the `.ipynb` does not exist yet, create it with `poetry run jupytext --to ipynb <city>_flock_data_analysis.py`.
-4. Open the `.ipynb` and choose `.venv/bin/python` as its kernel.
+4. Open the `.ipynb` and choose the same interpreter as its kernel.
 
 VS Code does not synchronize the paired files. Save the notebook, then run `poetry run poe sync --report <report id>`.
 
