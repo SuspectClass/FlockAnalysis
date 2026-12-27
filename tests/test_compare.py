@@ -140,6 +140,22 @@ def test_the_command_exits_zero_when_identical_and_one_when_not(tmp_path, capsys
     assert "Not a sealed exports folder" in capsys.readouterr().err
 
 
+def test_the_command_compares_runs_made_without_git(tmp_path, capsys, monkeypatch):
+    unknown = {"commit": None, "clean": None, "changed_files": []}
+    one, two = make_folder(tmp_path / "one", git=unknown), make_folder(tmp_path / "two", git=unknown)
+    monkeypatch.setattr("flock.compare.SnapshotAdapter", lambda *a, **k: _demo_adapter(tmp_path))
+    assert main([str(one), str(two)]) == 0
+    assert "commit unknown" in capsys.readouterr().out
+
+
+def test_runs_made_without_git_are_compared_and_their_commit_is_not_called_the_same():
+    unknown = {"commit": None, "clean": None, "changed_files": []}
+    for a, b in ((manifest(git=unknown), manifest(git=unknown)), (manifest(), manifest(git=unknown))):
+        rows = {row.name: row for row in compare_provenance(a, b)}
+        assert not rows["code commit"].same and not rows["clean tree"].same
+        assert "unknown" in str(rows["code commit"])
+
+
 def _demo_adapter(tmp_path):
     root = tmp_path / "code-for-main"
     write_project(root)
