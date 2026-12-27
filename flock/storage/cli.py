@@ -57,15 +57,18 @@ def report_settings(config: Path, report: str | None) -> tuple[str, str]:
     chosen = [entry for entry in reports if report in (None, entry["id"])]
     if not chosen:
         raise StorageError(f"Unknown report: {report}")
+    if len(chosen) > 1:
+        raise StorageError(f"Name a report with --report: {', '.join(entry['id'] for entry in chosen)}")
     return chosen[0]["id"], chosen[0]["output_dir"]
 
 
-def default_source(exports: Path) -> Path:
-    """The report's exports folder if it is sealed, else the sealed exports of the newest run beside it."""
+def default_source(exports: Path, report_id: str) -> Path:
+    """The report's exports folder if it is sealed, else the sealed exports of its newest run beside it."""
     if (exports / MANIFEST).is_file():
         return exports
-    runs = exports.parent / "novi-runs"
-    sealed = sorted(runs.glob(f"*/exports/{MANIFEST}"))
+    runs = exports.parent / "runs"
+    sealed = sorted(found for found in runs.glob(f"*/exports/{MANIFEST}")
+                    if (read_manifest(found.parent) or {}).get("report_id") in (None, report_id))
     if not sealed:
         raise PublishError(f"Nothing sealed to publish: no {MANIFEST} in {exports} or in a run under {runs}; "
                            "run `poe execute` first")
@@ -112,7 +115,7 @@ def parser() -> argparse.ArgumentParser:
     root = argparse.ArgumentParser(prog="publications", description=__doc__,
                                    formatter_class=argparse.RawDescriptionHelpFormatter)
     root.add_argument("--config", type=Path, help="Report config (default: config/reports.toml)")
-    root.add_argument("--report", help="Report id (default: the one the location declares, else the first report)")
+    root.add_argument("--report", help="Report id (default: the one the location declares)")
     commands = root.add_subparsers(dest="command")
     push = commands.add_parser("push", help="Publish the sealed exports folder to a location")
     push.add_argument("--from", dest="source", type=Path,
@@ -244,7 +247,7 @@ def reserved_for(source: Path, location: Location, config: Path, project_root: P
 
 
 def run_push(args, location, locations, project_root, report_id, output_dir, code_dir, config) -> int:
-    source = args.source or default_source(project_root / output_dir)
+    source = args.source or default_source(project_root / output_dir, report_id)
     made_by = (read_manifest(source) or {}).get("report_id")
     if made_by not in (None, report_id):  # e.g. the newest run is another report's: refuse rather than publish it as this one
         raise PublishError(f"{source} was made by the report {made_by!r}, not {report_id!r}; "

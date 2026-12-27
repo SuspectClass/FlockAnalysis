@@ -30,9 +30,6 @@ from .seal import (FolderDifferences, PublishNotFinished, compare_folder, output
                    require_locked_environment)
 from .template_snapshot.snapshot_adapter import SnapshotAdapter
 
-DEFAULT_REPORT = 'novi-analysis'  # the report a run makes unless it is told another (`--report`)
-
-
 def resolve_path(path: Path) -> Path:
     """A relative path is measured from the project root (the code folder; the main checkout's in a worktree)."""
     return (PROJECT_ROOT / path.expanduser()).resolve()
@@ -58,7 +55,7 @@ def preflight(kernel_name: str | None, timeout: int | None) -> str:
     return named or ''
 
 
-def publication_for(publication: str | None, report_id: str = DEFAULT_REPORT) -> str:
+def publication_for(publication: str | None, report_id: str) -> str:
     """The publication the report's guide tells readers to reproduce: `publication` if the caller knows it (a
     rerun uses the one its original run recorded), else the publication of the report's own `guide_location` in the config ("" if it has none).
     Refuses here, before the run is started, if the address does not exist yet."""
@@ -79,8 +76,8 @@ def make_adapter(inputs: Path, timeout: int | None, report_id: str, publication:
 
 
 def execute(*, input_dir: Path = BASE_DIR / 'data',
-            output_root: Path = BASE_DIR / 'exports' / 'novi-runs',
-            report_id: str = DEFAULT_REPORT, kernel_name: str | None = None,
+            output_root: Path = BASE_DIR / 'exports' / 'runs',
+            report_id: str, kernel_name: str | None = None,
             timeout: int | None = None, publication: str | None = None) -> Path:
     """Run one report in isolation; keep its exports, sealed, and its notebooks for diagnosis.
 
@@ -138,7 +135,7 @@ def commit_summary(exports: Path) -> str | None:
     return f"{str(commit)[:7]} ({'clean' if git.get('clean') else 'unclean'})" if commit else None
 
 
-def refresh_exports(*, input_dir: Path = BASE_DIR / 'data', report_id: str = DEFAULT_REPORT,
+def refresh_exports(*, input_dir: Path = BASE_DIR / 'data', report_id: str,
                     kernel_name: str | None = None, timeout: int | None = None, publication: str | None = None) -> Path:
     """Run one report and replace its exports folder with the result, sealed.
 
