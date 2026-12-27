@@ -11,7 +11,8 @@ is available as a task too: `poetry run poe snapshot help` lists its commands.
 
 | I want to... | Run |
 | --- | --- |
-| Open the notebook | `poetry run poe notebook` |
+| Open a notebook | `poetry run poe notebook --report <report id>` |
+| Set up VS Code | `poetry run poe vscode` ([details](#using-vs-code)) |
 | Review IJ articles for a project | `poetry run poe ij prepare --data-dir ../data/<city>`, review, then `ij import` and `ij export` |
 | Run the report and refresh the standard outputs | `poetry run poe execute` |
 | Run it in an isolated directory | `poetry run poe execute-isolated` |
@@ -103,7 +104,7 @@ Pandoc fail explicitly. Runs read saved local inputs without refreshing them;
 input bytes and live package source are not frozen snapshots by this command.
 
 For interactive work, save and synchronize edits deliberately with
-`poetry run poe sync`, then run all cells from top to bottom in a fresh kernel.
+`poetry run poe sync --report <report id>`, then run all cells from top to bottom in a fresh kernel.
 The final cell previews the resolved executive summary and automatically writes
 the Markdown and DOCX to `../exports/<city>-analysis/` using displays collected from
 the current run. A full interactive run does not require an extra export command.
@@ -513,9 +514,28 @@ poetry run poe verify
 poetry run poe versions
 ```
 
-`poetry run poe setup` refreshes the locked dependencies into the project-local `.venv` and registers the `flockdata` Jupyter kernel in that environment. The tracked source is `<city>_flock_data_analysis.py`, a Python file with notebook cell markers. The `.ipynb` is a local working copy and is ignored by Git. `poetry run poe notebook` creates it from the tracked source if it is missing; `poetry run poe sync` synchronizes changes between the paired files.
+`poetry run poe setup` refreshes the locked dependencies into the project-local `.venv` and registers the `flockdata` Jupyter kernel in that environment. The tracked source is `<city>_flock_data_analysis.py`, a Python file with notebook cell markers. The `.ipynb` is a local working copy and is ignored by Git. `poetry run poe notebook` creates it from the tracked source if it is missing; `poetry run poe sync` synchronizes changes between the paired files. Both take `--report <report id>`, one of the ids in `config/reports.toml`, and default to `novi-analysis`.
 
-In VS Code, select `.venv/bin/python` as the notebook kernel. The `flockdata` kernel is installed inside `.venv`; setup refreshes it for the current checkout. Pandoc is a separate system dependency required to create DOCX files and is reported by `poetry run poe versions`.
+The `flockdata` kernel is installed inside `.venv`; setup refreshes it for the current checkout. Pandoc is a separate system dependency required to create DOCX files and is reported by `poetry run poe versions`.
+
+### Using VS Code
+
+Each checkout or worktree needs its own setup. Open its folder in VS Code, then in the integrated terminal run:
+
+```bash
+POETRY_VIRTUALENVS_IN_PROJECT=true poetry sync
+poetry run poe setup
+poetry run poe vscode
+```
+
+1. Install the Python, Jupyter, Ruff and Mypy Type Checker extensions (`poe vscode` prints their ids).
+2. From the Command Palette, run **Python: Select Interpreter** and choose `.venv/bin/python`, then run **Developer: Reload Window**.
+3. If the `.ipynb` does not exist yet, create it with `poetry run jupytext --to ipynb <city>_flock_data_analysis.py`.
+4. Open the `.ipynb` and choose `.venv/bin/python` as its kernel.
+
+VS Code does not synchronize the paired files. Save the notebook, then run `poetry run poe sync --report <report id>`.
+
+`poe vscode` writes `.vscode/settings.json`, which Git ignores, and keeps any other settings already in it. It turns off Pylance's error reporting, so the Problems panel shows what Ruff and Mypy report under this project's configuration. Ruff skips notebooks; `poetry run poe check-static` runs the checks the commit hook runs.
 
 When changing a Python helper under `flock/`, restart the notebook kernel before rerunning the notebook. Re-executing the import cell alone does not reload modules already imported by that kernel.
 

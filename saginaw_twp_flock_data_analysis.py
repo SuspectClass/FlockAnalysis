@@ -122,7 +122,7 @@ GUIDE_IJ_CAPTURE = 'October 27, 2026'
 GUIDE_SHARING_DATE = date.fromisoformat(SHARING_SNAPSHOT_DATE).strftime('%B %-d, %Y')
 # Automated runs supply the materialized source; interactive runs use the saved notebook.
 from pathlib import Path
-NOTEBOOK_PATH = Path(TEMPLATE_NOTEBOOK_PATH) if TEMPLATE_NOTEBOOK_PATH else CODE_DIR / 'novi_flock_data_analysis.ipynb'
+NOTEBOOK_PATH = Path(TEMPLATE_NOTEBOOK_PATH) if TEMPLATE_NOTEBOOK_PATH else CODE_DIR / 'saginaw_twp_flock_data_analysis.ipynb'
 
 from flock.report_export import InteractiveReport
 
@@ -178,7 +178,7 @@ AUDIT_TABLES = tuple(name for name in AUDIT_SOURCES if name not in ('shared_netw
 GUIDE_ORG_EXPORT_WINDOW = window_label(*period(_found_sources['organization_audit']))
 GUIDE_SUPPLEMENTAL_EXPORT_WINDOW = window_label(*period(_found_sources['network_september']))
 # Google Drive ids of the locality's FOIA exports, by table, for the run's source manifest (none for this locality).
-LOCAL_SOURCE_IDS = {}
+LOCAL_SOURCE_IDS: dict[str, tuple[str, ...]] = {}
 # Every file in the locality's `foia-other/` folder is recorded; a locality without such files records none.
 try:
     FOIA_RECORD_FILES = tuple(inputs.files(f'{LOCALITY_DIR}/foia-other/*'))
