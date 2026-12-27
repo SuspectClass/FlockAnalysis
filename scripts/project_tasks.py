@@ -12,7 +12,6 @@ from pathlib import Path
 from flock.registry import report_entries
 
 CODE_DIR = Path(__file__).resolve().parents[1]
-DEFAULT_REPORT = "novi-analysis"
 # Ruff and Mypy report problems, as configured in pyproject.toml. Pylance keeps completion and hover only.
 VSCODE_SETTINGS = {
     "python.analysis.ignore": ["*"],
@@ -22,13 +21,14 @@ VSCODE_SETTINGS = {
 VSCODE_EXTENSIONS = ("ms-python.python", "ms-toolsai.jupyter", "charliermarsh.ruff", "ms-python.mypy-type-checker")
 
 
-def report_source(report: str) -> Path:
-    """The tracked Python source of a report in config/reports.toml."""
+def report_sources(report: str | None = None) -> list[Path]:
+    """The tracked Python source of one report in config/reports.toml, or of every report (each notebook once)."""
     config = tomllib.loads((CODE_DIR / "config" / "reports.toml").read_text(encoding="utf-8"))
-    sources = {entry["id"]: entry["source"] for entry in report_entries(config)}
-    if report not in sources:
+    sources = {entry["id"]: str(entry["source"]) for entry in report_entries(config)}
+    if report is not None and report not in sources:
         raise SystemExit(f"Unknown report {report!r}; choose from: {', '.join(sources)}")
-    return CODE_DIR / str(sources[report])
+    chosen = sources.values() if report is None else [sources[report]]
+    return [CODE_DIR / source for source in dict.fromkeys(chosen)]
 
 
 def materialize(source: Path) -> Path:
@@ -81,17 +81,16 @@ def versions() -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("task", choices=("notebook", "sync", "vscode", "versions"))
-    parser.add_argument("--report", default=DEFAULT_REPORT, help=f"report id for notebook and sync (default: {DEFAULT_REPORT})")
+    parser.add_argument("--report", help="report id for notebook and sync (default: every report)")
     args, extra = parser.parse_known_args()
     if extra and args.task != "notebook":
         parser.error(f"unrecognized arguments: {' '.join(extra)}")
     if args.task == "notebook":
-        notebook = materialize(report_source(args.report))
-        subprocess.run([sys.executable, "-m", "jupyter", "lab", str(notebook), *extra], cwd=CODE_DIR, check=True)
+        notebooks = [str(materialize(source)) for source in report_sources(args.report)]
+        subprocess.run([sys.executable, "-m", "jupyter", "lab", *notebooks, *extra], cwd=CODE_DIR, check=True)
     elif args.task == "sync":
-        subprocess.run(
-            [sys.executable, "-m", "jupytext", "--sync", str(report_source(args.report))], cwd=CODE_DIR, check=True
-        )
+        for source in report_sources(args.report):
+            subprocess.run([sys.executable, "-m", "jupytext", "--sync", str(source)], cwd=CODE_DIR, check=True)
     elif args.task == "vscode":
         vscode()
     else:

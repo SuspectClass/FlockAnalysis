@@ -1,7 +1,7 @@
 """`poe data`: publish the report's input data to a location, and fetch it back.
 
     poe data push --to source-data            # the files the report's last run read (its manifest names them), with a confirmation
-    poe data push --from ../exports/novi-runs/<run>/exports   # the files another run read
+    poe data push --from ../exports/runs/<run>/exports   # the files another run read
     poe data push --dry-run                   # what would be uploaded; nothing is written
     poe data pull --from source-data          # into ../data (a new or empty folder), every file checked
     poe data pull --for-publication ../pulled/novi   # the data that pulled publication was made from
@@ -30,7 +30,7 @@ def parser() -> argparse.ArgumentParser:
     root = argparse.ArgumentParser(prog="data", description=__doc__,
                                    formatter_class=argparse.RawDescriptionHelpFormatter)
     root.add_argument("--config", type=Path, help="Report config (default: config/reports.toml)")
-    root.add_argument("--report", help="Report id (default: the first report)")
+    root.add_argument("--report", help="Report id (needed when there are several reports)")
     commands = root.add_subparsers(dest="command", required=True)
     push = commands.add_parser("push", help="Publish the input files a run read")
     push.add_argument("--from", dest="source", type=Path,
@@ -71,7 +71,7 @@ def main(argv: list[str] | None = None, *, code_dir: Path = CODE_DIR, project_ro
                                  storage_setting(config, "data_default"))
         adapter = SnapshotAdapter(code_dir, config.relative_to(code_dir) if config.is_absolute() else config, report_id)
         if args.command == "push":
-            run = args.source or default_source(project_root / output_dir)
+            run = args.source or default_source(project_root / output_dir, report_id)
             manifest = read_manifest(run)
             if manifest is None:
                 raise PublishError(f"Not a sealed export folder (no {MANIFEST}): {run}")

@@ -6,7 +6,6 @@ from pathlib import Path
 import pandas as pd
 
 from .agency_names import STATES, identity, normalize_agency_name
-from .config import CODE_DIR
 
 def format_percent_without_rounding_to_0_or_100(fraction: float, min_decimals: int = 0) -> str:
     """A fraction as a percentage for report text, with enough decimals that it never reads as 100% or 0% unless it is.
@@ -308,10 +307,8 @@ def misuse_detail_from_csv(accepted_articles, sharing_snapshot, agency_activity)
 
 
 
-def notebook_markdown_template(tag, values=None, notebook_path=None):
+def notebook_markdown_template(tag, values=None, *, notebook_path):
     """Read and expand an editable Markdown template from this notebook."""
-    if notebook_path is None:
-        notebook_path = CODE_DIR / "novi_flock_data_analysis.ipynb"
     notebook = json.loads(Path(notebook_path).read_text(encoding="utf-8"))
     from .report_contract import validate_templates
     import nbformat

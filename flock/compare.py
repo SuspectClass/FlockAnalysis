@@ -1,7 +1,7 @@
 """Compare a published run's exports with a rerun's, with the snapshot tool's comparison engine.
 
-    poe compare-exports ../pulled/novi                      # against the newest run under ../exports/novi-runs
-    poe compare-exports ../pulled/novi ../exports/novi-runs/<run>/exports --review review.html
+    poe compare-exports ../pulled/novi                      # against the newest run under ../exports/runs
+    poe compare-exports ../pulled/novi ../exports/runs/<run>/exports --review review.html
 
 Both arguments are sealed exports folders: one a `poe publications pull` fetched, the other a run's own
 (`poe execute-isolated` leaves one under `exports/` in its run folder). A snapshot compares
@@ -33,7 +33,7 @@ from .template_snapshot.baseline_runner import BaselineRunner
 from .template_snapshot.snapshot_adapter import SnapshotAdapter
 
 NOT_COMPARED = {"publication.json"}  # what `poe publications pull` adds: it describes a publication, not the run
-DEFAULT_RUNS = BASE_DIR / "exports" / "novi-runs"
+DEFAULT_RUNS = BASE_DIR / "exports" / "runs"
 
 
 class CompareError(Exception):
@@ -64,9 +64,11 @@ class ExportComparison:
         return not self.differences
 
 
-def latest_run_exports(runs: Path = DEFAULT_RUNS) -> Path:
-    """The sealed exports of the newest run folder under `runs`."""
+def latest_run_exports(runs: Path = DEFAULT_RUNS, report_id: str | None = None) -> Path:
+    """The sealed exports of the newest run folder under `runs`, of the report `report_id` if given."""
     found = sorted(p.parent for p in runs.glob(f"*/exports/{MANIFEST_FILE}")) if runs.is_dir() else []
+    if report_id is not None:
+        found = [folder for folder in found if (read_manifest(folder) or {}).get("report_id") == report_id]
     if not found:
         raise CompareError(f"No run with a sealed exports folder under {runs}; run `poe execute-isolated` first")
     return found[-1]
@@ -176,11 +178,12 @@ def main(argv: list[str] | None = None) -> int:
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("baseline", type=Path, help="Sealed exports folder to compare against, e.g. a pulled run")
     parser.add_argument("candidate", type=Path, nargs="?",
-                        help="Sealed exports folder to check (default: the newest run under ../exports/novi-runs)")
+                        help="Sealed exports folder to check (default: the newest run of the baseline's report under ../exports/runs)")
     parser.add_argument("--review", type=Path, help="Write an HTML review of the differences here")
     args = parser.parse_args(argv)
     try:
-        candidate = args.candidate or latest_run_exports()
+        candidate = args.candidate or latest_run_exports(
+            report_id=(read_manifest(args.baseline) or {}).get("report_id"))
         comparison = compare_exports(args.baseline, candidate, review=args.review)
     except CompareError as error:
         print(f"error: {error}", file=sys.stderr)

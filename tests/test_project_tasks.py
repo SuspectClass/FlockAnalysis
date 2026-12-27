@@ -12,14 +12,18 @@ project_tasks = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(project_tasks)
 
 
-def test_report_source_follows_the_registry():
-    assert project_tasks.report_source("saginaw-twp-analysis").name == "saginaw_twp_flock_data_analysis.py"
-    assert project_tasks.report_source("novi-just-the-facts").name == "novi_flock_data_analysis.py"
+def test_a_named_report_gives_its_notebook():
+    assert [s.name for s in project_tasks.report_sources("saginaw-twp-analysis")] == ["saginaw_twp_flock_data_analysis.py"]
+
+
+def test_no_report_gives_every_notebook_once():
+    assert [s.name for s in project_tasks.report_sources()] == [
+        "novi_flock_data_analysis.py", "saginaw_twp_flock_data_analysis.py"]
 
 
 def test_unknown_report_names_the_choices():
     with pytest.raises(SystemExit, match="novi-analysis"):
-        project_tasks.report_source("nowhere")
+        project_tasks.report_sources("nowhere")
 
 
 def test_materialize_keeps_an_existing_notebook(tmp_path):

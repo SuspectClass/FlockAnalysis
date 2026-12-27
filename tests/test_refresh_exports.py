@@ -72,7 +72,7 @@ def test_refresh_replaces_the_earlier_exports_and_seals_them(fake_run):
 
 
 def test_a_refresh_with_nothing_else_in_the_folder_is_complete(fake_run):
-    runner.refresh_exports(input_dir=fake_run.inputs)
+    runner.refresh_exports(input_dir=fake_run.inputs, report_id='novi-analysis')
     manifest = json.loads((fake_run.exports / 'manifest.json').read_text())
     assert manifest['status'] == 'complete' and 'mixed_reason' not in manifest
 
@@ -81,7 +81,7 @@ def test_a_failed_refresh_leaves_the_earlier_files_untouched_and_marks_the_manif
     earlier_sealed_exports(fake_run.exports)
     fake_run.fail_in_notebook = True
     with pytest.raises(RuntimeError, match='synthetic kernel failure'):
-        runner.refresh_exports(input_dir=fake_run.inputs)
+        runner.refresh_exports(input_dir=fake_run.inputs, report_id='novi-analysis')
     assert (fake_run.exports / 'Novi_Flock_Analysis.md').read_text() == 'old report'
     assert (fake_run.exports / 'stale.tsv').exists()
     manifest = json.loads((fake_run.exports / 'manifest.json').read_text())
@@ -94,7 +94,7 @@ def test_output_that_fails_validation_is_not_published(fake_run):
     earlier_sealed_exports(fake_run.exports)
     fake_run.invalid_output = True
     with pytest.raises(ValueError, match='synthetic invalid output'):
-        runner.refresh_exports(input_dir=fake_run.inputs)
+        runner.refresh_exports(input_dir=fake_run.inputs, report_id='novi-analysis')
     assert (fake_run.exports / 'Novi_Flock_Analysis.md').read_text() == 'old report'
     assert json.loads((fake_run.exports / 'manifest.json').read_text())['status'] == 'failed'
 
@@ -114,7 +114,7 @@ def test_the_manifest_is_not_complete_while_the_files_are_being_replaced(fake_ru
         return real_publish(produced_dir, destination, previous)
 
     monkeypatch.setattr(runner, 'publish_files', watching)
-    runner.refresh_exports(input_dir=fake_run.inputs)
+    runner.refresh_exports(input_dir=fake_run.inputs, report_id='novi-analysis')
     assert seen == {'status': 'failed', 'failure': 'PublishNotFinished'}
     assert manifest_of(fake_run)['status'] == 'complete'  # the seal replaced the marker
 
@@ -127,7 +127,7 @@ def test_a_failure_writing_the_new_manifest_does_not_leave_a_complete_one(fake_r
 
     monkeypatch.setattr(runner, 'write_manifest', failing_write)  # the last step, after the files are copied
     with pytest.raises(OSError, match='synthetic write failure'):
-        runner.refresh_exports(input_dir=fake_run.inputs)
+        runner.refresh_exports(input_dir=fake_run.inputs, report_id='novi-analysis')
     assert (fake_run.exports / 'Novi_Flock_Analysis.md').read_text() == 'new report'  # publishing had happened
     manifest = manifest_of(fake_run)
     assert manifest['status'] == 'failed' and manifest['failure']['message'] == 'synthetic write failure'
@@ -141,7 +141,7 @@ def test_an_error_while_sealing_stops_the_run_before_anything_is_published(fake_
 
     monkeypatch.setattr('flock.template_snapshot.snapshot_adapter.seal_exports', failing_seal)
     with pytest.raises(RuntimeError, match='synthetic seal failure'):
-        runner.refresh_exports(input_dir=fake_run.inputs)
+        runner.refresh_exports(input_dir=fake_run.inputs, report_id='novi-analysis')
     assert (fake_run.exports / 'Novi_Flock_Analysis.md').read_text() == 'old report'  # untouched
     assert manifest_of(fake_run)['status'] == 'failed'
 
@@ -155,7 +155,7 @@ def test_a_failure_while_publishing_is_recorded(fake_run, monkeypatch):
 
     monkeypatch.setattr(runner, 'publish_files', partway)
     with pytest.raises(OSError, match='disk full'):
-        runner.refresh_exports(input_dir=fake_run.inputs)
+        runner.refresh_exports(input_dir=fake_run.inputs, report_id='novi-analysis')
     manifest = manifest_of(fake_run)
     assert manifest['status'] == 'failed' and manifest['failure']['error_type'] == 'OSError'
 
@@ -169,7 +169,7 @@ def test_a_kill_while_publishing_leaves_the_failed_marker(fake_run, monkeypatch)
 
     monkeypatch.setattr(runner, 'publish_files', interrupted)
     with pytest.raises(KeyboardInterrupt):
-        runner.refresh_exports(input_dir=fake_run.inputs)
+        runner.refresh_exports(input_dir=fake_run.inputs, report_id='novi-analysis')
     manifest = manifest_of(fake_run)
     assert manifest['status'] == 'failed' and manifest['failure']['error_type'] == 'PublishNotFinished'
     assert 'part old, part new' in manifest['failure']['message']
@@ -186,7 +186,7 @@ def test_a_manifest_is_not_written_over_files_that_do_not_match_it(fake_run, mon
 
     monkeypatch.setattr(runner, 'publish_files', publish_then_corrupt)
     with pytest.raises(ValueError, match='do not match the run.s manifest.*changed since it was hashed'):
-        runner.refresh_exports(input_dir=fake_run.inputs)
+        runner.refresh_exports(input_dir=fake_run.inputs, report_id='novi-analysis')
     manifest = manifest_of(fake_run)
     assert manifest['status'] == 'failed'  # not the complete manifest the run sealed
 
@@ -204,7 +204,7 @@ def test_a_run_whose_exports_did_not_start_empty_is_refused_not_called_complete(
 
     monkeypatch.setattr(SnapshotAdapter, 'make_mirror', stale_mirror)
     with pytest.raises(FileExistsError, match='must be empty before a run, but hold: stale.tsv'):
-        runner.refresh_exports(input_dir=fake_run.inputs)
+        runner.refresh_exports(input_dir=fake_run.inputs, report_id='novi-analysis')
     assert (fake_run.exports / 'Novi_Flock_Analysis.md').read_text() == 'old report'  # nothing was published
 
 
@@ -212,9 +212,9 @@ def test_a_successful_refresh_clears_an_earlier_failure(fake_run):
     earlier_sealed_exports(fake_run.exports)
     fake_run.fail_in_notebook = True
     with pytest.raises(RuntimeError):
-        runner.refresh_exports(input_dir=fake_run.inputs)
+        runner.refresh_exports(input_dir=fake_run.inputs, report_id='novi-analysis')
     fake_run.fail_in_notebook = False
-    runner.refresh_exports(input_dir=fake_run.inputs)
+    runner.refresh_exports(input_dir=fake_run.inputs, report_id='novi-analysis')
     manifest = json.loads((fake_run.exports / 'manifest.json').read_text())
     assert manifest['status'] == 'complete' and 'failure' not in manifest
     assert not (fake_run.exports / 'failed-run').exists()

@@ -11,7 +11,7 @@ is available as a task too: `poetry run poe snapshot help` lists its commands.
 
 | I want to... | Run |
 | --- | --- |
-| Open a notebook | `poetry run poe notebook --report <report id>` |
+| Open the notebooks | `poetry run poe notebook` (`--report <report id>` for one) |
 | Set up VS Code | `poetry run poe vscode` ([details](#using-vs-code)) |
 | Review IJ articles for a project | `poetry run poe ij prepare --data-dir ../data/<city>`, review, then `ij import` and `ij export` |
 | Run the report and refresh the standard outputs | `poetry run poe execute` |
@@ -48,6 +48,10 @@ brew install python git poetry pandoc
 
 ## Run the report
 
+`poe execute`, `poe execute-isolated`, `poe notebook` and `poe sync` act on every report in `config/reports.toml`;
+add `--report <report id>` for one. Publishing has no default location: name one with `--to`, `--from` or `--at`, or
+name a report with `--report`.
+
 From `code/`, open the notebook:
 
 ```bash
@@ -79,7 +83,7 @@ poetry run poe execute-isolated
 poetry run poe execute-isolated --report <city>-just-the-facts
 ```
 
-Each isolated run creates a unique directory under `../exports/<city>-runs/` containing
+Each isolated run creates a unique directory under `../exports/runs/` containing
 `source.ipynb`, the completed `executed.ipynb`, `execution.json`, and `exports/`
 with Markdown, DOCX, a Council presentation (`flock_council_highlights.pptx`),
 tables, figures, and the report run manifest. Export runs
@@ -104,7 +108,7 @@ Pandoc fail explicitly. Runs read saved local inputs without refreshing them;
 input bytes and live package source are not frozen snapshots by this command.
 
 For interactive work, save and synchronize edits deliberately with
-`poetry run poe sync --report <report id>`, then run all cells from top to bottom in a fresh kernel.
+`poetry run poe sync`, then run all cells from top to bottom in a fresh kernel.
 The final cell previews the resolved executive summary and automatically writes
 the Markdown and DOCX to `../exports/<city>-analysis/` using displays collected from
 the current run. A full interactive run does not require an extra export command.
@@ -168,7 +172,7 @@ it. `compare-exports`, `reproduce` and the bootstrap script end with the two exp
 `identical`, or how many files differ.
 
 `poe publications push` publishes the sealed exports folder (`../exports/<city>-analysis`, else the newest
-run under `../exports/<city>-runs`, or `--from DIR`) to a location, and `poe publications pull` fetches a published folder back. Locations are named in
+run under `../exports/runs`, or `--from DIR`) to a location, and `poe publications pull` fetches a published folder back. Locations are named in
 `config/reports.toml`: a folder (or a Google Drive folder; other hosts are planned) and a mode (`update` or `new`).
 
 ```toml
@@ -190,7 +194,7 @@ to its own location: `poe execute` then `poe publications push --to official-<ci
 `poe execute --report <city>-just-the-facts` then `poe publications push --report <city>-just-the-facts --to official-<city>-just-the-facts`.
 
 ```bash
-poetry run poe publications push                        # the default location
+poetry run poe publications push --report <city>-analysis   # the location that declares this report
 poetry run poe publications list --at official-<city>-analysis          # its publications, newest first
 poetry run poe publications verify --at official-<city>-analysis        # check it against its publication.json
 poetry run poe publications reserve --to drive            # create the empty publication a guide's link can name
@@ -268,12 +272,12 @@ error naming the inputs that differ); `--version` takes an earlier version or th
 ## Comparing two runs
 
 `poe compare-exports BASELINE [CANDIDATE]` compares two sealed exports folders, for example a
-published run you pulled and a rerun of it. `CANDIDATE` defaults to the newest run under
-`../exports/<city>-runs`.
+published run you pulled and a rerun of it. `CANDIDATE` defaults to the newest run of the baseline's report under
+`../exports/runs`.
 
 ```bash
 poetry run poe compare-exports ../pulled/<city>
-poetry run poe compare-exports ../pulled/<city> ../exports/<city>-runs/<run>/exports --review review.html
+poetry run poe compare-exports ../pulled/<city> ../exports/runs/<run>/exports --review review.html
 ```
 
 The files are compared with the snapshot tool's engine: Word and PowerPoint files by their content
@@ -364,8 +368,8 @@ report = "novi-analysis"
 ```
 
 (`[reports.novi-analysis]` here stands for the report's existing table.) A command that names a
-location then needs no `--report`, and one that names only `--report` uses the default location if
-it holds that report, else the one location that does. A `--report` that disagrees with the location
+location then needs no `--report`, and one that names only `--report` uses the one location that
+declares it (or a `[storage] default` set in `reports.local.toml`, if that declares it). A `--report` that disagrees with the location
 is refused, as is a push over a publication of another report.
 
 #### A folder that already has links out
@@ -514,7 +518,7 @@ poetry run poe verify
 poetry run poe versions
 ```
 
-`poetry run poe setup` refreshes the locked dependencies into Poetry's environment for this checkout and registers the `flockdata` Jupyter kernel in that environment. The tracked source is `<city>_flock_data_analysis.py`, a Python file with notebook cell markers. The `.ipynb` is a local working copy and is ignored by Git. `poetry run poe notebook` creates it from the tracked source if it is missing; `poetry run poe sync` synchronizes changes between the paired files. Both take `--report <report id>`, one of the ids in `config/reports.toml`, and default to `novi-analysis`.
+`poetry run poe setup` refreshes the locked dependencies into Poetry's environment for this checkout and registers the `flockdata` Jupyter kernel in that environment. The tracked source is `<city>_flock_data_analysis.py`, a Python file with notebook cell markers. The `.ipynb` is a local working copy and is ignored by Git. `poetry run poe notebook` creates it from the tracked source if it is missing; `poetry run poe sync` synchronizes changes between the paired files. Both act on every report's notebook; `--report <report id>`, one of the ids in `config/reports.toml`, limits them to one.
 
 The `flockdata` kernel is installed inside that environment; setup refreshes it for the current checkout. Pandoc is a separate system dependency required to create DOCX files and is reported by `poetry run poe versions`.
 
@@ -533,7 +537,7 @@ poetry run poe vscode
 3. If the `.ipynb` does not exist yet, create it with `poetry run jupytext --to ipynb <city>_flock_data_analysis.py`.
 4. Open the `.ipynb` and choose the same interpreter as its kernel.
 
-VS Code does not synchronize the paired files. Save the notebook, then run `poetry run poe sync --report <report id>`.
+VS Code does not synchronize the paired files. Save the notebook, then run `poetry run poe sync`.
 
 `poe vscode` writes `.vscode/settings.json`, which Git ignores, and keeps any other settings already in it. It turns off Pylance's error reporting, so the Problems panel shows what Ruff and Mypy report under this project's configuration. Ruff skips notebooks; `poetry run poe check-static` runs the checks the commit hook runs.
 

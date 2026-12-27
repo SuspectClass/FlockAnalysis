@@ -35,7 +35,6 @@ keep_newest = 5
 # `poe execute --report novi-just-the-facts` then `poe publications push --report novi-just-the-facts --to official-novi-just-the-facts`.
 [storage]
 # data_default = "source-data"   # where `poe data push` and `poe data pull` go; define it under [locations]
-default = "official-novi-analysis"
 
 [locations.official-novi-analysis]
 url = "../published/official-novi-analysis"   # one folder, updated in place, with version history

@@ -94,11 +94,11 @@ check-full = { sequence = ["check", { cmd = "python -m flock.template_snapshot.s
 enable-hooks = { cmd = "pre-commit install", help = "Install Git hooks for checks" }
 setup = { sequence = ["_install", "kernel"], help = "Install project dependencies and the Jupyter kernel" }
 kernel = { cmd = "python -m ipykernel install --sys-prefix --name flockdata --display-name 'Python (FlockData)'", help = "Install the FlockData Jupyter kernel" }
-sync = { cmd = "python scripts/project_tasks.py sync", help = "Sync a report's notebook and its Python source (--report ID)" }
-notebook = { cmd = "python scripts/project_tasks.py notebook", help = "Open a report notebook in JupyterLab, creating it if missing (--report ID)" }
+sync = { cmd = "python scripts/project_tasks.py sync", help = "Sync a report's notebook and its Python source (--report ID for one)" }
+notebook = { cmd = "python scripts/project_tasks.py notebook", help = "Open the report notebooks in JupyterLab, creating any that are missing (--report ID for one)" }
 vscode = { cmd = "python scripts/project_tasks.py vscode", help = "Set up VS Code for this checkout (.vscode/settings.json)" }
-execute = { cmd = "python scripts/execute_report.py --in-place", help = "Run the report in isolation and replace the exports folder with the sealed result (--report novi-analysis|novi-just-the-facts)" }
-execute-isolated = { cmd = "python scripts/execute_report.py", help = "Run the report in isolation into a new run folder under ../exports/novi-runs" }
+execute = { cmd = "python scripts/execute_report.py --in-place", help = "Run the report in isolation and replace each report's exports folder with the sealed result (--report ID for one)" }
+execute-isolated = { cmd = "python scripts/execute_report.py", help = "Run the report in isolation into new run folders under ../exports/runs (--report ID for one)" }
 checkout-run = { cmd = "python -m flock.reproduce checkout", help = "Move to the commit and lockfile a pulled run names: checkout-run BASELINE" }
 reproduce = { cmd = "python -m flock.reproduce run", help = "Rerun a pulled run from the code it names and compare: reproduce BASELINE [--review FILE] [--force]" }
 compare-exports = { cmd = "python -m flock.compare", help = "Compare a published run's exports with a rerun's: compare-exports BASELINE [CANDIDATE] [--review FILE]" }

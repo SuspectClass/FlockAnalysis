@@ -28,14 +28,14 @@ def test_run_preflight_and_failed_execution_retention(tmp_path, monkeypatch):
     inputs = tmp_path / 'inputs'
     runs = tmp_path / 'runs'
     with pytest.raises(ValueError, match='outside'):
-        runner.execute(input_dir=inputs, output_root=inputs / 'exports')
+        runner.execute(input_dir=inputs, output_root=inputs / 'exports', report_id='novi-analysis')
     for name in ('novi/ij/ij_alpr_abuse.csv', 'novi/foia-other/N-example.md'):
         (inputs / name).parent.mkdir(parents=True, exist_ok=True)
         (inputs / name).write_text('synthetic placeholder')
     monkeypatch.setattr(runner.shutil, 'which', lambda _: '/synthetic/pandoc')
     monkeypatch.setattr(runner.KernelSpecManager, 'get_kernel_spec', lambda self, _: SimpleNamespace(argv=['/wrong/python']))
     with pytest.raises(ValueError, match='project Python'):  # an installed kernel named explicitly is checked
-        runner.execute(input_dir=inputs, output_root=runs, kernel_name='installed-kernel')
+        runner.execute(input_dir=inputs, output_root=runs, kernel_name='installed-kernel', report_id='novi-analysis')
     assert not runs.exists()
     monkeypatch.undo()  # the default run needs no installed kernel: it writes one for itself
     monkeypatch.setattr(runner, 'guide_publication', lambda *args: '')  # undo() also removed the autouse one
@@ -60,7 +60,7 @@ def test_isolated_run_refuses_a_drifted_environment_before_it_starts(tmp_path, m
     monkeypatch.setattr('flock.seal.drift', lambda lock: ['pandas 9.9 is installed, the lock has 2.3'])
     runs = tmp_path / 'runs'
     with pytest.raises(RuntimeError, match='poetry sync'):
-        runner.execute(input_dir=tmp_path / 'inputs', output_root=runs)
+        runner.execute(input_dir=tmp_path / 'inputs', output_root=runs, report_id='novi-analysis')
     assert not runs.exists()  # no run directory, no notebook execution
 
 
@@ -103,10 +103,10 @@ def test_isolated_run_seals_with_the_inputs_it_read(tmp_path, monkeypatch):
 def test_the_guides_publication_is_looked_up_unless_the_caller_knows_it(monkeypatch):
     asked = []
     monkeypatch.setattr(runner, 'guide_publication', lambda *args: asked.append(args) or 'file:///live/publication.json')
-    assert runner.publication_for('1Known') == '1Known' and asked == []  # a rerun uses the one its run recorded
-    assert runner.publication_for('') == '' and asked == []  # "no link" is an answer too
-    assert runner.publication_for(None) == 'file:///live/publication.json'
-    assert asked and asked[0][2] == runner.DEFAULT_REPORT
+    assert runner.publication_for('1Known', 'novi-analysis') == '1Known' and asked == []  # a rerun uses the one its run recorded
+    assert runner.publication_for('', 'novi-analysis') == '' and asked == []  # "no link" is an answer too
+    assert runner.publication_for(None, 'novi-analysis') == 'file:///live/publication.json'
+    assert asked and asked[0][2] == 'novi-analysis'
     asked.clear()
     runner.publication_for(None, 'novi-just-the-facts')
     assert asked[0][2] == 'novi-just-the-facts'  # each report has its own publication

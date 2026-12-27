@@ -64,7 +64,7 @@ def test_a_run_of_another_report_is_not_published_as_this_one(project, capsys, t
 
 
 def test_push_without_a_folder_uses_the_exports_if_sealed_else_the_newest_run(project, capsys, tmp_path):
-    runs = tmp_path / "exports" / "novi-runs"
+    runs = tmp_path / "exports" / "runs"
     make_folder(runs / "20261201T100000Z-aaaa" / "exports", {REPORT: b"older run", TABLE: b"a\t1\n"})
     make_folder(runs / "20261202T100000Z-bbbb" / "exports", {REPORT: b"newest run", TABLE: b"a\t1\n"})
     assert run(project, "push") == 0  # the report's own exports are sealed: they win
