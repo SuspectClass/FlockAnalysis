@@ -256,7 +256,8 @@ def run_push(args, location, locations, project_root, report_id, output_dir, cod
     storage, label = (open_reserved(location, project_root, reserved[1].folder) if reserved
                       else open_for_push(location, project_root, report_id))
     result = publish(source, storage, git_remote=git_remote(code_dir), data=data, pin=args.pin,
-                     allow_dirty=args.allow_dirty, strict=args.strict, replaces=args.replaces)
+                     allow_dirty=args.allow_dirty, strict=args.strict, replaces=args.replaces,
+                     copies=location.copies, ignore=location.ignore)
     if reserved:  # the folder now holds the snapshot: name it for that, and record that it is used
         state, reservation = reserved
         name = finish_reserved(location, project_root, reservation.folder, report_id)
@@ -271,6 +272,7 @@ def run_push(args, location, locations, project_root, report_id, output_dir, cod
         ("Location", f"{location.name} ({label})" if location.name else label),
         ("Files", f"{len(result.written) + len(result.unchanged)} ({len(result.written)} written, "
                   f"{len(result.unchanged)} unchanged)"),
+        ("Also published as", ", ".join(result.copied) if result.copied else None),
         ("Not published", ", ".join(result.strays) + " (not in the manifest)" if result.strays else None),
         ("No longer published", ", ".join(result.orphaned) if result.orphaned else None))
     if ref and reference:
@@ -352,7 +354,7 @@ def run_verify(location, project_root, report_id, snapshot) -> int:
     storage, _ = open_for_pull(location, project_root, report_id, snapshot=snapshot)
     problems = verify(storage)
     print("OK: the location matches its publication." if not problems else "\n".join(problems))
-    if extra := unlisted_files(storage):
+    if extra := unlisted_files(storage, location.leave_alone):
         print(f"  in the location but not in its publication: {', '.join(extra)}")
     return 1 if problems else 0
 
@@ -363,7 +365,7 @@ def run_rollback(args, location, project_root, report_id) -> int:
                             "roll back a location that is updated in place")
     storage, label = open_for_pull(location, project_root, report_id, write=True)
     version = resolve_version(storage, args.version)
-    undone = rollback(storage, version, pin=args.pin)
+    undone = rollback(storage, version, pin=args.pin, leave_alone=location.leave_alone)
     print(f"Rolled {label} back to {version}: restored {len(undone.restored)} file(s), "
           f"{len(undone.unchanged)} already matched.")
     if undone.orphaned:

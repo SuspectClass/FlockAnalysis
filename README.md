@@ -367,6 +367,24 @@ location then needs no `--report`, and one that names only `--report` uses the d
 it holds that report, else the one location that does. A `--report` that disagrees with the location
 is refused, as is a push over a publication of another report.
 
+#### A folder that already has links out
+
+Someone may already hold a link to a file in the folder you publish to, and file names can change between versions of
+a report. Two settings on a location, best kept in `config/reports.local.toml` because they describe one Drive folder's
+history, deal with that:
+
+```toml
+[locations.novi-report]
+ignore = ["Novi_Flock_Flyer.pdf", "Novi_Flock_Flyer.docx"]              # in the folder, not ours: never reported as left over
+copies = { "Novi_Flock_Analysis_Draft.docx" = "Novi_Flock_Analysis.docx" }  # extra name = published file it copies
+```
+
+A push writes each published file under its own name, and again under each extra name in `copies`, as an update of
+the same Drive file, so a link to the old name shows the current version. A copy is only a convenience: it is not in
+`publication.json`, is not verified or rolled back, and a pulled run does not contain it. A name in `copies` may not be
+a published file, and the file it copies must be in the run, or the push is refused before anything is written. To keep
+a link to a file whose name changed, rename the file in Drive (its id and link stay) so the push finds it by the new name.
+
 #### Rename a report or move its publication
 
 To **move** a publication, change the location's `url` (or add a location and point `guide_location`
