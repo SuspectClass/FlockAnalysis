@@ -22,20 +22,6 @@ Write PR titles, descriptions, commit messages and branch names for a reviewer r
 
 Keep short-term plans in a file under `plans/`, not in GitHub issues or the notebook, unless the notebook already has a TODO list for that work, or the user asks for notebook tracking or an issue. The notebook TODO list is for larger projects with external work, such as a FOIA request still to be filed.
 
-# Setting up a worktree for VS Code
-When asked to set up your worktree for VS Code, run these from the worktree's `code/` root. Each worktree needs its own environment.
-
-Set up every new worktree this way before you commit or push from it, not only for VS Code: the commit and push hooks run `poetry run poe ...`, and without the worktree's own environment Poetry creates an empty one and the hook fails with "Command not found: poe".
-
-1. `unset VIRTUAL_ENV`, so Poetry does not reuse another checkout's environment.
-2. `poetry sync`
-3. `poetry run poe setup`
-4. `poetry run poe vscode`
-5. `poetry run poe verify`
-6. For each notebook the user is working on (ask if unclear), create the `.ipynb` only if it is missing, since an existing one may hold unsaved work: `poetry run jupytext --to ipynb <city>_flock_data_analysis.py`.
-
-Then tell the user what is left to do in VS Code: open the worktree folder, run "Python: Select Interpreter" with the path `poe vscode` printed, run "Developer: Reload Window", and pick the same interpreter as the notebook kernel.
-
 # Notebook mechanics
 - A plain markdown cell is not formatted, so `{VARS}` print literally. Anything that contains a variable must be a `markdown-template:<name>` cell plus a display cell.
 - A markdown blockquote needs a blank line before it, or it runs into the paragraph above.
@@ -56,6 +42,23 @@ The notebook will be cloned for other cities, so keep it usable as a template.
 - Moving a section renumbers figures and tables, so treat it as a step that changes the output, with its own commit. Check a change that should not alter the output with `poe snapshot repeat` (add `--report <id>` for one report) from a clean commit, and report every difference from the accepted snapshot, including blank-line-only ones. Ask the user before accepting. Skip the run for changes that cannot affect the output (docs, tests, plans). For quick iteration while writing, `poe execute-isolated --report <id>` is fine, and `poe compare-exports` compares two such runs; never use `--in-place` for a comparison, and always pass `--report`.
 
 # Worktrees
+## Setting up a worktree
+Run these from the worktree's `code/` root before you commit or push from it. Each worktree needs its own environment: the commit and push hooks run `poetry run poe ...`, and without the worktree's own environment Poetry creates an empty one and the hook fails with "Command not found: poe".
+
+1. `unset VIRTUAL_ENV`, so Poetry does not reuse another checkout's environment.
+2. `poetry sync`
+3. `poetry run poe setup`
+4. `poetry run poe verify`
+
+## Setting up a worktree for VS Code
+When asked to set up your worktree for VS Code, first set it up as above, then run these from the worktree's `code/` root:
+
+1. `poetry run poe vscode`
+2. For each notebook the user is working on (ask if unclear), create the `.ipynb` only if it is missing, since an existing one may hold unsaved work: `poetry run jupytext --to ipynb <city>_flock_data_analysis.py`.
+
+Then tell the user what is left to do in VS Code: open the worktree folder, run "Python: Select Interpreter" with the path `poe vscode` printed, run "Developer: Reload Window", and pick the same interpreter as the notebook kernel.
+
+## Removing a worktree
 - Remove a worktree with `poetry run poe worktree-remove NAME` from the main checkout, never with a bare `git worktree remove`: Poetry keeps one virtualenv per worktree in `~/Library/Caches/pypoetry/virtualenvs`, which Git leaves behind and which fills the disk. Run it from outside the worktree. It refuses uncommitted changes (`--force` overrides) and keeps the branch; add `--delete-branch` once the PR is merged. Git-ignored files in the worktree (`.venv`, caches, local config) are deleted with it. A locked worktree (Claude sessions lock theirs) must be unlocked first with `git worktree unlock PATH`; the command never unlocks or double-forces. A detached HEAD needs `--force` unless its commit is on a branch. It refuses a worktree with no `pyproject.toml` of its own, because Poetry would then act on the main checkout's environment; remove that one by hand.
 - Remove every worktree you create with this command when you are done with it.
 - A worktree folder deleted any other way leaves an orphan environment named `flock-data-<hash>-py3.14` in that folder; delete it by hand when no worktree uses it. If Git still lists the deleted folder, the command says so: run `git worktree prune` and delete the orphan environment by hand.
