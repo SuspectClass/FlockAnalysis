@@ -22,6 +22,7 @@ from pathlib import Path
 
 from .. import labels
 from ..config import CODE_DIR, PROJECT_ROOT
+from ..registry import report_entries
 from ..run_manifest import read_manifest
 from .base import Entry, LocationError, Storage, StorageError
 from .bootstrap import command, script_url
@@ -50,7 +51,8 @@ def git_remote(code_dir: Path) -> str | None:
 def report_settings(config: Path, report: str | None) -> tuple[str, str]:
     """The report id and its `output_dir` from the config."""
     with config.open("rb") as stream:
-        reports = tomllib.load(stream).get("reports", [])
+        config_data = tomllib.load(stream)
+    reports = report_entries(config_data) if "reports" in config_data else []
     chosen = [entry for entry in reports if report in (None, entry["id"])]
     if not chosen:
         raise StorageError(f"Unknown report: {report}")
