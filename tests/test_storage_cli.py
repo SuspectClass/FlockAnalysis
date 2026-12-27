@@ -13,8 +13,7 @@ from flock.storage.locations import LocationError, load_locations, resolve
 from tests.test_storage_publication import REPORT, TABLE, make_folder
 
 CONFIG = """
-[[reports]]
-id = "demo"
+[reports.demo]
 source = "demo.py"
 input_root = "../data"
 output_dir = "../exports/demo"

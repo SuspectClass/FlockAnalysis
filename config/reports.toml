@@ -39,11 +39,13 @@ default = "official-novi-analysis"
 [locations.official-novi-analysis]
 url = "../published/official-novi-analysis"   # one folder, updated in place, with version history
 mode = "update"
+report = "novi-analysis"   # the one report published here: commands then need only --to / --from / --at, or only --report
 # data = "source-data"          # where the input data of these runs is published (see `poe data`)
 
 [locations.official-novi-just-the-facts]
 url = "../published/official-novi-just-the-facts"
 mode = "update"
+report = "novi-just-the-facts"
 
 [locations.releases]
 url = "../published/releases"   # every push creates a new <report id>-<time> folder here
