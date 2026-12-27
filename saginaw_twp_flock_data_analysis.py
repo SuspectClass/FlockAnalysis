@@ -1375,6 +1375,41 @@ ax.set_aspect('equal')
 figman.render(fig, 'local_documentation',
               alt_text=f'Recorded {LOCALITY_NAME} searches grouped by whether a case number or reason was present.')
 
+# %%
+# Outside searches per day while sharing was active, to the nearest hundred.
+OUTSIDE_SEARCHES_PER_DAY = int(round(OUTSIDE_SEARCHES_BEFORE / (date.fromisoformat(NETWORK_SHARING_ACTIVE_END) - date.fromisoformat(NETWORK_SHARING_ACTIVE_START)).days, -2))
+
+# %% [markdown] tags=["markdown-template:required-reasons"]
+# ## Does requiring a reason help?
+#
+# {LOCALITY_NAME}'s policy requires a case number and an articulated justification for every search, and {LOCALITY_NAME} reports that Flock will require a case number from every agency starting in January. Both rules assume that someone asked for a reason will give a true and useful one. Recent reporting shows that a required field can be filled in without telling anyone anything, by anyone searching Flock data, whether {LOCALITY_NAME} PD or an outside agency.  Some recent examples from the press:
+#
+# - **Case numbers that are not case numbers.** A [USA TODAY analysis](https://www.aol.com/articles/thousands-cops-searched-flock-under-100148000.html) of more than 22 million Flock searches found that of about 4 million searches with a case number, more than 780,000, nearly one in five, had a clearly invalid one: `0`, `1`, `12345`, `99999`, or words like "lookup" and "investigation". Houston Police, Norfolk (Virginia) Police, Aurora (Illinois) Police and the Colorado State Patrol each had more than half of their searches flagged. The reporters say their count is almost certainly an undercount.
+# - **Reasons that explain nothing.** [404 Media reported](https://www.404media.co/just-because-cops-explain-why-they-searched-thousands-of-flock-cameras/) an Electronic Frontier Foundation analysis finding officers in more than 30 cities who entered "because" or a variation as their reason, including "BECAUSE I SAID SO" in Callaway County, Missouri. [Earlier](https://www.404media.co/cops-search-thousands-of-flock-cameras-for-reasons-of-lmao-idk-hehe-and-asdfg/), it reported that an officer with the Lake County, Indiana Sheriff's Department searched more than 19,000 cameras in 1,558 cities and towns with the reason "LMAO".
+# - **A reason that was not the real one.** [The New Bedford Light reported](https://newbedfordlight.org/fairhaven-westport-police-officers-entered-false-vague-reasons-for-flock-searches/) that a Fairhaven, Massachusetts officer entered only "welfare check" as the reason for more than 750 searches between January and August. The police chief said the officer did it to protect the integrity of his narcotics investigations from public sites that publish Flock search data.
+# - **Instructions to be vague.** [404 Media reported](https://www.404media.co/police-told-to-be-as-vague-as-permissible-about-why-they-use-flock/) that a Houston-area police intelligence center that includes members of the FBI and ICE told police to "be as vague as permissible" about why they use Flock, so as not to leak sensitive information through public records requests.
+#
+# A required reason shows only that a field was filled in, while knowing whether a search was justified depends on checking the entry against what the officer was actually doing.  On its own, no: it only works if every entry is audited.
+#
+# Preventing bogus reasons from internal users requires careful auditing, with consequences for noncompliance.  Preventing them from outside agencies requires applying that same auditing to every search on the network ({OUTSIDE_SEARCHES_BEFORE:,} for {NETWORK_SHARING_ACTIVE_PERIOD_LABEL}, about {OUTSIDE_SEARCHES_PER_DAY:,} a day), with consequences such as removing access to the network and informing the public.
+
+# %%
+report_markdown(notebook_markdown_template('required-reasons', globals(), notebook_path=NOTEBOOK_PATH), 'required-reasons')
+
+# %%
+# The paragraph below says the export hides case numbers and has no written explanation to check. Fail if the data says otherwise.
+_outside_before_rows = f"agency_group='Outside' AND local_date <= DATE '{SHARING_END_DATE}'"
+_outside_populated_case_rows = int(query(f"SELECT count(*) AS n FROM all_network_searches WHERE {_outside_before_rows} AND case_status='Populated'", audit_db_con).n.iloc[0])
+_outside_reason_explanation_rows = int(query(f"SELECT count(*) AS n FROM all_network_searches WHERE {_outside_before_rows} AND strpos(reason,' - ')>0", audit_db_con).n.iloc[0])
+if _outside_populated_case_rows or _outside_reason_explanation_rows:
+    raise AssertionError(f'The case numbers are no longer all hidden or blank ({_outside_populated_case_rows:,} populated), or reasons now carry added text ({_outside_reason_explanation_rows:,}); rewrite the "required-reasons-redaction" cell.')
+
+# %% [markdown] tags=["markdown-template:required-reasons-redaction"]
+# The Flock data in {LOCALITY_NAME} PD's FOIA response hid case numbers and has no written reasons, so we cannot tell how this problem impacts us locally.  We recommend doing this analysis before re-enabling sharing, or providing the unredacted data so we can do the analysis for them.
+
+# %%
+report_markdown(notebook_markdown_template('required-reasons-redaction', globals(), notebook_path=NOTEBOOK_PATH), 'required-reasons-redaction')
+
 # %% [markdown] tags=["data-methods-guide", "report_internal"]
 # # Policies, agreements, and recorded documentation
 #
