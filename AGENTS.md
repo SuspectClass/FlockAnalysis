@@ -25,6 +25,8 @@ Keep short-term plans in a file under `plans/`, not in GitHub issues or the note
 # Setting up a worktree for VS Code
 When asked to set up your worktree for VS Code, run these from the worktree's `code/` root. Each worktree needs its own environment.
 
+Set up every new worktree this way before you commit or push from it, not only for VS Code: the commit and push hooks run `poetry run poe ...`, and without the worktree's own environment Poetry creates an empty one and the hook fails with "Command not found: poe".
+
 1. `unset VIRTUAL_ENV`, so Poetry does not reuse another checkout's environment.
 2. `poetry sync`
 3. `poetry run poe setup`
