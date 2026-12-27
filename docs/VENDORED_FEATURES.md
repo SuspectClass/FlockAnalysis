@@ -33,6 +33,8 @@ Each edit FlockData makes to a copied file, with the file and the reason, so the
   `repeat`, `compare` and `verify` fail on the accepted capture, so the comparison cannot be made.
 - `flock/storage/guide.py`, `guide locations`: no `PARAMETER` constant (the notebook parameter name is written where it is
   used, in `flock/runner.py`), and `report_entries` is imported from `flock.registry`.
+- `flock/storage/guide.py`, `guide locations`: no project-wide `[storage] guide_location`. It named one publication for every
+  report without its own, so a new report's guide could name another's; a config that sets it is refused. Also proposed for the template.
 - `flock/storage/cli.py`, `guide locations`: `main` has no `--project-root` (it takes `code_dir` and `project_root` as
   arguments) and `report_settings` reads the registry through `report_entries`; the template's `locate` and `--replaces`
   are added to this file's own `main`, not copied over it.

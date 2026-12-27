@@ -60,7 +60,7 @@ def preflight(kernel_name: str | None, timeout: int | None) -> str:
 
 def publication_for(publication: str | None, report_id: str = DEFAULT_REPORT) -> str:
     """The publication the report's guide tells readers to reproduce: `publication` if the caller knows it (a
-    rerun uses the one its original run recorded), else the publication of `[storage] guide_location` in the config ("" if nothing).
+    rerun uses the one its original run recorded), else the publication of the report's own `guide_location` in the config ("" if it has none).
     Refuses here, before the run is started, if the address does not exist yet."""
     if publication is not None:
         return publication
