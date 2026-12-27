@@ -1,4 +1,4 @@
-"""Verify editable package installation and the project-local notebook kernel."""
+"""Verify editable package installation and the notebook kernel of the environment running this."""
 
 from __future__ import annotations
 
@@ -11,24 +11,23 @@ from pathlib import Path
 
 
 CODE_DIR = Path(__file__).resolve().parents[1]
-VENV = CODE_DIR / ".venv"
+VENV = Path(sys.prefix)
 KERNEL = VENV / "share" / "jupyter" / "kernels" / "flockdata" / "kernel.json"
 
 
 def main() -> int:
     if not KERNEL.is_file():
-        raise SystemExit(f"Project-local Jupyter kernel is missing: {KERNEL}")
+        raise SystemExit(f"Jupyter kernel is missing (run `poe setup`): {KERNEL}")
     kernel = json.loads(KERNEL.read_text(encoding="utf-8"))
     kernel_python = Path(kernel["argv"][0]).resolve()
-    venv_python = VENV / "bin" / "python"
-    expected_python = venv_python.resolve()
+    expected_python = Path(sys.executable).resolve()
     if kernel_python != expected_python:
         raise SystemExit(f"Kernel uses {kernel_python}; expected {expected_python}")
 
     env = os.environ.copy()
     env.pop("PYTHONPATH", None)
     result = subprocess.run(
-        [str(venv_python), "-c", "import flock; print(flock.__file__)"],
+        [sys.executable, "-c", "import flock; print(flock.__file__)"],
         cwd=tempfile.gettempdir(),
         env=env,
         text=True,

@@ -22,6 +22,18 @@ Write PR titles, descriptions, commit messages and branch names for a reviewer r
 
 Keep short-term plans in a file under `plans/`, not in GitHub issues or the notebook, unless the notebook already has a TODO list for that work, or the user asks for notebook tracking or an issue. The notebook TODO list is for larger projects with external work, such as a FOIA request still to be filed.
 
+# Setting up a worktree for VS Code
+When asked to set up your worktree for VS Code, run these from the worktree's `code/` root. Each worktree needs its own environment.
+
+1. `unset VIRTUAL_ENV`, so Poetry does not reuse another checkout's environment.
+2. `POETRY_VIRTUALENVS_IN_PROJECT=true poetry sync`
+3. `poetry run poe setup`
+4. `poetry run poe vscode`
+5. `poetry run poe verify`
+6. For each notebook the user is working on (ask if unclear), create the `.ipynb` only if it is missing, since an existing one may hold unsaved work: `poetry run jupytext --to ipynb <city>_flock_data_analysis.py`.
+
+Then tell the user what is left to do in VS Code: open the worktree folder, run "Python: Select Interpreter" with the path `poe vscode` printed, run "Developer: Reload Window", and pick the same interpreter as the notebook kernel.
+
 # Notebook mechanics
 - A plain markdown cell is not formatted, so `{VARS}` print literally. Anything that contains a variable must be a `markdown-template:<name>` cell plus a display cell.
 - A markdown blockquote needs a blank line before it, or it runs into the paragraph above.
