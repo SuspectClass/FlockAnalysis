@@ -5,8 +5,9 @@ from openpyxl import load_workbook
 from .agency_names import STATES, identity, normalize_agency_name
 from .config import BASE_DIR
 
-# The ICE roster and its capture records are shared by every report; they were first downloaded for the Novi report
-# and still live in its data folder.
+# The ICE roster, its sources file and its aliases file are shared by every report. This is the one place that says where
+# they are, and both notebooks take the path from here.
+# TODO(#138): they live in the Novi report's data folder only because Novi was first; move them to a shared folder.
 ROSTER = BASE_DIR / 'data' / 'novi' / 'ParticipatingAgencies10202026pm.xlsx'
 # Where each roster came from and when it was downloaded is kept by hand in a CSV beside the
 # workbooks, one row per workbook, and is written when a roster is downloaded:
