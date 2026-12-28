@@ -269,7 +269,7 @@ class SnapshotAdapter(SnapshotBase):
                 "log_output": self.log_output}
 
     def exports_directory(self, mirror):
-        return mirror / "exports" / "novi-analysis"
+        return mirror / "exports" / "report"
 
     def export_report(self, executed, mirror):
         """The notebook writes its own report (the cell that calls `interactive_report.write`); check that it did.

@@ -8,7 +8,6 @@ import platform
 from importlib.metadata import version
 from pathlib import Path
 import pandas as pd
-from .config import AUDITS, DATASET_FILES, SOURCE_IDS
 from .agency_names import normalize_agency_name
 from .db import query
 
@@ -23,7 +22,7 @@ def fingerprint(path):
     return digest.hexdigest()
 
 
-def prepare(con, *, start, end, timezone, novi_agency, audits=AUDITS):
+def prepare(con, *, start, end, timezone, novi_agency, audits):
     """Build typed tables and explicit [start, end) local-date cohorts.
 
     `audits` names the audit tables to type; a locality with more exports than the usual three adds them."""
@@ -71,7 +70,7 @@ def require_claim(holds: bool, claim: str) -> None:
         raise ValueError(f'The data no longer supports this statement, so the report text needs rewriting: {claim}')
 
 
-def quality(con, audits=AUDITS):
+def quality(con, audits):
     rows=[]
     for table in audits:
         q=query(f'''SELECT count(*) AS rows, count(DISTINCT id) AS distinct_ids,
@@ -104,10 +103,9 @@ def record_type(path: Path) -> str:
     return 'markdown' if suffix == 'md' else suffix or 'file'
 
 
-def manifest(con, files=None, provenance_files=(), source_ids=None):
-    """`source_ids` maps table -> Drive file ids; the default is Novi's, so another locality passes its own (or {})."""
-    files = DATASET_FILES if files is None else files
-    source_ids = SOURCE_IDS if source_ids is None else source_ids
+def manifest(con, files, provenance_files=(), source_ids=None):
+    """`source_ids` maps table -> Drive file ids; a locality without them passes none."""
+    source_ids = {} if source_ids is None else source_ids
     rows=[]
     for table,path in files.items():
         drive_urls = [f'https://drive.google.com/file/d/{source_id}/view'

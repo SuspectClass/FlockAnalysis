@@ -1,8 +1,8 @@
 import csv
 from flock import get_db, query
 from flock.rigor import prepare, quality, detail_fields, manifest, record_type, require_claim
-from flock.config import AUDITS
-STUDY = dict(start='2026-08-01', end='2026-08-28', timezone='America/Detroit', novi_agency='Novi MI PD')
+AUDITS = ('organization_audit', 'network_august', 'network_september')
+STUDY = dict(start='2026-08-01', end='2026-08-28', timezone='America/Detroit', novi_agency='Novi MI PD', audits=AUDITS)
 
 HEADER=['ID',' Name',' Org Name',' Total Networks Searched',' Time Frame',' License Plate',' Reason',' Case #',' Filters',' Search Time',' Search Type',' Text Prompt',' Moderation']
 
@@ -69,8 +69,8 @@ def test_quality_covers_the_usual_audits_unless_told_otherwise(tmp_path):
     files = make_inputs(tmp_path)
     files['network_audit_2026_10'] = files['network_august']
     with get_db(files) as con:
-        prepare(con, **STUDY, audits=(*AUDITS, 'network_audit_2026_10'))
-        assert set(quality(con).dataset) == set(AUDITS)
+        prepare(con, **{**STUDY, 'audits': (*AUDITS, 'network_audit_2026_10')})
+        assert set(quality(con, AUDITS).dataset) == set(AUDITS)
         assert set(quality(con, audits=(*AUDITS, 'network_audit_2026_10')).dataset) == {*AUDITS, 'network_audit_2026_10'}
 
 
@@ -78,5 +78,5 @@ def test_extra_audit_tables_are_typed_too(tmp_path):
     files = make_inputs(tmp_path)
     files['network_audit_2026_10'] = files['network_august']
     with get_db(files) as con:
-        prepare(con, **STUDY, audits=(*AUDITS, 'network_audit_2026_10'))
+        prepare(con, **{**STUDY, 'audits': (*AUDITS, 'network_audit_2026_10')})
         assert query('SELECT count(*) AS n FROM network_audit_2026_10_typed', con).n.iloc[0] == 4

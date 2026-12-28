@@ -5,10 +5,7 @@ from difflib import SequenceMatcher
 import pandas as pd
 
 from .agency_names import identity
-from .config import BASE_DIR
 
-
-MISUSE_FILE = BASE_DIR / 'data' / 'novi' / 'ij' / 'ij_alpr_abuse.csv'  # the Novi report's IJ export
 
 # How the report names IJ's incident types: IJ's "Error" is a misidentification, and "Other Misuse" and an incident with
 # no type are one group.
@@ -51,7 +48,7 @@ ARTICLE_CONFIRMED_AGENCIES = {
 }
 
 
-def load_ij_misuse_incidents(path=MISUSE_FILE):
+def load_ij_misuse_incidents(path):
     """Read the supplied incident database."""
     path = Path(path)
     df = pd.read_csv(path, encoding='utf-8-sig')

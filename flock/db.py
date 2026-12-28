@@ -1,9 +1,9 @@
 """Materialized DuckDB tables over original CSVs; retain text and provenance."""
 import re
+from pathlib import Path
 import duckdb
 from duckdb.sqltypes import VARCHAR
 from .agency_names import normalize_agency_name
-from .config import DATASET_FILES, validate_required_files
 
 # The columns that hold an agency name in the Flock exports. get_db normalizes them once, at load, so every query counts
 # and joins the same name; the text as exported stays in a column with the suffix below.
@@ -15,8 +15,14 @@ def column_name(name):
     return re.sub(r'[^a-z0-9]+', '_', name.strip().lower()).strip('_')
 
 
-def get_db(files=None):
-    files = DATASET_FILES if files is None else files
+def validate_required_files(files):
+    missing = [str(path) for path in files.values() if not Path(path).is_file()]
+    if missing:
+        raise FileNotFoundError('Missing source files:\n' + '\n'.join(missing))
+
+
+def get_db(files):
+    """Load `files`, a mapping of table name to CSV path, into an in-memory database."""
     validate_required_files(files)
     con = duckdb.connect(':memory:')
     con.create_function('normalize_agency_name', normalize_agency_name, [VARCHAR], VARCHAR)
