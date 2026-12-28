@@ -417,7 +417,7 @@ EXPORTS_DIR.mkdir(parents=True, exist_ok=True)
 # %% [markdown] tags=["markdown-template:executive-summary", "per-city"]
 # # Executive summary
 #
-# On {SHARING_END_LABEL}, {LOCALITY_NAME} appeared to stop sharing its Flock data with other agencies. The last search by another agency came the same afternoon, and the records show none from then until {DATA_LAST_LABEL}. {ALL_SHARES_REMOVED_SENTENCE} The records do not say why sharing ended; the Township's own public statements are summarized in the report, and we take them at face value but not as the whole story.
+# On {SHARING_END_LABEL}, {LOCALITY_NAME} stopped sharing its Flock data with other agencies. The last search by another agency came the same afternoon, and the records show none from then until {DATA_LAST_LABEL}. {ALL_SHARES_REMOVED_SENTENCE} The Department told us it removed access from external agencies because Flock's system did not require a case number for other agencies' searches.
 #
 # Prior to that, {LOCALITY_NAME}'s Flock system was primarily a tool for outside agencies to search {LOCALITY_NAME}'s data.  From {NETWORK_SHARING_ACTIVE_PERIOD_LABEL}, {OUTSIDE_AGENCIES_BEFORE:,} outside agencies performed {outside_agency_search_count:,} searches involving {LOCALITY_NAME}’s Flock data, compared with {local_search_count:,} searches by {LOCALITY_NAME} PD; **outside agencies accounted for {outside_agency_search_share_pct:.1%} of {LOCALITY_NAME} Flock searches**. {SHARING_CHECKS_SENTENCE}
 #
@@ -497,7 +497,7 @@ SNAPSHOT_OUTWARD_COUNT = int(query("SELECT count(*) AS n FROM shared_networks WH
 require_claim(SNAPSHOT_OUTWARD_COUNT == 0,
               f'the shared-networks list shows no external agencies; it shows {SNAPSHOT_OUTWARD_COUNT}')
 ALL_SHARES_REMOVED_SENTENCE = (
-    f'It appears all shares were removed on {SHARES_REMOVED_DATE_LABEL}: the event log records {SHARES_REMOVED_COUNT:,} removals, '
+    f'All shares were removed on {SHARES_REMOVED_DATE_LABEL}: the event log records {SHARES_REMOVED_COUNT:,} removals, '
     f'and the {SHARING_SNAPSHOT_DATE} list shows no external agencies.')
 
 _last_outside_at = pd.Timestamp(query("SELECT max(search_at_local) AS t FROM all_network_searches WHERE agency_group='Outside'",
@@ -521,7 +521,7 @@ OUTSIDE_NO_CASE_COUNT = int(query(f"""SELECT count(*) AS n FROM all_network_sear
 OUTSIDE_NO_CASE_PCT = OUTSIDE_NO_CASE_COUNT / OUTSIDE_SEARCHES_BEFORE
 
 # %% [markdown] tags=["markdown-template:sharing-change-summary"]
-# On {SHARING_END_LABEL}, {LOCALITY_NAME} appeared to stop sharing its Flock data with other agencies.
+# On {SHARING_END_LABEL}, {LOCALITY_NAME} stopped sharing its Flock data with other agencies. The Department told us it did so because Flock's system did not require a case number for other agencies' searches.
 #
 # **What the records show.** The administrative event log records {SHARES_CREATED_COUNT:,} network shares created ({SHARES_CREATED_DATE_LABEL}) and {SHARES_REMOVED_COUNT:,} removed. All of the removals are on {SHARES_REMOVED_DATE_LABEL}, between {SHARES_REMOVED_FIRST_TIME} and {SHARES_REMOVED_LAST_TIME}, by {SHARES_REMOVED_ACTOR_PHRASE}. The last search of {LOCALITY_NAME}'s data by another agency is at {LAST_OUTSIDE_SEARCH_TIME} that day. Before then, other agencies searched every day the search records cover: {OUTSIDE_SEARCHES_BEFORE:,} searches by {OUTSIDE_AGENCIES_BEFORE:,} agencies from {NETWORK_SHARING_ACTIVE_PERIOD_LABEL}. {ALL_SHARES_REMOVED_SENTENCE} The event log names the receiving agency for each share. It records {SHARES_CREATED_COUNT:,} shares created for {SHARES_CREATED_AGENCY_COUNT:,} agencies and removals for {SHARES_REMOVED_AGENCY_COUNT:,} of them. {SHARES_NOT_REMOVED_COUNT} agencies, {SHARES_NOT_REMOVED_LIST}, have no removal in the log, although the {SHARING_SNAPSHOT_DATE} list shows no external agencies, so the log does not explain if or how their access ended.
 
@@ -1291,7 +1291,7 @@ report_markdown(notebook_markdown_template('since-township', globals(), notebook
 # %% [markdown] tags=["markdown-template:since-agencies"]
 # ## How did other agencies use it?
 #
-# From {NETWORK_SHARING_ENDED_PERIOD_LABEL}, the list of shared networks printed {GUIDE_SHARING_DATE} shows {SNAPSHOT_OUTWARD_COUNT:,} external agencies with the ability to search {LOCALITY_NAME}'s Flock data.  Likely as a result, the network audit records {OUTSIDE_SEARCHES_AFTER:,} searches by other agencies. 
+# From {NETWORK_SHARING_ENDED_PERIOD_LABEL}, the list of shared networks printed {GUIDE_SHARING_DATE} shows {SNAPSHOT_OUTWARD_COUNT:,} external agencies with the ability to search {LOCALITY_NAME}'s Flock data.  As a result, the network audit records {OUTSIDE_SEARCHES_AFTER:,} searches by other agencies. 
 #
 # Since no other agency searched, so there are no searches to count by state or county, and no agency with reports in the Institute for Justice database or on the ICE 287(g) list searched or with an immigration-related search reason.  
 #
@@ -1309,7 +1309,7 @@ report_markdown(notebook_markdown_template('since-agencies', globals(), notebook
 # %% [markdown] tags=["markdown-template:whats-next"]
 # # What will change in 2027?
 #
-# The Department has told us that {LOCALITY_NAME} expects to resume sharing its Flock data with other agencies in January 2027. It limited access to the Township's own officers because the system did not require a case number, and  {LOCALITY_NAME} reports that Flock will allow requiring one for every agency's searches starting in January.
+# The Department has told us that {LOCALITY_NAME} expects to resume sharing its Flock data with other agencies in January 2027. It removed access from external agencies because the system did not require a case number, and  {LOCALITY_NAME} reports that Flock will allow requiring one for every agency's searches starting in January.
 #
 # What we do not yet know:
 #
@@ -1465,7 +1465,7 @@ report_markdown(notebook_markdown_template('required-reasons-redaction', globals
 # - On May 29, 2026, [WNEM reported](https://www.wnem.com/2026/05/29/saginaw-township-approves-flock-camera-system/) that the Township's board of trustees had approved 34 Flock cameras. It quoted Police Chief Scott Malace: "We're not going to share data with anybody that doesn't have a criminal case, that they're looking for information," and "We're going to have quarterly audits." The article does not say which agencies could search. The audit records show {OUTSIDE_AGENCIES_BEFORE:,} other agencies performing {OUTSIDE_SEARCHES_BEFORE:,} searches of {LOCALITY_NAME}'s data from {NETWORK_SHARING_ACTIVE_PERIOD_LABEL}; we have not assessed whether each had a criminal case.
 # - On August 24, 2026, [WNEM reported](https://www.wnem.com/2026/08/24/new-portal-shows-how-saginaw-twp-police-use-flock-safety-cameras/) that the department had launched a [public Flock transparency portal](https://transparency.flocksafety.com/saginaw-township-mi-pd) showing when searches were conducted, the type of offense they were tied to, and how many cameras were searched. The article does not mention sharing with other agencies. In the event log, the network shares were removed on {SHARES_REMOVED_DATE_LABEL}.
 #
-# We found no public statement, press release or meeting minutes from the Township saying that it ended or changed its sharing; township board minutes were not searched directly.
+# We found no public statement, press release or meeting minutes from the Township saying that it ended or changed its sharing; township board minutes were not searched directly. The Department's explanation, which it gave us directly, is in “What will change in 2027?”
 
 # %%
 report_markdown(notebook_markdown_template('township-statements', globals(), notebook_path=NOTEBOOK_PATH), 'township-statements')
@@ -1676,7 +1676,7 @@ if INCLUDE_COMMENTARY:
 # %% [markdown] tags=["markdown-template:faq-saginaw", "per-city"]
 # **Who could search Saginaw Township's Flock data?** Until {SHARING_END_LABEL}, {OUTSIDE_AGENCIES_BEFORE:,} agencies other than the Township's own searched it. The policy says outside agencies may be given search access with the Chief's approval, and that federal agencies are not allowed. No searching agency is labeled as a federal agency, though a label alone cannot rule out a task force or a federal partner.
 #
-# **Is the data still shared?** It appears not. The event log records {SHARES_REMOVED_COUNT:,} network shares removed on {SHARES_REMOVED_DATE_LABEL}, and the {SHARING_SNAPSHOT_DATE} list shows no external agencies.
+# **Is the data currently shared?** No. The event log records {SHARES_REMOVED_COUNT:,} network shares removed on {SHARES_REMOVED_DATE_LABEL}, and the {SHARING_SNAPSHOT_DATE} list shows no external agencies.
 #
 # **How long is the data kept?** At most 30 days, according to both the policy and the order form, unless it becomes evidence.
 #
