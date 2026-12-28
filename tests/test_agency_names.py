@@ -4,7 +4,7 @@ import pytest
 from flock import get_db, query
 from flock.agency_sources import load_agency_names
 from flock.agency_names import normalize_agency_name
-from flock.agreements import crosswalk, load_aliases
+from flock.ice_roster import crosswalk, load_aliases
 from flock.rigor import event_details, prepare, quality
 from flock.story import classify_agencies
 from tests.test_rigor import AUDITS, STUDY, make_inputs

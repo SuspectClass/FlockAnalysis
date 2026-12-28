@@ -58,7 +58,7 @@ OPTIONAL_OUTPUTS = ('immigration-agencies-note',)
 
 # %% tags=["report_internal"]
 from flock.config import BASE_DIR, CODE_DIR, PROJECT_ROOT, SUPPLEMENTAL_AGENCY_DATA
-from flock.agreements import ALIASES_FILE as ROSTER_ALIASES_FILE, ROSTER as DEFAULT_ROSTER, SOURCES_FILE as ROSTER_SOURCES_FILE
+from flock.ice_roster import ALIASES_FILE as ROSTER_ALIASES_FILE, ROSTER as DEFAULT_ROSTER, SOURCES_FILE as ROSTER_SOURCES_FILE
 from flock.input_files import InputFiles
 from flock.sources import discover, period, window_label
 
@@ -227,7 +227,7 @@ if _git_setup_check.returncode and _git_setup_check.stdout.strip():
 from flock.db import get_db, query
 from flock.report_display import ReportDisplay, report_markdown
 from flock.agency_names import identity
-from flock.agreements import load_287g_agencies, load_aliases, crosswalk
+from flock.ice_roster import load_287g_agencies, load_aliases, crosswalk
 from flock.rigor import require_claim, prepare, quality, manifest, event_details
 from flock.study import DETAIL_COLUMNS
 from flock.delivery import write_outputs
