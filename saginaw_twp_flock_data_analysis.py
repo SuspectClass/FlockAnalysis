@@ -1953,6 +1953,240 @@ local_documentation = query('''SELECT case_status,
 
 
 # %% [markdown] tags=["report_internal"]
+# # Internal: Two-page flyer (HTML + CSS)
+#
+# The flyer's prose, page composition and styling are notebook settings. `write_html_flyer` only packages them with their image assets.
+
+# %% tags=["report_internal"]
+from flock.html_flyer import write_html_flyer
+from flock.presentation import create_qr_code
+
+FLYER_TITLE = f'Who Used {LOCALITY_NAME}’s Flock Data?'
+FLYER_PUBLICATION_DATE = 'Dec 28, 2026'
+FLYER_REPORT_URL = 'https://drive.google.com/file/d/1pk-ORL0VtUj2MKSLEueOX8BMs0Il58e8/view'
+FLYER_TERMS_URL = 'https://www.flocksafety.com/legal/terms-and-conditions'
+FLYER_QR_INSTRUCTION = 'Reading a printed copy? Scan to read the full report online and follow its links.'
+FLYER_OUTPUT_DIR = OUTPUT_ROOT / 'Saginaw_Twp_Flock_Flyer_HTML'
+FLYER_QR_PATH = FLYER_OUTPUT_DIR / 'assets' / 'report-qr.png'
+create_qr_code(FLYER_REPORT_URL, FLYER_QR_PATH)
+
+FLYER_PAGE_ONE_HTML = f'''<header class="opening">
+  <aside class="qr-block qr-opening">
+    <img class="qr" src="assets/report-qr.png" alt="QR code linking to the full report">
+    <p class="qr-caption">{FLYER_QR_INSTRUCTION}</p>
+  </aside>
+  <h1>{FLYER_TITLE}</h1>
+  <p class="date">{FLYER_PUBLICATION_DATE}</p>
+  <p class="intro">{LOCALITY_NAME}’s Flock license-plate-reader logs, released by the {LOCALITY_NAME} Police Department in response to a Freedom of Information Act request, show every search of the Township’s Flock camera data from {NETWORK_SHARING_ACTIVE_PERIOD_LABEL}, when it was shared with other agencies, through {DATA_LAST_LABEL}, after it stopped.</p>
+</header>
+
+<section>
+  <h2>Sharing Ended on {SHARING_END_LABEL}</h2>
+  <figure class="wide"><img src="assets/sharing-cutoff.png" alt="Daily searches by other agencies, which stop after {SHARING_END_LABEL}, and by {LOCALITY_NAME} users, which continue"></figure>
+  <p>On {SHARING_END_LABEL}, {LOCALITY_NAME} stopped sharing its Flock data with other agencies. The event log records {SHARES_REMOVED_COUNT:,} network shares removed that day. The last search by another agency came at {LAST_OUTSIDE_SEARCH_TIME}, and the records show none from then until {DATA_LAST_LABEL}.</p>
+</section>
+
+<section>
+  <h2>Before {SHARING_END_LABEL}, Mostly Other Agencies</h2>
+  <div class="feature feature-searches">
+    <figure><img src="assets/search-volume.png" alt="Comparison of {LOCALITY_NAME} and outside-agency searches"></figure>
+    <div>
+      <p>From {NETWORK_SHARING_ACTIVE_PERIOD_LABEL}, {OUTSIDE_AGENCIES_BEFORE:,} outside agencies searched {LOCALITY_NAME}’s Flock camera data {outside_agency_search_count:,} times, about {outside_searches_per_local_search:,.0f} times more than the {local_search_count:,} searches {LOCALITY_NAME} PD itself performed.</p>
+      <p>Where an agency’s state could be identified, {OUTSIDE_MICHIGAN_SHARE_LABEL} of those searches came from agencies outside {HOME_STATE}.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Who Was Searching?</h2>
+  <div class="feature feature-misuse">
+    <p>We cross-referenced the Institute for Justice’s public database of reported Flock and license-plate-reader misuse against the agencies that searched {LOCALITY_NAME}’s data. {searching_agency_with_ij_report_count:,} of them have at least one report of misuse or failure, and they performed {ij_matched_agency_search_count:,} searches of {LOCALITY_NAME}’s data. {ice_287g_matched_agency_count:,} have 287(g) immigration enforcement agreements with ICE.</p>
+    <figure><img src="assets/misuse-reports.png" alt="Types of Flock misuse by agencies that searched {LOCALITY_NAME}’s Flock data"></figure>
+  </div>
+</section>'''
+
+FLYER_PAGE_TWO_HTML = f'''<section class="reasons">
+  <h2>Would Requiring a Reason Have Helped?</h2>
+  <p>{LOCALITY_NAME}’s policy requires a case number and a written justification for every search, and Flock is expected to require a case number from every agency when sharing resumes. Recent reporting shows that a required field can be filled in without telling anyone anything:</p>
+  <ul class="stories">
+    <li><a href="https://www.aol.com/articles/thousands-cops-searched-flock-under-100148000.html">USA TODAY</a> found that more than 780,000 of about 4 million Flock searches with a case number had a clearly invalid one, such as <code>0</code>, <code>12345</code> or “lookup”.</li>
+    <li><a href="https://www.404media.co/just-because-cops-explain-why-they-searched-thousands-of-flock-cameras/">404 Media</a> found officers in more than 30 cities entering “because” as their reason, and <a href="https://www.404media.co/cops-search-thousands-of-flock-cameras-for-reasons-of-lmao-idk-hehe-and-asdfg/">one searched 19,000 cameras</a> with the reason “LMAO”.</li>
+    <li>A <a href="https://newbedfordlight.org/fairhaven-westport-police-officers-entered-false-vague-reasons-for-flock-searches/">Massachusetts officer</a> entered “welfare check” for more than 750 searches, and a <a href="https://www.404media.co/police-told-to-be-as-vague-as-permissible-about-why-they-use-flock/">Houston-area intelligence center</a> told police to be “as vague as permissible”.</li>
+  </ul>
+  <p>On its own, requiring a reason does not help: it only works if every entry is audited, including every one of the {OUTSIDE_SEARCHES_BEFORE:,} outside searches from {NETWORK_SHARING_ACTIVE_PERIOD_LABEL}, about {OUTSIDE_SEARCHES_PER_DAY:,} a day. The data {LOCALITY_NAME} released hid case numbers and has no written reasons, so we cannot tell how this problem affects us locally. That analysis should be done before sharing is re-enabled.</p>
+</section>
+
+<section class="next">
+  <h2>What Happens Next?</h2>
+  <p>The Department has told us that {LOCALITY_NAME} expects to resume sharing its Flock data with other agencies in January 2027. We do not yet know which agencies will be allowed to search or who approves them, how the policy’s written-justification requirement will be enforced, or whether the quarterly audits the policy calls for will be done and made public.</p>
+</section>
+
+<section class="risk">
+  <h2>What Is the Risk?</h2>
+  <p>Several lawsuits around the country name the localities that did not adequately protect their Flock data. Flock’s Terms assign the Township responsibility for approving access and cap Flock’s liability at what the Township paid it in the previous 12 months, roughly $108,000 to $137,100.</p>
+  <blockquote>FLOCK’S CUMULATIVE, AGGREGATE LIABILITY IN CONNECTION WITH, OR ARISING IN ANY WAY OR IN ANY DEGREE FROM, THE AGREEMENT, FROM THE FLOCK SERVICES, OR OTHERWISE FROM THE ACTS OR OMISSIONS OF FLOCK WILL NOT EXCEED THE TOTAL AMOUNT PAID BY CUSTOMER TO FLOCK IN THE TWELVE (12) MONTHS BEFORE SUCH CLAIM AROSE.</blockquote>
+  <p class="source">— Section 9, <a href="{FLYER_TERMS_URL}">Flock Terms and Conditions</a>.</p>
+</section>
+
+<section class="learn-more">
+  <aside class="qr-block qr-learn">
+    <img class="qr" src="assets/report-qr.png" alt="QR code linking to the full report">
+  </aside>
+  <h2>Where Can I Learn More?</h2>
+  <p>Scan this QR code to read the full report, with its sources, methods and the data behind these numbers.</p>
+</section>'''
+
+FLYER_CSS = r'''@page {
+  size: letter;
+  margin: 0;
+}
+
+:root {
+  --ink: #171717;
+  --blue: #15536d;
+  --link: #176c91;
+  --page-width: 8.5in;
+  --page-height: 11in;
+  --page-pad-x: 0.48in;
+  --page-pad-y: 0.46in;
+}
+
+* { box-sizing: border-box; }
+html { background: #e8ebed; }
+body { margin: 0; color: var(--ink); font-family: Arial, Helvetica, sans-serif; font-size: 10.25pt; line-height: 1.34; }
+.flyer { padding: 22px 0; }
+.page { position: relative; width: var(--page-width); height: var(--page-height); margin: 0 auto 22px; padding: var(--page-pad-y) var(--page-pad-x); overflow: hidden; background: #fff; box-shadow: 0 3px 16px #0002; }
+h1, h2 { color: var(--blue); font-weight: 400; line-height: 1.12; margin: 0; }
+h1 { font-size: 20pt; margin-bottom: 0.13in; }
+h2 { font-size: 15.4pt; margin: 0 0 0.13in; }
+p { margin: 0 0 0.11in; }
+a { color: var(--link); text-decoration: underline; }
+.opening { display: flow-root; }
+.date { font-size: 10.5pt; margin-bottom: 0.14in; }
+.qr-block { text-align: left; }
+.qr-opening { float: right; width: 1.42in; margin: 0.08in 0 0.12in 0.2in; }
+.qr { display: block; width: 1.05in; height: 1.05in; }
+.qr-caption { width: 100%; margin: 0.04in 0 0; font-size: 8.4pt; font-weight: 700; line-height: 1.15; }
+section { margin-top: 0.16in; }
+.feature { display: grid; align-items: center; gap: 0.18in; }
+.feature figure { margin: 0; min-width: 0; }
+.feature img { display: block; width: 100%; height: auto; }
+.feature-searches { grid-template-columns: 1.9in 1fr; min-height: 1.5in; }
+.feature-searches figure { width: 1.9in; }
+.feature-access { grid-template-columns: 4.15in 1fr; min-height: 1.8in; }
+.feature-access p { margin: 0; }
+.feature-misuse { grid-template-columns: 1fr 3in; min-height: 1.6in; }
+.feature-misuse figure { width: 3in; }
+.feature-geography { grid-template-columns: 3.1in 1fr; min-height: 1.6in; }
+.feature-geography figure { width: 3.1in; }
+.wide { margin: 0 0 0.1in; }
+.wide img { display: block; width: 100%; height: auto; }
+.stories { margin: 0.04in 0 0.1in 0.2in; padding-left: 0.18in; }
+.stories li { margin-bottom: 0.06in; padding-left: 0; }
+.page-2 { padding-top: 0.55in; }
+.page-2 section { margin-top: 0; margin-bottom: 0.23in; }
+.page-2 h2 { margin-bottom: 0.16in; }
+.page-2 p { margin-bottom: 0.13in; }
+blockquote { margin: 0.12in 0 0.08in 0.24in; font-size: 9.5pt; line-height: 1.3; }
+.source { margin-left: 0.24in; }
+.asks { margin-top: 0.23in !important; }
+ol { margin: 0.1in 0 0 0.26in; padding-left: 0.22in; }
+li { padding-left: 0.05in; margin-bottom: 0.08in; }
+.learn-more { position: relative; margin-top: 0.24in !important; min-height: 1.25in; }
+.learn-more p { max-width: 6.25in; }
+.qr-learn { float: right; width: 1.08in; margin: 0.08in 0 0.1in 0.2in; }
+@media screen and (max-width: 8.5in) {
+  .flyer { padding: 0; }
+  .page { width: 100%; height: auto; min-height: 11in; margin-bottom: 14px; }
+}
+@media print {
+  html, body { background: #fff; }
+  body { font-size: 10.25pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .flyer { padding: 0; }
+  .page { width: var(--page-width); height: var(--page-height); margin: 0; box-shadow: none; break-after: page; page-break-after: always; }
+  .page:last-child { break-after: auto; page-break-after: auto; }
+}'''
+
+# The report's charts carry titles and legends sized for a report page, so the flyer draws a compact version of the searches pie.
+FLYER_SEARCH_FIGURE_SOURCE = FLYER_OUTPUT_DIR / 'assets' / 'search-volume.png'
+FLYER_SEARCH_FIGURE_SOURCE.parent.mkdir(parents=True, exist_ok=True)
+fig, ax = plt.subplots(figsize=(4.2, 4.45), layout='constrained')
+flyer_search_wedges, _ = ax.pie(
+    [local_search_count, outside_agency_search_count],
+    startangle=90,
+    colors=[GOLD, BLUE],
+    wedgeprops={'edgecolor': 'white', 'linewidth': 1},
+    radius=1.08,
+)
+ax.text(0, 0, f'{combined_recorded_search_count:,}\nrecorded searches', ha='center', va='center', fontsize=13, fontweight='bold')
+ax.annotate(
+    f'{LOCALITY_NAME} slice is too small to see at this scale',
+    xy=(.02, .05), xytext=(-1.2, .68),
+    arrowprops={'arrowstyle': '->', 'color': GOLD},
+    color=GOLD, fontweight='bold', fontsize=10,
+)
+ax.legend(
+    flyer_search_wedges,
+    [
+        f'{LOCALITY_NAME} users: {local_search_count:,} ({local_search_share_pct:.3%})',
+        f'Other agencies: {outside_agency_search_count:,} ({outside_agency_search_share_pct:.3%})',
+    ],
+    loc='lower center', bbox_to_anchor=(.5, -.13), frameon=False, fontsize=10,
+)
+ax.set(aspect='equal')
+fig.savefig(FLYER_SEARCH_FIGURE_SOURCE, bbox_inches='tight')
+plt.close(fig)
+
+# A compact version of the report's daily chart: the cutoff day is the last day with a search by another agency.
+FLYER_CUTOFF_FIGURE_SOURCE = FLYER_OUTPUT_DIR / 'assets' / 'sharing-cutoff.png'
+_flyer_days = pd.date_range(DATA_FIRST_DATE, DATA_LAST_DATE)
+_flyer_daily = daily_activity.assign(local_date=pd.to_datetime(daily_activity.local_date))
+
+
+def _flyer_daily_series(source, group):
+    return _flyer_daily[_flyer_daily.source.eq(source) & _flyer_daily.agency_group.eq(group)].set_index('local_date').rows.reindex(_flyer_days, fill_value=0)
+
+
+flyer_outside_daily = _flyer_daily_series('Network audit', 'Outside')
+flyer_local_daily = _flyer_daily_series('Organization audit', 'Local')
+flyer_cutoff_date = flyer_outside_daily[flyer_outside_daily.gt(0)].index.max()
+fig, (ax_outside, ax_local) = plt.subplots(2, 1, figsize=(7.4, 2.55), sharex=True, layout='constrained', height_ratios=(3, 2))
+ax_outside.bar(_flyer_days, flyer_outside_daily.values, color=BLUE, width=.8)
+ax_local.bar(_flyer_days, flyer_local_daily.values, color=GOLD, width=.8)
+for ax_panel in (ax_outside, ax_local):
+    ax_panel.axvline(flyer_cutoff_date + pd.Timedelta(hours=12), color='#b00020', linestyle='--', linewidth=1.3)
+    ax_panel.grid(axis='y', alpha=.2)
+    ax_panel.set_axisbelow(True)
+    ax_panel.yaxis.set_major_formatter(StrMethodFormatter('{x:,.0f}'))
+    ax_panel.tick_params(labelsize=8)
+ax_outside.set_title('Searches by other agencies', fontsize=9, fontweight='bold')
+ax_local.set_title(f'Searches by {LOCALITY_NAME} users', fontsize=9, fontweight='bold')
+ax_outside.annotate(
+    f'Last search by another agency: {SHARING_END_LABEL}',
+    xy=(flyer_cutoff_date + pd.Timedelta(hours=12), flyer_outside_daily.max() * .9),
+    xytext=(8, 0), textcoords='offset points', color='#b00020', fontweight='bold', fontsize=8.5, va='center',
+)
+ax_local.set_xlim(_flyer_days[0] - pd.Timedelta(days=.6), _flyer_days[-1] + pd.Timedelta(days=.6))
+ax_local.xaxis.set_major_locator(mdates.WeekdayLocator(byweekday=mdates.MO, interval=2))
+ax_local.xaxis.set_major_formatter(mdates.DateFormatter('%b %d'))
+fig.savefig(FLYER_CUTOFF_FIGURE_SOURCE, bbox_inches='tight', dpi=200)
+plt.close(fig)
+
+FLYER_HTML_PATH, FLYER_CSS_PATH = write_html_flyer(
+    FLYER_OUTPUT_DIR,
+    title=FLYER_TITLE,
+    pages=(FLYER_PAGE_ONE_HTML, FLYER_PAGE_TWO_HTML),
+    stylesheet=FLYER_CSS,
+    assets={
+        'report-qr.png': FLYER_QR_PATH,
+        'search-volume.png': FLYER_SEARCH_FIGURE_SOURCE,
+        'sharing-cutoff.png': FLYER_CUTOFF_FIGURE_SOURCE,
+        'misuse-reports.png': figman.unnumbered_dir / 'ij_searching_agency_report_types.png',
+    },
+)
+logger.info('Two-page HTML flyer written to %s and %s', FLYER_HTML_PATH, FLYER_CSS_PATH)
+
+# %% [markdown] tags=["report_internal"]
 # # Internal: Write final report
 
 # %% tags=["report_internal"]
