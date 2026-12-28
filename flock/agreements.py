@@ -3,9 +3,11 @@ from difflib import SequenceMatcher
 import pandas as pd
 from openpyxl import load_workbook
 from .agency_names import STATES, identity, normalize_agency_name
-from .config import DATA_DIR
+from .config import BASE_DIR
 
-ROSTER = DATA_DIR / 'ParticipatingAgencies10202026pm.xlsx'
+# The ICE roster and its capture records are shared by every report; they were first downloaded for the Novi report
+# and still live in its data folder.
+ROSTER = BASE_DIR / 'data' / 'novi' / 'ParticipatingAgencies10202026pm.xlsx'
 # Where each roster came from and when it was downloaded is kept by hand in a CSV beside the
 # workbooks, one row per workbook, and is written when a roster is downloaded:
 #   source_file, download_url, landing_url, captured_utc, capture_basis

@@ -13,13 +13,8 @@ import pandas as pd
 
 from .agency_sources import load_agency_names
 from .agency_names import identity
-from .config import BASE_DIR
-from .ij_data import IjPaths
 
 CODE_DIR = Path(__file__).resolve().parents[1]
-# Defaults for the Novi report; other projects pass their own data directory's files.
-ARTICLE_REVIEW_STORE = IjPaths(BASE_DIR / "data" / "novi").review_file
-MISUSE_SOURCE_FILE = BASE_DIR / "data" / "novi" / "ij" / "ij_alpr_abuse.csv"
 FIELDS = [
     "record_type", "original_source_url", "incident_id", "association_id",
     "agency_key", "agency_label", "human_decision", "human_confidence",
@@ -64,7 +59,7 @@ def _read_csv(path):
         return list(csv.DictReader(stream))
 
 
-def _known_articles(source_file=MISUSE_SOURCE_FILE):
+def _known_articles(source_file):
     frame = pd.read_csv(source_file, sep="\t" if str(source_file).lower().endswith((".tsv", ".tab")) else ",",
                         encoding="utf-8-sig", dtype=str).fillna("")
     if "original_source_url" not in frame:
@@ -97,7 +92,7 @@ def agency_names_by_key(agency_files):
     return names_by_key
 
 
-def _validate(rows, *, agency_files, source_file=MISUSE_SOURCE_FILE):
+def _validate(rows, *, agency_files, source_file):
     if not rows:
         raise ValueError("Review CSV contains no rows.")
     known_urls, incidents = _known_articles(source_file)
@@ -179,8 +174,7 @@ def _validate(rows, *, agency_files, source_file=MISUSE_SOURCE_FILE):
     return rows_by_url
 
 
-def import_review_csv(path, *, agency_files, dry_run=False, store_path=ARTICLE_REVIEW_STORE, source_file=MISUSE_SOURCE_FILE,
-                      notebook=None):
+def import_review_csv(path, *, agency_files, store_path, source_file, dry_run=False, notebook=None):
     """Validate and merge one exported review CSV into the durable store.
 
     The store is shared by every notebook. Given the importing notebook, an "unmatched" decision
@@ -302,7 +296,7 @@ def _visible(row, notebook, agency_keys):
     return not key or key in agency_keys
 
 
-def load_review_overrides(store_path=ARTICLE_REVIEW_STORE, *, notebook=None, agency_files=None):
+def load_review_overrides(store_path, *, notebook=None, agency_files=None):
     """Return stored review rows grouped by URL and record type.
 
     With a notebook and its agency files, association rows that do not apply to that notebook
@@ -325,7 +319,7 @@ def _applies_to(scope, incident_id):
     return not ids or str(incident_id) in ids
 
 
-def apply_association_overrides(frame, agency_files, store_path=ARTICLE_REVIEW_STORE, notebook=None):
+def apply_association_overrides(frame, agency_files, store_path, notebook=None):
     """Apply explicit URL-level association snapshots to incident rows.
 
     Unreviewed URLs retain the legacy workflow result. URLs present in the durable
@@ -376,7 +370,7 @@ def apply_association_overrides(frame, agency_files, store_path=ARTICLE_REVIEW_S
     return pd.DataFrame(output)
 
 
-def apply_article_corrections(frame, store_path=ARTICLE_REVIEW_STORE):
+def apply_article_corrections(frame, store_path):
     """Add effective report display fields without changing IJ source columns."""
     grouped = load_review_overrides(store_path)
     result = frame.copy()

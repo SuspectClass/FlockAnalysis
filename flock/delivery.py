@@ -4,13 +4,12 @@ What describes the run itself (the code, environment, settings and inputs) is th
 `manifest.json` that `flock.seal` writes once the whole report is exported.
 """
 from pathlib import Path
-from .config import EXPORTS_DIR
 from .analysis import export_tsv
 
 
 def write_outputs(
     frames,
-    output_dir=EXPORTS_DIR,
+    output_dir,
 ):
     directory=Path(output_dir);directory.mkdir(parents=True,exist_ok=True)
     schema_path = directory/'SCHEMAS.md'

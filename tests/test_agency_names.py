@@ -7,7 +7,7 @@ from flock.agency_names import normalize_agency_name
 from flock.agreements import crosswalk, load_aliases
 from flock.rigor import event_details, prepare, quality
 from flock.story import classify_agencies
-from tests.test_rigor import STUDY, make_inputs
+from tests.test_rigor import AUDITS, STUDY, make_inputs
 
 
 def test_edge_and_repeated_whitespace_is_removed_and_nothing_else_changes():
@@ -52,7 +52,7 @@ def test_quality_counts_rows_whose_name_was_padded_or_doubled(tmp_path):
     files = _padded_inputs(tmp_path)
     with get_db(files) as con:
         prepare(con, **STUDY)
-        padded = quality(con).set_index('dataset').padded_agency_rows
+        padded = quality(con, AUDITS).set_index('dataset').padded_agency_rows
     assert padded['network_august'] == 4
     assert padded['organization_audit'] == 0
 

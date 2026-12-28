@@ -154,6 +154,7 @@ inputs = InputFiles(INPUT_ROOT, OUTPUT_ROOT if TEMPLATE_NOTEBOOK_PATH else None)
 _found_sources = discover(
     INPUT_ROOT / LOCALITY_DIR, study=(STUDY_START, STUDY_END), supplemental=(SUPPLEMENTAL_START, SUPPLEMENTAL_END))
 AUDIT_SOURCES = {name: inputs.file(path.relative_to(INPUT_ROOT).as_posix()) for name, path in _found_sources.items()}
+AUDIT_TABLES = tuple(name for name in AUDIT_SOURCES if name not in ('shared_networks', 'event_logs'))
 # The export windows the guide names, read from the dates in the file names.
 GUIDE_ORG_EXPORT_WINDOW = window_label(*period(_found_sources['organization_audit']))
 GUIDE_SUPPLEMENTAL_EXPORT_WINDOW = window_label(*period(_found_sources['network_september']))
@@ -313,7 +314,7 @@ audit_db_con = get_db(AUDIT_SOURCES)
 # Audit sources are in-memory DuckDB tables with normalized full source columns.
 # For a quick source check: query('SELECT * FROM organization_audit LIMIT 5', audit_db_con)
 prepare(audit_db_con, start=STUDY_START, end=STUDY_END,
-        timezone=STUDY_TIMEZONE, novi_agency=LOCAL_AGENCY_LABEL)
+        timezone=STUDY_TIMEZONE, novi_agency=LOCAL_AGENCY_LABEL, audits=AUDIT_TABLES)
 
 source_manifest = manifest(audit_db_con, AUDIT_SOURCES, provenance_files=FOIA_RECORD_FILES, source_ids=LOCAL_SOURCE_IDS)
 
@@ -353,7 +354,7 @@ misuse_articles = load_ij_matches(IJ_SOURCE, IJ_MATCHES_SOURCE, IJ_CORRECTIONS_S
 # ## Data Quality Check
 
 # %%
-audit_quality = quality(audit_db_con)
+audit_quality = quality(audit_db_con, AUDIT_TABLES)
 for field in ['missing_ids', 'repeated_id_rows', 'invalid_timestamps', 'unknown_agency_rows']:
     if audit_quality[field].sum():
         raise ValueError(f'Quality gate failed: {field}; inspect audit_quality before interpretation')

@@ -7,13 +7,9 @@ import json
 from pathlib import Path
 
 from flock.agency_names import identity
-from flock.config import EXPORTS_DIR
-from flock.article_review import ARTICLE_REVIEW_STORE, agency_names_by_key, load_review_overrides, normalize_decision
+from flock.article_review import agency_names_by_key, load_review_overrides, normalize_decision
 
 CODE = Path(__file__).resolve().parents[1]
-EXPORTS = EXPORTS_DIR  # honors NOTEBOOK_PROJECT_ROOT, so a worktree finds the main checkout's exports
-SOURCE = EXPORTS / "misuse_article_review.tsv"
-DETAIL = EXPORTS / "misuse_shared_agency_detail.tsv"
 TEMPLATE = Path(__file__).with_name("article_review_page.html")
 FIELDS = [
     "schema_version", "original_source_url", "source_title", "incident_ids",
@@ -40,7 +36,7 @@ def json_for_script(value):
 
 def main():
     parser = argparse.ArgumentParser(description="Generate an article review page from an IJ-compatible TSV.")
-    parser.add_argument("--input", type=Path, default=SOURCE, help="TSV with one row per article URL (default: IJ review input).")
+    parser.add_argument("--input", type=Path, required=True, help="TSV with one row per article URL.")
     parser.add_argument("--review-name", help="Explicit batch name; defaults to the input filename stem.")
     parser.add_argument("--agencies", type=Path, action="append", required=True, metavar="FILE",
                         help="Agency list: one Flock organization name per line, no header. Repeat for several files.")
@@ -62,7 +58,7 @@ def main():
     prior_source = manifest.get(name)
     if prior_source and Path(prior_source).resolve() != source:
         parser.error(f"review name {name!r} is already assigned to {prior_source}; choose --review-name")
-    if source != SOURCE.resolve() and not prior_source and (out_csv.exists() or out_html.exists()):
+    if not prior_source and (out_csv.exists() or out_html.exists()):
         parser.error(f"review outputs already exist for {name!r}; choose --review-name to avoid overwriting another batch")
     articles = read_rows(source, "\t")
     article_urls = [row.get("original_source_url", "").strip() for row in articles]
@@ -70,21 +66,10 @@ def main():
         raise ValueError(f"Input must contain at least one article and a nonblank original_source_url on every row: {source}")
     if len(article_urls) != len(set(article_urls)):
         raise ValueError(f"Input must contain one row per article URL: {source}")
-    incident_path = EXPORTS / "misuse_reports_joined.tsv" if source == SOURCE.resolve() else None
-    incidents = read_rows(incident_path, "\t") if incident_path and incident_path.is_file() else []
     incident_details = {}
-    for item in incidents:
-        incident_details.setdefault(item.get("original_source_url", ""), []).append({
-            "incident_id": item.get("incident_id", ""),
-            "date_display": item.get("date_display", ""),
-            "date_raw": item.get("date_raw", ""),
-            "incident_type": item.get("incident_type", ""),
-            "summary": item.get("summary", ""),
-        })
     allow = agency_names_by_key(args.agencies)
 
-    store = args.store or (ARTICLE_REVIEW_STORE if source == SOURCE.resolve()
-                           else review_dir / f"{name}-overrides.csv")
+    store = args.store or review_dir / f"{name}-overrides.csv"
     overrides = {} if args.no_store else load_review_overrides(store, notebook=args.notebook, agency_files=args.agencies)
     human_json = {}
     human_corrections = {}
@@ -237,12 +222,8 @@ def main():
     page = TEMPLATE.read_text(encoding="utf-8").replace("/*__DATA__*/", json_for_script(result))
     page = page.replace("/*__AGENCIES__*/", json_for_script([{"key": k, "label": v} for k, v in sorted(allow.items())]))
     page = page.replace("/*__EXPORT_NAME__*/", json_for_script(f"{name}-changes.csv"))
-    page = page.replace("/*__SOURCE_LABEL__*/", json_for_script("IJ" if source == SOURCE.resolve() else "Article source"))
-    # Move generated IJ page while retaining browser drafts saved under the previous filename.
-    migration = ""
-    if source == SOURCE.resolve():
-        migration = """try{for(const [oldPrefix,target] of [['article-review-multi-v1:',storageKey],['article-review-corrections-v1:',correctionStorageKey],['article-review-reviewer-v1:',reviewerStorageKey]]){if(!localStorage.getItem(target)){for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k?.startsWith(oldPrefix)&&k.includes('article-agency-review.html')){localStorage.setItem(target,localStorage.getItem(k));break}}}}}catch(e){console.warn('[article-review] could not migrate prior browser drafts',e)}"""
-    page = page.replace("/*__MIGRATE_DRAFTS__*/", migration)
+    page = page.replace("/*__SOURCE_LABEL__*/", json_for_script("Article source"))
+    page = page.replace("/*__MIGRATE_DRAFTS__*/", "")
     out_html.write_text(page, encoding="utf-8")
     manifest[name] = str(source)
     manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")

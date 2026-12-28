@@ -1,10 +1,8 @@
 """Reusable inventory and explicit TSV exports."""
 import pandas as pd
-from .config import DATASET_FILES, EXPORTS_DIR
 
 
-def dataset_inventory(con, files=None):
-    files = DATASET_FILES if files is None else files
+def dataset_inventory(con, files):
     rows = []
     for name, path in files.items():
         relation = con.table(name)
@@ -15,7 +13,7 @@ def dataset_inventory(con, files=None):
     return pd.DataFrame(rows)
 
 
-def export_tsv(frame, filename, directory=EXPORTS_DIR):
+def export_tsv(frame, filename, directory):
     """Write a named, tab-separated extract under the export directory."""
     from pathlib import Path
     if Path(filename).name != filename or not filename.endswith('.tsv'):
