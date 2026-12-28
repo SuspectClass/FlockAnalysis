@@ -2,7 +2,7 @@ import pandas as pd
 import pytest
 
 from flock.agency_names import identity
-from flock.agreements import ALIASES_COLUMNS, crosswalk, load_aliases
+from flock.ice_roster import ALIASES_COLUMNS, crosswalk, load_aliases
 
 ROSTER = pd.DataFrame([
     {'LAW ENFORCEMENT AGENCY': 'Missouri Highway Patrol', 'STATE': 'Missouri', 'SUPPORT TYPE': 'Task Force',

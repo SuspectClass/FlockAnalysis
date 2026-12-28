@@ -2,7 +2,7 @@ import pandas as pd
 import pytest
 from openpyxl import Workbook
 
-from flock.agreements import SOURCES_COLUMNS, SOURCES_FILE, load_287g_agencies
+from flock.ice_roster import SOURCES_COLUMNS, SOURCES_FILE, load_287g_agencies
 
 HEADER = ['STATE', 'LAW ENFORCEMENT AGENCY', 'TYPE', 'COUNTY', 'SUPPORT TYPE', 'SIGNED', 'MOA', 'ADDENDUM']
 
