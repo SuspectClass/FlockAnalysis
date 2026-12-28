@@ -105,7 +105,7 @@ def classify_agencies(outside_agencies, supplemental_agencies, home_county):
     return pd.DataFrame(rows)
 
 
-def novi_reason_summary(detail, top_n=10):
+def local_reason_summary(detail, top_n=10):
     """Top Novi reason categories plus immigration-related categories, if outside the top ten."""
     reasons = detail.reason.fillna("").astype(str).str.split(" - ", n=1).str[0].str.strip()
     counts = reasons[reasons.ne("")].value_counts()
