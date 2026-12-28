@@ -9,8 +9,8 @@ See MISUSE_ARTICLE_REVIEW.md for the review procedure and CSV schemas.
   python scripts/misuse_workflow.py import-article-review --agencies agencies.txt \
       --review-dir review --input articles.tsv ~/Downloads/<name>-changes.csv
 
-Neither command reads the Novi audit logs or runs the report notebook. The Novi
-IJ articles use scripts/ij.py.
+Neither command reads a locality's audit logs or runs a report notebook. A
+locality's IJ articles use scripts/ij.py.
 """
 from pathlib import Path
 import argparse

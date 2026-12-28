@@ -22,14 +22,14 @@ def fingerprint(path):
     return digest.hexdigest()
 
 
-def prepare(con, *, start, end, timezone, novi_agency, audits):
+def prepare(con, *, start, end, timezone, local_agency, audits):
     """Build typed tables and explicit [start, end) local-date cohorts.
 
     `audits` names the audit tables to type; a locality with more exports than the usual three adds them."""
     if pd.Timestamp(start) >= pd.Timestamp(end):
         raise ValueError('start must precede exclusive end')
-    if not timezone or not novi_agency:
-        raise ValueError('timezone and novi_agency must be non-empty')
+    if not timezone or not local_agency:
+        raise ValueError('timezone and local_agency must be non-empty')
     con.execute("SET TimeZone='UTC'")
     for table in audits:
         con.execute(f'''CREATE OR REPLACE TABLE {table}_typed AS
@@ -45,13 +45,13 @@ def prepare(con, *, start, end, timezone, novi_agency, audits):
               CASE WHEN "case" IS NULL OR trim("case")='' THEN 'Blank'
                    WHEN regexp_full_match(trim("case"), '\\*+') THEN 'Masked'
                    ELSE 'Populated' END AS case_status
-            FROM parsed''', [timezone, timezone, novi_agency])
-    for alias, table in [('novi_primary','organization_audit'), ('network_primary','network_august')]:
+            FROM parsed''', [timezone, timezone, local_agency])
+    for alias, table in [('local_primary','organization_audit'), ('network_primary','network_august')]:
         # Parameters are bound while materializing; not interpolated into SQL.
         con.execute(f'''CREATE OR REPLACE TABLE {alias} AS SELECT * FROM {table}_typed
             WHERE local_date >= CAST(? AS DATE) AND local_date < CAST(? AS DATE)''', [start,end])
     con.execute("CREATE OR REPLACE VIEW outside_primary AS SELECT * FROM network_primary WHERE agency_group='Outside'")
-    con.execute("CREATE OR REPLACE VIEW novi_searches AS SELECT * FROM novi_primary WHERE agency_group='Local'")
+    con.execute("CREATE OR REPLACE VIEW local_searches AS SELECT * FROM local_primary WHERE agency_group='Local'")
     con.execute('''CREATE OR REPLACE TABLE events AS SELECT *,
         row_number() OVER () + 1 AS source_record,
         try_cast(timestamp AS TIMESTAMPTZ) AS event_at_utc,

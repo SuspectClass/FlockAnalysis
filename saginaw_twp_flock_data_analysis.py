@@ -243,7 +243,7 @@ from flock.rigor import prepare, quality, manifest, require_claim, event_details
 from flock.study import DETAIL_COLUMNS
 from flock.delivery import write_outputs
 from flock.plots import BLUE, GOLD, GRAY, FigureManager, style
-from flock.story import (classify_agencies, novi_reason_summary as summarize_local_reasons, format_percent_without_rounding_to_0_or_100,
+from flock.story import (classify_agencies, local_reason_summary as summarize_local_reasons, format_percent_without_rounding_to_0_or_100,
                          article_records, misuse_detail_from_csv, misuse_direction_summary, notebook_markdown_template)
 from flock.ij_matches import load_ij_matches
 from flock.misuse import incident_type_label, incident_type_labels, load_ij_misuse_incidents
@@ -330,7 +330,7 @@ audit_db_con = get_db(AUDIT_SOURCES)
 # Audit sources are in-memory DuckDB tables with normalized full source columns.
 # For a quick source check: query('SELECT * FROM organization_audit LIMIT 5', audit_db_con)
 prepare(audit_db_con, start=NETWORK_SHARING_ACTIVE_START, end=NETWORK_SHARING_ACTIVE_END,
-        timezone=STUDY_TIMEZONE, novi_agency=LOCAL_AGENCY_LABEL, audits=AUDIT_TABLES)
+        timezone=STUDY_TIMEZONE, local_agency=LOCAL_AGENCY_LABEL, audits=AUDIT_TABLES)
 
 source_manifest = manifest(audit_db_con, AUDIT_SOURCES, provenance_files=FOIA_RECORD_FILES, source_ids=LOCAL_SOURCE_IDS)
 
@@ -585,16 +585,16 @@ report_markdown(notebook_markdown_template('local-use-heading', globals(), noteb
 # %%
 local_documentation_detail = query(f'''SELECT {DETAIL_COLUMNS},
       strpos(reason,' - ')>0 AND length(trim(substr(reason,strpos(reason,' - ')+3)))>0 AS has_reason_suffix
-      FROM novi_searches ORDER BY search_at_utc,id''', audit_db_con)
+      FROM local_searches ORDER BY search_at_utc,id''', audit_db_con)
 
 # Headline count uses the primary window; this detail is reused for safeguards.
 local_search_count = len(local_documentation_detail)
 
-# %% [markdown] tags=["markdown-template:novi-flock-usage-intro"]
+# %% [markdown] tags=["markdown-template:flock-usage-intro"]
 # From {NETWORK_SHARING_ACTIVE_PERIOD_LABEL}, records show {local_search_count:,} Flock searches by {LOCALITY_NAME} PD, between around 10 and 80 depending on the day.  Top reasons given for searches were theft (including vehicle theft), wanted persons, and property damage.
 
 # %%
-report_markdown(notebook_markdown_template('novi-flock-usage-intro', globals(), notebook_path=NOTEBOOK_PATH), 'novi-flock-usage-intro')
+report_markdown(notebook_markdown_template('flock-usage-intro', globals(), notebook_path=NOTEBOOK_PATH), 'flock-usage-intro')
 
 # %% alt="Chart values and scope are described in the adjacent notebook text and exported tables."
 local_daily_activity = daily_activity.loc[
@@ -1948,7 +1948,7 @@ local_documentation = query('''SELECT case_status,
       CASE WHEN reason IS NULL OR trim(reason)='' THEN 'Blank reason'
            WHEN strpos(reason,' - ')>0 AND length(trim(substr(reason,strpos(reason,' - ')+3)))>0
            THEN 'Has text after delimiter' ELSE 'No text after delimiter' END AS reason_structure,
-      count(*) AS rows FROM novi_searches
+      count(*) AS rows FROM local_searches
       GROUP BY 1,2 ORDER BY 1,2''', audit_db_con)
 
 
