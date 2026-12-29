@@ -163,7 +163,7 @@ The manifest code is the template's run-manifest feature
 
 ## Publishing and fetching a run
 
-`poe build-and-publish --to <location>` does the cycle in one command: it checks the location, the Git tree, the installed packages and the Google sign-in, runs the report into its exports folder (replaced only if the run succeeds), then pushes and verifies it. `--skip-build` only publishes, and `--dry-run` only checks. It does not publish input data: run `poe data push` first if the data changed. `--check-reproduce` then runs `poe reproduce-published --from <location>`, which pulls the publication, reruns the report on your data folder and compares, without moving your checkout.
+`poe build-and-publish --to <location>` does the cycle in one command: it checks the location, the Git tree, the installed packages and the Google sign-in, runs the report into its exports folder (replaced only if the run succeeds), then publishes the input data to the location's `data` location, pushes the report and verifies it. The data push asks for confirmation (`--yes` skips it). `--skip-build` only publishes, and `--dry-run` only checks. `--check-reproduce` then runs `poe reproduce-published --from <location>`, which pulls the publication, reruns the report on your data folder and compares, without moving your checkout.
 
 What the commands print is the same everywhere: progress first, then a closing block of `Label: value` lines with
 absolute folders, so the last thing on screen is the result. A **run** is the folder one execution makes; its

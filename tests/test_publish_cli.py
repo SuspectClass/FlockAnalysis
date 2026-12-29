@@ -22,6 +22,8 @@ def steps(tmp_path, monkeypatch):
         return codes.get(name, 0)
 
     monkeypatch.setattr(publish_cli.publications_cli, 'main', publications)
+    monkeypatch.setattr(publish_cli.data_cli, 'main',
+                        lambda argv: ran.append(' '.join(['data', *argv[2:]])) or codes.get('data', 0))
     monkeypatch.setattr(publish_cli, 'build', lambda report: ran.append(f'execute {report}') or codes.get('execute', 0))
     monkeypatch.setattr(publish_cli.reproduce, 'reproduce',
                         lambda pulled, **kwargs: ran.append('rerun') or codes.get('rerun', 0))
@@ -69,3 +71,21 @@ def test_an_unclean_tree_is_refused_before_the_build(tmp_path, steps, monkeypatc
                         lambda root: {'commit': 'abc', 'clean': False, 'changed_files': ['notebook.py']})
     assert publish(tmp_path) == 2
     assert steps[0] == []
+
+
+@pytest.fixture
+def with_data(tmp_path, monkeypatch):
+    """The location names a data location."""
+    where = publish_cli.Location(str(tmp_path / 'out'), 'update', 'shared', 'shared-data', 'novi-analysis')
+    monkeypatch.setattr(publish_cli, 'locate', lambda command, report, choice: ('novi-analysis', 'shared', where))
+
+
+def test_the_input_data_is_published_before_the_report(tmp_path, steps, with_data):
+    assert publish(tmp_path, '--yes') == 0
+    assert steps[0] == ['execute novi-analysis', 'data push --to shared-data --yes', 'push', 'verify']
+
+
+def test_data_that_is_not_published_stops_the_report_push(tmp_path, steps, with_data):
+    steps[1]['data'] = 1
+    assert publish(tmp_path) == 1
+    assert steps[0] == ['execute novi-analysis', 'data push --to shared-data']
