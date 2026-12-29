@@ -107,7 +107,7 @@ versions = { cmd = "python scripts/project_tasks.py versions", help = "Show depe
 ij = { cmd = "python scripts/ij.py", help = "IJ review workflow: ij prepare|import|export --data-dir DIR" }
 prepare-article-review = { cmd = "python scripts/misuse_workflow.py prepare-article-review", help = "Generate the review page for an article batch (--agencies FILE --review-dir DIR --input TSV)" }
 import-article-review = { cmd = "python scripts/misuse_workflow.py import-article-review", help = "Import reviewed decisions for an article batch (--agencies FILE --review-dir DIR --input TSV)" }
-build-and-publish = { cmd = "python -m flock.publish_cli build-and-publish", help = "Rebuild one report and publish it, checking first: build-and-publish [--to LOCATION] [--dry-run] [--skip-build] [--check-reproduce]" }
+build-and-publish = { cmd = "python -m flock.publish_cli build-and-publish", help = "Rebuild one report and publish it, checking first: build-and-publish [--to LOCATION] [--dry-run] [--skip-build] [--compare-published] [--check-reproduce]" }
 reproduce-published = { cmd = "python -m flock.publish_cli reproduce-published", help = "Pull a publication, rerun its report and compare: reproduce-published --from LOCATION [--dir DIR] [--keep]" }
 worktree-remove = { cmd = "python -m flock.worktree_remove", help = "Remove a Git worktree and its Poetry environment: worktree-remove NAME_OR_PATH [--force] [--delete-branch]" }
 publications = { cmd = "python -m flock.storage.cli", help = "Publish, fetch and manage published runs: publications push|pull|list|verify|rollback (--help)" }

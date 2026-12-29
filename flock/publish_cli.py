@@ -1,11 +1,13 @@
 """`poe build-and-publish` and `poe reproduce-published`: the publish and check cycle as single commands.
 
-    poe build-and-publish --to LOCATION [--report ID] [--skip-build] [--dry-run] [--check-reproduce] [--yes]
+    poe build-and-publish --to LOCATION [--report ID] [--skip-build] [--dry-run] [--check-reproduce] [--compare-published] [--yes]
     poe reproduce-published --from LOCATION [--report ID] [--dir DIR] [--keep]
 
 `build-and-publish` checks what it can first, then runs the report into its exports folder (replaced only if
 the run succeeds), publishes the input data to the location's `data` location, pushes the report, verifies the
-location and, with `--check-reproduce`, reproduces what it pushed.
+location and, with `--check-reproduce`, reproduces what it pushed. It asks before publishing the data;
+`--yes` skips the questions. With `--compare-published` it first compares what is about to
+be published with what the location holds now, and asks before going on if any file differs.
 `reproduce-published` pulls a publication, downloads the input data it names, reruns its report on that data from
 this checkout and compares; it never moves the checkout. A location that declares `report = "<id>"` supplies the report.
 
@@ -25,14 +27,17 @@ from functools import partial
 from pathlib import Path
 
 from . import reproduce, runner
-from .compare import CompareError
-from .config import BASE_DIR, CODE_DIR
+from .compare import CompareError, compare_exports
+from .compare import report as comparison_text
+from .config import BASE_DIR, CODE_DIR, PROJECT_ROOT
 from .git_provenance import git_state
 from .seal import require_locked_environment
 from .storage import cli as publications_cli
 from .storage import data_cli, gdrive_google
-from .storage.base import StorageError
-from .storage.locations import Location, load_locations, resolve
+from .storage.base import NothingPublished, StorageError
+from .storage.locations import Location, load_locations, open_for_pull, resolve
+from .storage.publication import PUBLICATION, is_reserved
+from .storage.pull import pull
 from .template_snapshot.snapshot_adapter import SnapshotAdapter
 
 CONFIG = CODE_DIR / "config" / "reports.toml"
@@ -69,6 +74,41 @@ def build(report: str) -> int:
                            "--report", report], cwd=CODE_DIR).returncode
 
 
+def pull_published(location: Location, report: str, destination: Path) -> bool:
+    """Download what the location publishes now into `destination`; False if nothing is published there."""
+    try:
+        storage, _ = open_for_pull(location, PROJECT_ROOT, report)
+    except NothingPublished:
+        return False
+    if is_reserved(storage.read(PUBLICATION)):
+        return False
+    pull(storage, destination)
+    return True
+
+
+def compare_published(location: Location, report: str, *, yes: bool) -> int:
+    """Compare what `publications push` would send with what is published, and ask before going on if they differ."""
+    review = BASE_DIR / "exports" / "reviews" / f"{report}-vs-published.html"
+    try:
+        _, output_dir = publications_cli.report_settings(CONFIG, report)
+        candidate = publications_cli.default_source(PROJECT_ROOT / output_dir, report)
+        with tempfile.TemporaryDirectory(prefix="published-") as scratch:
+            published = Path(scratch) / "published"
+            if not pull_published(location, report, published):
+                print("Nothing is published there yet, so there is nothing to compare with.")
+                return 0
+            review.parent.mkdir(parents=True, exist_ok=True)
+            comparison = compare_exports(published, candidate, review=review)
+            print(comparison_text(comparison, review=review, names=("published", "to publish")))
+    except (CompareError, StorageError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 2
+    if not comparison.differences or yes or data_cli.confirmed("The files differ from what is published. Go on?"):
+        return 0
+    print("Nothing was published.")
+    return 1
+
+
 def build_and_publish(argv: list[str]) -> int:
     """Rebuild one report as a sealed run and publish it to its location, checking first what could fail afterwards."""
     parser = argparse.ArgumentParser(
@@ -82,8 +122,10 @@ def build_and_publish(argv: list[str]) -> int:
                         help="After the push, pull the publication back, rerun the report and compare (reproduce-published)")
     parser.add_argument("--dir", help="With --check-reproduce: pull into this new folder (kept only with --keep)")
     parser.add_argument("--keep", action="store_true", help="With --check-reproduce: keep the pulled copy")
+    parser.add_argument("--compare-published", action="store_true",
+                        help="Before publishing, compare with what the location holds now; ask if files differ")
     parser.add_argument("--dry-run", action="store_true", help="Run the checks and print the steps, change nothing")
-    parser.add_argument("--yes", action="store_true", help="Publish the input data without asking for confirmation")
+    parser.add_argument("--yes", action="store_true", help="Publish without asking for confirmation")
     args = parser.parse_args(argv)
     try:
         report, where, location = locate("push", args.report, args.to)
@@ -104,6 +146,8 @@ def build_and_publish(argv: list[str]) -> int:
         return refuse(f"{args.dir} exists and is not empty; choose a new folder")
     shared = ["--report", report]
     steps: list[tuple[str, Callable[[], int]]] = [] if args.skip_build else [("execute", partial(build, report))]
+    if args.compare_published:
+        steps.append(("compare-published", partial(compare_published, location, report, yes=args.yes)))
     if location.data:  # before the report, so the publication never names data that lacks the run's inputs
         data = ["--report", report, "push", "--to", location.data, *(["--yes"] if args.yes else [])]
         steps.append(("data push", partial(data_cli.main, data)))
