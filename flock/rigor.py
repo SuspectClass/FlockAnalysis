@@ -103,6 +103,13 @@ def record_type(path: Path) -> str:
     return 'markdown' if suffix == 'md' else suffix or 'file'
 
 
+def file_row(dataset, source_type, path, rows, drive_url=''):
+    """One row of the source manifest."""
+    path = Path(path)
+    return dict(dataset=dataset, source_type=source_type, source_file=path.name, bytes=path.stat().st_size,
+                sha256=fingerprint(path), rows=rows, drive_url=drive_url)
+
+
 def manifest(con, files, provenance_files=(), source_ids=None):
     """`source_ids` maps table -> Drive file ids; a locality without them passes none."""
     source_ids = {} if source_ids is None else source_ids
@@ -110,13 +117,10 @@ def manifest(con, files, provenance_files=(), source_ids=None):
     for table,path in files.items():
         drive_urls = [f'https://drive.google.com/file/d/{source_id}/view'
                       for source_id in source_ids.get(table, ())]
-        rows.append(dict(dataset=table,source_type='csv',source_file=path.name,bytes=path.stat().st_size,
-            sha256=fingerprint(path),rows=con.table(table).count('*').fetchone()[0],
-            drive_url='; '.join(drive_urls)))
+        rows.append(file_row(table, 'csv', path, con.table(table).count('*').fetchone()[0], '; '.join(drive_urls)))
     for source in provenance_files:
         source=Path(source)
-        rows.append(dict(dataset='foia_record',source_type=record_type(source),source_file=source.name,
-            bytes=source.stat().st_size,sha256=fingerprint(source),rows=1,drive_url=''))
+        rows.append(file_row('foia_record', record_type(source), source, 1))
     return pd.DataFrame(rows)
 
 
