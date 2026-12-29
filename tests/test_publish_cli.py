@@ -9,6 +9,7 @@ import pytest
 from flock import publish_cli
 from flock.storage.base import StorageError
 from flock.storage.local import open_for_pull
+from test_storage_publication import make_folder
 
 
 @pytest.fixture
@@ -71,6 +72,15 @@ def test_a_rerun_that_differs_keeps_the_pulled_copy(tmp_path, steps):
     pulled = tmp_path / 'pulled'
     assert publish(tmp_path, '--dir', str(pulled)) == 1
     assert pulled.exists()
+
+
+def test_only_the_files_that_would_be_sent_are_compared(tmp_path):
+    exports = make_folder(tmp_path / 'exports', {'figures/map.png': b'map'})
+    (exports / '.DS_Store').write_text('Finder')
+    (exports / 'notes.txt').write_text('added after the run')
+    copied = publish_cli.as_published(exports, tmp_path / 'to-publish')
+    assert sorted(path.relative_to(copied).as_posix() for path in copied.rglob('*') if path.is_file()) == [
+        'figures/map.png', 'manifest.json']
 
 
 def test_a_failed_build_publishes_nothing(tmp_path, steps):
@@ -136,6 +146,7 @@ def comparison(tmp_path, steps, monkeypatch):
     monkeypatch.setattr(publish_cli, 'BASE_DIR', tmp_path)
     monkeypatch.setattr(publish_cli, 'pull_published', lambda location, report, destination: True)
     monkeypatch.setattr(publish_cli, 'compare_exports', compare)
+    monkeypatch.setattr(publish_cli, 'as_published', lambda folder, destination: destination)
     monkeypatch.setattr(publish_cli, 'comparison_text', lambda *args, **kwargs: 'compared')
     return found
 
