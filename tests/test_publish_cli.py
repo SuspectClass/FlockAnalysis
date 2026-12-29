@@ -47,6 +47,7 @@ def steps(tmp_path, monkeypatch):
     monkeypatch.setattr(publish_cli, 'exports_to_publish', lambda report: tmp_path / 'exports')
     monkeypatch.setattr(publish_cli, 'plan_folder', lambda folder, strict: codes.update(strict=strict))
     monkeypatch.setattr(publish_cli, 'pull_published', lambda location, report, destination: False)
+    monkeypatch.setattr(publish_cli, 'warn_shared_data', lambda reports: None)
     return ran, codes
 
 
@@ -215,3 +216,64 @@ def test_without_a_data_push_the_published_data_is_checked(tmp_path, steps, with
 def test_an_unpublished_folder_is_told_apart_from_a_failure(tmp_path):
     with pytest.raises(publish_cli.NothingPublished):
         open_for_pull(str(tmp_path), 'update', tmp_path, 'novi-analysis')
+
+
+@pytest.fixture
+def reports(tmp_path, steps, monkeypatch):
+    """Three reports; `draft` has no guide location."""
+    destinations = {'one': 'one-out', 'two': 'two-out', 'draft': None}
+    monkeypatch.setattr(publish_cli, 'report_ids', lambda: list(destinations))
+    monkeypatch.setattr(publish_cli, 'guide_location', lambda config, report: destinations[report])
+    monkeypatch.setattr(publish_cli, 'locate', lambda command, report, choice: (
+        report, choice, publish_cli.Location(str(tmp_path / str(choice)), 'update', choice, None, report)))
+    return destinations
+
+
+def run_all(*options):
+    return publish_cli.main(['build-and-publish', '--no-check-reproduce', '--no-compare-published', *options])
+
+
+def test_all_does_each_report_that_has_a_guide_location_one_at_a_time(steps, reports, capsys):
+    assert run_all('--all') == 0
+    assert steps[0] == ['execute one', 'push', 'verify', 'execute two', 'push', 'verify']
+    assert 'skipping draft' in capsys.readouterr().out
+
+
+def test_reports_can_be_left_out_or_named(steps, reports):
+    assert run_all('--all', '--skip-report', 'one') == 0
+    assert run_all('--report', 'two', '--report', 'one') == 0
+    assert [step for step in steps[0] if step.startswith('execute')] == ['execute two', 'execute two', 'execute one']
+
+
+@pytest.mark.parametrize('options, command', [
+    (['--all', '--yes'], '--all --skip-report one --no-compare-published --no-check-reproduce --yes'),
+    (['--report', 'one', '--report', 'two'], '--report two --no-compare-published --no-check-reproduce'),
+])
+def test_a_failure_says_how_to_continue(steps, reports, capsys, monkeypatch, options, command):
+    monkeypatch.setattr(publish_cli, 'build',
+                        lambda report: steps[0].append(f'execute {report}') or int(report == 'two'))
+    assert run_all(*options) == 1
+    message = capsys.readouterr().err
+    assert 'Finished: one. Not finished: two.' in message
+    assert f'poetry run poe build-and-publish {command}\n' in message
+
+
+@pytest.mark.parametrize('options', [
+    ['--all', '--report', 'one'],
+    ['--all', '--to', 'elsewhere'],
+    ['--skip-report', 'one'],
+    ['--report', 'one', '--report', 'draft'],
+    ['--all', '--skip-report', 'typo'],
+])
+def test_options_that_do_not_fit_are_refused_before_anything_runs(steps, reports, options):
+    assert run_all(*options) == 2
+    assert steps[0] == []
+
+
+def test_reports_sharing_a_data_location_are_warned_about(monkeypatch, capsys):
+    monkeypatch.setattr(publish_cli, 'report_ids', lambda: ['one', 'two'])
+    monkeypatch.setattr(publish_cli, 'guide_location', lambda config, report: report)
+    monkeypatch.setattr(publish_cli, 'load_locations', lambda config: (
+        {name: SimpleNamespace(data='shared-data') for name in ('one', 'two')}, None))
+    publish_cli.warn_shared_data(['one'])
+    assert 'one and two publish their input data to the same location, shared-data' in capsys.readouterr().err
