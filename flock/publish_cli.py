@@ -101,6 +101,18 @@ def exports_to_publish(report: str) -> Path:
     return publications_cli.default_source(PROJECT_ROOT / output_dir, report)
 
 
+def as_published(folder: Path, destination: Path) -> Path:
+    """A copy of `folder` holding only the manifest and the files `publications push` would send."""
+    plan = plan_folder(folder)
+    destination.mkdir(parents=True)
+    (destination / "manifest.json").write_bytes(plan.manifest_bytes)
+    for file in plan.files:
+        target = destination / file.path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(file.source, target)
+    return destination
+
+
 def check_exports(report: str, *, allow_extra: bool) -> int:
     """Refuse before anything is published what `publications push` would refuse after the data is."""
     try:
@@ -125,7 +137,7 @@ def compare_published(location: Location, report: str, plan: dict[str, bool], *,
                 print("Nothing is published there yet, so there is nothing to compare with.")
                 return 0
             review.parent.mkdir(parents=True, exist_ok=True)
-            comparison = compare_exports(published, candidate, review=review)
+            comparison = compare_exports(published, as_published(candidate, Path(scratch) / "to-publish"), review=review)
             print(comparison_text(comparison, review=review, names=("published", "to publish")))
     except (CompareError, StorageError) as error:
         print(f"error: {error}", file=sys.stderr)
