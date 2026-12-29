@@ -1,0 +1,71 @@
+"""`build-and-publish` and `reproduce-published`, with the steps they run faked."""
+import json
+
+import pytest
+
+from flock import publish_cli
+
+
+@pytest.fixture
+def steps(tmp_path, monkeypatch):
+    """A clean checkout whose build, publications commands and rerun only record that they were run."""
+    ran: list[str] = []
+    codes: dict[str, int] = {}
+
+    def publications(argv):
+        name = next(word for word in argv if word in ('push', 'verify', 'pull'))
+        ran.append(name)
+        if name == 'pull':
+            pulled = tmp_path / 'pulled'
+            pulled.mkdir(exist_ok=True)
+            (pulled / 'manifest.json').write_text(json.dumps({'git': {'commit': 'abc'}}))
+        return codes.get(name, 0)
+
+    monkeypatch.setattr(publish_cli.publications_cli, 'main', publications)
+    monkeypatch.setattr(publish_cli, 'build', lambda report: ran.append(f'execute {report}') or codes.get('execute', 0))
+    monkeypatch.setattr(publish_cli.reproduce, 'reproduce',
+                        lambda pulled, **kwargs: ran.append('rerun') or codes.get('rerun', 0))
+    monkeypatch.setattr(publish_cli, 'git_state', lambda root: {'commit': 'abc', 'clean': True, 'changed_files': []})
+    monkeypatch.setattr(publish_cli, 'require_locked_environment', lambda root: None)
+    return ran, codes
+
+
+def publish(tmp_path, *options):
+    return publish_cli.main(['build-and-publish', '--report', 'novi-analysis', '--to', str(tmp_path / 'out'), *options])
+
+
+def test_it_builds_then_publishes_then_verifies(tmp_path, steps):
+    assert publish(tmp_path) == 0
+    assert steps[0] == ['execute novi-analysis', 'push', 'verify']
+
+
+def test_it_reproduces_what_it_pushed_and_removes_the_pulled_copy(tmp_path, steps):
+    pulled = tmp_path / 'pulled'
+    assert publish(tmp_path, '--check-reproduce', '--dir', str(pulled)) == 0
+    assert steps[0] == ['execute novi-analysis', 'push', 'verify', 'pull', 'rerun']
+    assert not pulled.exists()
+
+
+def test_a_rerun_that_differs_keeps_the_pulled_copy(tmp_path, steps):
+    steps[1]['rerun'] = 1
+    pulled = tmp_path / 'pulled'
+    assert publish(tmp_path, '--check-reproduce', '--dir', str(pulled)) == 1
+    assert pulled.exists()
+
+
+def test_a_failed_build_publishes_nothing(tmp_path, steps):
+    steps[1]['execute'] = 1
+    assert publish(tmp_path) == 1
+    assert steps[0] == ['execute novi-analysis']
+
+
+def test_a_dry_run_runs_no_step(tmp_path, steps):
+    assert publish(tmp_path, '--dry-run', '--check-reproduce') == 0
+    assert steps[0] == []
+
+
+def test_an_unclean_tree_is_refused_before_the_build(tmp_path, steps, monkeypatch):
+    monkeypatch.setattr(publish_cli, 'git_state',
+                        lambda root: {'commit': 'abc', 'clean': False, 'changed_files': ['notebook.py']})
+    assert publish(tmp_path) == 2
+    assert steps[0] == []
