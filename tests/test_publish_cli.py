@@ -1,11 +1,13 @@
 """`build-and-publish` and `reproduce-published`, with the steps they run faked."""
 import json
 
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from flock import publish_cli
+from flock.storage.base import StorageError
 from flock.storage.local import open_for_pull
 
 
@@ -19,7 +21,7 @@ def steps(tmp_path, monkeypatch):
         name = next(word for word in argv if word in ('push', 'verify', 'pull'))
         ran.append(name)
         if name == 'pull':
-            pulled = tmp_path / 'pulled'
+            pulled = Path(argv[argv.index('--to') + 1])
             pulled.mkdir(exist_ok=True)
             (pulled / 'manifest.json').write_text(json.dumps({'git': {'commit': 'abc'}}))
             if 'pointer' in codes:
@@ -30,7 +32,7 @@ def steps(tmp_path, monkeypatch):
     def data(argv):
         ran.append(' '.join(['data', *argv[2:]]) if argv[2] == 'push' else 'data pull')
         if argv[2] == 'pull':
-            (tmp_path / 'pulled-data').mkdir()
+            Path(argv[argv.index('--to') + 1]).mkdir()
         return codes.get('data', 0)
 
     monkeypatch.setattr(publish_cli.data_cli, 'main', data)
@@ -42,6 +44,9 @@ def steps(tmp_path, monkeypatch):
                         lambda pulled, **kwargs: ran.append('rerun') or codes.get('rerun', 0))
     monkeypatch.setattr(publish_cli, 'git_state', lambda root: {'commit': 'abc', 'clean': True, 'changed_files': []})
     monkeypatch.setattr(publish_cli, 'require_locked_environment', lambda root: None)
+    monkeypatch.setattr(publish_cli, 'exports_to_publish', lambda report: tmp_path / 'exports')
+    monkeypatch.setattr(publish_cli, 'plan_folder', lambda folder, strict: codes.update(strict=strict))
+    monkeypatch.setattr(publish_cli, 'pull_published', lambda location, report, destination: False)
     return ran, codes
 
 
@@ -50,13 +55,13 @@ def publish(tmp_path, *options):
 
 
 def test_it_builds_then_publishes_then_verifies(tmp_path, steps):
-    assert publish(tmp_path) == 0
+    assert publish(tmp_path, '--no-check-reproduce') == 0
     assert steps[0] == ['execute novi-analysis', 'push', 'verify']
 
 
 def test_it_reproduces_what_it_pushed_and_removes_the_pulled_copy(tmp_path, steps):
     pulled = tmp_path / 'pulled'
-    assert publish(tmp_path, '--check-reproduce', '--dir', str(pulled)) == 0
+    assert publish(tmp_path, '--dir', str(pulled)) == 0
     assert steps[0] == ['execute novi-analysis', 'push', 'verify', 'pull', 'rerun']
     assert not pulled.exists()
 
@@ -64,7 +69,7 @@ def test_it_reproduces_what_it_pushed_and_removes_the_pulled_copy(tmp_path, step
 def test_a_rerun_that_differs_keeps_the_pulled_copy(tmp_path, steps):
     steps[1]['rerun'] = 1
     pulled = tmp_path / 'pulled'
-    assert publish(tmp_path, '--check-reproduce', '--dir', str(pulled)) == 1
+    assert publish(tmp_path, '--dir', str(pulled)) == 1
     assert pulled.exists()
 
 
@@ -75,7 +80,7 @@ def test_a_failed_build_publishes_nothing(tmp_path, steps):
 
 
 def test_a_dry_run_runs_no_step(tmp_path, steps):
-    assert publish(tmp_path, '--dry-run', '--check-reproduce') == 0
+    assert publish(tmp_path, '--dry-run') == 0
     assert steps[0] == []
 
 
@@ -94,7 +99,7 @@ def with_data(tmp_path, monkeypatch):
 
 
 def test_the_input_data_is_published_before_the_report(tmp_path, steps, with_data):
-    assert publish(tmp_path, '--yes') == 0
+    assert publish(tmp_path, '--no-check-reproduce', '--yes') == 0
     assert steps[0] == ['execute novi-analysis', 'data push --to shared-data --yes', 'push', 'verify']
 
 
@@ -107,56 +112,106 @@ def test_data_that_is_not_published_stops_the_report_push(tmp_path, steps, with_
 def test_the_rerun_uses_the_published_data_and_removes_it(tmp_path, steps):
     steps[1]['pointer'] = 1
     pulled = tmp_path / 'pulled'
-    assert publish(tmp_path, '--check-reproduce', '--dir', str(pulled)) == 0
+    assert publish(tmp_path, '--dir', str(pulled)) == 0
     assert steps[0][-3:] == ['pull', 'data pull', 'rerun']
     assert not pulled.exists() and not (tmp_path / 'pulled-data').exists()
 
 
 def test_data_that_cannot_be_downloaded_is_not_replaced_by_local_data(tmp_path, steps):
     steps[1].update(pointer=1, data=1)
-    assert publish(tmp_path, '--check-reproduce', '--dir', str(tmp_path / 'pulled')) == 1
+    assert publish(tmp_path, '--dir', str(tmp_path / 'pulled')) == 1
     assert 'rerun' not in steps[0]
 
 
 @pytest.fixture
 def comparison(tmp_path, steps, monkeypatch):
-    """Something is published, and comparing with it finds the files in the returned list."""
-    differences: list[str] = []
+    """Something is published; comparing finds the files in `differences` and the provenance in `changed`."""
+    found = SimpleNamespace(differences=[], changed=[])
+
+    def compare(published, candidate, review):
+        steps[0].append('compare')
+        rows = [SimpleNamespace(name=name, same=False) for name in found.changed]
+        return SimpleNamespace(differences=found.differences, provenance=rows)
+
     monkeypatch.setattr(publish_cli, 'BASE_DIR', tmp_path)
-    monkeypatch.setattr(publish_cli.publications_cli, 'default_source', lambda exports, report: tmp_path / 'exports')
     monkeypatch.setattr(publish_cli, 'pull_published', lambda location, report, destination: True)
-    monkeypatch.setattr(publish_cli, 'compare_exports',
-                        lambda published, candidate, review: steps[0].append('compare')
-                        or SimpleNamespace(differences=differences))
+    monkeypatch.setattr(publish_cli, 'compare_exports', compare)
     monkeypatch.setattr(publish_cli, 'comparison_text', lambda *args, **kwargs: 'compared')
-    return differences
+    return found
 
 
-def test_identical_files_are_published_after_the_comparison(tmp_path, steps, comparison):
-    assert publish(tmp_path, '--compare-published') == 0
-    assert steps[0] == ['execute novi-analysis', 'compare', 'push', 'verify']
+RERUN = ['verify', 'pull', 'rerun']
+
+
+def test_by_default_it_compares_pushes_strictly_and_reruns(tmp_path, steps, comparison):
+    comparison.differences.append('report.docx')
+    assert publish(tmp_path) == 0
+    assert steps[0] == ['execute novi-analysis', 'compare', 'push', *RERUN]
+    assert steps[1]['strict'] is True
+
+
+def test_each_check_can_be_turned_off(tmp_path, steps, comparison):
+    assert publish(tmp_path, '--no-compare-published', '--no-check-reproduce', '--allow-extra-files') == 0
+    assert steps[0] == ['execute novi-analysis', 'push', 'verify']
+    assert steps[1]['strict'] is False
+
+
+def test_nothing_changed_pushes_nothing_but_still_reruns(tmp_path, steps, comparison, with_data):
+    assert publish(tmp_path) == 0
+    assert steps[0] == ['execute novi-analysis', 'compare', *RERUN]
+
+
+def test_yes_publishes_although_nothing_changed(tmp_path, steps, comparison):
+    assert publish(tmp_path, '--yes') == 0
+    assert steps[0] == ['execute novi-analysis', 'compare', 'push', *RERUN]
+
+
+@pytest.mark.parametrize('declined, pushed', [(0, ['push']), (1, [])])
+def test_identical_files_made_from_something_else_are_asked_about(tmp_path, steps, comparison, declined, pushed):
+    comparison.changed.append('code commit')
+    steps[1]['declined'] = declined
+    assert publish(tmp_path) == 0
+    assert steps[0] == ['execute novi-analysis', 'compare', *pushed, *RERUN]
 
 
 def test_declining_a_difference_publishes_nothing(tmp_path, steps, comparison):
-    comparison.append('report.docx')
+    comparison.differences.append('report.docx')
     steps[1]['declined'] = 1
-    assert publish(tmp_path, '--compare-published') == 1
+    assert publish(tmp_path) == 1
     assert steps[0] == ['execute novi-analysis', 'compare']
 
 
-def test_an_empty_location_has_nothing_to_compare(tmp_path, steps, comparison, monkeypatch):
-    monkeypatch.setattr(publish_cli, 'pull_published', lambda location, report, destination: False)
-    assert publish(tmp_path, '--compare-published') == 0
-    assert steps[0] == ['execute novi-analysis', 'push', 'verify']
+def test_extra_files_are_refused_before_anything_is_published(tmp_path, steps, comparison, with_data, monkeypatch):
+    def refuse(folder, strict):
+        raise StorageError('Files in the folder are not in the manifest')
+
+    monkeypatch.setattr(publish_cli, 'plan_folder', refuse)
+    assert publish(tmp_path) == 2
+    assert steps[0] == ['execute novi-analysis']
+
+
+@pytest.mark.parametrize('held, options, declined, code, pushed', [
+    (True, [], 1, 0, ['push']),
+    (False, [], 0, 0, ['push']),
+    (False, [], 1, 1, []),
+    (False, ['--yes'], 1, 0, ['push']),
+])
+def test_without_a_data_push_the_published_data_is_checked(tmp_path, steps, with_data, monkeypatch, held, options,
+                                                           declined, code, pushed):
+    def matching(storage, inputs):
+        if not held:
+            raise publish_cli.PublishError('No version of the published data matches')
+
+    monkeypatch.setattr(publish_cli, 'sealed_manifest', lambda folder: {'inputs': {}})
+    monkeypatch.setattr(publish_cli, 'load_locations', lambda config: ({}, None))
+    monkeypatch.setattr(publish_cli, 'data_location', lambda *args: None)
+    monkeypatch.setattr(publish_cli, 'open_for_pull', lambda *args, **kwargs: (None, ''))
+    monkeypatch.setattr(publish_cli, 'version_matching', matching)
+    steps[1]['declined'] = declined
+    assert publish(tmp_path, '--no-push-data', '--no-check-reproduce', *options) == code
+    assert steps[0] == ['execute novi-analysis', *pushed, *(['verify'] if pushed else [])]
 
 
 def test_an_unpublished_folder_is_told_apart_from_a_failure(tmp_path):
     with pytest.raises(publish_cli.NothingPublished):
         open_for_pull(str(tmp_path), 'update', tmp_path, 'novi-analysis')
-
-
-def test_yes_goes_on_past_a_difference(tmp_path, steps, comparison):
-    comparison.append('report.docx')
-    steps[1]['declined'] = 1
-    assert publish(tmp_path, '--compare-published', '--yes') == 0
-    assert steps[0] == ['execute novi-analysis', 'compare', 'push', 'verify']
