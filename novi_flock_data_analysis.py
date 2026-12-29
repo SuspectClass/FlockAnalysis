@@ -224,11 +224,12 @@ _git_setup_check = subprocess.run(
 )
 if _git_setup_check.returncode and _git_setup_check.stdout.strip():
     display(Markdown(_git_setup_check.stdout))
+from flock.camera_map import draw_camera_map, load_base_map
 from flock.db import get_db, query
 from flock.report_display import ReportDisplay, report_markdown
 from flock.agency_names import identity
 from flock.ice_roster import load_287g_agencies, load_aliases, crosswalk
-from flock.rigor import require_claim, prepare, quality, manifest, event_details
+from flock.rigor import file_row, require_claim, prepare, quality, manifest, event_details
 from flock.study import DETAIL_COLUMNS
 from flock.delivery import write_outputs
 from flock.plots import BLUE, GOLD, GRAY, FigureManager, style
@@ -389,6 +390,69 @@ EXPORTS_DIR.mkdir(parents=True, exist_ok=True)
 
 # %%
 # The executive summary is resolved in finalization, after its section metrics exist.
+
+# %% [markdown] tags=["data-methods-guide", "data-methods-source", "report_internal", "per-city"]
+# ### Camera Locations
+#
+# Camera positions come from volunteer mapping in [OpenStreetMap](https://www.openstreetmap.org/), collected by [DeFlock](https://deflock.me/) and copied in December 2026 from [this listing](https://areyouflocked.com/michigan/novi). We kept the points listed as operated by Novi police. They number ten, the same as Novi's 2023 Flock order form (FOIA request N000433-082326), and fall at the places named by the cameras in the [Flock Event Log](#flock-event-log). The positions are approximate. The city boundary and roads are from OpenStreetMap (ODbL), fetched with `scripts/camera_map_data.py`.
+
+# %% tags=["per-city"]
+CAMERA_POINTS_SOURCE = inputs.file(f'{LOCALITY_DIR}/map/cameras.csv')
+BASE_MAP_SOURCE = inputs.file(f'{LOCALITY_DIR}/map/base-map.json')
+camera_points = pd.read_csv(CAMERA_POINTS_SOURCE)
+camera_base_map = load_base_map(BASE_MAP_SOURCE)
+source_manifest = pd.concat([source_manifest, pd.DataFrame([
+    file_row('camera_locations_deflock_openstreetmap', 'csv', CAMERA_POINTS_SOURCE, len(camera_points)),
+    file_row('base_map_openstreetmap', 'json', BASE_MAP_SOURCE, 1),
+])], ignore_index=True)
+# Each mapped site, in marker order, with the names the event log gives the cameras there.
+CAMERA_SITES = {
+    'Novi Rd at I-96': ('#01 Novi Rd @ I-96 NB', '#02 Novi Rd @ Oaks Dr SB', '#03 Novi Rd @ I-96 E Off Ramp SB',
+                        '#04 Novi Rd @ Crescent Blvd NB'),
+    'Beck Rd at I-96': ('#05 Beck Rd @ I-96 SB', '#06 Beck Rd @ I-96 NB'),
+    '12 Mile Rd at M-5': ('#07 Twelve Mile @ M-5 WB', '#08 Twelve Mile Rd @ M-5EB'),
+    'Haggerty Rd at 8 Mile': ('#09 Haggerty @ 8 Mile SB', '#10 8 Mile @ Hagerty Rd WB'),
+}
+local_cameras = camera_points[camera_points.operator.eq('Novi Police Department')]
+camera_sites = [(site, list(zip(*[local_cameras[local_cameras.location.eq(site)][column]
+                                  for column in ('longitude', 'latitude')])))
+                for site in CAMERA_SITES]
+local_camera_count, camera_site_count = len(local_cameras), len(camera_sites)
+# Numbered to match the markers on the map.
+camera_site_list = '\n'.join(f'{number}. {site}: {len(points)} camera{"" if len(points) == 1 else "s"}'
+                             for number, (site, points) in enumerate(camera_sites, start=1))
+
+_logged_details = ' '.join(query('SELECT entity_details FROM event_logs', audit_db_con).entity_details.fillna(''))
+for _site, _points in camera_sites:
+    require_claim(len(_points) == len(CAMERA_SITES[_site]), f'the number of cameras mapped at {_site}')
+    require_claim(all(name in _logged_details for name in CAMERA_SITES[_site]),
+                  f'the event log names the cameras at {_site}')
+require_claim(local_camera_count == 10, '"the same as the 2023 order form", which lists 10 cameras')
+
+# %% [markdown] tags=["markdown-template:camera-locations", "per-city"]
+# # Where are {LOCALITY_NAME}'s Flock cameras?
+#
+# {LOCALITY_NAME} police have {local_camera_count} Flock license plate cameras at {camera_site_count} locations:
+#
+# {camera_site_list}
+
+# %% tags=["per-city"]
+report_markdown(notebook_markdown_template('camera-locations', globals(), notebook_path=NOTEBOOK_PATH), 'camera-locations')
+
+fig = draw_camera_map(
+    camera_base_map, camera_sites, title=f'Flock cameras run by {LOCALITY_NAME} police',
+    place_name=LOCALITY_NAME.upper(), place_point=(-83.4945, 42.4535),
+    road_labels=[
+        ('Beck Rd', -83.5138, 42.4592, 90), ('Novi Rd', -83.4743, 42.4579, 90),
+        ('Haggerty Rd', -83.4349, 42.4671, 90), ('Wixom Rd', -83.5343, 42.4747, 90),
+        ('8 Mile Rd', -83.4950, 42.4370, 0), ('10 Mile Rd', -83.4970, 42.4660, 0),
+        ('12 Mile Rd', -83.4690, 42.4955, 0), ('Grand River Ave', -83.4959, 42.4825, -20),
+        ('I-96', -83.4966, 42.4897, 0), ('M-5', -83.4467, 42.5149, 0),
+    ],
+    footnote='Positions are volunteer-mapped and approximate (DeFlock). Map data © OpenStreetMap contributors (ODbL).')
+figman.render(fig, 'camera_locations',
+              alt_text=f'Map of {LOCALITY_NAME} showing its {local_camera_count} police Flock cameras: '
+                       + ', '.join(f'{len(points)} at {site}' for site, points in camera_sites) + '.')
 
 # %% [markdown] tags=["markdown-template:local-use-heading", "data-methods-guide"]
 # # How is {LOCALITY_NAME} using Flock data?
