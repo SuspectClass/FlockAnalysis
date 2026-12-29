@@ -7,7 +7,7 @@ import papermill
 import pytest
 
 from flock import runner
-from flock.input_files import InputFiles
+from civic_notebook_tools.provenance.input_files import InputFiles
 from flock.template_snapshot.snapshot_adapter import SnapshotAdapter
 from tests.conftest import write_input_sources
 

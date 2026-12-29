@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from flock.compare import CompareError, compare_exports, compare_provenance, latest_run_exports, main, report
-from flock.run_manifest import write_manifest
+from civic_notebook_tools.provenance.run_manifest import write_manifest
 from flock.template_snapshot.snapshot_adapter import SnapshotAdapter
 from tests.test_seal import write_project
 

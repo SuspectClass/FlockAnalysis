@@ -10,7 +10,7 @@ import papermill
 import pytest
 
 from flock import runner
-from flock.input_files import InputFiles
+from civic_notebook_tools.provenance.input_files import InputFiles
 from flock.report_contract import read_declaration_file
 from flock.template_snapshot.snapshot_adapter import SnapshotAdapter
 from tests.conftest import write_input_sources
@@ -58,7 +58,7 @@ def test_run_preflight_and_failed_execution_retention(tmp_path, monkeypatch):
 
 
 def test_isolated_run_refuses_a_drifted_environment_before_it_starts(tmp_path, monkeypatch):
-    monkeypatch.setattr('flock.seal.drift', lambda lock: ['pandas 9.9 is installed, the lock has 2.3'])
+    monkeypatch.setattr('civic_notebook_tools.provenance.lockcheck.drift', lambda lock, ignore=(): ['pandas 9.9 is installed, the lock has 2.3'])
     runs = tmp_path / 'runs'
     with pytest.raises(RuntimeError, match='poetry sync'):
         runner.execute(input_dir=tmp_path / 'inputs', output_root=runs, report_id='novi-analysis')

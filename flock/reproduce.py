@@ -24,10 +24,10 @@ from typing import Any
 
 from .compare import CompareError, compare_exports, report, sealed_manifest
 from .config import CODE_DIR
-from .git_provenance import git_state
-from .run_manifest import file_digest
+from civic_notebook_tools.provenance.git_provenance import git_state
+from civic_notebook_tools.provenance.run_manifest import file_digest
 from .runner import execute
-from .seal import require_locked_environment
+from civic_notebook_tools.provenance.lockcheck import require_locked_environment
 from .template_snapshot.snapshot_adapter import SnapshotAdapter
 
 

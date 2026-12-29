@@ -4,7 +4,7 @@ import pytest
 
 from flock import report_export
 from flock.report_export import InteractiveReport
-from flock.run_manifest import COMPLETE, MIXED, UNSEALED, read_manifest, write_manifest
+from civic_notebook_tools.provenance.run_manifest import COMPLETE, MIXED, UNSEALED, read_manifest, write_manifest
 
 
 def session(monkeypatch, written):

@@ -26,9 +26,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from ..run_manifest import COMPLETE, RUN
-from ..seal import FolderDifferences, absolute_paths, compare_folder
-from ..unredacted import MARKER
+from civic_notebook_tools.provenance.run_manifest import COMPLETE, RUN
+from civic_notebook_tools.provenance.seal import FolderDifferences, absolute_paths, compare_folder
+from civic_notebook_tools.provenance.unredacted import MARKER
 from .base import Entry, Storage, StorageError, Version, normalize_path, sha256_hex
 
 MANIFEST = "manifest.json"

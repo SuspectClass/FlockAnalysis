@@ -17,13 +17,14 @@ from .snapshot_base import (
     snapshot_timeout,
     saved_selection,
 )
-from ..git_provenance import git_state as read_git_state, warn_if_unclean
-from .. import input_sources, local_config
+from civic_notebook_tools.provenance.git_provenance import git_state as read_git_state, warn_if_unclean
+from civic_notebook_tools.provenance import input_sources
+from .. import local_config
 from ..project_root import find as find_project_root
-from ..registry import report_entries
+from civic_notebook_tools.project.registry import report_entries
 from ..report_parameters import RESERVED, effective_parameters
 from ..report_contract import Declaration, read_declaration, read_declaration_file
-from ..run_manifest import read_manifest
+from civic_notebook_tools.provenance.run_manifest import read_manifest
 from ..seal import seal_exports
 
 # What "equal" means is recorded in every capture, so it stays in the tracked config that every checkout shares;

@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from flock.git_provenance import git_state
+from civic_notebook_tools.provenance.git_provenance import git_state
 from flock.template_snapshot.baseline_runner import BaselineRunner
 from flock.template_snapshot.snapshot_adapter import SnapshotAdapter
 from flock.template_snapshot.snapshot_cli import parser_and_commands

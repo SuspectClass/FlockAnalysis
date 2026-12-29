@@ -30,8 +30,8 @@ from . import reproduce, runner
 from .compare import CompareError, compare_exports
 from .compare import report as comparison_text
 from .config import BASE_DIR, CODE_DIR, PROJECT_ROOT
-from .git_provenance import git_state
-from .seal import require_locked_environment
+from civic_notebook_tools.provenance.git_provenance import git_state
+from civic_notebook_tools.provenance.lockcheck import require_locked_environment
 from .storage import cli as publications_cli
 from .storage import data_cli, gdrive_google
 from .storage.base import NothingPublished, StorageError
