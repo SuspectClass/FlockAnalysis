@@ -1,9 +1,12 @@
 """`build-and-publish` and `reproduce-published`, with the steps they run faked."""
 import json
 
+from types import SimpleNamespace
+
 import pytest
 
 from flock import publish_cli
+from flock.storage.local import open_for_pull
 
 
 @pytest.fixture
@@ -31,6 +34,7 @@ def steps(tmp_path, monkeypatch):
         return codes.get('data', 0)
 
     monkeypatch.setattr(publish_cli.data_cli, 'main', data)
+    monkeypatch.setattr(publish_cli.data_cli, 'confirmed', lambda question: not codes.get('declined'))
     monkeypatch.setattr(publish_cli, 'SnapshotAdapter',
                         lambda *args, **kwargs: type('Adapter', (), {'configure_input_dir': lambda self, path: None})())
     monkeypatch.setattr(publish_cli, 'build', lambda report: ran.append(f'execute {report}') or codes.get('execute', 0))
@@ -112,3 +116,47 @@ def test_data_that_cannot_be_downloaded_is_not_replaced_by_local_data(tmp_path, 
     steps[1].update(pointer=1, data=1)
     assert publish(tmp_path, '--check-reproduce', '--dir', str(tmp_path / 'pulled')) == 1
     assert 'rerun' not in steps[0]
+
+
+@pytest.fixture
+def comparison(tmp_path, steps, monkeypatch):
+    """Something is published, and comparing with it finds the files in the returned list."""
+    differences: list[str] = []
+    monkeypatch.setattr(publish_cli, 'BASE_DIR', tmp_path)
+    monkeypatch.setattr(publish_cli.publications_cli, 'default_source', lambda exports, report: tmp_path / 'exports')
+    monkeypatch.setattr(publish_cli, 'pull_published', lambda location, report, destination: True)
+    monkeypatch.setattr(publish_cli, 'compare_exports',
+                        lambda published, candidate, review: steps[0].append('compare')
+                        or SimpleNamespace(differences=differences))
+    monkeypatch.setattr(publish_cli, 'comparison_text', lambda *args, **kwargs: 'compared')
+    return differences
+
+
+def test_identical_files_are_published_after_the_comparison(tmp_path, steps, comparison):
+    assert publish(tmp_path, '--compare-published') == 0
+    assert steps[0] == ['execute novi-analysis', 'compare', 'push', 'verify']
+
+
+def test_declining_a_difference_publishes_nothing(tmp_path, steps, comparison):
+    comparison.append('report.docx')
+    steps[1]['declined'] = 1
+    assert publish(tmp_path, '--compare-published') == 1
+    assert steps[0] == ['execute novi-analysis', 'compare']
+
+
+def test_an_empty_location_has_nothing_to_compare(tmp_path, steps, comparison, monkeypatch):
+    monkeypatch.setattr(publish_cli, 'pull_published', lambda location, report, destination: False)
+    assert publish(tmp_path, '--compare-published') == 0
+    assert steps[0] == ['execute novi-analysis', 'push', 'verify']
+
+
+def test_an_unpublished_folder_is_told_apart_from_a_failure(tmp_path):
+    with pytest.raises(publish_cli.NothingPublished):
+        open_for_pull(str(tmp_path), 'update', tmp_path, 'novi-analysis')
+
+
+def test_yes_goes_on_past_a_difference(tmp_path, steps, comparison):
+    comparison.append('report.docx')
+    steps[1]['declined'] = 1
+    assert publish(tmp_path, '--compare-published', '--yes') == 0
+    assert steps[0] == ['execute novi-analysis', 'compare', 'push', 'verify']
