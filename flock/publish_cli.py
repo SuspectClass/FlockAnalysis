@@ -1,10 +1,11 @@
 """`poe build-and-publish` and `poe reproduce-published`: the publish and check cycle as single commands.
 
-    poe build-and-publish --to LOCATION [--report ID] [--skip-build] [--dry-run] [--check-reproduce]
+    poe build-and-publish --to LOCATION [--report ID] [--skip-build] [--dry-run] [--check-reproduce] [--yes]
     poe reproduce-published --from LOCATION [--report ID] [--dir DIR] [--keep]
 
 `build-and-publish` checks what it can first, then runs the report into its exports folder (replaced only if
-the run succeeds), pushes it, verifies the location and, with `--check-reproduce`, reproduces what it pushed.
+the run succeeds), publishes the input data to the location's `data` location, pushes the report, verifies the
+location and, with `--check-reproduce`, reproduces what it pushed.
 `reproduce-published` pulls a publication, reruns its report from this checkout on this checkout's data and
 compares; it never moves the checkout. A location that declares `report = "<id>"` supplies the report.
 
@@ -29,7 +30,7 @@ from .config import BASE_DIR, CODE_DIR
 from .git_provenance import git_state
 from .seal import require_locked_environment
 from .storage import cli as publications_cli
-from .storage import gdrive_google
+from .storage import data_cli, gdrive_google
 from .storage.base import StorageError
 from .storage.locations import Location, load_locations, resolve
 
@@ -81,6 +82,7 @@ def build_and_publish(argv: list[str]) -> int:
     parser.add_argument("--dir", help="With --check-reproduce: pull into this new folder (kept only with --keep)")
     parser.add_argument("--keep", action="store_true", help="With --check-reproduce: keep the pulled copy")
     parser.add_argument("--dry-run", action="store_true", help="Run the checks and print the steps, change nothing")
+    parser.add_argument("--yes", action="store_true", help="Publish the input data without asking for confirmation")
     args = parser.parse_args(argv)
     try:
         report, where, location = locate("push", args.report, args.to)
@@ -101,6 +103,11 @@ def build_and_publish(argv: list[str]) -> int:
         return refuse(f"{args.dir} exists and is not empty; choose a new folder")
     shared = ["--report", report]
     steps: list[tuple[str, Callable[[], int]]] = [] if args.skip_build else [("execute", partial(build, report))]
+    if location.data:  # before the report, so the publication never names data that lacks the run's inputs
+        data = ["--report", report, "push", "--to", location.data, *(["--yes"] if args.yes else [])]
+        steps.append(("data push", partial(data_cli.main, data)))
+    else:
+        print(f"note: {where} names no data location, so no input data is published")
     steps += [("publications push", partial(publications_cli.main, [*shared, "push", "--to", where])),
               # a file changed after the push shows now
               ("publications verify", partial(publications_cli.main, [*shared, "verify", "--at", where]))]
