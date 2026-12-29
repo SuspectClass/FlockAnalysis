@@ -6,8 +6,8 @@
 `build-and-publish` checks what it can first, then runs the report into its exports folder (replaced only if
 the run succeeds), publishes the input data to the location's `data` location, pushes the report, verifies the
 location and, with `--check-reproduce`, reproduces what it pushed.
-`reproduce-published` pulls a publication, reruns its report from this checkout on this checkout's data and
-compares; it never moves the checkout. A location that declares `report = "<id>"` supplies the report.
+`reproduce-published` pulls a publication, downloads the input data it names, reruns its report on that data from
+this checkout and compares; it never moves the checkout. A location that declares `report = "<id>"` supplies the report.
 
 Adapted from DataNotebookTemplate src/notebook_project/publish_cli.py at 83c73c1.
 """
@@ -33,6 +33,7 @@ from .storage import cli as publications_cli
 from .storage import data_cli, gdrive_google
 from .storage.base import StorageError
 from .storage.locations import Location, load_locations, resolve
+from .template_snapshot.snapshot_adapter import SnapshotAdapter
 
 CONFIG = CODE_DIR / "config" / "reports.toml"
 
@@ -132,8 +133,9 @@ def build_and_publish(argv: list[str]) -> int:
 def reproduce_published(argv: list[str]) -> int:
     """Pull a publication back, rerun its report from this checkout, and compare.
 
-    The pulled copy goes in a new temporary folder, or in `--dir`. It is deleted after an identical result unless
-    `--keep` was given. The rerun stays under `../exports/runs`, as `poe reproduce` leaves it.
+    The pulled copy goes in a new temporary folder, or in `--dir`, and the input data in `<that folder>-data`. A
+    publication that names no data is rerun on this checkout's data folder. Both are deleted after an identical result
+    unless `--keep` was given. The rerun stays under `../exports/runs`, as `poe reproduce` leaves it.
     """
     parser = argparse.ArgumentParser(
         prog="reproduce-published",
@@ -142,7 +144,7 @@ def reproduce_published(argv: list[str]) -> int:
     parser.add_argument("--from", dest="source", required=True, help="The location to pull from, or a folder")
     parser.add_argument("--report", help="Report id; needed only when the location does not say which")
     parser.add_argument("--dir", help="Pull into this new or empty folder, not a temporary one; deleted unless --keep")
-    parser.add_argument("--keep", action="store_true", help="Keep the pulled copy, and print where it is")
+    parser.add_argument("--keep", action="store_true", help="Keep the pulled copy and its data, and print where they are")
     args = parser.parse_args(argv)
     try:
         report, where, _ = locate("pull", args.report, args.source)
@@ -151,12 +153,17 @@ def reproduce_published(argv: list[str]) -> int:
     if occupied(args.dir):
         return refuse(f"{args.dir} exists and is not empty; choose a new folder")
     pulled = Path(args.dir).resolve() if args.dir else Path(tempfile.mkdtemp(prefix="reproduce-published-")).resolve()
+    downloaded = pulled.with_name(pulled.name + "-data")
+    if downloaded.exists():
+        return refuse(f"{downloaded} exists; choose another folder or remove it")
 
     def finish(code: int) -> int:
+        made = [folder for folder in (pulled, downloaded) if folder.exists()]
         if code == 0 and not args.keep:
-            shutil.rmtree(pulled, ignore_errors=True)
+            for folder in made:
+                shutil.rmtree(folder, ignore_errors=True)
         else:
-            print(f"Kept: the pulled copy {pulled}", file=sys.stderr if code else sys.stdout)
+            print(f"Kept: {', '.join(map(str, made))}", file=sys.stderr if code else sys.stdout)
         return code
 
     code = publications_cli.main(["--report", report, "pull", "--from", where, "--to", str(pulled)])
@@ -169,10 +176,22 @@ def reproduce_published(argv: list[str]) -> int:
         print(f"note: the publication was made at commit {str(published)[:8]}; this checkout is at "
               f"{str(here['commit'])[:8]}" + ("" if here["clean"] else " and has uncommitted changes")
               + ". The rerun uses this checkout's code, so a difference may come from changes since.", file=sys.stderr)
-    print("note: the rerun reads this checkout's data folder, so it shows that the code reproduces the publication, "
-          "not that the published data is complete.", file=sys.stderr)
+    record = pulled / "publication.json"
+    pointer = json.loads(record.read_text(encoding="utf-8")).get("data") if record.is_file() else None
+    data = BASE_DIR / "data"
+    if pointer:
+        code = data_cli.main(["--report", report, "pull", "--from", pointer["url"], "--to", str(downloaded),
+                              "--for-publication", str(pulled)])
+        if code != 0:  # no fallback to the local data: the point is that the publication stands on its own
+            return finish(code)
+        data = downloaded
+    else:
+        print("note: this publication does not say where its input data is, so the rerun reads this checkout's data "
+              "folder; that shows the code reproduces it, not that the publication stands on its own.", file=sys.stderr)
+    adapter = SnapshotAdapter(CODE_DIR, report=report)
+    adapter.configure_input_dir(data)
     try:
-        code = reproduce.reproduce(pulled, force=force, run=partial(runner.execute, input_dir=BASE_DIR / "data"))
+        code = reproduce.reproduce(pulled, force=force, adapter=adapter, run=partial(runner.execute, input_dir=data))
     except CompareError as error:
         print(f"error: {error}", file=sys.stderr)
         code = 2
