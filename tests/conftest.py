@@ -1,5 +1,6 @@
 """Fixtures shared by every test."""
 
+import hashlib
 import os
 
 import pytest
@@ -46,3 +47,10 @@ def adapter(tmp_path):
     root = tmp_path / "code"
     write_project(root)
     return SnapshotAdapter(root, "config/reports.toml")
+
+
+def write_input_sources(root, names):
+    """The source table a run of the tracked Novi reports needs, with a row for each named input under `root`."""
+    rows = [f'{name},made by hand for this test,{hashlib.sha256((root / name).read_bytes()).hexdigest()}'
+            for name in names]
+    (root / 'input_sources.csv').write_text('\n'.join(['source_file,capture_basis,sha256', *rows]) + '\n')

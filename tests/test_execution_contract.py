@@ -13,6 +13,7 @@ from flock import runner
 from flock.input_files import InputFiles
 from flock.report_contract import read_declaration_file
 from flock.template_snapshot.snapshot_adapter import SnapshotAdapter
+from tests.conftest import write_input_sources
 
 
 def test_parameter_cell_is_literal_defaults_only():
@@ -70,6 +71,7 @@ def test_isolated_run_seals_with_the_inputs_it_read(tmp_path, monkeypatch):
     for name in ('novi/ij/ij_alpr_abuse.csv', 'novi/foia-other/N-example.md'):
         (inputs / name).parent.mkdir(parents=True, exist_ok=True)
         (inputs / name).write_text('placeholder from a non-default input directory')
+    write_input_sources(inputs, ('novi/ij/ij_alpr_abuse.csv', 'novi/foia-other/N-example.md'))
     monkeypatch.setattr(runner.shutil, 'which', lambda _: '/synthetic/pandoc')
     monkeypatch.setattr(SnapshotAdapter, 'external_version', lambda self, executable, *args: f'{executable} synthetic')
 
@@ -95,6 +97,8 @@ def test_isolated_run_seals_with_the_inputs_it_read(tmp_path, monkeypatch):
     assert manifest['report_id'] == 'novi-just-the-facts'
     expected = hashlib.sha256(b'placeholder from a non-default input directory').hexdigest()
     assert manifest['status'] == 'complete'
+    table = manifest['inputs'].pop('input_sources.csv')  # the source table counts as an input
+    assert table == hashlib.sha256((inputs / 'input_sources.csv').read_bytes()).hexdigest()
     assert set(manifest['inputs']) == {'novi/ij/ij_alpr_abuse.csv', 'novi/foia-other/N-example.md'}  # what the notebook read
     assert set(manifest['inputs'].values()) == {expected}  # every hash is of the files this run read
     assert sorted(manifest['artifacts']) == ['Novi_Flock_Analysis.md']

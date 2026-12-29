@@ -9,12 +9,15 @@ import pytest
 from flock import runner
 from flock.input_files import InputFiles
 from flock.template_snapshot.snapshot_adapter import SnapshotAdapter
+from tests.conftest import write_input_sources
 
 
 def synthetic_inputs(root):
-    for name in ('novi/ij/ij_alpr_abuse.csv', 'novi/foia-other/N-example.md'):
+    names = ('novi/ij/ij_alpr_abuse.csv', 'novi/foia-other/N-example.md')
+    for name in names:
         (root / name).parent.mkdir(parents=True, exist_ok=True)
         (root / name).write_text('synthetic input')
+    write_input_sources(root, names)
     return root
 
 
