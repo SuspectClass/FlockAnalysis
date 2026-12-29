@@ -16,6 +16,7 @@ is available as a task too: `poetry run poe snapshot help` lists its commands.
 | Review IJ articles for a project | `poetry run poe ij prepare --data-dir ../data/<city>`, review, then `ij import` and `ij export` |
 | Run the report and refresh the standard outputs | `poetry run poe execute` |
 | Run it in an isolated directory | `poetry run poe execute-isolated` |
+| Rebuild a report and publish it, checking first | `poetry run poe build-and-publish --to official-<city>-analysis` |
 | Publish the sealed exports | `poetry run poe publications push --to official-<city>-analysis` ([details](#publishing-and-fetching-a-run)) |
 | Fetch a published run | `poetry run poe publications pull --from official-<city>-analysis --to ../pulled/<city>` |
 | Check lint, types, and unit tests | `poetry run poe check` |
@@ -161,6 +162,8 @@ The manifest code is the template's run-manifest feature
 ([docs/VENDORED_FEATURES.md](docs/VENDORED_FEATURES.md)).
 
 ## Publishing and fetching a run
+
+`poe build-and-publish --to <location>` does the cycle in one command: it checks the location, the Git tree, the installed packages and the Google sign-in, runs the report into its exports folder (replaced only if the run succeeds), then pushes and verifies it. `--skip-build` only publishes, and `--dry-run` only checks. It does not publish input data: run `poe data push` first if the data changed. `--check-reproduce` then runs `poe reproduce-published --from <location>`, which pulls the publication, reruns the report on your data folder and compares, without moving your checkout.
 
 What the commands print is the same everywhere: progress first, then a closing block of `Label: value` lines with
 absolute folders, so the last thing on screen is the result. A **run** is the folder one execution makes; its
