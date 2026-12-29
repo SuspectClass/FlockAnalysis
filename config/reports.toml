@@ -2,6 +2,7 @@
 source = "novi_flock_data_analysis.py"
 input_root = "../data"
 output_dir = "../exports/novi-analysis"
+input_sources = "input_sources.csv"   # where each input came from; a run checks it
 
 # A variant of a report is another report that shares the notebook and lists only the parameters that differ from the
 # notebook's own defaults (its `parameters` cell). The run supplies INPUT_DIR, OUTPUT_DIR and TEMPLATE_NOTEBOOK_PATH.
@@ -9,6 +10,7 @@ output_dir = "../exports/novi-analysis"
 source = "novi_flock_data_analysis.py"
 input_root = "../data"
 output_dir = "../exports/novi-just-the-facts"
+input_sources = "input_sources.csv"   # where each input came from; a run checks it
 
 [reports.novi-just-the-facts.parameters]
 INCLUDE_COMMENTARY = false

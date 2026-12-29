@@ -18,11 +18,12 @@ from .snapshot_base import (
     saved_selection,
 )
 from ..git_provenance import git_state as read_git_state, warn_if_unclean
-from .. import local_config
+from .. import input_sources, local_config
 from ..project_root import find as find_project_root
 from ..registry import report_entries
 from ..report_parameters import RESERVED, effective_parameters
 from ..report_contract import Declaration, read_declaration, read_declaration_file
+from ..run_manifest import read_manifest
 from ..seal import seal_exports
 
 # What "equal" means is recorded in every capture, so it stays in the tracked config that every checkout shares;
@@ -38,6 +39,7 @@ class Report:
     output_dir: str  # the report's own exports folder, measured from the project root
     parameters: dict  # only what differs from the notebook's defaults (see report_parameters)
     declaration: Declaration | None = None  # what the notebook declares about its files (see report_contract)
+    input_sources: str | None = None  # a table under the input root saying where each input came from (input_sources.py)
 
     @property
     def slug(self) -> str:
@@ -122,7 +124,8 @@ class SnapshotAdapter(SnapshotBase):
                              f"REPORT_STEM {declaration.stem!r}: delete the slug")
         return Report(
             id=entry["id"], source=entry["source"], input_root=entry["input_root"],
-            output_dir=entry["output_dir"], parameters=entry.get("parameters", {}), declaration=declaration)
+            output_dir=entry["output_dir"], parameters=entry.get("parameters", {}), declaration=declaration,
+            input_sources=entry.get("input_sources"))
 
     def saved_declaration(self, entry):
         """The declaration in the notebook a capture executed (it keeps no source), if there is one."""
@@ -242,7 +245,18 @@ class SnapshotAdapter(SnapshotBase):
     def finalize_exports(self, label, exports):
         # Every run of a report ends with its exports sealed: a manifest of what is in them and
         # what made them. A capture's per-run folder is then a sealed run folder too.
+        report = self.members[label][0]
+        rows = []
+        if report.input_sources:  # checked before the seal, so that a bad row stops the run
+            table = Path(report.input_sources).as_posix()
+            input_root = (self.input_override or self.anchor / report.input_root).resolve()
+            recorded = (read_manifest(exports) or {}).get("inputs")
+            rows = input_sources.describe(input_root, recorded, table) if recorded else []
+            if rows:
+                input_sources.record_table_as_input(exports, input_root, table)
         self.sealed_inputs[label] = seal_exports(self, label, exports)["inputs"]
+        if rows:
+            input_sources.record(exports, rows)
 
     def override_parameter(self, name, value):
         """Give a parameter of the notebook another value for this run (the guide's link is one)."""
