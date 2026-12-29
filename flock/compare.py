@@ -28,7 +28,7 @@ from typing import Any
 
 from . import labels
 from .config import BASE_DIR, CODE_DIR
-from .run_manifest import MANIFEST_FILE, read_manifest
+from civic_notebook_tools.provenance.run_manifest import MANIFEST_FILE, read_manifest
 from .template_snapshot.baseline_runner import BaselineRunner
 from .template_snapshot.snapshot_adapter import SnapshotAdapter
 

@@ -13,10 +13,15 @@ dependencies = [
     "nbconvert==7.17.2",
     "python-pptx>=1.0,<2",
     "qrcode[pil]>=8,<9",
+    "civic-notebook-tools[runner] @ git+https://github.com/SuspectClass/CivicNotebookTools.git@26f3d1445bc3a150c8cf335a2a621046a40f4d63",
 ]
 
 [project.scripts]
 notebook-baseline = "flock.template_snapshot.snapshot_cli:main"
+
+[tool.notebook-project]
+# Installed by hand for the optional redaction group (see README), so the lock does not list it.
+unlocked_packages = ["en-core-web-sm"]
 
 [tool.poetry]
 packages = [{ include = "flock" }]

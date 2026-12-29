@@ -15,7 +15,7 @@ import sys
 import xml.etree.ElementTree as ET
 import zipfile
 
-from ..git_provenance import git_state as read_git_state, warn_if_unclean
+from civic_notebook_tools.provenance.git_provenance import git_state as read_git_state, warn_if_unclean
 from .baseline_runner import BaselineRunner, _normalized_member, exports_to_check
 
 

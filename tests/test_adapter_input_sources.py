@@ -4,8 +4,8 @@ from dataclasses import replace
 
 import pytest
 
-from flock.input_sources import COLUMNS
-from flock.run_manifest import file_digest, read_manifest, write_manifest
+from civic_notebook_tools.provenance.input_sources import COLUMNS
+from civic_notebook_tools.provenance.run_manifest import file_digest, read_manifest, write_manifest
 
 
 @pytest.fixture

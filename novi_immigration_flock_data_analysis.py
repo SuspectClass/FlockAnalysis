@@ -52,7 +52,7 @@ from flock.delivery import write_outputs
 from flock.ice_roster import (ALIASES_FILE as ROSTER_ALIASES_FILE, ROSTER as DEFAULT_ROSTER,
                               SOURCES_FILE as ROSTER_SOURCES_FILE, crosswalk, load_287g_agencies, load_aliases)
 from flock.immigration import TAG_COLUMNS, read_log_header, sql_condition, tag_rows, write_log_subset
-from flock.input_files import InputFiles
+from civic_notebook_tools.provenance.input_files import InputFiles
 from flock.plots import BLUE, FigureManager, style
 from flock.report_display import ReportDisplay, report_markdown
 from flock.report_export import InteractiveReport, data_methods_markdown, preview_deferred_markdown

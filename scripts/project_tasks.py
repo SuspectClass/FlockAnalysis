@@ -9,7 +9,7 @@ import sys
 import tomllib
 from pathlib import Path
 
-from flock.registry import report_entries
+from civic_notebook_tools.project.registry import report_entries
 
 CODE_DIR = Path(__file__).resolve().parents[1]
 # Ruff and Mypy report problems, as configured in pyproject.toml. Pylance keeps completion and hover only.

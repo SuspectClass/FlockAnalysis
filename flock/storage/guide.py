@@ -20,7 +20,7 @@ from pathlib import Path
 
 from . import local
 from .base import LocationError
-from ..registry import report_entries
+from civic_notebook_tools.project.registry import report_entries
 from .locations import Location, load_locations, local_overrides, open_for_pull, open_for_push, open_reserved, storage_setting
 from .reservations import find, is_unused, require_state_file
 from .publication import PUBLICATION

@@ -24,10 +24,11 @@ from jupyter_client.kernelspec import KernelSpecManager
 from . import labels
 from .config import BASE_DIR, CODE_DIR, PROJECT_ROOT
 from .report_contract import validate_artifacts
-from .run_manifest import FAILED_DIR, MANIFEST_FILE, MIXED, publish_files, read_manifest, write_manifest
+from civic_notebook_tools.provenance.run_manifest import FAILED_DIR, MANIFEST_FILE, MIXED, publish_files, read_manifest, write_manifest
 from .storage.guide import guide_publication
-from .seal import (FolderDifferences, PublishNotFinished, compare_folder, output_folder, record_failure,
-                   require_locked_environment)
+from civic_notebook_tools.provenance.seal import FolderDifferences, PublishNotFinished, compare_folder
+from .seal import output_folder, record_failure
+from civic_notebook_tools.provenance.lockcheck import require_locked_environment
 from .template_snapshot.snapshot_adapter import SnapshotAdapter
 
 def resolve_path(path: Path) -> Path:
