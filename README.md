@@ -171,9 +171,14 @@ The manifest code is the template's run-manifest feature
 | `--no-push-data` | Do not publish input data; check instead that the published data holds the run's inputs, and ask if not |
 | `--no-check-reproduce` | Do not rerun the publication |
 | `--allow-extra-files` | Publish although the exports folder has files the run did not record (they are not sent) |
+| `--all` | Every report with a `guide_location`, one at a time, each published there |
+| `--report ID` (repeated) | These reports, one at a time |
+| `--skip-report ID` | With `--all`, leave this one out (repeatable) |
 | `--yes` | Ask nothing, still print every result, and publish even if nothing changed |
 | `--skip-build` | Publish what the exports folder already holds |
 | `--dry-run` | Make the first checks and print the steps |
+
+If one of several reports fails or is declined, the rest are not started and the command to continue is printed. Give each report its own data location; sharing one is warned about.
 
 What the commands print is the same everywhere: progress first, then a closing block of `Label: value` lines with
 absolute folders, so the last thing on screen is the result. A **run** is the folder one execution makes; its
