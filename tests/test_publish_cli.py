@@ -19,11 +19,20 @@ def steps(tmp_path, monkeypatch):
             pulled = tmp_path / 'pulled'
             pulled.mkdir(exist_ok=True)
             (pulled / 'manifest.json').write_text(json.dumps({'git': {'commit': 'abc'}}))
+            if 'pointer' in codes:
+                (pulled / 'publication.json').write_text(json.dumps({'data': {'url': 'data-folder'}}))
         return codes.get(name, 0)
 
     monkeypatch.setattr(publish_cli.publications_cli, 'main', publications)
-    monkeypatch.setattr(publish_cli.data_cli, 'main',
-                        lambda argv: ran.append(' '.join(['data', *argv[2:]])) or codes.get('data', 0))
+    def data(argv):
+        ran.append(' '.join(['data', *argv[2:]]) if argv[2] == 'push' else 'data pull')
+        if argv[2] == 'pull':
+            (tmp_path / 'pulled-data').mkdir()
+        return codes.get('data', 0)
+
+    monkeypatch.setattr(publish_cli.data_cli, 'main', data)
+    monkeypatch.setattr(publish_cli, 'SnapshotAdapter',
+                        lambda *args, **kwargs: type('Adapter', (), {'configure_input_dir': lambda self, path: None})())
     monkeypatch.setattr(publish_cli, 'build', lambda report: ran.append(f'execute {report}') or codes.get('execute', 0))
     monkeypatch.setattr(publish_cli.reproduce, 'reproduce',
                         lambda pulled, **kwargs: ran.append('rerun') or codes.get('rerun', 0))
@@ -89,3 +98,17 @@ def test_data_that_is_not_published_stops_the_report_push(tmp_path, steps, with_
     steps[1]['data'] = 1
     assert publish(tmp_path) == 1
     assert steps[0] == ['execute novi-analysis', 'data push --to shared-data']
+
+
+def test_the_rerun_uses_the_published_data_and_removes_it(tmp_path, steps):
+    steps[1]['pointer'] = 1
+    pulled = tmp_path / 'pulled'
+    assert publish(tmp_path, '--check-reproduce', '--dir', str(pulled)) == 0
+    assert steps[0][-3:] == ['pull', 'data pull', 'rerun']
+    assert not pulled.exists() and not (tmp_path / 'pulled-data').exists()
+
+
+def test_data_that_cannot_be_downloaded_is_not_replaced_by_local_data(tmp_path, steps):
+    steps[1].update(pointer=1, data=1)
+    assert publish(tmp_path, '--check-reproduce', '--dir', str(tmp_path / 'pulled')) == 1
+    assert 'rerun' not in steps[0]
