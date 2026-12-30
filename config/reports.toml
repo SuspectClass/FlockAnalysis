@@ -15,6 +15,12 @@ input_sources = "input_sources.csv"   # where each input came from; a run checks
 [reports.novi-just-the-facts.parameters]
 INCLUDE_COMMENTARY = false
 
+[reports.novi-immigration]
+source = "novi_immigration_flock_data_analysis.py"
+input_root = "../data"
+output_dir = "../exports/novi-immigration-report"
+input_sources = "input_sources.csv"   # where each input came from; a run checks it
+
 [reports.saginaw-twp-analysis]
 source = "saginaw_twp_flock_data_analysis.py"
 input_root = "../data"
