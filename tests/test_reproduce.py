@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from flock.reproduce import Facts, check_checkout, checkout_run, main, reproduce
+from flock.runner import make_adapter
 from tests.test_compare import make_folder
 
 COMMIT = "a" * 40
@@ -83,10 +84,27 @@ def test_reproduce_reruns_with_the_runs_settings_and_reports_identical_outputs(p
         return rerun_folder(tmp_path)
 
     assert reproduce(pulled, adapter=adapter, run=fake_run) == 0
-    assert seen == {"report_id": "demo", "publication": ""}  # the manifest's own settings
+    assert seen == {"report_id": "demo", "publication": "", "parameters": {"INCLUDE_COMMENTARY": True}}
     output = capsys.readouterr().out
     assert "Rerunning demo with the run's settings: {'INCLUDE_COMMENTARY': True}" in output
     assert output.rstrip().endswith("Result:               identical")
+
+
+def test_a_rerun_gets_the_runs_parameters_not_the_checkouts(tmp_path, adapter, monkeypatch):
+    """`--force` and `reproduce-published` rerun from a commit whose settings may differ from the run's."""
+    monkeypatch.setattr("flock.runner.CODE_DIR", adapter.root)
+    assert adapter.run_parameters("demo/default")["INCLUDE_COMMENTARY"] is True  # what the checkout would use
+    rerun = make_adapter(tmp_path, None, "demo", "", {"INCLUDE_COMMENTARY": False})
+    assert rerun.run_parameters("demo/default")["INCLUDE_COMMENTARY"] is False
+
+
+def test_a_parameter_the_notebook_no_longer_has_is_said_plainly(pulled, monkeypatch, capsys):
+    def gone(*_, **__):
+        raise ValueError("demo names parameters the notebook does not have: OLD_SETTING")
+
+    monkeypatch.setattr("flock.reproduce.reproduce", gone)
+    assert main(["run", str(pulled)]) == 2
+    assert "error: demo names parameters the notebook does not have: OLD_SETTING" in capsys.readouterr().err
 
 
 def test_reproduce_reports_a_difference_with_exit_status_one(pulled, tmp_path, adapter, monkeypatch, capsys):
@@ -113,7 +131,7 @@ def test_reproduce_does_not_run_from_the_wrong_checkout_unless_forced(pulled, tm
     assert calls == []  # nothing was run
     assert "a rerun would prove nothing" in capsys.readouterr().err
     assert reproduce(pulled, adapter=adapter, run=fake_run, force=True) == 0
-    assert calls == [{"report_id": "demo", "publication": ""}]
+    assert calls == [{"report_id": "demo", "publication": "", "parameters": {"INCLUDE_COMMENTARY": True}}]
     assert "Rerunning anyway (--force)" in capsys.readouterr().err
 
 

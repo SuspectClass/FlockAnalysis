@@ -64,8 +64,11 @@ def publication_for(publication: str | None, report_id: str) -> str:
     return guide_publication(CODE_DIR / 'config' / 'reports.toml', PROJECT_ROOT, report_id)
 
 
-def make_adapter(inputs: Path, timeout: int | None, report_id: str, publication: str = '') -> SnapshotAdapter:
+def make_adapter(inputs: Path, timeout: int | None, report_id: str, publication: str = '',
+                 parameters: dict | None = None) -> SnapshotAdapter:
     adapter = SnapshotAdapter(CODE_DIR, report=report_id)
+    for name, value in (parameters or {}).items():
+        adapter.override_parameter(name, value)
     adapter.override_parameter('REPRODUCE_PUBLICATION', publication)
     adapter.configure_input_dir(inputs)
     if timeout is not None:  # else the one the config or the adapter's default gives
@@ -78,16 +81,18 @@ def make_adapter(inputs: Path, timeout: int | None, report_id: str, publication:
 def execute(*, input_dir: Path = BASE_DIR / 'data',
             output_root: Path = BASE_DIR / 'exports' / 'runs',
             report_id: str, kernel_name: str | None = None,
-            timeout: int | None = None, publication: str | None = None) -> Path:
+            timeout: int | None = None, publication: str | None = None,
+            parameters: dict | None = None) -> Path:
     """Run one report in isolation; keep its exports, sealed, and its notebooks for diagnosis.
 
-    `publication` is what the guide tells readers to reproduce (see `publication_for`)."""
+    `publication` is what the guide tells readers to reproduce (see `publication_for`). `parameters`
+    replace what the config and notebook give (a rerun uses those its original run recorded)."""
     inputs = resolve_path(input_dir)
     parent = resolve_path(output_root)
     if parent == inputs or parent.is_relative_to(inputs):
         raise ValueError('Output root must be outside the input tree')
     named = preflight(kernel_name, timeout)
-    adapter = make_adapter(inputs, timeout, report_id, publication_for(publication, report_id))
+    adapter = make_adapter(inputs, timeout, report_id, publication_for(publication, report_id), parameters)
     label = f'{report_id}/default'
     declaration = adapter.members[label][0].need_declaration()
     kernel = named or adapter.default_kernel_name

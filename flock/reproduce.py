@@ -112,7 +112,8 @@ def reproduce(baseline: Path, *, review: Path | None = None, force: bool = False
         for problem in problems:
             print(f"  - {problem}", file=sys.stderr)
     print(f"Rerunning {report_id} with the run's settings: {manifest['parameters']}", flush=True)
-    rerun = run(report_id=report_id, publication=str(manifest["parameters"].get("REPRODUCE_PUBLICATION", ""))) / "exports"
+    rerun = run(report_id=report_id, publication=str(manifest["parameters"].get("REPRODUCE_PUBLICATION", "")),
+                parameters=manifest["parameters"]) / "exports"
     print()
     comparison = compare_exports(baseline, rerun, adapter=adapter, review=review)
     print(report(comparison, review=review, names=("published", "rerun")))
@@ -173,7 +174,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "checkout":
             return checkout_run(args.baseline)
         return reproduce(args.baseline, review=args.review, force=args.force)
-    except CompareError as error:
+    except (CompareError, ValueError) as error:  # ValueError: the run had a setting this checkout does not
         print(f"error: {error}", file=sys.stderr)
         return 2
 
