@@ -23,7 +23,8 @@ These are a dependency, not copies: `pyproject.toml` pins the commit.
 | `project.local_config` | the untracked `config/reports.local.toml`, for the snapshot settings and the locations |
 | `commands`, `snapshot` | the `snapshot` command; `flock/snapshot_adapter.py` subclasses `SnapshotBase` |
 | `provenance` | `git_provenance`, `input_files`, `input_sources`, `lockcheck`, `run_manifest`, `unredacted`, and `seal` (through `flock/seal.py`) |
-| `storage` | the `publications` and `data` commands, locations, publications, guides, reservations and link downloads. `flock/publishing.py` says where FlockData's reports, data and exports are; `flock/storage/` keeps Google Drive, registered with the library, and the reproduce line the notebooks write |
+| `storage` | the `publications` and `data` commands, locations, publications, guides, reservations and link downloads. `flock/publishing.py` says where FlockData's reports, data and exports are; `flock/storage/bootstrap.py` keeps the reproduce line the notebooks write |
+| `gdrive` | Google Drive locations and the `gdrive-login` and `gdrive-token` commands; `flock/publishing.py` enables it |
 
 `project.paths` and `project.ignore_patterns` are used by those modules. `authoring` is not used: its saved-output
 format differs from the one `flock/report_export.py` reads, and its `FigureManager` and `ReportDisplay` lack

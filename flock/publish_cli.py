@@ -49,6 +49,7 @@ from .config import BASE_DIR, CODE_DIR
 from civic_notebook_tools.project.registry import report_entries
 from civic_notebook_tools.provenance.git_provenance import git_state
 from civic_notebook_tools.provenance.lockcheck import require_locked_environment
+from civic_notebook_tools.gdrive import gdrive_google
 from civic_notebook_tools.storage import cli as publications_cli
 from civic_notebook_tools.storage import data_cli
 from civic_notebook_tools.storage.base import NothingPublished, StorageError
@@ -59,7 +60,6 @@ from civic_notebook_tools.storage.publication import PUBLICATION, PublishError, 
 from civic_notebook_tools.storage.pull import pull
 from .commands import DATA, PUBLICATIONS
 from .publishing import PUBLISHING, Publishing
-from .storage import gdrive_google
 from .snapshot_adapter import SnapshotAdapter
 
 CONFIG = CODE_DIR / "config" / "reports.toml"

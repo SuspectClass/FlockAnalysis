@@ -10,6 +10,7 @@ from pathlib import Path
 import tomllib
 from typing import Self
 
+from civic_notebook_tools import gdrive
 from civic_notebook_tools.project.registry import Report, report_entries
 from civic_notebook_tools.storage.publishing_project import PublishingProject
 
@@ -50,3 +51,4 @@ class Publishing(PublishingProject):
 
 
 PUBLISHING = Publishing()
+gdrive.enable(PUBLISHING)  # Google Drive locations; the setup help links to this repository
