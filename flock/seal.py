@@ -16,7 +16,7 @@ from civic_notebook_tools.provenance.run_manifest import (FAILED, MANIFEST_FILE,
 from civic_notebook_tools.provenance.seal import Run, Sealer, compare_folder, new_run_id
 
 if TYPE_CHECKING:  # the adapter imports this module to seal from its finalize_exports hook
-    from .template_snapshot.snapshot_adapter import SnapshotAdapter
+    from .snapshot_adapter import SnapshotAdapter
 
 
 def check_folder(folder: Path, manifest: dict | None = None) -> list[str]:

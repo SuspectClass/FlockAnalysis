@@ -9,7 +9,7 @@ import pytest
 
 from flock.compare import CompareError, compare_exports, compare_provenance, latest_run_exports, main, report
 from civic_notebook_tools.provenance.run_manifest import write_manifest
-from flock.template_snapshot.snapshot_adapter import SnapshotAdapter
+from flock.snapshot_adapter import SnapshotAdapter
 from tests.test_seal import write_project
 
 CORE_XML = '<cp:coreProperties xmlns:dcterms="http://purl.org/dc/terms/" xmlns:cp="x"><dcterms:created>{}</dcterms:created></cp:coreProperties>'

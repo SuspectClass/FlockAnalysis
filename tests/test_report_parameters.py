@@ -6,7 +6,7 @@ import pytest
 
 from flock.config import CODE_DIR
 from flock.report_parameters import RESERVED, effective_parameters, notebook_parameters
-from flock.template_snapshot.snapshot_adapter import SnapshotAdapter
+from flock.snapshot_adapter import SnapshotAdapter
 from tests.test_seal import CONFIG, NOTEBOOK, write_project
 
 

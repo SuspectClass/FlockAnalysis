@@ -28,7 +28,7 @@ from civic_notebook_tools.provenance.git_provenance import git_state
 from civic_notebook_tools.provenance.run_manifest import file_digest
 from .runner import execute
 from civic_notebook_tools.provenance.lockcheck import require_locked_environment
-from .template_snapshot.snapshot_adapter import SnapshotAdapter
+from .snapshot_adapter import SnapshotAdapter
 
 
 @dataclass(frozen=True)

@@ -12,7 +12,7 @@ import pytest
 from flock import runner
 from civic_notebook_tools.provenance.input_files import InputFiles
 from flock.report_contract import read_declaration_file
-from flock.template_snapshot.snapshot_adapter import SnapshotAdapter
+from flock.snapshot_adapter import SnapshotAdapter
 from tests.conftest import write_input_sources
 
 
@@ -127,10 +127,10 @@ def test_every_way_to_run_the_report_gives_a_cell_the_same_default_time():
     """Nothing but the adapter names a default, so a [snapshot] timeout in the config applies to every way to run."""
     import inspect
 
-    from flock.template_snapshot.snapshot_adapter import DEFAULT_CELL_TIMEOUT
+    from flock.snapshot_adapter import DEFAULT_CELL_TIMEOUT
 
     assert DEFAULT_CELL_TIMEOUT == 60
-    assert SnapshotAdapter.execution_timeout == DEFAULT_CELL_TIMEOUT
+    assert SnapshotAdapter.timeout == DEFAULT_CELL_TIMEOUT
     for function in (runner.execute, runner.refresh_exports):
         assert inspect.signature(function).parameters['timeout'].default is None
 
@@ -141,16 +141,16 @@ def test_a_timeout_in_the_config_is_used_unless_the_command_line_gives_one(tmp_p
     root = make_project(tmp_path / 'project')
     config = root / 'config' / 'reports.toml'
     config.write_text(config.read_text().replace('[snapshot]\n', '[snapshot]\ntimeout = 90\n'))
-    assert SnapshotAdapter(root).execution_timeout == 90
+    assert SnapshotAdapter(root).timeout == 90
     config.write_text(config.read_text().replace('timeout = 90\n', ''))
-    assert SnapshotAdapter(root).execution_timeout == 60  # none given: the adapter's default
+    assert SnapshotAdapter(root).timeout == 60  # none given: the adapter's default
     config.write_text(config.read_text().replace('[snapshot]\n', '[snapshot]\ntimeout = 0\n'))
     with pytest.raises(ValueError, match='timeout'):
         SnapshotAdapter(root)
 
 
 def test_a_notebook_that_ended_without_writing_its_report_fails_the_run(tmp_path):
-    from flock.template_snapshot.snapshot_adapter import SnapshotAdapter as Adapter
+    from flock.snapshot_adapter import SnapshotAdapter as Adapter
     adapter = Adapter(runner.CODE_DIR)
     mirror = tmp_path / 'mirror'
     exports = adapter.exports_directory(mirror)

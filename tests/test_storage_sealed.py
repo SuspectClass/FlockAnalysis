@@ -6,7 +6,7 @@ import pytest
 
 from civic_notebook_tools.provenance.run_manifest import mark_mixed
 from flock.storage import LocalStorage, PublishError, publish, verify
-from flock.template_snapshot.snapshot_adapter import SnapshotAdapter
+from flock.snapshot_adapter import SnapshotAdapter
 from tests.test_seal import ON, seal, write_project
 
 

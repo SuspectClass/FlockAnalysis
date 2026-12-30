@@ -41,7 +41,7 @@ def _no_inherited_guide_location(monkeypatch):
 @pytest.fixture
 def adapter(tmp_path):
     """A snapshot adapter for a small throwaway project with two reports that share a notebook."""
-    from flock.template_snapshot.snapshot_adapter import SnapshotAdapter
+    from flock.snapshot_adapter import SnapshotAdapter
     from tests.test_seal import write_project
 
     root = tmp_path / "code"

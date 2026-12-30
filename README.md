@@ -897,15 +897,10 @@ lockfile cannot say which library code ran, until `poetry sync` restores the pin
 
 ## Shared snapshot and baseline review
 
-FlockData uses the snapshot runner copied from DataNotebookTemplate, with project
-settings in `config/reports.toml` and its adapter in
-`flock/template_snapshot/snapshot_adapter.py`. The shared runner core matches
-DataNotebookTemplate commit `4ba3e75`, with the core runner descended from `20ca332`.
-Flock-specific input paths, output handling and kernel entry point live in the
-adapter. Vendored feature provenance is tracked in `docs/VENDORED_FEATURES.md`.
-Keep the template repository as the source of future shared changes. Do not patch
-the vendored core unless the change is also planned for contribution upstream. The
-source template is not a runtime dependency (CivicNotebookTools, above, is one) and is not modified by this integration.
+The `snapshot` command is CivicNotebookTools' (`civic_notebook_tools.snapshot`), with project settings in
+`config/reports.toml`, the command in `flock/commands.py` and FlockData's adapter (input paths, how each report
+names its files, output handling) in `flock/snapshot_adapter.py`. Change the shared behavior in the library,
+and FlockData's in the adapter.
 
 All reports run from the shared CLI. Each city has two, `<city>-analysis` and
 `<city>-just-the-facts`, which share the city's notebook. To capture a first baseline:

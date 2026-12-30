@@ -60,7 +60,7 @@ def confirmed(question: str) -> bool:
 
 
 def main(argv: list[str] | None = None, *, code_dir: Path = CODE_DIR, project_root: Path = PROJECT_ROOT) -> int:
-    from ..template_snapshot.snapshot_adapter import SnapshotAdapter  # heavy, and only this command needs it
+    from ..snapshot_adapter import SnapshotAdapter  # heavy, and only this command needs it
 
     args = parser().parse_args(argv)
     config = args.config or code_dir / "config" / "reports.toml"

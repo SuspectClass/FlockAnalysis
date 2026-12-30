@@ -57,7 +57,7 @@ from .storage.guide import guide_location
 from .storage.locations import Location, data_location, load_locations, open_for_pull, resolve
 from .storage.publication import PUBLICATION, PublishError, is_reserved, plan_folder
 from .storage.pull import pull
-from .template_snapshot.snapshot_adapter import SnapshotAdapter
+from .snapshot_adapter import SnapshotAdapter
 
 CONFIG = CODE_DIR / "config" / "reports.toml"
 

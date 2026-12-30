@@ -13,11 +13,12 @@ dependencies = [
     "nbconvert==7.17.2",
     "python-pptx>=1.0,<2",
     "qrcode[pil]>=8,<9",
-    "civic-notebook-tools[runner] @ git+https://github.com/SuspectClass/CivicNotebookTools.git@26f3d1445bc3a150c8cf335a2a621046a40f4d63",
+    "civic-notebook-tools[runner,snapshot] @ git+https://github.com/SuspectClass/CivicNotebookTools.git@32184feb05a92c2b89dc9673b0dc8361f8db04be",
 ]
 
 [project.scripts]
-notebook-baseline = "flock.template_snapshot.snapshot_cli:main"
+notebook-baseline = "flock.commands:snapshot"
+snapshot = "flock.commands:snapshot"
 
 [tool.notebook-project]
 # Installed by hand for the optional redaction group (see README), so the lock does not list it.
@@ -95,7 +96,7 @@ typecheck = { cmd = "mypy", help = "Run MyPy type checks" }
 check-static = { sequence = ["lint", "typecheck"], help = "Run lint and type checks" }
 test = { cmd = "python -m pytest -m 'not integration'", help = "Run unit tests (excluding notebook integration)" }
 check = { sequence = ["check-static", "test"], help = "Run static checks and unit tests" }
-check-full = { sequence = ["check", { cmd = "python -m flock.template_snapshot.snapshot_cli repeat" }], help = "Run checks and repeat the accepted baseline" }
+check-full = { sequence = ["check", { cmd = "python -m flock.commands snapshot repeat" }], help = "Run checks and repeat the accepted baseline" }
 enable-hooks = { cmd = "pre-commit install", help = "Install Git hooks for checks" }
 setup = { sequence = ["_install", "kernel"], help = "Install project dependencies and the Jupyter kernel" }
 kernel = { cmd = "python -m ipykernel install --sys-prefix --name flockdata --display-name 'Python (FlockData)'", help = "Install the FlockData Jupyter kernel" }
@@ -119,7 +120,7 @@ publications = { cmd = "python -m flock.storage.cli", help = "Publish, fetch and
 data = { cmd = "python -m flock.storage.data_cli", help = "Publish or fetch the report's input data: data push|pull (--help)" }
 gdrive-token = { cmd = "python -m flock.storage.gdrive_google --print-token", help = "Print a short-lived Google access token for the saved sign-in (needs `poe gdrive-login`)" }
 gdrive-login = { cmd = "python -m flock.storage.gdrive_google", help = "Sign in to Google Drive (once; --write to publish; needs `poetry install --with storage`)" }
-snapshot = { cmd = "python -m flock.template_snapshot.snapshot_cli", help = "Capture, compare, verify, accept, or clean snapshots (poe snapshot help)" }
+snapshot = { cmd = "snapshot", help = "Capture, compare, verify, accept, or clean snapshots (poe snapshot help)" }
 research-batch = { cmd = "python scripts/flock_research_pipeline.py run", help = "Run the Flock research batch pipeline" }
 research-status = { cmd = "python scripts/flock_research_batch.py status", help = "Show Flock research batch status" }
 

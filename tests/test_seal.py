@@ -9,7 +9,7 @@ from civic_notebook_tools.provenance.input_files import InputFiles
 from civic_notebook_tools.provenance.run_manifest import COMPLETE, FAILED, MIXED, RUN, SCHEMA_VERSION, mark_mixed, read_manifest
 from civic_notebook_tools.provenance.seal import absolute_paths, produced_files
 from flock.seal import check_folder, output_folder, record_failure, seal_exports
-from flock.template_snapshot.snapshot_adapter import SnapshotAdapter
+from flock.snapshot_adapter import SnapshotAdapter
 
 CONFIG = """
 [[reports]]

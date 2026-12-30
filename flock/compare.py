@@ -29,8 +29,8 @@ from typing import Any
 from . import labels
 from .config import BASE_DIR, CODE_DIR
 from civic_notebook_tools.provenance.run_manifest import MANIFEST_FILE, read_manifest
-from .template_snapshot.baseline_runner import BaselineRunner
-from .template_snapshot.snapshot_adapter import SnapshotAdapter
+from civic_notebook_tools.snapshot.runner import BaselineRunner
+from .snapshot_adapter import SnapshotAdapter
 
 NOT_COMPARED = {"publication.json"}  # what `poe publications pull` adds: it describes a publication, not the run
 DEFAULT_RUNS = BASE_DIR / "exports" / "runs"

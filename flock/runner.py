@@ -29,7 +29,7 @@ from .storage.guide import guide_publication
 from civic_notebook_tools.provenance.seal import FolderDifferences, PublishNotFinished, compare_folder
 from .seal import output_folder, record_failure
 from civic_notebook_tools.provenance.lockcheck import require_locked_environment
-from .template_snapshot.snapshot_adapter import SnapshotAdapter
+from .snapshot_adapter import SnapshotAdapter
 
 def resolve_path(path: Path) -> Path:
     """A relative path is measured from the project root (the code folder; the main checkout's in a worktree)."""
@@ -70,7 +70,7 @@ def make_adapter(inputs: Path, timeout: int | None, report_id: str, publication:
     adapter.override_parameter('REPRODUCE_PUBLICATION', publication)
     adapter.configure_input_dir(inputs)
     if timeout is not None:  # else the one the config or the adapter's default gives
-        adapter.execution_timeout = timeout
+        adapter.timeout = timeout
     adapter.log_output = False  # as before: a single run reports progress, not the notebook's printed output
     adapter.git_at_start()  # the state the run starts from, read (and warned about) once, now
     return adapter
@@ -96,7 +96,7 @@ def execute(*, input_dir: Path = BASE_DIR / 'data',
     run.mkdir(parents=True, exist_ok=False)
     labels.show(('Run', run))
     print('\nRun log:', flush=True)
-    record: dict[str, object] = {'status': 'running', 'report': report_id, 'kernel': kernel, 'timeout': adapter.execution_timeout}
+    record: dict[str, object] = {'status': 'running', 'report': report_id, 'kernel': kernel, 'timeout': adapter.timeout}
     status = run / 'execution.json'
     status.write_text(json.dumps(record, indent=2) + '\n')
     with tempfile.TemporaryDirectory(prefix='flock-run-') as scratch_name:
