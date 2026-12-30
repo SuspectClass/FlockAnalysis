@@ -18,7 +18,8 @@ def test_a_named_report_gives_its_notebook():
 
 def test_no_report_gives_every_notebook_once():
     assert [s.name for s in project_tasks.report_sources()] == [
-        "novi_flock_data_analysis.py", "saginaw_twp_flock_data_analysis.py"]
+        "novi_flock_data_analysis.py", "novi_immigration_flock_data_analysis.py",
+        "saginaw_twp_flock_data_analysis.py"]
 
 
 def test_unknown_report_names_the_choices():
