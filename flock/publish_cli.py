@@ -45,18 +45,21 @@ from pathlib import Path
 from . import reproduce, runner
 from .compare import CompareError, compare_exports, sealed_manifest
 from .compare import report as comparison_text
-from .config import BASE_DIR, CODE_DIR, PROJECT_ROOT
+from .config import BASE_DIR, CODE_DIR
 from civic_notebook_tools.project.registry import report_entries
 from civic_notebook_tools.provenance.git_provenance import git_state
 from civic_notebook_tools.provenance.lockcheck import require_locked_environment
-from .storage import cli as publications_cli
-from .storage import data_cli, gdrive_google
-from .storage.base import NothingPublished, StorageError
-from .storage.data import DATA_PUBLICATION, version_matching
-from .storage.guide import guide_location
-from .storage.locations import Location, data_location, load_locations, open_for_pull, resolve
-from .storage.publication import PUBLICATION, PublishError, is_reserved, plan_folder
-from .storage.pull import pull
+from civic_notebook_tools.storage import cli as publications_cli
+from civic_notebook_tools.storage import data_cli
+from civic_notebook_tools.storage.base import NothingPublished, StorageError
+from civic_notebook_tools.storage.data import DATA_PUBLICATION, version_matching
+from civic_notebook_tools.storage.guide import guide_location
+from civic_notebook_tools.storage.locations import Location, data_location, load_locations, open_for_pull, resolve
+from civic_notebook_tools.storage.publication import PUBLICATION, PublishError, is_reserved, plan_folder
+from civic_notebook_tools.storage.pull import pull
+from .commands import DATA, PUBLICATIONS
+from .publishing import PUBLISHING, Publishing
+from .storage import gdrive_google
 from .snapshot_adapter import SnapshotAdapter
 
 CONFIG = CODE_DIR / "config" / "reports.toml"
@@ -72,13 +75,22 @@ def refuse(message: str) -> int:
     return 2
 
 
+def project() -> Publishing:
+    """This checkout, as the publishing commands see it."""
+    return PUBLISHING.at(CODE_DIR, CONFIG)
+
+
+def command_options() -> list[str]:
+    """What tells a `publications` or `data` command which checkout it is for."""
+    return ["--project-root", str(CODE_DIR)]
+
+
 def locate(command: str, report: str | None, choice: str | None) -> tuple[str, str, Location]:
     """The report, the location's name (or folder) and the location, as `poe publications` would find them."""
-    locations, default = load_locations(CONFIG)
-    report, choice = publications_cli.locate(command, report, choice, locations, default)
-    choice = choice or default
-    location = resolve(choice, locations, default)
-    report, _ = publications_cli.report_settings(CONFIG, report)  # refuses an unknown or unnamed report
+    locations = load_locations(CONFIG)
+    report, choice = publications_cli.locate(command, report, choice, locations)
+    location = resolve(choice, locations)
+    report, _ = publications_cli.report_settings(project(), report)  # refuses an unknown or unnamed report
     return report, str(choice), location
 
 
@@ -96,7 +108,7 @@ def build(report: str) -> int:
 def pull_published(location: Location, report: str, destination: Path) -> bool:
     """Download what the location publishes now into `destination`; False if nothing is published there."""
     try:
-        storage, _ = open_for_pull(location, PROJECT_ROOT, report)
+        storage, _ = open_for_pull(location, CODE_DIR, report)
     except NothingPublished:
         return False
     if is_reserved(storage.read(PUBLICATION)):
@@ -107,8 +119,8 @@ def pull_published(location: Location, report: str, destination: Path) -> bool:
 
 def exports_to_publish(report: str) -> Path:
     """The folder `publications push` would send."""
-    _, output_dir = publications_cli.report_settings(CONFIG, report)
-    return publications_cli.default_source(PROJECT_ROOT / output_dir, report)
+    _, exports = publications_cli.report_settings(project(), report)
+    return publications_cli.default_source(exports)
 
 
 def as_published(folder: Path, destination: Path) -> Path:
@@ -175,8 +187,8 @@ def check_data(location: Location, report: str, *, yes: bool) -> int:
     """Whether the data already published holds every input of the run, for a publish that does not push it."""
     try:
         inputs = sealed_manifest(exports_to_publish(report))["inputs"]
-        locations, _ = load_locations(CONFIG)
-        storage, _ = open_for_pull(data_location(location.data, locations, None), PROJECT_ROOT, report,
+        locations = load_locations(CONFIG)
+        storage, _ = open_for_pull(data_location(location.data, locations), CODE_DIR, report,
                                    record=DATA_PUBLICATION)
         version_matching(storage, inputs)
     except PublishError as error:  # no published version has these inputs
@@ -199,7 +211,7 @@ def report_ids() -> list[str]:
 
 def warn_shared_data(reports: list[str]) -> None:
     """Warn where reports publish their input data to one location: each push replaces its list of files."""
-    locations, _ = load_locations(CONFIG)
+    locations = load_locations(CONFIG)
     users: dict[str, list[str]] = {}
     for report in report_ids():
         where = guide_location(CONFIG, report)
@@ -256,7 +268,7 @@ def build_and_publish(argv: list[str]) -> int:
         prog="build-and-publish",
         description="Run a report into its exports folder, then publish it to a location. Every check is on unless "
                     "turned off.")
-    parser.add_argument("--to", help="The location to publish to, or a folder (default: [storage] default)")
+    parser.add_argument("--to", help="The location to publish to, or a folder (default: the location that declares --report)")
     parser.add_argument("--report", action="append", default=[],
                         help="Report id; needed only when the location does not say which. Repeat to publish several, "
                              "each to its guide_location")
@@ -334,7 +346,7 @@ def preflight(args: argparse.Namespace, location: Location) -> int:
 
 def publish_one(args: argparse.Namespace, report: str, where: str, location: Location) -> int:
     """Build one report and publish it to `location`."""
-    shared = ["--report", report]
+    shared = [*command_options(), "--report", report]
     plan = {"publish": True}  # compare-published turns this off
     push = [*shared, "push", "--to", where, *([] if args.allow_extra_files else ["--strict"])]
     steps: list[tuple[str, Callable[[], int]]] = [] if args.skip_build else [("execute", partial(build, report))]
@@ -349,14 +361,14 @@ def publish_one(args: argparse.Namespace, report: str, where: str, location: Loc
         steps.append(("check-data", partial(check_data, location, report, yes=args.yes)))
     else:  # before the report, so the publication never names data that lacks the run's inputs
         publishing.add("data push")
-        data = ["--report", report, "push", "--to", location.data, *(["--yes"] if args.yes else [])]
-        steps.append(("data push", partial(data_cli.main, data)))
+        data = [*shared, "push", "--to", location.data, *(["--yes"] if args.yes else [])]
+        steps.append(("data push", partial(DATA.main, data)))
     publishing.add("publications push")
-    steps += [("publications push", partial(publications_cli.main, push)),
+    steps += [("publications push", partial(PUBLICATIONS.main, push)),
               # a file changed after the push shows now
-              ("publications verify", partial(publications_cli.main, [*shared, "verify", "--at", where]))]
+              ("publications verify", partial(PUBLICATIONS.main, [*shared, "verify", "--at", where]))]
     if not args.no_check_reproduce:
-        check = [*shared, "--from", where, *(["--dir", args.dir] if args.dir else []), *(["--keep"] if args.keep else [])]
+        check = ["--report", report, "--from", where, *(["--dir", args.dir] if args.dir else []), *(["--keep"] if args.keep else [])]
         steps.append(("reproduce-published", partial(reproduce_published, check)))
     for name, step in steps:
         if args.dry_run:
@@ -412,7 +424,7 @@ def reproduce_published(argv: list[str]) -> int:
             print(f"Kept: {', '.join(map(str, made))}", file=sys.stderr if code else sys.stdout)
         return code
 
-    code = publications_cli.main(["--report", report, "pull", "--from", where, "--to", str(pulled)])
+    code = PUBLICATIONS.main([*command_options(), "--report", report, "pull", "--from", where, "--to", str(pulled)])
     if code != 0:
         return finish(code)
     published = json.loads((pulled / "manifest.json").read_text(encoding="utf-8")).get("git", {}).get("commit")
@@ -426,7 +438,7 @@ def reproduce_published(argv: list[str]) -> int:
     pointer = json.loads(record.read_text(encoding="utf-8")).get("data") if record.is_file() else None
     data = BASE_DIR / "data"
     if pointer:
-        code = data_cli.main(["--report", report, "pull", "--from", pointer["url"], "--to", str(downloaded),
+        code = DATA.main([*command_options(), "--report", report, "pull", "--from", pointer["url"], "--to", str(downloaded),
                               "--for-publication", str(pulled)])
         if code != 0:  # no fallback to the local data: the point is that the publication stands on its own
             return finish(code)

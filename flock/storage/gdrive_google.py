@@ -20,7 +20,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from .base import NotFound, StorageAuthError, StorageError
+from civic_notebook_tools.storage.base import NotFound, StorageAuthError, StorageError
 from .bootstrap import REPOSITORY
 from .gdrive import FOLDER_CONTENT_TYPE
 

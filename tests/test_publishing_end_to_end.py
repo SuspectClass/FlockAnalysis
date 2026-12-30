@@ -136,20 +136,20 @@ def checkout(tmp_path):
 
 def test_a_published_run_can_be_checked_fetched_and_reproduced(checkout, tmp_path):
     checkout.run("scripts/execute_report.py", "--in-place", "--report", REPORT)
-    checkout.run("-m", "flock.storage.data_cli", "--report", REPORT, "push", "--to", "data", "--yes")
-    pushed = checkout.run("-m", "flock.storage.cli", "push", "--to", "official")
+    checkout.run("-m", "flock.commands", "data", "--report", REPORT, "push", "--to", "data", "--yes")
+    pushed = checkout.run("-m", "flock.commands", "publications", "push", "--to", "official")
     assert "could not be checked" in pushed  # no network
-    checkout.run("-m", "flock.storage.cli", "verify", "--at", "official")
+    checkout.run("-m", "flock.commands", "publications", "verify", "--at", "official")
 
     pulled = tmp_path / "pulled"
-    checkout.run("-m", "flock.storage.cli", "pull", "--from", "official", "--to", str(pulled))
+    checkout.run("-m", "flock.commands", "publications", "pull", "--from", "official", "--to", str(pulled))
     checkout.run("-m", "flock.compare", str(pulled), str(checkout.exports))
     assert "identical" in checkout.run("-m", "flock.reproduce", "run", str(pulled))
 
     # A published file changed behind the publication's back cannot be fetched as published.
     published = checkout.published / "report/Test_Report.md"
     published.write_text(published.read_text() + "extra\n")
-    checkout.run("-m", "flock.storage.cli", "pull", "--from", "official", "--to", str(tmp_path / "again"), status=1)
+    checkout.run("-m", "flock.commands", "publications", "pull", "--from", "official", "--to", str(tmp_path / "again"), status=1)
 
 
 def test_build_and_publish_then_reproduce_published(checkout):

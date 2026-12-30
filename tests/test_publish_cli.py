@@ -6,10 +6,10 @@ from types import SimpleNamespace
 
 import pytest
 
+from civic_notebook_tools.storage.base import StorageError
+from civic_notebook_tools.storage.local import open_for_pull
 from flock import publish_cli
-from flock.storage.base import StorageError
-from flock.storage.local import open_for_pull
-from test_storage_publication import make_folder
+from tests.publication_helpers import make_folder
 
 
 @pytest.fixture
@@ -29,14 +29,15 @@ def steps(tmp_path, monkeypatch):
                 (pulled / 'publication.json').write_text(json.dumps({'data': {'url': 'data-folder'}}))
         return codes.get(name, 0)
 
-    monkeypatch.setattr(publish_cli.publications_cli, 'main', publications)
+    monkeypatch.setattr(publish_cli.PUBLICATIONS, 'main', publications)
     def data(argv):
-        ran.append(' '.join(['data', *argv[2:]]) if argv[2] == 'push' else 'data pull')
-        if argv[2] == 'pull':
+        words = argv[argv.index('--report') + 2:]  # after what says which checkout and report
+        ran.append(' '.join(['data', *words]) if words[0] == 'push' else 'data pull')
+        if words[0] == 'pull':
             Path(argv[argv.index('--to') + 1]).mkdir()
         return codes.get('data', 0)
 
-    monkeypatch.setattr(publish_cli.data_cli, 'main', data)
+    monkeypatch.setattr(publish_cli.DATA, 'main', data)
     monkeypatch.setattr(publish_cli.data_cli, 'confirmed', lambda question: not codes.get('declined'))
     monkeypatch.setattr(publish_cli, 'SnapshotAdapter',
                         lambda *args, **kwargs: type('Adapter', (), {'configure_input_dir': lambda self, path: None})())
@@ -215,7 +216,7 @@ def test_without_a_data_push_the_published_data_is_checked(tmp_path, steps, with
             raise publish_cli.PublishError('No version of the published data matches')
 
     monkeypatch.setattr(publish_cli, 'sealed_manifest', lambda folder: {'inputs': {}})
-    monkeypatch.setattr(publish_cli, 'load_locations', lambda config: ({}, None))
+    monkeypatch.setattr(publish_cli, 'load_locations', lambda config: {})
     monkeypatch.setattr(publish_cli, 'data_location', lambda *args: None)
     monkeypatch.setattr(publish_cli, 'open_for_pull', lambda *args, **kwargs: (None, ''))
     monkeypatch.setattr(publish_cli, 'version_matching', matching)
@@ -284,7 +285,7 @@ def test_options_that_do_not_fit_are_refused_before_anything_runs(steps, reports
 def test_reports_sharing_a_data_location_are_warned_about(monkeypatch, capsys):
     monkeypatch.setattr(publish_cli, 'report_ids', lambda: ['one', 'two'])
     monkeypatch.setattr(publish_cli, 'guide_location', lambda config, report: report)
-    monkeypatch.setattr(publish_cli, 'load_locations', lambda config: (
-        {name: SimpleNamespace(data='shared-data') for name in ('one', 'two')}, None))
+    monkeypatch.setattr(publish_cli, 'load_locations', lambda config: {
+        name: SimpleNamespace(data='shared-data') for name in ('one', 'two')})
     publish_cli.warn_shared_data(['one'])
     assert 'one and two publish their input data to the same location, shared-data' in capsys.readouterr().err

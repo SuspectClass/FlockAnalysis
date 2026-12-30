@@ -189,17 +189,17 @@ is exactly the folder to give to `publications push --from`, `compare-exports`, 
 it. `compare-exports`, `reproduce` and the bootstrap script end with the two exports folders and a `Result:` of
 `identical`, or how many files differ.
 
-`poe publications push` publishes the sealed exports folder (`../exports/<city>-analysis`, else the newest
-run under `../exports/runs`, or `--from DIR`) to a location, and `poe publications pull` fetches a published folder back. Locations are named in
+`poe publications push` publishes the report's sealed exports folder (its `output_dir`, such as
+`../exports/<city>-analysis`, or `--from DIR`) to a location, and `poe publications pull` fetches a published folder
+back. After `poe execute-isolated`, name the run's exports with `--from ../exports/runs/<run>/exports`; a push does not
+look there by itself. The commands come from [CivicNotebookTools](https://github.com/SuspectClass/CivicNotebookTools). Locations are named in
 `config/reports.toml`: a folder (or a Google Drive folder; other hosts are planned) and a mode (`update` or `new`).
 
 ```toml
-[storage]
-default = "official-<city>-analysis"                 # used when --to / --from is not given
-
 [locations.official-<city>-analysis]
-url = "../published/official-<city>-analysis"        # measured from the project root, like ../data
+url = "../published/official-<city>-analysis"        # a folder, or gdrive:<folder id>
 mode = "update"                      # the same folder every time; each push adds versions
+report = "<city>-analysis"           # the one report published here
 
 [locations.releases]
 url = "../published/releases"
@@ -207,7 +207,10 @@ mode = "new"                         # every push creates <report id>-<time>/ un
 ```
 
 `config/reports.local.toml` (not tracked; a worktree without its own copy uses the main checkout's) adds or overrides locations, so personal paths and
-folder ids stay out of the repository. Each report has its own exports folder, so publish each
+folder ids stay out of the repository. A relative folder that starts with `..` is measured from the main checkout, so
+worktrees share it; any other relative folder is measured from the current checkout. There is no default location:
+name one with `--to`, `--from` or `--at`, or name a report with `--report`. A `[storage] default` or `data_default`
+setting is refused. Each report has its own exports folder, so publish each
 to its own location: `poe execute` then `poe publications push --to official-<city>-analysis`, and
 `poe execute --report <city>-just-the-facts` then `poe publications push --report <city>-just-the-facts --to official-<city>-just-the-facts`.
 
@@ -273,8 +276,10 @@ The commands print these steps when the client or the libraries are missing.
 **Input data.** `poe data push` publishes the input files a run read (the files its manifest names, at the same
 relative paths under `../data`; `--from` names another run's exports folder, the default is the report's own) to a location, and `poe data pull` fetches them
 into a new or empty folder (default `../data`) with every file checked against its sha256. A rerun can then check
-them against a published run's manifest. Name the location in `[storage] data_default` (and define it under
-`[locations]`, in `config/reports.local.toml` if it is a Drive folder), or pass `--to` / `--from`. Data under a
+them against a published run's manifest. Name the location with `data = "<name>"` on the report's location (and define
+it under `[locations]`, in `config/reports.local.toml` if it is a Drive folder), or pass `--to` / `--from`. An input the
+report's `input_sources` table records as a `link` is not uploaded: the publication keeps its URL, and a pull downloads
+it from there. Such a run must list the table among its inputs. Data under a
 folder marked `.unredacted` is never published, and a push shows the file count and size and asks first (`--yes`
 skips the question; `--dry-run` lists what would be uploaded and writes nothing). Republishing uploads only the files that changed, and the location must be updated in place
 (`mode = "update"`). A location of runs can name where their data is with `data = "source-data"`; `poe publications
@@ -387,8 +392,8 @@ report = "novi-analysis"
 
 (`[reports.novi-analysis]` here stands for the report's existing table.) A command that names a
 location then needs no `--report`, and one that names only `--report` uses the one location that
-declares it (or a `[storage] default` set in `reports.local.toml`, if that declares it). A `--report` that disagrees with the location
-is refused, as is a push over a publication of another report.
+declares it (if several do, name one). A `--report` that disagrees with the location
+is refused, as is a push over a publication of another report, or a `guide_location` that holds one.
 
 #### A folder that already has links out
 
@@ -476,7 +481,7 @@ different publication from the one it just wrote.
 
 A snapshot is a new folder per push, so its address does not exist until the push. To let a snapshot's guide name
 itself, reserve the folder first. Say where reservations are recorded, in `config/reports.local.toml` (a TOML file, kept
-outside the repository, measured from the project root):
+outside the repository, measured as a location folder is):
 
 ```toml
 [storage]
