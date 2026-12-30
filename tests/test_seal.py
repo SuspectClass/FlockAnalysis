@@ -5,11 +5,11 @@ import subprocess
 
 import pytest
 
-from flock.input_files import InputFiles
-from flock.run_manifest import COMPLETE, FAILED, MIXED, RUN, SCHEMA_VERSION, mark_mixed, read_manifest
-from flock.seal import (absolute_paths, check_folder, output_folder, produced_files, record_failure,
-                        seal_exports)
-from flock.template_snapshot.snapshot_adapter import SnapshotAdapter
+from civic_notebook_tools.provenance.input_files import InputFiles
+from civic_notebook_tools.provenance.run_manifest import COMPLETE, FAILED, MIXED, RUN, SCHEMA_VERSION, mark_mixed, read_manifest
+from civic_notebook_tools.provenance.seal import absolute_paths, produced_files
+from flock.seal import check_folder, output_folder, record_failure, seal_exports
+from flock.snapshot_adapter import SnapshotAdapter
 
 CONFIG = """
 [[reports]]
@@ -57,7 +57,7 @@ def seal(adapter, label, exports, *patterns):
 @pytest.fixture(autouse=True)
 def environment_matches_the_lock(monkeypatch):
     """These tests are about the manifest, not about the packages installed where they run."""
-    monkeypatch.setattr("flock.seal.drift", lambda lock: [])
+    monkeypatch.setattr("civic_notebook_tools.provenance.lockcheck.drift", lambda lock, ignore=(): [])
 
 
 @pytest.fixture
@@ -229,7 +229,7 @@ def test_the_toolchain_and_environment_are_recorded(project, monkeypatch):
 
 def test_sealing_refuses_when_the_environment_has_drifted_from_the_lock(project, monkeypatch):
     adapter, out = project
-    monkeypatch.setattr("flock.seal.drift", lambda lock: ["pandas 9.9 is installed, the lock has 2.3"])
+    monkeypatch.setattr("civic_notebook_tools.provenance.lockcheck.drift", lambda lock, ignore=(): ["pandas 9.9 is installed, the lock has 2.3"])
     with pytest.raises(RuntimeError, match=r"(?s)does not match poetry.lock.*pandas 9.9"):
         seal(adapter, ON, out)
     assert (read_manifest(out) or {}).get("status") != COMPLETE  # nothing sealed (only the notebook's partial record)
@@ -255,7 +255,7 @@ def test_inputs_under_an_unredacted_directory_are_recorded(project, tmp_path):
 def test_absolute_paths_are_found_and_refused(project, monkeypatch):
     adapter, out = project
     assert absolute_paths({"a": ["/x/y", "ok"], "b": {"c": "C:\\x"}}) == ["/a/0", "/b/c"]
-    monkeypatch.setattr("flock.seal.produced_files", lambda directory: {"/etc/passwd": "0"})
+    monkeypatch.setattr("civic_notebook_tools.provenance.seal.produced_files", lambda directory, **kwargs: {"/etc/passwd": "0"})
     with pytest.raises(ValueError, match="absolute paths"):
         seal(adapter, ON, out)
     assert (read_manifest(out) or {}).get("status") != COMPLETE  # nothing sealed (only the notebook's partial record)

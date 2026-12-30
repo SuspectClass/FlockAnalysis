@@ -7,8 +7,8 @@ import papermill
 import pytest
 
 from flock import runner
-from flock.input_files import InputFiles
-from flock.template_snapshot.snapshot_adapter import SnapshotAdapter
+from civic_notebook_tools.provenance.input_files import InputFiles
+from flock.snapshot_adapter import SnapshotAdapter
 from tests.conftest import write_input_sources
 
 
@@ -142,7 +142,7 @@ def test_an_error_while_sealing_stops_the_run_before_anything_is_published(fake_
     def failing_seal(adapter, label, exports, **kwargs):
         raise RuntimeError('synthetic seal failure')
 
-    monkeypatch.setattr('flock.template_snapshot.snapshot_adapter.seal_exports', failing_seal)
+    monkeypatch.setattr('flock.snapshot_adapter.seal_exports', failing_seal)
     with pytest.raises(RuntimeError, match='synthetic seal failure'):
         runner.refresh_exports(input_dir=fake_run.inputs, report_id='novi-analysis')
     assert (fake_run.exports / 'Novi_Flock_Analysis.md').read_text() == 'old report'  # untouched

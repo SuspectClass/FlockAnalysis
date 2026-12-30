@@ -46,9 +46,9 @@ from . import reproduce, runner
 from .compare import CompareError, compare_exports, sealed_manifest
 from .compare import report as comparison_text
 from .config import BASE_DIR, CODE_DIR, PROJECT_ROOT
-from .git_provenance import git_state
-from .registry import report_entries
-from .seal import require_locked_environment
+from civic_notebook_tools.project.registry import report_entries
+from civic_notebook_tools.provenance.git_provenance import git_state
+from civic_notebook_tools.provenance.lockcheck import require_locked_environment
 from .storage import cli as publications_cli
 from .storage import data_cli, gdrive_google
 from .storage.base import NothingPublished, StorageError
@@ -57,7 +57,7 @@ from .storage.guide import guide_location
 from .storage.locations import Location, data_location, load_locations, open_for_pull, resolve
 from .storage.publication import PUBLICATION, PublishError, is_reserved, plan_folder
 from .storage.pull import pull
-from .template_snapshot.snapshot_adapter import SnapshotAdapter
+from .snapshot_adapter import SnapshotAdapter
 
 CONFIG = CODE_DIR / "config" / "reports.toml"
 

@@ -31,7 +31,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from ..local_config import local_overrides
+from civic_notebook_tools.project.local_config import local_overrides
 from . import gdrive, local
 from .base import LocationError, Storage
 

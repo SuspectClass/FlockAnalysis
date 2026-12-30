@@ -4,16 +4,16 @@ import json
 
 import pytest
 
-from flock.run_manifest import mark_mixed
+from civic_notebook_tools.provenance.run_manifest import mark_mixed
 from flock.storage import LocalStorage, PublishError, publish, verify
-from flock.template_snapshot.snapshot_adapter import SnapshotAdapter
+from flock.snapshot_adapter import SnapshotAdapter
 from tests.test_seal import ON, seal, write_project
 
 
 @pytest.fixture
 def sealed(tmp_path, monkeypatch):
     """A real sealed folder: the seal writes the manifest, not the test."""
-    monkeypatch.setattr("flock.seal.drift", lambda lock: [])
+    monkeypatch.setattr("civic_notebook_tools.provenance.lockcheck.drift", lambda lock, ignore=(): [])
     root = tmp_path / "code"
     write_project(root)
     (tmp_path / "data").mkdir()

@@ -2,7 +2,7 @@ from pathlib import Path
 
 from flock import labels
 from flock.runner import commit_summary
-from flock.run_manifest import MANIFEST_FILE
+from civic_notebook_tools.provenance.run_manifest import MANIFEST_FILE
 
 
 def test_rows_are_aligned_folders_are_absolute_and_empty_rows_are_skipped(tmp_path, monkeypatch):

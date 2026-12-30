@@ -59,7 +59,7 @@ OPTIONAL_OUTPUTS = ('immigration-agencies-note',)
 # %% tags=["report_internal"]
 from flock.config import BASE_DIR, CODE_DIR, PROJECT_ROOT, SUPPLEMENTAL_AGENCY_DATA
 from flock.ice_roster import ALIASES_FILE as ROSTER_ALIASES_FILE, ROSTER as DEFAULT_ROSTER, SOURCES_FILE as ROSTER_SOURCES_FILE
-from flock.input_files import InputFiles
+from civic_notebook_tools.provenance.input_files import InputFiles
 from flock.sources import discover, period, window_label
 
 # Study inputs and primary local-date window. Keep source roles explicit here.

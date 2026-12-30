@@ -523,7 +523,7 @@ The procedure is the same for every city:
 3. Redact into a fresh folder with the city's redaction script (`scripts/redact_<city>_inputs.py`; `scripts/redact_novi_inputs.py` is the one to copy). It redacts the audit CSVs and copies the reviewed-safe files with their relative paths, and refuses to overwrite an existing output. See [Redaction](#data-preparation-local-redaction) below.
 4. Put the reviewed result in `../data/<city>/`. The notebook reads `../data` unless a run passes another `INPUT_DIR`, so a tree kept elsewhere is used by passing that folder (see [Run the report](#run-the-report)).
 5. Name the audit exports as Flock does, with the dates they cover (for example `Network Audit Log8_1_2026-8_31_2026-<Agency>-Network-Audit.csv`). The notebook finds each file by its role with `flock.sources.discover`, so no file list is edited. A study window that matches no file, or two, stops the run and names the candidates; combine several exports for one window into one CSV first.
-A report that sets `input_sources` in `config/reports.toml` (the Novi reports do) needs a row in that table, under the data folder, for every file it reads: `source_file`, `capture_basis` (how you know where it came from) and `sha256`; `flock/input_sources.py` describes the other columns. A run stops at the end if a file has no row or has changed, so after replacing or editing an input, update its `sha256` (`shasum -a 256 FILE`). Each data folder has its own table, and `notes` is published in `manifest.json`.
+A report that sets `input_sources` in `config/reports.toml` (the Novi reports do) needs a row in that table, under the data folder, for every file it reads: `source_file`, `capture_basis` (how you know where it came from) and `sha256`; the library's `provenance/input_sources.py` describes the other columns. A run stops at the end if a file has no row or has changed, so after replacing or editing an input, update its `sha256` (`shasum -a 256 FILE`). Each data folder has its own table, and `notes` is published in `manifest.json`.
 
 6. Put records from a response that the notebook does not read as data (the request, the agency's reply, production letters) in `../data/<city>/foia-other/`. The notebook records every file there as an input, so it is hashed in the run manifest and listed in `source_manifest.tsv`. A file that arrived with the response and is read as data stays beside the other data files and is recorded as a dataset.
 
@@ -885,17 +885,22 @@ The prior Google Doc used for numeric comparison is available at: https://docs.g
 
 Run `poetry run poe test` and execute the notebook after updating its source or analytical helpers. See [VALIDATION.md](VALIDATION.md) for the latest completed checks. See [EXPORTS.md](EXPORTS.md) for the intended report outputs and the purpose of supporting files.
 
+## Shared library
+
+The report registry format and the record of what produced a run (the manifest and its seal, the input records, the
+Git state and the lockfile check) come from
+[CivicNotebookTools](https://github.com/SuspectClass/CivicNotebookTools), installed at the commit `pyproject.toml`
+pins. To take newer library code, change the commit, run `poetry lock` and `poetry sync`, and compare a snapshot from
+before with one from after. To try library changes you have not committed, run
+`poetry run pip install -e ../CivicNotebookTools` with a path to your checkout; runs then refuse to seal, because the
+lockfile cannot say which library code ran, until `poetry sync` restores the pinned one.
+
 ## Shared snapshot and baseline review
 
-FlockData uses the snapshot runner copied from DataNotebookTemplate, with project
-settings in `config/reports.toml` and its adapter in
-`flock/template_snapshot/snapshot_adapter.py`. The shared runner core matches
-DataNotebookTemplate commit `4ba3e75`, with the core runner descended from `20ca332`.
-Flock-specific input paths, output handling and kernel entry point live in the
-adapter. Vendored feature provenance is tracked in `docs/VENDORED_FEATURES.md`.
-Keep the template repository as the source of future shared changes. Do not patch
-the vendored core unless the change is also planned for contribution upstream. The
-source template is not a runtime dependency and is not modified by this integration.
+The `snapshot` command is CivicNotebookTools' (`civic_notebook_tools.snapshot`), with project settings in
+`config/reports.toml`, the command in `flock/commands.py` and FlockData's adapter (input paths, how each report
+names its files, output handling) in `flock/snapshot_adapter.py`. Change the shared behavior in the library,
+and FlockData's in the adapter.
 
 All reports run from the shared CLI. Each city has two, `<city>-analysis` and
 `<city>-just-the-facts`, which share the city's notebook. To capture a first baseline:

@@ -1,4 +1,7 @@
-"""FlockData adapter for the vendored DataNotebookTemplate snapshot runner."""
+"""FlockData adapter for the library's snapshot tool (`civic_notebook_tools.snapshot`).
+
+`commands.py` makes the `snapshot` command with it.
+"""
 
 from __future__ import annotations
 
@@ -8,7 +11,9 @@ import os
 from pathlib import Path
 import tomllib
 
-from .snapshot_base import (
+from civic_notebook_tools.project import local_config
+from civic_notebook_tools.snapshot.base import (
+    COMPARISON_POLICY_KEYS,
     EXPORTS_DIR,
     SnapshotBase,
     check_report_ids,
@@ -17,18 +22,17 @@ from .snapshot_base import (
     snapshot_timeout,
     saved_selection,
 )
-from ..git_provenance import git_state as read_git_state, warn_if_unclean
-from .. import input_sources, local_config
-from ..project_root import find as find_project_root
-from ..registry import report_entries
-from ..report_parameters import RESERVED, effective_parameters
-from ..report_contract import Declaration, read_declaration, read_declaration_file
-from ..run_manifest import read_manifest
-from ..seal import seal_exports
+from civic_notebook_tools.provenance.git_provenance import git_state as read_git_state, warn_if_unclean
+from civic_notebook_tools.provenance import input_sources
+from .project_root import find as find_project_root
+from civic_notebook_tools.project.registry import report_entries
+from .report_parameters import RESERVED, effective_parameters
+from .report_contract import Declaration, read_declaration, read_declaration_file
+from civic_notebook_tools.provenance.run_manifest import read_manifest
+from .seal import seal_exports
 
 # What "equal" means is recorded in every capture, so it stays in the tracked config that every checkout shares;
 # the rest of [snapshot] (directory, timeout, cleanup) can be overridden in the untracked reports.local.toml.
-COMPARISON_POLICY_KEYS = ("png", "tsv")
 
 
 @dataclass(frozen=True)
@@ -82,11 +86,11 @@ class SnapshotAdapter(SnapshotBase):
         with self.config_path.open("rb") as stream:
             data = tomllib.load(stream)
         settings = local_config.table(self.config_path, "snapshot", data.get("snapshot", {}),
-                                      locked=COMPARISON_POLICY_KEYS)
+                                      root=self.root, locked=COMPARISON_POLICY_KEYS)
         (self.comparison_policy, self.cleanup_enabled, self.cleanup_keep) = parse_snapshot_settings(settings)
         self.snapshot_dir = snapshot_directory(settings)
         if "timeout" in settings:  # else the class default, DEFAULT_CELL_TIMEOUT
-            self.execution_timeout = snapshot_timeout(settings)
+            self.timeout = snapshot_timeout(settings)
 
         reports = [self.read_report(entry) for entry in report_entries(data)] if "reports" in data else []  # the notebook is read for its declaration
         if not reports:
@@ -152,7 +156,7 @@ class SnapshotAdapter(SnapshotBase):
         return self.anchor.parent
 
     input_override: Path | None = None  # a parallel input tree, set by configure_input_dir
-    execution_timeout = DEFAULT_CELL_TIMEOUT  # seconds allowed for each notebook cell
+    timeout = DEFAULT_CELL_TIMEOUT  # seconds allowed for each notebook cell
     log_output = True  # show the notebook's own output as it runs (a snapshot does; a single run does not)
 
     def configure_input_dir(self, path):
@@ -187,20 +191,12 @@ class SnapshotAdapter(SnapshotBase):
         return dict(sorted(names.items()))
 
     @property
-    def diff_assets_dir(self):
-        return Path(__file__).parent / "assets"
-
-    @property
     def kernel_env_var(self):
         return "FLOCK_PAPERMILL_KERNEL"
 
     @property
     def default_kernel_name(self):
         return "flockdata"
-
-    @property
-    def kernel_module(self):
-        return "flock.kernel"
 
     @property
     def kernel_environment(self):
@@ -279,7 +275,7 @@ class SnapshotAdapter(SnapshotBase):
                 "TEMPLATE_NOTEBOOK_PATH": str(notebook_path)}
 
     def execution_options(self, mirror):
-        return {"execution_timeout": self.execution_timeout, "start_timeout": 60, "progress_bar": False,
+        return {"execution_timeout": self.timeout, "start_timeout": 60, "progress_bar": False,
                 "log_output": self.log_output}
 
     def exports_directory(self, mirror):
@@ -326,6 +322,6 @@ class SnapshotAdapter(SnapshotBase):
         return {"include_commentary": parameters["INCLUDE_COMMENTARY"]}
 
     def ignored_tsv_columns(self, path):
-        if path.name == "source_manifest.tsv":
-            return {"bytes", "sha256"}
-        return set()
+        # Beside what [snapshot.ignore_tsv_columns] names.
+        configured = super().ignored_tsv_columns(path)
+        return configured | {"bytes", "sha256"} if path.name == "source_manifest.tsv" else configured

@@ -18,7 +18,7 @@ from pathlib import Path
 
 from .. import labels
 from ..config import CODE_DIR, PROJECT_ROOT
-from ..run_manifest import read_manifest
+from civic_notebook_tools.provenance.run_manifest import read_manifest
 from .base import StorageError
 from .cli import default_source, report_settings
 from .data import DATA_PUBLICATION, files_of_run, plan_data, preview_data, publish_data, pull_data, version_matching
@@ -60,7 +60,7 @@ def confirmed(question: str) -> bool:
 
 
 def main(argv: list[str] | None = None, *, code_dir: Path = CODE_DIR, project_root: Path = PROJECT_ROOT) -> int:
-    from ..template_snapshot.snapshot_adapter import SnapshotAdapter  # heavy, and only this command needs it
+    from ..snapshot_adapter import SnapshotAdapter  # heavy, and only this command needs it
 
     args = parser().parse_args(argv)
     config = args.config or code_dir / "config" / "reports.toml"
