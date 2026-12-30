@@ -11,7 +11,9 @@ import os
 from pathlib import Path
 import tomllib
 
+from civic_notebook_tools.project import local_config
 from civic_notebook_tools.snapshot.base import (
+    COMPARISON_POLICY_KEYS,
     EXPORTS_DIR,
     SnapshotBase,
     check_report_ids,
@@ -22,7 +24,6 @@ from civic_notebook_tools.snapshot.base import (
 )
 from civic_notebook_tools.provenance.git_provenance import git_state as read_git_state, warn_if_unclean
 from civic_notebook_tools.provenance import input_sources
-from . import local_config
 from .project_root import find as find_project_root
 from civic_notebook_tools.project.registry import report_entries
 from .report_parameters import RESERVED, effective_parameters
@@ -32,7 +33,6 @@ from .seal import seal_exports
 
 # What "equal" means is recorded in every capture, so it stays in the tracked config that every checkout shares;
 # the rest of [snapshot] (directory, timeout, cleanup) can be overridden in the untracked reports.local.toml.
-COMPARISON_POLICY_KEYS = ("png", "tsv")
 
 
 @dataclass(frozen=True)
@@ -86,7 +86,7 @@ class SnapshotAdapter(SnapshotBase):
         with self.config_path.open("rb") as stream:
             data = tomllib.load(stream)
         settings = local_config.table(self.config_path, "snapshot", data.get("snapshot", {}),
-                                      locked=COMPARISON_POLICY_KEYS)
+                                      root=self.root, locked=COMPARISON_POLICY_KEYS)
         (self.comparison_policy, self.cleanup_enabled, self.cleanup_keep) = parse_snapshot_settings(settings)
         self.snapshot_dir = snapshot_directory(settings)
         if "timeout" in settings:  # else the class default, DEFAULT_CELL_TIMEOUT

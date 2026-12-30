@@ -21,6 +21,7 @@ These are a dependency, not copies: `pyproject.toml` pins the commit.
 | Module | Used for |
 | --- | --- |
 | `project.registry` | `report_entries` only; FlockData's adapter still defines what a report is |
+| `project.local_config` | the untracked `config/reports.local.toml`, for the snapshot settings and the locations |
 | `commands`, `snapshot` | the `snapshot` command; `flock/snapshot_adapter.py` subclasses `SnapshotBase` |
 | `provenance` | `git_provenance`, `input_files`, `input_sources`, `lockcheck`, `run_manifest`, `unredacted`, and `seal` (through `flock/seal.py`) |
 
