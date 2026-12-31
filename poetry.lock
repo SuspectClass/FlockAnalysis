@@ -894,8 +894,8 @@ snapshot = ["ipykernel (>=6.29,<8)", "jupytext (>=1.17,<2)", "papermill (>=2.6,<
 [package.source]
 type = "git"
 url = "https://github.com/SuspectClass/CivicNotebookTools.git"
-reference = "0ff4638133a300ee5db7dcfd135e72a6a923b204"
-resolved_reference = "0ff4638133a300ee5db7dcfd135e72a6a923b204"
+reference = "4a48a3ade55e14583f4ccf540b5da8087de1d9ad"
+resolved_reference = "4a48a3ade55e14583f4ccf540b5da8087de1d9ad"
 
 [[package]]
 name = "click"
@@ -6939,4 +6939,4 @@ propcache = ">=0.2.1"
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.11,<3.15"
-content-hash = "a96499175fab0661703e07b10d6d16767f51e809da7e0fda0268687d6e2c3052"
+content-hash = "018f0efb880eb0c95960e70c60c5195f6965c2422cc2753df2e1069d3455486d"
