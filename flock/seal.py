@@ -1,6 +1,6 @@
 """What FlockData adds around the library's sealed exports.
 
-Every run of a report (a snapshot capture, `poe execute`, `poe execute-isolated`) produces a folder sealed by the
+Every run of a report (a snapshot capture, `poe execute`) produces a folder sealed by the
 library (`civic_notebook_tools.provenance.seal`, through the snapshot adapter). Here is what the library has no
 equivalent for: checking a folder read from disk.
 """
