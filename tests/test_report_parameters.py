@@ -5,8 +5,7 @@ from pathlib import Path
 import pytest
 
 from flock.config import CODE_DIR
-from flock.report_parameters import RESERVED, effective_parameters, notebook_parameters
-from flock.snapshot_adapter import SnapshotAdapter
+from flock.snapshot_adapter import RESERVED, Registry, Report, SnapshotAdapter
 from tests.test_seal import CONFIG, NOTEBOOK, write_project
 
 
@@ -16,6 +15,15 @@ def notebook(tmp_path, cell: str) -> Path:
     return path
 
 
+def notebook_parameters(source: Path) -> dict:
+    return Registry(source.parent).notebook_parameters(source)
+
+
+def effective_parameters(source: Path, report_id: str, parameters: dict, overrides: dict | None = None) -> dict:
+    report = Report(id=report_id, source=source.name, input_root="../data", output_dir="x", parameters=parameters)
+    return Registry(source.parent).effective_parameters(report, overrides)
+
+
 def test_the_defaults_are_the_literals_in_the_parameters_cell(tmp_path):
     assert notebook_parameters(notebook(tmp_path, NOTEBOOK)) == {
         "INCLUDE_COMMENTARY": True, "REPRODUCE_PUBLICATION": "", "INPUT_DIR": "../data", "OUTPUT_DIR": "../exports/demo",
@@ -23,7 +31,7 @@ def test_the_defaults_are_the_literals_in_the_parameters_cell(tmp_path):
 
 
 @pytest.mark.parametrize("source, message", [
-    ('# %% tags=["parameters"]\nX = os.getcwd()\n', "must be a literal"),
+    ('# %% tags=["parameters"]\nX = os.getcwd()\n', "must be literals: X"),
     ('# %% tags=["parameters"]\nimport os\n', "only literal assignments"),
     ('# %% tags=["parameters"]\nX, Y = 1, 2\n', "only literal assignments"),
     ("# %%\nX = 1\n", "exactly one code cell tagged 'parameters'"),

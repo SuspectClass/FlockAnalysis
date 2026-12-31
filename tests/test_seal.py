@@ -8,7 +8,7 @@ import pytest
 from civic_notebook_tools.provenance.input_files import InputFiles
 from civic_notebook_tools.provenance.run_manifest import COMPLETE, FAILED, MIXED, RUN, SCHEMA_VERSION, mark_mixed, read_manifest
 from civic_notebook_tools.provenance.seal import absolute_paths, produced_files
-from flock.seal import check_folder, output_folder, record_failure, seal_exports
+from flock.seal import check_folder, output_folder, record_failure
 from flock.snapshot_adapter import SnapshotAdapter
 
 CONFIG = """
@@ -51,7 +51,7 @@ def seal(adapter, label, exports, *patterns):
     """What a run does: the notebook reads its inputs through InputFiles (default: every CSV), then the run is sealed."""
     (exports / "manifest.json").unlink(missing_ok=True)  # a new run starts without the earlier run's manifest
     InputFiles(adapter.data_dir, exports).files(*(patterns or ("*.csv",)))
-    return seal_exports(adapter, label, exports)
+    return adapter.seal(label, exports)
 
 
 @pytest.fixture(autouse=True)
@@ -81,14 +81,14 @@ def project(tmp_path):
 def test_a_run_that_recorded_no_inputs_is_not_sealed(project):
     adapter, out = project
     with pytest.raises(RuntimeError, match="recorded no input files"):
-        seal_exports(adapter, ON, out)
+        adapter.seal(ON, out)
     InputFiles(adapter.data_dir, out).files("*.csv")
     (out / "manifest.json").write_text(json.dumps({"status": "unsealed", "inputs": {"/abs/a.csv": "0" * 64}}))
     with pytest.raises(ValueError, match="safe relative path"):
-        seal_exports(adapter, ON, out)
+        adapter.seal(ON, out)
     (out / "manifest.json").write_text(json.dumps({"status": "unsealed", "inputs": {"a.csv": "short"}}))
     with pytest.raises(ValueError, match="malformed"):
-        seal_exports(adapter, ON, out)
+        adapter.seal(ON, out)
 
 
 def test_the_manifest_lists_only_the_inputs_the_notebook_read(project, tmp_path):

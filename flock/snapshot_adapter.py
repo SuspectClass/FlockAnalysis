@@ -1,49 +1,37 @@
 """FlockData adapter for the library's snapshot tool (`civic_notebook_tools.snapshot`).
 
-`commands.py` makes the `snapshot` command with it.
+The library's `RegistrySnapshotAdapter` over FlockData's report registry: what a report is here, where a worktree's
+data and captures are, how a run's parameters are named and what a run's report is. `commands.py` makes the
+`snapshot` command with it.
+
+A report's parameters are the notebook's defaults plus what its registry entry changes. The notebook's single code
+cell tagged ``parameters`` holds every default; a report in ``config/reports.toml`` lists only the ones it changes (a
+variant of a report is another report that shares the notebook). The names a run supplies (`RESERVED`) are not
+parameters of a report and cannot be configured.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-import json
+from dataclasses import dataclass, field
 import os
 from pathlib import Path
-import tomllib
 
-from civic_notebook_tools.project import local_config
-from civic_notebook_tools.snapshot.base import (
-    COMPARISON_POLICY_KEYS,
-    EXPORTS_DIR,
-    SnapshotBase,
-    check_report_ids,
-    parse_snapshot_settings,
-    snapshot_directory,
-    snapshot_timeout,
-    saved_selection,
-)
-from civic_notebook_tools.provenance.git_provenance import git_state as read_git_state, warn_if_unclean
-from civic_notebook_tools.provenance import input_sources
+from civic_notebook_tools.project.registry import Report as LibraryReport, ReportRegistry
+from civic_notebook_tools.snapshot.adapter import RegistrySnapshotAdapter
+from civic_notebook_tools.snapshot.base import EXPORTS_DIR
+
 from .project_root import find as find_project_root
-from civic_notebook_tools.project.registry import report_entries
-from .report_parameters import RESERVED, effective_parameters
 from .report_contract import Declaration, read_declaration, read_declaration_file
-from civic_notebook_tools.provenance.run_manifest import read_manifest
-from .seal import seal_exports
 
-# What "equal" means is recorded in every capture, so it stays in the tracked config that every checkout shares;
-# the rest of [snapshot] (directory, timeout, cleanup) can be overridden in the untracked reports.local.toml.
+RESERVED = frozenset({"INPUT_DIR", "OUTPUT_DIR", "TEMPLATE_NOTEBOOK_PATH"})
 
 
 @dataclass(frozen=True)
-class Report:
-    id: str
-    source: str
-    input_root: str
-    output_dir: str  # the report's own exports folder, measured from the project root
-    parameters: dict  # only what differs from the notebook's defaults (see report_parameters)
-    declaration: Declaration | None = None  # what the notebook declares about its files (see report_contract)
-    input_sources: str | None = None  # a table under the input root saying where each input came from (input_sources.py)
+class Report(LibraryReport):
+    title: str = field(default="", kw_only=True)  # a report's title is in its notebook
+    output_dir: str = field(kw_only=True)  # the report's own exports folder, measured from the project root
+    declaration: Declaration | None = field(default=None, kw_only=True)  # what the notebook declares (see report_contract)
+    input_sources: str | None = field(default=None, kw_only=True)  # a table under the input root saying where each input came from
 
     @property
     def slug(self) -> str:
@@ -56,60 +44,24 @@ class Report:
         return self.declaration
 
     @property
-    def report_files(self) -> tuple[str, ...]:
+    def report_files(self) -> list[str]:
         """The files every run of the report writes (its exports are sealed by the run, so the manifest is among them).
 
         Figures and tables are not listed: each is written where the notebook renders it, and the snapshot
         comparison shows a file added, removed or changed.
         """
-        return self.need_declaration().sealed_artifacts
+        return list(self.need_declaration().sealed_artifacts)
 
 
-DEFAULT_CELL_TIMEOUT = 60  # seconds a notebook cell may run; the slowest cell of a full run takes about 6
+class Registry(ReportRegistry):
+    report_class = Report
+    reserved_parameters = RESERVED
 
-
-class SnapshotAdapter(SnapshotBase):
-    """Bind the shared runner to FlockData's report, inputs, and export contract."""
-
-    def __init__(self, root: Path, config="config/reports.toml", report=None, *, read_defaults=True, capture=None):
-        self.root = root.resolve()
+    def __init__(self, root: Path, config: str = "config/reports.toml", capture: Path | None = None):
+        super().__init__(root, config)
         self.capture_dir = capture  # a saved capture's folder: its executed notebooks tell how each report names its files
-        # Where relative report paths (input_root = "../data") are measured from; the
-        # checkout itself, unless this is a worktree of another (found from Git, or named by
-        # NOTEBOOK_PROJECT_ROOT). The snapshots are kept there too, so a worktree compares
-        # against the accepted snapshot.
-        self.anchor = find_project_root(self.root)
-        self.config = str(config)
-        self.config_path = (self.root / self.config).resolve()
-        if not self.config_path.is_relative_to(self.root):
-            raise ValueError("Report config must be inside the project root")
-        with self.config_path.open("rb") as stream:
-            data = tomllib.load(stream)
-        settings = local_config.table(self.config_path, "snapshot", data.get("snapshot", {}),
-                                      root=self.root, locked=COMPARISON_POLICY_KEYS)
-        (self.comparison_policy, self.cleanup_enabled, self.cleanup_keep) = parse_snapshot_settings(settings)
-        self.snapshot_dir = snapshot_directory(settings)
-        if "timeout" in settings:  # else the class default, DEFAULT_CELL_TIMEOUT
-            self.timeout = snapshot_timeout(settings)
 
-        reports = [self.read_report(entry) for entry in report_entries(data)] if "reports" in data else []  # the notebook is read for its declaration
-        if not reports:
-            raise ValueError("Configure at least one report")
-        check_report_ids(entry.id for entry in reports)
-        if report is not None:
-            reports = [entry for entry in reports if entry.id == report]
-            if not reports:
-                raise ValueError(f"Unknown report: {report}")
-        self.reports = reports
-        self.sealed_inputs: dict[str, dict[str, str]] = {}  # label -> the inputs its sealed manifest recorded
-        self.selected_report = report
-        # One run per report. The label's "default" is the shared snapshot code's name for a run.
-        self.members = {
-            f"{entry.id}/default": (entry, effective_parameters(self.root / entry.source, entry.id, entry.parameters)
-                                    if read_defaults else dict(entry.parameters), {})
-            for entry in reports}
-
-    def read_report(self, entry):
+    def make_report(self, entry: dict) -> LibraryReport:
         if "inputs" in entry:
             raise ValueError(f"Report {entry['id']} has `inputs`, which the notebook now records as it reads them "
                              "(flock.input_files.InputFiles): delete the key")
@@ -126,10 +78,9 @@ class SnapshotAdapter(SnapshotBase):
         if "slug" in entry and declaration is not None and entry["slug"] != declaration.stem:
             raise ValueError(f"Report {entry['id']} sets slug {entry['slug']!r}, but its notebook declares "
                              f"REPORT_STEM {declaration.stem!r}: delete the slug")
-        return Report(
-            id=entry["id"], source=entry["source"], input_root=entry["input_root"],
-            output_dir=entry["output_dir"], parameters=entry.get("parameters", {}), declaration=declaration,
-            input_sources=entry.get("input_sources"))
+        # Only these keys make a report; an entry's others (such as `guide_location`) are read elsewhere.
+        kept = ("id", "source", "input_root", "output_dir", "parameters", "input_sources")
+        return super().make_report({**{key: entry[key] for key in kept if key in entry}, "declaration": declaration})
 
     def saved_declaration(self, entry):
         """The declaration in the notebook a capture executed (it keeps no source), if there is one."""
@@ -144,55 +95,39 @@ class SnapshotAdapter(SnapshotBase):
         return read_declaration(notebook) if any(
             "report-declaration" in cell.metadata.get("tags", []) for cell in notebook.cells) else None
 
+
+DEFAULT_CELL_TIMEOUT = 60  # seconds a notebook cell may run; the slowest cell of a full run takes about 6
+
+
+class SnapshotAdapter(RegistrySnapshotAdapter):
+    """Bind the shared runner to FlockData's report, inputs, and export contract."""
+
+    registry_class = Registry
+    timeout = DEFAULT_CELL_TIMEOUT  # [snapshot] timeout overrides
+
+    def __init__(self, root: Path, config="config/reports.toml", report=None, *, read_defaults=True, capture=None):
+        self.capture_dir = capture
+        # Where the captures are kept: the checkout itself, unless this is a worktree of another (found from
+        # Git's files, or named by NOTEBOOK_PROJECT_ROOT), so a worktree compares against the accepted snapshot.
+        self.anchor = find_project_root(root.resolve())
+        super().__init__(root, config, report, read_defaults=read_defaults)
+
+    def make_registry(self):
+        return self.registry_class(self.root, self.config, capture=self.capture_dir)
+
     def saved_adapter(self, saved_root, data):
-        # A capture keeps the registry but no code, and the notebooks hold the parameters' defaults. So
-        # verification expects only what the registry itself sets; each run's manifest and the executed
-        # notebook record the full parameters it used.
-        return type(self)(saved_root, data["config"], read_defaults=False, capture=saved_root.parent,
-                          **saved_selection(data))
-
-    @property
-    def base_dir(self):
-        return self.anchor.parent
-
-    input_override: Path | None = None  # a parallel input tree, set by configure_input_dir
-    timeout = DEFAULT_CELL_TIMEOUT  # seconds allowed for each notebook cell
-    log_output = True  # show the notebook's own output as it runs (a snapshot does; a single run does not)
-
-    def configure_input_dir(self, path):
-        """Read the inputs from `path` instead of the report's input_root."""
-        self.input_override = Path(path).expanduser().resolve()
+        # As the library's, saying where the capture is: its notebooks say how each report names its files.
+        return type(self)(saved_root, data["config"], data["selection"].get("report"), read_defaults=False,
+                          capture=saved_root.parent)
 
     @property
     def data_dir(self):
-        return self.input_directory(self.reports[0])
-
-    def input_directory(self, report):
-        """The folder a run of `report` reads: the one configured instead, else its input_root."""
-        return self.input_override or (self.anchor / report.input_root).resolve()
+        return self.input_directory(self.reports[0]).resolve()
 
     @property
     def baseline_root(self):
         # Normalized, not resolved: "../snapshots" must stay a sibling of the checkout.
         return Path(os.path.normpath(self.anchor / self.snapshot_dir))
-
-    @property
-    def source_inputs(self):
-        # Only the notebook knows what it reads, and it says so as it runs (see input_hashes), so a
-        # capture has nothing to check or hash before the first run.
-        return []
-
-    def input_hashes(self):
-        """The inputs the capture's runs read, as the notebooks recorded them, named from `base_dir`.
-
-        Each report's own manifest holds what that report read. If a file changed between runs, this keeps
-        the hash the first run saw, which is the state the capture started from.
-        """
-        names: dict[str, str] = {}
-        for recorded in self.sealed_inputs.values():  # in the order the runs happened
-            for name, digest in recorded.items():
-                names.setdefault(str((self.data_dir / name).relative_to(self.base_dir)), digest)
-        return dict(sorted(names.items()))
 
     @property
     def kernel_env_var(self):
@@ -212,69 +147,16 @@ class SnapshotAdapter(SnapshotBase):
     def notebook_name_for(self, report):
         return Path(report.source).with_suffix(".ipynb").name
 
-    _run_git = None  # the Git state a single run started from (see git_at_start)
-
-    def git_at_start(self):
-        """The Git state the run started from, read once and reused (a seal must not re-read it).
-
-        A capture reads it when it begins (begin_capture, which also warns about an unclean tree).
-        A single run reads it the first time it is asked, at its start, and warns once there.
-        """
-        started = getattr(self, "_started", None)
-        if started and "git" in started:
-            return started["git"]
-        if self._run_git is None:
-            self._run_git = read_git_state(self.root, skip=self.skip_git)
-            warn_if_unclean(self._run_git, "run")
-        return self._run_git
-
-    def _artifact_value(self, path):
-        """Compare each run's sealed manifest by what was asked of the run, not what it ran on.
-
-        The kind of run, its status and its settings are compared. Everything else in it is
-        provenance (code commit, inputs, lockfile, python, pandoc, time), which a
-        snapshot already reports separately under `provenance` without making the outputs
-        unequal, and the hashes of the files are not needed because the files are compared.
-        """
-        if path.name == "manifest.json":
-            value = json.loads(path.read_text(encoding="utf-8"))
-            return {key: value.get(key) for key in
-                    ("schema_version", "kind", "status", "report_id", "report_config", "parameters")}
-        return super()._artifact_value(path)
-
-    def finalize_exports(self, label, exports):
-        # Every run of a report ends with its exports sealed: a manifest of what is in them and
-        # what made them. A capture's per-run folder is then a sealed run folder too.
-        report = self.members[label][0]
-        rows = []
-        if report.input_sources:  # checked before the seal, so that a bad row stops the run
-            table = Path(report.input_sources).as_posix()
-            input_root = (self.input_override or self.anchor / report.input_root).resolve()
-            recorded = (read_manifest(exports) or {}).get("inputs")
-            rows = input_sources.describe(input_root, recorded, table) if recorded else []
-            if rows:
-                input_sources.record_table_as_input(exports, input_root, table)
-        self.sealed_inputs[label] = seal_exports(self, label, exports)["inputs"]
-        if rows:
-            input_sources.record(exports, rows)
-
     def override_parameter(self, name, value):
         """Give a parameter of the notebook another value for this run (the guide's link is one)."""
-        for entry, effective, _ in self.members.values():
-            # A name the notebook does not have fails here.
-            effective_parameters(self.root / entry.source, entry.id, entry.parameters, {name: value})
+        registry = self.make_registry()
+        for entry, effective in self.members.values():
+            registry.effective_parameters(entry, {name: value})  # a name the notebook does not have fails here
             effective[name] = value
-
-    def run_parameters(self, label):
-        return dict(self.members[label][1])
-
-    def run_environment(self, label):
-        return self.members[label][2]
 
     def notebook_parameters(self, label, notebook_path, mirror):
         report = self.members[label][0]
-        params = self.run_settings[label]["parameters"]
-        return {**params, "INPUT_DIR": str(self.input_override or (self.anchor / report.input_root).resolve()),
+        return {**self.run_parameters(label), "INPUT_DIR": str(self.input_directory(report).resolve()),
                 "OUTPUT_DIR": str(self.exports_directory(mirror)),
                 "TEMPLATE_NOTEBOOK_PATH": str(notebook_path)}
 
