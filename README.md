@@ -393,7 +393,8 @@ used or holds another version of it. None of them stops the push.
 ### One location per report
 
 A location holds one report's publication. With several reports, give each its own locations and
-say which report each holds:
+say which report each holds. A location updated in place (`mode = "update"`) must declare `report`, or
+it is refused; a `new` location and a data location need none:
 
 ```toml
 [reports.novi-analysis]

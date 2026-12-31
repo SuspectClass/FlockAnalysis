@@ -108,7 +108,7 @@ def test_build_and_publish_deletes_nothing_before_the_run(checkout, tmp_path, ra
     (report,) = [entry for entry in checkout.reports() if entry.id == "demo"]
     exports = make_folder(checkout.output_folder(report).resolve())
     publisher = ProjectPublisher(checkout)
-    assert publisher.clean_exports("demo") == 0 and publisher.execute("demo") == 0
+    assert publisher.execute("demo") == 0
     assert (exports / "report.md").is_file()
     assert [how for how, _ in ran] == ["refresh_exports"]
     assert "Run successful" not in capsys.readouterr().out  # `refresh_exports` prints that itself

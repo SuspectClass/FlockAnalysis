@@ -23,11 +23,6 @@ class ProjectSnapshot(SnapshotCommands):
 
 
 class ProjectPublisher(Publisher):
-    def clean_exports(self, report: str) -> int:
-        """Nothing is deleted first: a failed run leaves the earlier exports as they were."""
-        print("Nothing removed: the exports folder is replaced only if the run succeeds.")
-        return 0
-
     def execute(self, report: str) -> int:
         """As the library's, without its closing lines: the runner prints its own."""
         try:
@@ -40,12 +35,6 @@ class ProjectPublisher(Publisher):
 class ProjectReproduction(ReproductionCommands):
     adapter_class = SnapshotAdapter
     publisher_class = ProjectPublisher
-
-    def options(self, command: str) -> dict:
-        if command == "build-and-publish":  # no folder is deleted first here
-            return {"description": "Run a report into its exports folder, then publish it to a location. "
-                                   "Every check is on unless turned off."}
-        return super().options(command)
 
     def run_reproduce(self, args) -> int:
         try:
