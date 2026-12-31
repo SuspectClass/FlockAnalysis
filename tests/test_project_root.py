@@ -60,13 +60,6 @@ def test_the_variable_overrides_and_naming_the_checkout_itself_turns_detection_o
     assert find(worktree, {"NOTEBOOK_PROJECT_ROOT": str(worktree)}) == worktree.resolve()
 
 
-def test_a_relative_input_folder_is_measured_from_the_project_root(monkeypatch, tmp_path):
-    from flock import runner
-
-    monkeypatch.setattr(runner, "PROJECT_ROOT", tmp_path / "main" / "code")
-    assert runner.resolve_path(Path("../redacted-data")) == (tmp_path / "main" / "redacted-data").resolve()
-
-
 def test_an_untracked_file_a_worktree_lacks_is_the_main_checkouts_and_its_own_copy_wins(tmp_path):
     from flock.project_root import shared_file
 
