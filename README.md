@@ -305,8 +305,8 @@ error naming the inputs that differ); `--version` takes an earlier version or th
 ## Comparing two runs
 
 `poe compare-exports BASELINE [CANDIDATE]` compares two sealed exports folders, for example a
-published run you pulled and a rerun of it. `CANDIDATE` defaults to the newest run of the baseline's report under
-`../exports/runs`.
+published run you pulled and a rerun of it. `CANDIDATE` defaults to the baseline's report's own exports folder (its
+`output_dir`).
 
 ```bash
 poetry run poe compare-exports ../pulled/<city>
@@ -333,19 +333,23 @@ poetry run poe reproduce ../pulled/<city>                   # rerun with its set
 ```
 
 `checkout-run` moves this checkout to the commit in the run's `manifest.json` (a detached `HEAD`;
-`git switch -` returns), fetching it from `origin` if it is not here, and runs `poetry sync` so the
-environment is the one the run's lockfile describes (that removes anything else installed, such as the
-optional redaction group; `poetry install --with redaction` puts it back). It refuses if the working
+`git switch -` returns), fetching it from `origin` if it is not here, and runs `poetry install` so the
+environment is the one the run's lockfile describes. Only if installed packages still disagree with the lockfile
+does it run `poetry sync`, which also removes anything else installed, such as the optional redaction group
+(`poetry install --with redaction` puts it back). It refuses if the working
 tree has uncommitted changes. `reproduce` then checks the checkout against the manifest (commit, clean tree, lockfile,
 an environment that matches it, and inputs with the same hashes) and stops, naming what is wrong
 and the command that fixes it, if any of it differs, because a rerun from anything else proves
 nothing (`--force` reruns anyway and lets the comparison show what differed). It reruns the report
-with the manifest's own settings (what `poe execute-isolated` does) and compares the rerun's sealed
-exports with the pulled ones as `poe compare-exports` does: exit status 0 and "the outputs are
-identical" when they match. `--review review.html` writes the HTML review of any differences.
+with the manifest's own settings (what `poe execute-isolated` does, into a new temporary folder) and compares the
+rerun's sealed exports with the pulled ones as `poe compare-exports` does: exit status 0 and `Result:` `identical`
+when they match. After an identical result the rerun is deleted, unless `--keep` is given. `--review review.html`
+writes the HTML review of any differences.
 
-The inputs are not part of what is published, so they have to be in place first, with the same
-contents (`reproduce` says which differ). The commands exist at the published commit only if that
+The inputs are not part of what is published. If the pulled publication says where its input data is published,
+`reproduce` downloads the version matching the run and reads that (and deletes it with the rerun); otherwise the
+inputs have to be in place first, with the same contents (`reproduce` says which differ). `--input-root FOLDER`
+reads them there instead. The commands exist at the published commit only if that
 commit is recent enough to contain them.
 
 ### From nothing, with one command

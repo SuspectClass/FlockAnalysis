@@ -42,7 +42,7 @@ HELP = "https://github.com/SuspectClass/FlockAnalysis/blob/main/README.md#a-fold
 def world(tmp_path):
     repo = tmp_path / "repo"
     repo.mkdir()
-    (repo / "pyproject.toml").write_text('[tool.poe.tasks]\nreproduce = "python -m flock.reproduce run"\n')
+    (repo / "pyproject.toml").write_text('[tool.poe.tasks]\nreproduce = "python -m flock.commands reproduce"\n')
     (repo / "flock").mkdir()
     (repo / "flock" / "labels.py").write_text("")  # code whose `poe reproduce` prints the closing lines itself
     git(repo, "init", "-q")

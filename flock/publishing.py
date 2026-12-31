@@ -49,6 +49,26 @@ class Publishing(PublishingProject):
         assert isinstance(report, PublishedReport)  # what `reports` returns
         return self.data_root / report.output_dir
 
+    def run_report(self, report_id: str, *, input_root: Path | None = None, output_root: Path | None = None,
+                   parameters: dict | None = None) -> Path:
+        """Without `output_root`, replace the report's exports (`refresh_exports`, which needs no cleaning first);
+        with one, a new run folder under it (`execute`), with the settings of the run being repeated."""
+        from . import runner  # imported here: a notebook imports this module, and needs no runner
+
+        if (self.code_root, self.config) != (runner.CODE_DIR, "config/reports.toml"):
+            raise ValueError(f"FlockData runs only config/reports.toml of the checkout it is installed from "
+                             f"({runner.CODE_DIR}), not {self.config} of {self.code_root}")
+        if input_root is None:
+            (report,) = [entry for entry in self.reports() if entry.id == report_id]
+            input_root = self.data_directory(report)
+        if output_root is None:
+            if parameters is not None:
+                raise ValueError("A run into the report's own exports takes no parameters")
+            return runner.refresh_exports(input_dir=input_root, report_id=report_id)
+        publication = None if parameters is None else str(parameters.get("REPRODUCE_PUBLICATION", ""))
+        return runner.execute(input_dir=input_root, output_root=output_root, report_id=report_id,
+                              publication=publication, parameters=parameters) / "exports"
+
 
 PUBLISHING = Publishing()
 gdrive.enable(PUBLISHING)  # Google Drive locations; the setup help links to this repository
