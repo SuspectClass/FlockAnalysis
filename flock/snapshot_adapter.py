@@ -165,7 +165,11 @@ class SnapshotAdapter(SnapshotBase):
 
     @property
     def data_dir(self):
-        return self.input_override or (self.anchor / self.reports[0].input_root).resolve()
+        return self.input_directory(self.reports[0])
+
+    def input_directory(self, report):
+        """The folder a run of `report` reads: the one configured instead, else its input_root."""
+        return self.input_override or (self.anchor / report.input_root).resolve()
 
     @property
     def baseline_root(self):

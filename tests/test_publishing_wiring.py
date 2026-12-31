@@ -16,8 +16,7 @@ from tests.publication_helpers import CONFIG, REPORT, make_folder, project, run 
 
 ROOT = Path(__file__).resolve().parents[1]
 # every module of this project that can open a location, or is run to do so
-ENTRY_POINTS = ("flock.commands", "flock.compare", "flock.publish_cli", "flock.publishing", "flock.reproduce",
-                "flock.runner", "flock.storage.bootstrap", "execute_report")
+ENTRY_POINTS = ("flock.commands", "flock.publishing", "flock.runner", "flock.storage.bootstrap", "execute_report")
 
 
 @pytest.mark.parametrize("module", ENTRY_POINTS)

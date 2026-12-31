@@ -143,8 +143,8 @@ def test_a_published_run_can_be_checked_fetched_and_reproduced(checkout, tmp_pat
 
     pulled = tmp_path / "pulled"
     checkout.run("-m", "flock.commands", "publications", "pull", "--from", "official", "--to", str(pulled))
-    checkout.run("-m", "flock.compare", str(pulled), str(checkout.exports))
-    assert "identical" in checkout.run("-m", "flock.reproduce", "run", str(pulled))
+    checkout.run("-m", "flock.commands", "compare-exports", str(pulled), str(checkout.exports))
+    assert "identical" in checkout.run("-m", "flock.commands", "reproduce", str(pulled))
 
     # A published file changed behind the publication's back cannot be fetched as published.
     published = checkout.published / "report/Test_Report.md"
@@ -153,5 +153,5 @@ def test_a_published_run_can_be_checked_fetched_and_reproduced(checkout, tmp_pat
 
 
 def test_build_and_publish_then_reproduce_published(checkout):
-    checkout.run("-m", "flock.publish_cli", "build-and-publish", "--to", "official", "--yes")
-    assert "identical" in checkout.run("-m", "flock.publish_cli", "reproduce-published", "--from", "official")
+    checkout.run("-m", "flock.commands", "build-and-publish", "--to", "official", "--yes")
+    assert "identical" in checkout.run("-m", "flock.commands", "reproduce-published", "--from", "official")

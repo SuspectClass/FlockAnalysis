@@ -13,7 +13,7 @@ dependencies = [
     "nbconvert==7.17.2",
     "python-pptx>=1.0,<2",
     "qrcode[pil]>=8,<9",
-    "civic-notebook-tools[runner,snapshot] @ git+https://github.com/SuspectClass/CivicNotebookTools.git@62fdac1aa40cca65ad96c952479f8d8a6da22135",
+    "civic-notebook-tools[runner,snapshot] @ git+https://github.com/SuspectClass/CivicNotebookTools.git@5976d0acc3c28aca380a50200d44014155a072e0",
 ]
 
 [project.scripts]
@@ -105,16 +105,16 @@ notebook = { cmd = "python scripts/project_tasks.py notebook", help = "Open the 
 vscode = { cmd = "python scripts/project_tasks.py vscode", help = "Set up VS Code for this checkout (.vscode/settings.json)" }
 execute = { cmd = "python scripts/execute_report.py --in-place", help = "Run the report in isolation and replace each report's exports folder with the sealed result (--report ID for one)" }
 execute-isolated = { cmd = "python scripts/execute_report.py", help = "Run the report in isolation into new run folders under ../exports/runs (--report ID for one)" }
-checkout-run = { cmd = "python -m flock.reproduce checkout", help = "Move to the commit and lockfile a pulled run names: checkout-run BASELINE" }
-reproduce = { cmd = "python -m flock.reproduce run", help = "Rerun a pulled run from the code it names and compare: reproduce BASELINE [--review FILE] [--force]" }
-compare-exports = { cmd = "python -m flock.compare", help = "Compare a published run's exports with a rerun's: compare-exports BASELINE [CANDIDATE] [--review FILE]" }
+checkout-run = { cmd = "python -m flock.commands checkout-run", help = "Move to the commit and lockfile a pulled run names: checkout-run BASELINE" }
+reproduce = { cmd = "python -m flock.commands reproduce", help = "Rerun a pulled run from the code it names and compare: reproduce BASELINE [--review FILE] [--force] [--input-root DIR] [--keep]" }
+compare-exports = { cmd = "python -m flock.commands compare-exports", help = "Compare a published run's exports with a rerun's: compare-exports BASELINE [CANDIDATE] [--review FILE]" }
 verify = { cmd = "python scripts/verify_project_setup.py", help = "Check the local project setup" }
 versions = { cmd = "python scripts/project_tasks.py versions", help = "Show dependency and tool versions" }
 ij = { cmd = "python scripts/ij.py", help = "IJ review workflow: ij prepare|import|export --data-dir DIR" }
 prepare-article-review = { cmd = "python scripts/misuse_workflow.py prepare-article-review", help = "Generate the review page for an article batch (--agencies FILE --review-dir DIR --input TSV)" }
 import-article-review = { cmd = "python scripts/misuse_workflow.py import-article-review", help = "Import reviewed decisions for an article batch (--agencies FILE --review-dir DIR --input TSV)" }
-build-and-publish = { cmd = "python -m flock.publish_cli build-and-publish", help = "Rebuild one report and publish it, checking first: build-and-publish [--to LOCATION | --all] [--report ID ...] [--skip-report ID] [--yes] [--dry-run] [--skip-build] [--no-compare-published] [--no-push-data] [--no-check-reproduce] [--allow-extra-files]" }
-reproduce-published = { cmd = "python -m flock.publish_cli reproduce-published", help = "Pull a publication, rerun its report and compare: reproduce-published --from LOCATION [--dir DIR] [--keep]" }
+build-and-publish = { cmd = "python -m flock.commands build-and-publish", help = "Rebuild one report and publish it, checking first: build-and-publish [--to LOCATION | --all] [--report ID ...] [--skip-report ID] [--yes] [--dry-run] [--skip-build] [--no-compare-published] [--no-push-data] [--no-check-reproduce] [--allow-extra-files]" }
+reproduce-published = { cmd = "python -m flock.commands reproduce-published", help = "Pull a publication, rerun its report and compare: reproduce-published --from LOCATION [--dir DIR] [--keep]" }
 worktree-remove = { cmd = "python -m flock.worktree_remove", help = "Remove a Git worktree and its Poetry environment: worktree-remove NAME_OR_PATH [--force] [--delete-branch]" }
 publications = { cmd = "python -m flock.commands publications", help = "Publish, fetch and manage published runs: publications push|pull|list|verify|rollback (--help)" }
 data = { cmd = "python -m flock.commands data", help = "Publish or fetch the report's input data: data push|pull (--help)" }
