@@ -893,7 +893,7 @@ snapshot = ["ipykernel (>=6.29,<8)", "jupytext (>=1.17,<2)", "papermill (>=2.6,<
 
 [package.source]
 type = "git"
-url = "file://None/Users/sgifford/Documents/CivicNotebookTools-snapshot"
+url = "https://github.com/SuspectClass/CivicNotebookTools.git"
 reference = "1cf6d43a5b6e1264fba93f0402175d3803f948ac"
 resolved_reference = "1cf6d43a5b6e1264fba93f0402175d3803f948ac"
 
@@ -6939,4 +6939,4 @@ propcache = ">=0.2.1"
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.11,<3.15"
-content-hash = "3db11f260dc4ace5346e386d693bdd5e07820858c317d0c3b70d5b92393fa912"
+content-hash = "99b53142a256184b5b2776e1681002ea9be456058d9b7a431c2bf7f1f62a133c"

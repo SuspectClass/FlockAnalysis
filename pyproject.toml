@@ -13,7 +13,7 @@ dependencies = [
     "nbconvert==7.17.2",
     "python-pptx>=1.0,<2",
     "qrcode[pil]>=8,<9",
-    "civic-notebook-tools[runner,snapshot] @ git+file:///Users/sgifford/Documents/CivicNotebookTools-snapshot@1cf6d43a5b6e1264fba93f0402175d3803f948ac",
+    "civic-notebook-tools[runner,snapshot] @ git+https://github.com/SuspectClass/CivicNotebookTools.git@1cf6d43a5b6e1264fba93f0402175d3803f948ac",
 ]
 
 [project.scripts]
