@@ -8,16 +8,16 @@ from pathlib import Path
 
 import pytest
 
-from flock.storage import LocalStorage, NotFound, StorageError, publish
-from flock.storage.base import md5_hex, sha256_hex
-from flock.storage import local
+from civic_notebook_tools.storage import LocalStorage, NotFound, StorageError, publish
+from civic_notebook_tools.storage.base import md5_hex, sha256_hex
+from civic_notebook_tools.storage import local
 from flock.storage.gdrive import FOLDER_CONTENT_TYPE, GDriveStorage, parse_url
-from flock.storage.locations import Location, LocationError, open_for_pull, open_for_push, snapshot_names
-from flock.storage.publication import history, publish as publish_to, read_publication, rollback, verify
-from flock.storage.pull import pull
-from tests.test_storage_cli import run
-from tests.test_storage_cli import project  # noqa: F401  (a fixture)
-from tests.test_storage_publication import REPORT, TABLE, Clock, make_folder
+from civic_notebook_tools.storage.locations import Location, LocationError, open_for_pull, open_for_push, snapshot_names
+from civic_notebook_tools.storage.publication import history, publish as publish_to, read_publication, rollback, verify
+from civic_notebook_tools.storage.pull import pull
+from tests.publication_helpers import run
+from tests.publication_helpers import project  # noqa: F401  (a fixture)
+from tests.publication_helpers import REPORT, TABLE, Clock, make_folder
 
 
 class FakeDrive:
@@ -442,7 +442,7 @@ def test_the_google_adapter_turns_http_errors_into_storage_errors():
 
 def test_not_being_signed_in_says_how_to_sign_in(tmp_path):
     pytest.importorskip("googleapiclient")
-    from flock.storage.base import StorageAuthError
+    from civic_notebook_tools.storage.base import StorageAuthError
     from flock.storage.gdrive_google import credentials, login
 
     with pytest.raises(StorageAuthError, match="poe gdrive-login"):
@@ -454,7 +454,7 @@ def test_not_being_signed_in_says_how_to_sign_in(tmp_path):
 
 def test_missing_google_libraries_say_how_to_install_them(monkeypatch):
     from flock.storage import gdrive_google
-    from flock.storage.base import StorageAuthError
+    from civic_notebook_tools.storage.base import StorageAuthError
 
     monkeypatch.setitem(sys.modules, "googleapiclient", None)  # an import of None raises ImportError
     with pytest.raises(StorageAuthError, match="poetry install --with storage.*github.com/"):
@@ -466,7 +466,7 @@ def test_print_token_prints_only_the_access_token_or_says_to_sign_in(monkeypatch
     from types import SimpleNamespace
 
     from flock.storage import gdrive_google
-    from flock.storage.base import StorageAuthError
+    from civic_notebook_tools.storage.base import StorageAuthError
 
     monkeypatch.setattr(gdrive_google, "credentials", lambda *args, **kwargs: SimpleNamespace(token="ya29.test"))
     assert gdrive_google.main(["--print-token"]) == 0
@@ -519,7 +519,7 @@ def test_publishing_needs_a_sign_in_made_with_write_access(tmp_path):
     pytest.importorskip("googleapiclient")
     from google.oauth2.credentials import Credentials
 
-    from flock.storage.base import StorageAuthError
+    from civic_notebook_tools.storage.base import StorageAuthError
     from flock.storage.gdrive_google import READ_SCOPES, WRITE_SCOPES, credentials
 
     def sign_in(scopes):

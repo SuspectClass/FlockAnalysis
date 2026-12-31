@@ -13,7 +13,7 @@ dependencies = [
     "nbconvert==7.17.2",
     "python-pptx>=1.0,<2",
     "qrcode[pil]>=8,<9",
-    "civic-notebook-tools[runner,snapshot] @ git+https://github.com/SuspectClass/CivicNotebookTools.git@22d0a8d00bb9196185c4152c6ea0f244c92043fa",
+    "civic-notebook-tools[runner,snapshot] @ git+https://github.com/SuspectClass/CivicNotebookTools.git@ffabfb863a1af16f4663c8f97b282a3005954f3a",
 ]
 
 [project.scripts]
@@ -116,8 +116,8 @@ import-article-review = { cmd = "python scripts/misuse_workflow.py import-articl
 build-and-publish = { cmd = "python -m flock.publish_cli build-and-publish", help = "Rebuild one report and publish it, checking first: build-and-publish [--to LOCATION | --all] [--report ID ...] [--skip-report ID] [--yes] [--dry-run] [--skip-build] [--no-compare-published] [--no-push-data] [--no-check-reproduce] [--allow-extra-files]" }
 reproduce-published = { cmd = "python -m flock.publish_cli reproduce-published", help = "Pull a publication, rerun its report and compare: reproduce-published --from LOCATION [--dir DIR] [--keep]" }
 worktree-remove = { cmd = "python -m flock.worktree_remove", help = "Remove a Git worktree and its Poetry environment: worktree-remove NAME_OR_PATH [--force] [--delete-branch]" }
-publications = { cmd = "python -m flock.storage.cli", help = "Publish, fetch and manage published runs: publications push|pull|list|verify|rollback (--help)" }
-data = { cmd = "python -m flock.storage.data_cli", help = "Publish or fetch the report's input data: data push|pull (--help)" }
+publications = { cmd = "python -m flock.commands publications", help = "Publish, fetch and manage published runs: publications push|pull|list|verify|rollback (--help)" }
+data = { cmd = "python -m flock.commands data", help = "Publish or fetch the report's input data: data push|pull (--help)" }
 gdrive-token = { cmd = "python -m flock.storage.gdrive_google --print-token", help = "Print a short-lived Google access token for the saved sign-in (needs `poe gdrive-login`)" }
 gdrive-login = { cmd = "python -m flock.storage.gdrive_google", help = "Sign in to Google Drive (once; --write to publish; needs `poetry install --with storage`)" }
 snapshot = { cmd = "snapshot", help = "Capture, compare, verify, accept, or clean snapshots (poe snapshot help)" }

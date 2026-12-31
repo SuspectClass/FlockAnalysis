@@ -25,7 +25,7 @@ from . import labels
 from .config import BASE_DIR, CODE_DIR, PROJECT_ROOT
 from .report_contract import validate_artifacts
 from civic_notebook_tools.provenance.run_manifest import FAILED_DIR, MANIFEST_FILE, MIXED, publish_files, read_manifest, write_manifest
-from .storage.guide import guide_publication
+from civic_notebook_tools.storage.guide import guide_publication
 from civic_notebook_tools.provenance.seal import FolderDifferences, PublishNotFinished, compare_folder
 from .seal import output_folder, record_failure
 from civic_notebook_tools.provenance.lockcheck import require_locked_environment
@@ -62,7 +62,7 @@ def publication_for(publication: str | None, report_id: str) -> str:
     Refuses here, before the run is started, if the address does not exist yet."""
     if publication is not None:
         return publication
-    return guide_publication(CODE_DIR / 'config' / 'reports.toml', PROJECT_ROOT, report_id)
+    return guide_publication(CODE_DIR / 'config' / 'reports.toml', CODE_DIR, report_id)
 
 
 def make_adapter(inputs: Path, timeout: int | None, report_id: str, publication: str = '',

@@ -11,7 +11,7 @@ from flock.config import BASE_DIR, CODE_DIR
 from civic_notebook_tools.project.registry import report_entries
 from flock.runner import execute, refresh_exports
 from flock.snapshot_adapter import DEFAULT_CELL_TIMEOUT
-from flock.storage.base import LocationError, StorageError
+from civic_notebook_tools.storage.base import LocationError, StorageError
 
 
 def main() -> None:

@@ -5,7 +5,7 @@ import json
 import pytest
 
 from civic_notebook_tools.provenance.run_manifest import mark_mixed
-from flock.storage import LocalStorage, PublishError, publish, verify
+from civic_notebook_tools.storage import LocalStorage, PublishError, publish, verify
 from flock.snapshot_adapter import SnapshotAdapter
 from tests.test_seal import ON, seal, write_project
 
