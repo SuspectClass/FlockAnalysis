@@ -251,7 +251,7 @@ A location whose `url` is `gdrive:<folder id>` (or a `drive.google.com/.../folde
 link) works like a local folder for every `poe publications` command.
 Put it in `config/reports.local.toml` so the folder id stays out of the repository. Once, with
 `poetry install --with storage`, save your own OAuth client (type "Desktop app") as
-`~/.config/FlockData/google_client.json` and run `poetry run poe gdrive-login`, which opens a browser to
+`~/.config/notebook-project/google_client.json` and run `poetry run poe gdrive-login`, which opens a browser to
 approve read-only access and saves a token beside the client file. Publishing needs
 `poetry run poe gdrive-login --write` instead (full Drive access: Google has no narrower permission that
 can update existing files). A push to Drive updates files in place, so each keeps its id and link and gains a
@@ -259,6 +259,16 @@ Drive revision; unchanged files are not uploaded again, and every version is mar
 otherwise expires old revisions after about 30 days; `--no-pin` leaves that to Drive). A Google Docs file
 in the folder is listed but cannot be read or replaced; Drive can hold two items with one name in a
 folder, and that is an error here.
+
+The sign-in folder moved: it is `~/.config/notebook-project` (`NOTEBOOK_PROJECT_CONFIG_DIR` changes it), shared by
+your notebook projects. Put the client and the saved sign-in there, or sign in again. Older commits of this repository
+still use `~/.config/FlockData`, so keep that folder to run them.
+
+Every file a push writes to a Google Drive location is locked against edits (Drive's lock icon), so opening a published
+file in Google Docs and typing in it cannot change it; a push or a rollback unlocks it as needed. `publications unlock`
+allows edits by hand and `publications lock` locks again, or locks a publication made without locks; `verify` names
+files that are not locked. If Drive refuses to lock a file, the push stops and says so; to publish to such a location
+without locks, give it `lock = false` next to its `url`.
 
 To make the OAuth client (Google renames these pages from time to time, and there is no API for the last steps):
 
@@ -268,7 +278,7 @@ To make the OAuth client (Google renames these pages from time to time, and ther
    user. While the app is in Testing, Google warns that it is unverified and the sign-in expires after 7 days; run
    `gdrive-login` again.
 4. Credentials, Create credentials, **OAuth client ID**, application type **Desktop app**; download the JSON and save
-   it at `~/.config/FlockData/google_client.json`.
+   it at `~/.config/notebook-project/google_client.json`.
 5. `poetry run poe gdrive-login --write` opens a browser to approve access.
 
 The commands print these steps when the client or the libraries are missing.

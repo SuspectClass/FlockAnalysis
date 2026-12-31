@@ -13,7 +13,7 @@ dependencies = [
     "nbconvert==7.17.2",
     "python-pptx>=1.0,<2",
     "qrcode[pil]>=8,<9",
-    "civic-notebook-tools[runner,snapshot] @ git+https://github.com/SuspectClass/CivicNotebookTools.git@ffabfb863a1af16f4663c8f97b282a3005954f3a",
+    "civic-notebook-tools[runner,snapshot] @ git+https://github.com/SuspectClass/CivicNotebookTools.git@62fdac1aa40cca65ad96c952479f8d8a6da22135",
 ]
 
 [project.scripts]
@@ -118,8 +118,8 @@ reproduce-published = { cmd = "python -m flock.publish_cli reproduce-published",
 worktree-remove = { cmd = "python -m flock.worktree_remove", help = "Remove a Git worktree and its Poetry environment: worktree-remove NAME_OR_PATH [--force] [--delete-branch]" }
 publications = { cmd = "python -m flock.commands publications", help = "Publish, fetch and manage published runs: publications push|pull|list|verify|rollback (--help)" }
 data = { cmd = "python -m flock.commands data", help = "Publish or fetch the report's input data: data push|pull (--help)" }
-gdrive-token = { cmd = "python -m flock.storage.gdrive_google --print-token", help = "Print a short-lived Google access token for the saved sign-in (needs `poe gdrive-login`)" }
-gdrive-login = { cmd = "python -m flock.storage.gdrive_google", help = "Sign in to Google Drive (once; --write to publish; needs `poetry install --with storage`)" }
+gdrive-token = { cmd = "python -m flock.commands gdrive-login --print-token", help = "Print a short-lived Google access token for the saved sign-in (needs `poe gdrive-login`)" }
+gdrive-login = { cmd = "python -m flock.commands gdrive-login", help = "Sign in to Google Drive (once; --write to publish; needs `poetry install --with storage`)" }
 snapshot = { cmd = "snapshot", help = "Capture, compare, verify, accept, or clean snapshots (poe snapshot help)" }
 research-batch = { cmd = "python scripts/flock_research_pipeline.py run", help = "Run the Flock research batch pipeline" }
 research-status = { cmd = "python scripts/flock_research_batch.py status", help = "Show Flock research batch status" }
