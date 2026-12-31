@@ -13,7 +13,7 @@ dependencies = [
     "nbconvert==7.17.2",
     "python-pptx>=1.0,<2",
     "qrcode[pil]>=8,<9",
-    "civic-notebook-tools[runner,snapshot] @ git+https://github.com/SuspectClass/CivicNotebookTools.git@1cf6d43a5b6e1264fba93f0402175d3803f948ac",
+    "civic-notebook-tools[notebooks,runner,snapshot] @ git+https://github.com/SuspectClass/CivicNotebookTools.git@f18a6b661b48bc51bf0d9a0335b295dd4c51f443",
 ]
 
 [project.scripts]
@@ -80,7 +80,7 @@ select = ["F"]
 
 [tool.mypy]
 python_version = "3.11"
-files = ["flock", "novi_flock_data_analysis.py", "saginaw_twp_flock_data_analysis.py", "scripts/lint.py", "scripts/verify_project_setup.py", "scripts/project_tasks.py", "scripts/bootstrap.py"]
+files = ["flock", "novi_flock_data_analysis.py", "saginaw_twp_flock_data_analysis.py", "scripts/lint.py", "scripts/verify_project_setup.py", "scripts/bootstrap.py"]
 ignore_missing_imports = true
 check_untyped_defs = true
 warn_return_any = true
@@ -100,22 +100,24 @@ check-full = { sequence = ["check", { cmd = "python -m flock.commands snapshot r
 enable-hooks = { cmd = "pre-commit install", help = "Install Git hooks for checks" }
 setup = { sequence = ["_install", "kernel"], help = "Install project dependencies and the Jupyter kernel" }
 kernel = { cmd = "python -m ipykernel install --sys-prefix --name flockdata --display-name 'Python (FlockData)'", help = "Install the FlockData Jupyter kernel" }
-sync = { cmd = "python scripts/project_tasks.py sync", help = "Sync a report's notebook and its Python source (--report ID for one)" }
-notebook = { cmd = "python scripts/project_tasks.py notebook", help = "Open the report notebooks in JupyterLab, creating any that are missing (--report ID for one)" }
-vscode = { cmd = "python scripts/project_tasks.py vscode", help = "Set up VS Code for this checkout (.vscode/settings.json)" }
+materialize = { cmd = "python -m flock.commands materialize", help = "Create the local .ipynb working copies from the tracked sources (never overwrites; --report ID for one)" }
+sync = { cmd = "python -m flock.commands sync", help = "Sync a report's notebook and its Python source (--report ID for one)" }
+hygiene = { cmd = "python -m flock.commands hygiene", help = "Check that generated or private files are not tracked by Git" }
+notebook = { cmd = "python -m flock.commands notebook", help = "Open the report notebooks in JupyterLab, creating any that are missing (--report ID for one)" }
+vscode = { cmd = "python -m flock.commands vscode", help = "Set up VS Code for this checkout (.vscode/settings.json)" }
 execute = { cmd = "python -m flock.commands execute", help = "Run each report and replace its exports folder with the sealed result (--report ID for one; --output-root DIR to write elsewhere)" }
 clean-exports = { cmd = "python -m flock.commands clean-exports", help = "Delete one report's exports folder (--report ID)" }
 checkout-run = { cmd = "python -m flock.commands checkout-run", help = "Move to the commit and lockfile a pulled run names: checkout-run BASELINE" }
 reproduce = { cmd = "python -m flock.commands reproduce", help = "Rerun a pulled run from the code it names and compare: reproduce BASELINE [--review FILE] [--force] [--input-root DIR] [--keep]" }
 compare-exports = { cmd = "python -m flock.commands compare-exports", help = "Compare a published run's exports with a rerun's: compare-exports BASELINE [CANDIDATE] [--review FILE]" }
 verify = { cmd = "python scripts/verify_project_setup.py", help = "Check the local project setup" }
-versions = { cmd = "python scripts/project_tasks.py versions", help = "Show dependency and tool versions" }
+versions = { cmd = "python -m flock.commands versions", help = "Show dependency and tool versions" }
 ij = { cmd = "python scripts/ij.py", help = "IJ review workflow: ij prepare|import|export --data-dir DIR" }
 prepare-article-review = { cmd = "python scripts/misuse_workflow.py prepare-article-review", help = "Generate the review page for an article batch (--agencies FILE --review-dir DIR --input TSV)" }
 import-article-review = { cmd = "python scripts/misuse_workflow.py import-article-review", help = "Import reviewed decisions for an article batch (--agencies FILE --review-dir DIR --input TSV)" }
 build-and-publish = { cmd = "python -m flock.commands build-and-publish", help = "Rebuild one report and publish it, checking first: build-and-publish [--to LOCATION | --all] [--output-root DIR] [--report ID ...] [--skip-report ID] [--yes] [--dry-run] [--skip-build] [--no-compare-published] [--no-push-data] [--no-check-reproduce] [--allow-extra-files]" }
 reproduce-published = { cmd = "python -m flock.commands reproduce-published", help = "Pull a publication, rerun its report and compare: reproduce-published --from LOCATION [--dir DIR] [--keep]" }
-worktree-remove = { cmd = "python -m flock.worktree_remove", help = "Remove a Git worktree and its Poetry environment: worktree-remove NAME_OR_PATH [--force] [--delete-branch]" }
+worktree-remove = { cmd = "python -m flock.commands worktree-remove", help = "Remove a Git worktree and its Poetry environment: worktree-remove NAME_OR_PATH [--force] [--delete-branch]" }
 publications = { cmd = "python -m flock.commands publications", help = "Publish, fetch and manage published runs: publications push|pull|list|verify|rollback (--help)" }
 data = { cmd = "python -m flock.commands data", help = "Publish or fetch the report's input data: data push|pull (--help)" }
 gdrive-token = { cmd = "python -m flock.commands gdrive-login --print-token", help = "Print a short-lived Google access token for the saved sign-in (needs `poe gdrive-login`)" }

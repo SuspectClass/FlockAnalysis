@@ -24,6 +24,8 @@ These are a dependency, not copies: `pyproject.toml` pins the commit.
 | `commands`, `snapshot` | the `snapshot` command; `flock/snapshot_adapter.py` subclasses `RegistrySnapshotAdapter` |
 | `provenance` | `git_provenance`, `input_files`, `input_sources`, `lockcheck`, `run_manifest`, `unredacted`, and `seal` (through `flock/seal.py`) |
 | `runner` | the `execute` and `clean-exports` commands; `flock/runner.py` subclasses `Runner`, and `flock/commands.py` adds `--kernel-name` |
+| `notebooks` | the `materialize`, `sync`, `notebook` and `vscode` commands, given this project's registry |
+| `devtools` | the `hygiene`, `versions` and `worktree-remove` commands |
 | `storage` | the `publications` and `data` commands, locations, publications, guides, reservations and link downloads. `flock/publishing.py` says where FlockData's reports, data and exports are; `flock/storage/bootstrap.py` keeps the reproduce line the notebooks write |
 | `gdrive` | Google Drive locations and the `gdrive-login` and `gdrive-token` commands; `flock/publishing.py` enables it |
 
