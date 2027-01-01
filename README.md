@@ -906,11 +906,21 @@ Run `poetry run poe test` and execute the notebook after updating its source or 
 
 The report registry format and the record of what produced a run (the manifest and its seal, the input records, the
 Git state and the lockfile check) come from
-[CivicNotebookTools](https://github.com/SuspectClass/CivicNotebookTools), installed at the commit `pyproject.toml`
-pins. To take newer library code, change the commit, run `poetry lock` and `poetry sync`, and compare a snapshot from
-before with one from after. To try library changes you have not committed, run
-`poetry run pip install -e ../CivicNotebookTools` with a path to your checkout; runs then refuse to seal, because the
-lockfile cannot say which library code ran, until `poetry sync` restores the pinned one.
+[CivicNotebookTools](https://github.com/SuspectClass/CivicNotebookTools). `pyproject.toml` names its `main` branch, and
+`poetry.lock` records the exact commit, so installs repeat and the library moves only when you ask. To take newer library
+code:
+
+```bash
+poetry update --lock civic-notebook-tools
+poetry install --with storage,redaction   # not `sync`, which removes packages outside these groups
+```
+
+`poetry lock` alone keeps the locked commit. Then run `poetry run poe check`, compare a snapshot from before with one
+from after, and commit `pyproject.toml` and `poetry.lock`.
+
+To try library changes you have not committed, run `poetry run pip install -e ../CivicNotebookTools` with a path to
+your checkout; runs then refuse to seal, because the lockfile cannot say which library code ran, until `poetry sync`
+restores the locked one.
 
 ## Shared snapshot and baseline review
 
