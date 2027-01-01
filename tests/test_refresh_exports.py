@@ -142,7 +142,7 @@ def test_an_error_while_sealing_stops_the_run_before_anything_is_published(fake_
     def failing_seal(adapter, label, exports, **kwargs):
         raise RuntimeError('synthetic seal failure')
 
-    monkeypatch.setattr('flock.snapshot_adapter.seal_exports', failing_seal)
+    monkeypatch.setattr(SnapshotAdapter, 'seal', failing_seal)
     with pytest.raises(RuntimeError, match='synthetic seal failure'):
         runner.refresh_exports(input_dir=fake_run.inputs, report_id='novi-analysis')
     assert (fake_run.exports / 'Novi_Flock_Analysis.md').read_text() == 'old report'  # untouched

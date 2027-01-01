@@ -1,9 +1,8 @@
-"""Seal an export folder with the library's `Sealer`, and what FlockData adds around it.
+"""What FlockData adds around the library's sealed exports.
 
-`execute_run` calls `seal_exports` through the adapter's `finalize_exports` hook, so every run of a report
-(a snapshot capture, `poe execute`, `poe execute-isolated`) produces a sealed folder. The manifest itself is
-written by `civic_notebook_tools.provenance.seal`. Here are the adapter's side of that call and what the library
-has no equivalent for: marking a failed run, checking a folder read from disk, and finding a report's folder.
+Every run of a report (a snapshot capture, `poe execute`, `poe execute-isolated`) produces a folder sealed by the
+library (`civic_notebook_tools.provenance.seal`, through the snapshot adapter). Here is what the library has no
+equivalent for: marking a failed run, checking a folder read from disk, and finding a report's folder.
 """
 from __future__ import annotations
 
@@ -13,9 +12,9 @@ from typing import TYPE_CHECKING
 
 from civic_notebook_tools.provenance.run_manifest import (FAILED, MANIFEST_FILE, RUN, SCHEMA_VERSION, read_manifest,
                                                           write_manifest)
-from civic_notebook_tools.provenance.seal import Run, Sealer, compare_folder, new_run_id
+from civic_notebook_tools.provenance.seal import compare_folder, new_run_id
 
-if TYPE_CHECKING:  # the adapter imports this module to seal from its finalize_exports hook
+if TYPE_CHECKING:  # only for the annotation below
     from .snapshot_adapter import SnapshotAdapter
 
 
@@ -52,15 +51,3 @@ def record_failure(destination: Path, error: BaseException) -> None:
     write_manifest(destination, {**previous, "status": FAILED, "failure": {
         "run_id": new_run_id(), "error_type": type(error).__name__, "message": str(error),
         "at": datetime.now(timezone.utc).isoformat()}})
-
-
-def seal_exports(adapter: SnapshotAdapter, label: str, exports: Path) -> dict:
-    """Write ``manifest.json`` into `exports`, the exports of the report `label` that just ran. Returns it.
-
-    Call this only from `execute_run` (through the adapter's `finalize_exports`). The settings are the report's
-    own: they are what `execute_run` injected into the notebook.
-    """
-    run = Run(root=adapter.root, input_root=adapter.data_dir, report=adapter.members[label][0],
-              report_config=adapter.config, parameters=adapter.run_parameters(label), git=adapter.git_at_start(),
-              pandoc=adapter.external_version("pandoc", "--version"))
-    return Sealer().seal(run, exports)

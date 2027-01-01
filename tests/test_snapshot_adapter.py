@@ -66,7 +66,7 @@ def manifest_for(adapter, *, runs=None):
     capture = adapter.baseline_root.parent / "test-capture"
     saved = capture / "saved"
     (saved / "config").mkdir(parents=True)
-    config = adapter.config_path.read_bytes()
+    config = (adapter.root / adapter.config).read_bytes()
     (saved / "config" / "reports.toml").write_bytes(config)
     (capture / "manifest.json").write_text(json.dumps({
         "snapshot_format": "copied-runner-2",
@@ -122,6 +122,7 @@ def test_capture_metadata_uses_start_of_run_provenance(tmp_path):
     snapshot.mkdir()
     adapter.begin_capture(snapshot)
     # Each run's notebook records the inputs it read; a file that changed between runs keeps the first run's hash.
+    adapter.members["other-report/default"] = adapter.members["test-report/default"]  # a second report's run
     adapter.sealed_inputs["test-report/default"] = {"novi/nested/records.csv": "a" * 64}
     adapter.sealed_inputs["other-report/default"] = {"novi/nested/records.csv": "b" * 64, "novi/other.csv": "c" * 64}
 
@@ -487,7 +488,7 @@ def test_a_capture_without_code_reads_its_declaration_from_the_executed_notebook
     live = SnapshotAdapter(make_project(tmp_path / "live"))
     capture = tmp_path / "capture"
     (capture / "project" / "config").mkdir(parents=True)
-    (capture / "project" / "config" / "reports.toml").write_bytes(live.config_path.read_bytes())
+    (capture / "project" / "config" / "reports.toml").write_bytes((live.root / live.config).read_bytes())
     notebook = nbformat.v4.new_notebook(cells=[nbformat.v4.new_code_cell(
         "REPORT_STEM = 'Other_Report'", metadata={"tags": ["report-declaration"]})])
     folder = capture / "test-report" / "default" / "notebooks"
