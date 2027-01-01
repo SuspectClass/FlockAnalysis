@@ -6,9 +6,9 @@ import subprocess
 import pytest
 
 from civic_notebook_tools.provenance.input_files import InputFiles
-from civic_notebook_tools.provenance.run_manifest import COMPLETE, FAILED, MIXED, RUN, SCHEMA_VERSION, mark_mixed, read_manifest
+from civic_notebook_tools.provenance.run_manifest import COMPLETE, MIXED, RUN, SCHEMA_VERSION, mark_mixed, read_manifest
 from civic_notebook_tools.provenance.seal import absolute_paths, produced_files
-from flock.seal import check_folder, output_folder, record_failure
+from flock.seal import check_folder
 from flock.snapshot_adapter import SnapshotAdapter
 
 CONFIG = """
@@ -107,7 +107,7 @@ def test_the_manifest_lists_every_file_and_the_inputs(project):
     assert set(manifest["artifacts"]) == {"report.md", "sub/t.tsv"}  # not the manifest, not .DS_Store
     assert set(manifest["inputs"]) == {"a.csv"}
     assert manifest["git"]["clean"] is None  # --no-git
-    assert output_folder(adapter) == out.resolve()
+    assert adapter.make_registry().output_directory(adapter.reports[0]) == out.resolve()
 
 
 def test_a_folder_that_matches_its_manifest_has_no_problems_and_each_difference_is_named(project):
@@ -212,7 +212,8 @@ def test_a_worktree_seals_with_the_shared_project_roots_data(project, tmp_path, 
     monkeypatch.setenv("NOTEBOOK_PROJECT_ROOT", str(main_adapter.root))
     adapter = SnapshotAdapter(worktree, "config/reports.toml", "demo")
     adapter.skip_git = True
-    assert output_folder(adapter) == out.resolve()  # the shared exports folder, not one beside the worktree
+    # the shared exports folder, not one beside the worktree
+    assert adapter.make_registry().output_directory(adapter.reports[0]) == out.resolve()
     seal(adapter, ON, out)
     assert set(read_manifest(out)["inputs"]) == {"a.csv"}
 
@@ -266,27 +267,6 @@ def test_produced_files_skips_the_manifest_junk_and_failed_runs(tmp_path):
     for name in ("a.md", "manifest.json", ".DS_Store", "failed-run/executed.ipynb"):
         (tmp_path / name).write_text("x")
     assert set(produced_files(tmp_path)) == {"a.md"}
-
-
-def test_a_failed_run_keeps_the_earlier_manifest_and_marks_it_failed(project):
-    adapter, out = project
-    seal(adapter, ON, out)
-    record_failure(out, RuntimeError("a cell raised"))
-    failed = read_manifest(out)
-    assert failed["status"] == FAILED
-    assert set(failed["failure"]) == {"run_id", "error_type", "message", "at"}  # the template's failure shape
-    assert failed["failure"]["error_type"] == "RuntimeError" and failed["failure"]["message"] == "a cell raised"
-    assert failed["artifacts"]  # the earlier record is kept
-    seal(adapter, ON, out)  # a later run succeeded
-    sealed = read_manifest(out)
-    assert sealed["status"] == COMPLETE and "failure" not in sealed
-
-
-def test_a_failure_in_a_folder_with_no_manifest_leaves_a_failed_one(tmp_path):
-    folder = tmp_path / "new-exports"
-    record_failure(folder, ValueError("no inputs"))
-    manifest = read_manifest(folder)
-    assert manifest["status"] == FAILED and manifest["failure"]["error_type"] == "ValueError"
 
 
 def test_the_manifest_is_valid_json_with_no_temporary_files_left(project):

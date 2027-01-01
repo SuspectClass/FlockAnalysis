@@ -135,7 +135,7 @@ def checkout(tmp_path):
 
 
 def test_a_published_run_can_be_checked_fetched_and_reproduced(checkout, tmp_path):
-    checkout.run("scripts/execute_report.py", "--in-place", "--report", REPORT)
+    checkout.run("-m", "flock.commands", "execute", "--report", REPORT)
     checkout.run("-m", "flock.commands", "data", "--report", REPORT, "push", "--to", "data", "--yes")
     pushed = checkout.run("-m", "flock.commands", "publications", "push", "--to", "official")
     assert "could not be checked" in pushed  # no network

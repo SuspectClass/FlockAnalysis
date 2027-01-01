@@ -82,6 +82,13 @@ class Registry(ReportRegistry):
         kept = ("id", "source", "input_root", "output_dir", "parameters", "input_sources")
         return super().make_report({**{key: entry[key] for key in kept if key in entry}, "declaration": declaration})
 
+    def output_directory(self, report, output_root=None) -> Path:
+        """The report's own `output_dir`, measured from the project root (the main checkout's, in a worktree);
+        with `output_root`, `<output_root>/<report id>/` as everywhere."""
+        if output_root is None:
+            return Path(find_project_root(self.root) / report.output_dir).resolve()
+        return super().output_directory(report, output_root)
+
     def saved_declaration(self, entry):
         """The declaration in the notebook a capture executed (it keeps no source), if there is one."""
         if self.capture_dir is None:
@@ -146,13 +153,6 @@ class SnapshotAdapter(RegistrySnapshotAdapter):
 
     def notebook_name_for(self, report):
         return Path(report.source).with_suffix(".ipynb").name
-
-    def override_parameter(self, name, value):
-        """Give a parameter of the notebook another value for this run (the guide's link is one)."""
-        registry = self.make_registry()
-        for entry, effective in self.members.values():
-            registry.effective_parameters(entry, {name: value})  # a name the notebook does not have fails here
-            effective[name] = value
 
     def notebook_parameters(self, label, notebook_path, mirror):
         report = self.members[label][0]

@@ -13,7 +13,7 @@ dependencies = [
     "nbconvert==7.17.2",
     "python-pptx>=1.0,<2",
     "qrcode[pil]>=8,<9",
-    "civic-notebook-tools[runner,snapshot] @ git+https://github.com/SuspectClass/CivicNotebookTools.git@b97e6956bb19556cb7d7858b951d4f11679ed02c",
+    "civic-notebook-tools[runner,snapshot] @ git+https://github.com/SuspectClass/CivicNotebookTools.git@1cf6d43a5b6e1264fba93f0402175d3803f948ac",
 ]
 
 [project.scripts]
@@ -80,7 +80,7 @@ select = ["F"]
 
 [tool.mypy]
 python_version = "3.11"
-files = ["flock", "novi_flock_data_analysis.py", "saginaw_twp_flock_data_analysis.py", "scripts/lint.py", "scripts/verify_project_setup.py", "scripts/project_tasks.py", "scripts/execute_report.py", "scripts/bootstrap.py"]
+files = ["flock", "novi_flock_data_analysis.py", "saginaw_twp_flock_data_analysis.py", "scripts/lint.py", "scripts/verify_project_setup.py", "scripts/project_tasks.py", "scripts/bootstrap.py"]
 ignore_missing_imports = true
 check_untyped_defs = true
 warn_return_any = true
@@ -103,8 +103,8 @@ kernel = { cmd = "python -m ipykernel install --sys-prefix --name flockdata --di
 sync = { cmd = "python scripts/project_tasks.py sync", help = "Sync a report's notebook and its Python source (--report ID for one)" }
 notebook = { cmd = "python scripts/project_tasks.py notebook", help = "Open the report notebooks in JupyterLab, creating any that are missing (--report ID for one)" }
 vscode = { cmd = "python scripts/project_tasks.py vscode", help = "Set up VS Code for this checkout (.vscode/settings.json)" }
-execute = { cmd = "python scripts/execute_report.py --in-place", help = "Run the report in isolation and replace each report's exports folder with the sealed result (--report ID for one)" }
-execute-isolated = { cmd = "python scripts/execute_report.py", help = "Run the report in isolation into new run folders under ../exports/runs (--report ID for one)" }
+execute = { cmd = "python -m flock.commands execute", help = "Run each report and replace its exports folder with the sealed result (--report ID for one; --output-root DIR to write elsewhere)" }
+clean-exports = { cmd = "python -m flock.commands clean-exports", help = "Delete one report's exports folder (--report ID)" }
 checkout-run = { cmd = "python -m flock.commands checkout-run", help = "Move to the commit and lockfile a pulled run names: checkout-run BASELINE" }
 reproduce = { cmd = "python -m flock.commands reproduce", help = "Rerun a pulled run from the code it names and compare: reproduce BASELINE [--review FILE] [--force] [--input-root DIR] [--keep]" }
 compare-exports = { cmd = "python -m flock.commands compare-exports", help = "Compare a published run's exports with a rerun's: compare-exports BASELINE [CANDIDATE] [--review FILE]" }
@@ -113,7 +113,7 @@ versions = { cmd = "python scripts/project_tasks.py versions", help = "Show depe
 ij = { cmd = "python scripts/ij.py", help = "IJ review workflow: ij prepare|import|export --data-dir DIR" }
 prepare-article-review = { cmd = "python scripts/misuse_workflow.py prepare-article-review", help = "Generate the review page for an article batch (--agencies FILE --review-dir DIR --input TSV)" }
 import-article-review = { cmd = "python scripts/misuse_workflow.py import-article-review", help = "Import reviewed decisions for an article batch (--agencies FILE --review-dir DIR --input TSV)" }
-build-and-publish = { cmd = "python -m flock.commands build-and-publish", help = "Rebuild one report and publish it, checking first: build-and-publish [--to LOCATION | --all] [--report ID ...] [--skip-report ID] [--yes] [--dry-run] [--skip-build] [--no-compare-published] [--no-push-data] [--no-check-reproduce] [--allow-extra-files]" }
+build-and-publish = { cmd = "python -m flock.commands build-and-publish", help = "Rebuild one report and publish it, checking first: build-and-publish [--to LOCATION | --all] [--output-root DIR] [--report ID ...] [--skip-report ID] [--yes] [--dry-run] [--skip-build] [--no-compare-published] [--no-push-data] [--no-check-reproduce] [--allow-extra-files]" }
 reproduce-published = { cmd = "python -m flock.commands reproduce-published", help = "Pull a publication, rerun its report and compare: reproduce-published --from LOCATION [--dir DIR] [--keep]" }
 worktree-remove = { cmd = "python -m flock.worktree_remove", help = "Remove a Git worktree and its Poetry environment: worktree-remove NAME_OR_PATH [--force] [--delete-branch]" }
 publications = { cmd = "python -m flock.commands publications", help = "Publish, fetch and manage published runs: publications push|pull|list|verify|rollback (--help)" }

@@ -1,5 +1,4 @@
 """How FlockData plugs into the library's storage and Google Drive modules, and that every command can open Drive."""
-import importlib.util
 import json
 import subprocess
 import sys
@@ -12,11 +11,12 @@ from civic_notebook_tools.gdrive import gdrive_google
 from civic_notebook_tools.storage.base import LocationError
 from flock.commands import COMMANDS, DATA, main
 from flock.publishing import PUBLISHING
+from flock.runner import ProjectRunner
 from tests.publication_helpers import CONFIG, REPORT, make_folder, project, run  # noqa: F401  (project is a fixture)
 
 ROOT = Path(__file__).resolve().parents[1]
 # every module of this project that can open a location, or is run to do so
-ENTRY_POINTS = ("flock.commands", "flock.publishing", "flock.runner", "flock.storage.bootstrap", "execute_report")
+ENTRY_POINTS = ("flock.commands", "flock.publishing", "flock.runner", "flock.storage.bootstrap")
 
 
 @pytest.mark.parametrize("module", ENTRY_POINTS)
@@ -131,16 +131,10 @@ def test_a_worktree_uses_the_main_checkouts_data_and_exports(tmp_path):
     assert (worktree / "local" / "publication.json").is_file()
 
 
-def test_a_run_that_cannot_find_its_guide_publication_says_so_without_a_traceback(monkeypatch):
-    spec = importlib.util.spec_from_file_location("execute_report", ROOT / "scripts" / "execute_report.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-
-    def refuse(**kwargs):
+def test_a_run_that_cannot_find_its_guide_publication_says_so_without_a_traceback(monkeypatch, capsys):
+    def refuse(*args, **kwargs):
         raise LocationError("releases has no unused reservation for its next snapshot")
 
-    monkeypatch.setattr(module, "execute", refuse)
-    monkeypatch.setattr(sys, "argv", ["execute_report.py"])
-    with pytest.raises(SystemExit) as stopped:
-        module.main()
-    assert str(stopped.value) == "error: releases has no unused reservation for its next snapshot"
+    monkeypatch.setattr(ProjectRunner, "execute", refuse)
+    assert main(["execute", "--project-root", str(ROOT)]) == 2
+    assert capsys.readouterr().err == "error: releases has no unused reservation for its next snapshot\n"

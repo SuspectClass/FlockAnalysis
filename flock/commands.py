@@ -1,20 +1,22 @@
 """The command groups this project takes from the library: `snapshot`, `publications` and `data`, each the
-poe task of the same name; `compare-exports`, `reproduce`, `checkout-run`, `build-and-publish` and
+poe task of the same name; `execute` and `clean-exports`; `compare-exports`, `reproduce`, `checkout-run`, `build-and-publish` and
 `reproduce-published`; and `gdrive-login` with `gdrive-token`.
 
 Change a command by overriding it in the group's subclass here.
 """
+import argparse
 import sys
 
 from civic_notebook_tools.commands.command_line import CommandLine
 from civic_notebook_tools.gdrive.commands import GoogleDriveCommands
 from civic_notebook_tools.reproduction.commands import ReproductionCommands
-from civic_notebook_tools.reproduction.publish_cli import RUN_ERRORS, Publisher
+from civic_notebook_tools.runner.commands import RunCommands
 from civic_notebook_tools.snapshot.cli import SnapshotCommands
 from civic_notebook_tools.storage.cli import PublicationCommands
 from civic_notebook_tools.storage.data_cli import DataCommands
 
 from .publishing import PUBLISHING
+from .runner import ProjectRunner
 from .snapshot_adapter import SnapshotAdapter
 
 
@@ -22,19 +24,25 @@ class ProjectSnapshot(SnapshotCommands):
     adapter_class = SnapshotAdapter
 
 
-class ProjectPublisher(Publisher):
-    def execute(self, report: str) -> int:
-        """As the library's, without its closing lines: the runner prints its own."""
-        try:
-            self.project.run_report(report)
-        except RUN_ERRORS as error:
-            return self.run_failed(error)
-        return 0
+class ProjectRun(RunCommands):
+    runner_class = ProjectRunner
+
+    def configure_execute(self, parser):
+        super().configure_execute(parser)
+        parser.add_argument("--kernel-name", help="Run in this installed Jupyter kernel, which must use the project "
+                                                  "Python (default: $FLOCK_PAPERMILL_KERNEL, else one written for the run)")
+
+    def runner(self, args: argparse.Namespace) -> ProjectRunner:
+        runner = ProjectRunner(args.project_root.resolve(), args.config)
+        runner.kernel = getattr(args, "kernel_name", None)
+        return runner
+
+    def before_report(self, report_id: str) -> None:
+        print(f"\nReport: {report_id}", flush=True)
 
 
 class ProjectReproduction(ReproductionCommands):
     adapter_class = SnapshotAdapter
-    publisher_class = ProjectPublisher
 
     def run_reproduce(self, args) -> int:
         try:
@@ -47,7 +55,7 @@ class ProjectReproduction(ReproductionCommands):
 PUBLICATIONS = PublicationCommands(PUBLISHING)
 DATA = DataCommands(PUBLISHING)
 REPRODUCTION = ProjectReproduction(PUBLISHING, publications=PUBLICATIONS, data=DATA)
-COMMANDS = CommandLine([ProjectSnapshot(), PUBLICATIONS, DATA, GoogleDriveCommands(PUBLISHING), REPRODUCTION])
+COMMANDS = CommandLine([ProjectSnapshot(), ProjectRun(), PUBLICATIONS, DATA, GoogleDriveCommands(PUBLISHING), REPRODUCTION])
 
 
 def snapshot(argv: list[str] | None = None) -> int:
