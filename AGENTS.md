@@ -54,7 +54,7 @@ Run these from the worktree's `code/` root before you commit or push from it. Ea
 When asked to set up your worktree for VS Code, first set it up as above, then run these from the worktree's `code/` root:
 
 1. `poetry run poe vscode`
-2. For each notebook the user is working on (ask if unclear), create the `.ipynb` only if it is missing, since an existing one may hold unsaved work: `poetry run jupytext --to ipynb <city>_flock_data_analysis.py`.
+2. For each notebook the user is working on (ask if unclear), create the `.ipynb` only if it is missing, since an existing one may hold unsaved work: `poetry run poe materialize --report <report id>`.
 
 Then tell the user what is left to do in VS Code: open the worktree folder, run "Python: Select Interpreter" with the path `poe vscode` printed, run "Developer: Reload Window", and pick the same interpreter as the notebook kernel.
 

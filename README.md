@@ -568,12 +568,12 @@ poetry run poe setup
 poetry run poe vscode
 ```
 
-1. Install the Python, Jupyter, Ruff and Mypy Type Checker extensions (`poe vscode` prints their ids).
+1. Install the Python, Jupyter, Jupytext Sync, Ruff and Mypy Type Checker extensions (`poe vscode` prints their ids).
 2. From the Command Palette, run **Python: Select Interpreter** and choose the interpreter whose path `poe vscode` printed, then run **Developer: Reload Window**.
-3. If the `.ipynb` does not exist yet, create it with `poetry run jupytext --to ipynb <city>_flock_data_analysis.py`.
+3. If the `.ipynb` files do not exist yet, create them with `poetry run poe materialize` (existing copies are kept).
 4. Open the `.ipynb` and choose the same interpreter as its kernel.
 
-VS Code does not synchronize the paired files. Save the notebook, then run `poetry run poe sync`.
+Jupytext Sync keeps the `.py` and `.ipynb` paired files in step when you save either one. Without it, VS Code does not synchronize them: save the notebook, then run `poetry run poe sync`.
 
 `poe vscode` writes `.vscode/settings.json`, which Git ignores, and keeps any other settings already in it. It turns off Pylance's error reporting, so the Problems panel shows what Ruff and Mypy report under this project's configuration. Ruff skips notebooks; `poetry run poe check-static` runs the checks the commit hook runs.
 
@@ -767,7 +767,8 @@ Remove a worktree with `poetry run poe worktree-remove NAME` from the main check
 `git worktree remove`: Poetry keeps one virtualenv per worktree folder in
 `~/Library/Caches/pypoetry/virtualenvs`, and Git leaves it behind. The command removes
 that worktree's environments with `poetry env remove --all`, then runs
-`git worktree remove`. It refuses the main checkout, a folder that is not a linked
+`git worktree remove`. A `.venv` that is a symlink is unlinked first, leaving
+the environment it points to. It refuses the main checkout, a folder that is not a linked
 worktree of this repository, uncommitted changes (`--force` removes them anyway), a
 locked worktree, a worktree folder that no longer exists, a worktree with no
 `pyproject.toml` of its own (Poetry would then act on the main checkout's environment, so
