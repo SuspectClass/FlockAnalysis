@@ -39,7 +39,7 @@ The notebook will be cloned for other cities, so keep it usable as a template.
 - A heading used in both the report and the guide is one cell tagged for both. Do not number sections; refer to a section by its quoted title.
 - Keep the notebook readable as a plain notebook. Do not hide wording or structure in config registries.
 - When the same code appears in more than one notebook (for example a chart function), move it into the library with a test, so a fix is made once.
-- Moving a section renumbers figures and tables, so treat it as a step that changes the output, with its own commit. Check a change that should not alter the output with `poe snapshot repeat` (add `--report <id>` for one report) from a clean commit, and report every difference from the accepted snapshot, including blank-line-only ones. Ask the user before accepting. Skip the run for changes that cannot affect the output (docs, tests, plans). For quick iteration while writing, `poe execute-isolated --report <id>` is fine, and `poe compare-exports` compares two such runs; never use `--in-place` for a comparison, and always pass `--report`.
+- Moving a section renumbers figures and tables, so treat it as a step that changes the output, with its own commit. Check a change that should not alter the output with `poe snapshot repeat` (add `--report <id>` for one report) from a clean commit, and report every difference from the accepted snapshot, including blank-line-only ones. Ask the user before accepting. Skip the run for changes that cannot affect the output (docs, tests, plans). For quick iteration while writing, `poe execute --output-root <a folder of your own> --report <id>` is fine, and `poe compare-exports` compares two such runs; never compare against the report's own exports, which plain `poe execute` replaces, and always pass `--report` and `--output-root`.
 
 # Worktrees
 ## Setting up a worktree
@@ -54,7 +54,7 @@ Run these from the worktree's `code/` root before you commit or push from it. Ea
 When asked to set up your worktree for VS Code, first set it up as above, then run these from the worktree's `code/` root:
 
 1. `poetry run poe vscode`
-2. For each notebook the user is working on (ask if unclear), create the `.ipynb` only if it is missing, since an existing one may hold unsaved work: `poetry run jupytext --to ipynb <city>_flock_data_analysis.py`.
+2. For each notebook the user is working on (ask if unclear), create the `.ipynb` only if it is missing, since an existing one may hold unsaved work: `poetry run poe materialize --report <report id>`.
 
 Then tell the user what is left to do in VS Code: open the worktree folder, run "Python: Select Interpreter" with the path `poe vscode` printed, run "Developer: Reload Window", and pick the same interpreter as the notebook kernel.
 

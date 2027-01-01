@@ -10,7 +10,7 @@ from .report_contract import (
     safe_name, validate_templates, validate_artifacts, validate_parameters,
 )
 
-from .run_manifest import mark_mixed
+from civic_notebook_tools.provenance.run_manifest import mark_mixed
 import nbformat
 from nbconvert import MarkdownExporter
 from nbconvert.preprocessors import Preprocessor, TagRemovePreprocessor

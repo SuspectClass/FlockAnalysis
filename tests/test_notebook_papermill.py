@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from flock.template_snapshot.snapshot_adapter import SnapshotAdapter
+from flock.snapshot_adapter import SnapshotAdapter
 
 
 pytestmark = pytest.mark.integration

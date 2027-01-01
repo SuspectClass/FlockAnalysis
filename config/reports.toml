@@ -35,14 +35,14 @@ tsv = "unordered"
 enabled = true
 keep_newest = 5
 
-# Where `poe publications push` and `poe publications pull` publish. Relative folders are measured from the project
-# root (like ../data). Put personal locations, such as a Google Drive folder id, in
+# Where `poe publications push` and `poe publications pull` publish. A relative folder that starts with `..` is measured
+# from the main checkout (like ../data), any other from the current one. Put personal locations, such as a Google Drive folder id, in
 # config/reports.local.toml, which is not tracked.
 #
 # Each report publishes to its own location: `poe execute` then `poe publications push --to official-novi-analysis`, and
 # `poe execute --report novi-just-the-facts` then `poe publications push --report novi-just-the-facts --to official-novi-just-the-facts`.
+# `poe data push` and `poe data pull` go to the `data` location of the report's location.
 [storage]
-# data_default = "source-data"   # where `poe data push` and `poe data pull` go; define it under [locations]
 
 [locations.official-novi-analysis]
 url = "../published/official-novi-analysis"   # one folder, updated in place, with version history

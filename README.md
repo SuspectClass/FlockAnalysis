@@ -15,7 +15,7 @@ is available as a task too: `poetry run poe snapshot help` lists its commands.
 | Set up VS Code | `poetry run poe vscode` ([details](#using-vs-code)) |
 | Review IJ articles for a project | `poetry run poe ij prepare --data-dir ../data/<city>`, review, then `ij import` and `ij export` |
 | Run the report and refresh the standard outputs | `poetry run poe execute` |
-| Run it in an isolated directory | `poetry run poe execute-isolated` |
+| Run it into a folder of its own | `poetry run poe execute --output-root DIR` |
 | Rebuild a report and publish it, checking first | `poetry run poe build-and-publish --to official-<city>-analysis` |
 | Publish the sealed exports | `poetry run poe publications push --to official-<city>-analysis` ([details](#publishing-and-fetching-a-run)) |
 | Fetch a published run | `poetry run poe publications pull --from official-<city>-analysis --to ../pulled/<city>` |
@@ -49,7 +49,7 @@ brew install python git poetry pandoc
 
 ## Run the report
 
-`poe execute`, `poe execute-isolated`, `poe notebook` and `poe sync` act on every report in `config/reports.toml`;
+`poe execute`, `poe notebook` and `poe sync` act on every report in `config/reports.toml`;
 add `--report <report id>` for one. Publishing has no default location: name one with `--to`, `--from` or `--at`, or
 name a report with `--report`.
 
@@ -77,36 +77,32 @@ Files in the folder that the run did not produce are left alone and make the man
 `mixed`. It does not touch your interactive notebook: running cells in JupyterLab writes
 into the same folder directly, so a sealed folder you then edit by hand is no longer one run's output.
 
-For a one-off isolated run, use:
+For a one-off run that leaves the report's own folder alone, name a parent folder:
 
 ```bash
-poetry run poe execute-isolated
-poetry run poe execute-isolated --report <city>-just-the-facts
+poetry run poe execute --output-root ../exports/runs/trial
+poetry run poe execute --output-root ../exports/runs/trial --report <city>-just-the-facts
 ```
 
-Each isolated run creates a unique directory under `../exports/runs/` containing
-`source.ipynb`, the completed `executed.ipynb`, `execution.json`, and `exports/`
-with Markdown, DOCX, a Council presentation (`flock_council_highlights.pptx`),
-tables, figures, and the report run manifest. Export runs
-after Papermill saves the completed notebook. Failed runs retain their notebook
-and status for diagnosis. The isolated command never overwrites the interactive
-notebook and never reuses an earlier output directory.
-
-Use a parallel input tree (containing `<city>/`, `derived/`, and support files) or
-choose a different parent directory for isolated outputs:
+The report is written to `<DIR>/<report id>/`, sealed the same way, and replaces what an
+earlier run wrote there. `failed-run/executed.ipynb` there is the notebook of a failed run.
+`--input-root` reads a parallel input tree (containing `<city>/`, `derived/`, and support files):
 
 ```bash
-poetry run poe execute-isolated --input-dir ../redacted-data \
-  --output-dir ../exports/<city>-redacted-runs --report <city>-just-the-facts
+poetry run poe execute --input-root ../redacted-data \
+  --output-root ../exports/<city>-redacted-runs --report <city>-just-the-facts
 ```
 
-Relative paths are resolved from `code/`. `--output-dir` selects a parent;
-each run gets a fresh child directory. Outputs inside the input tree are refused.
-`--timeout` sets the per-cell timeout (default 60 seconds; the slowest cell of a full run takes about 6). `--kernel-name`
-overrides `FLOCK_PAPERMILL_KERNEL`, whose default is `flockdata`; the selected
-kernel must use the current project environment. Missing inputs, kernel, or
-Pandoc fail explicitly. Runs read saved local inputs without refreshing them;
-input bytes and live package source are not frozen snapshots by this command.
+Relative paths are resolved from `code/`. An output folder that holds the input tree, or lies inside it, is refused.
+`--timeout` sets the per-cell timeout (default: `timeout` under `[snapshot]` in the config, else 60 seconds; the slowest
+cell of a full run takes about 6). `--parameters` takes a JSON object of the notebook's parameters to change for this
+run, `--no-git` skips the Git record, and `--no-lock-check` runs although the installed packages differ from
+`poetry.lock`. `--kernel-name` (or `FLOCK_PAPERMILL_KERNEL`) names an installed kernel, which must use the current
+project environment; without it a kernel is written for the run. Missing inputs, kernel, or Pandoc fail explicitly.
+Runs read saved local inputs without refreshing them; input bytes and live package source are not frozen snapshots by
+this command.
+
+`poe clean-exports --report <report id>` deletes that report's exports folder.
 
 For interactive work, save and synchronize edits deliberately with
 `poetry run poe sync`, then run all cells from top to bottom in a fresh kernel.
@@ -136,8 +132,8 @@ Each analytical section now calculates its own named results. The executive summ
 
 ## The run manifest
 
-Every run of the report ends by sealing its exports with a `manifest.json`: `poe execute`,
-`poe execute-isolated`, and each report of a snapshot capture (so a capture's per-report
+Every run of the report ends by sealing its exports with a `manifest.json`: `poe execute`
+and each report of a snapshot capture (so a capture's per-report
 `exports/` folder is a sealed folder too). It records how that folder was generated,
 which is what lets someone judge whether it can be reproduced and whether it is one run's
 output. A folder you fill by running cells in JupyterLab has no manifest and makes no claim.
@@ -151,7 +147,7 @@ output. A folder you fill by running cells in JupyterLab has no manifest and mak
 | What did it produce? | `artifacts`: a hash for every file in the folder. |
 | Is the folder still one run's output? | `status`: `complete` when a run sealed its own exports (a run refuses to start unless its exports are empty); `mixed` once something else wrote into the folder (a re-export, `misuse-workflow`, the article-review files) or `poe execute` found files it did not produce; `failed` if the last run failed (the files are then from an earlier run). Treat only `complete` as one run's output. It cannot be kept true after it is written (a notebook cell run in JupyterLab writes into the folder without telling anyone), so `poe execute` checks the folder against the manifest after copying into it; anything else that relies on a manifest should check the folder again (`flock.seal.check_folder`). |
 
-Both commands run the notebook through the same code as a snapshot (`execute_run`), so a
+`poe execute` runs the notebook through the same code as a snapshot (`execute_run`), so a
 sealed folder and a snapshot of the same report come from one path. `poe execute` publishes
 into the exports folder only after the run has succeeded. Its manifest is marked `failed`
 just before the files are replaced and sealed again afterwards, so an error, an interrupt or
@@ -175,31 +171,31 @@ The manifest code is the template's run-manifest feature
 | `--report ID` (repeated) | These reports, one at a time |
 | `--skip-report ID` | With `--all`, leave this one out (repeatable) |
 | `--yes` | Ask nothing, still print every result, and publish even if nothing changed |
-| `--skip-build` | Publish what the exports folder already holds |
+| `--output-root DIR` | Build into `DIR/<report id>` and publish from there, leaving the report's exports alone |
+| `--skip-build` | Publish what is already built, without running the report |
 | `--dry-run` | Make the first checks and print the steps |
 
 If one of several reports fails or is declined, the rest are not started and the command to continue is printed. Give each report its own data location; sharing one is warned about.
 
 What the commands print is the same everywhere: progress first, then a closing block of `Label: value` lines with
-absolute folders, so the last thing on screen is the result. A **run** is the folder one execution makes; its
-**exports** are the sealed folder inside it (the one with `manifest.json`), and whatever is printed after `Exports:`
+absolute folders, so the last thing on screen is the result. A report's **exports** are the sealed folder a run
+writes (the one with `manifest.json`), and whatever is printed after `Exports:`
 is exactly the folder to give to `publications push --from`, `compare-exports`, `reproduce` or `publications verify`.
 `poe publications pull` prints `Exports:` too, and `poe data push`/`pull` print `Data:` (the input folder) and
-`Location:`. `poe execute-isolated` prints `Run log:` before the notebook's own output and `Run successful` after
-it. `compare-exports`, `reproduce` and the bootstrap script end with the two exports folders and a `Result:` of
+`Location:`. `compare-exports`, `reproduce` and the bootstrap script end with the two exports folders and a `Result:` of
 `identical`, or how many files differ.
 
-`poe publications push` publishes the sealed exports folder (`../exports/<city>-analysis`, else the newest
-run under `../exports/runs`, or `--from DIR`) to a location, and `poe publications pull` fetches a published folder back. Locations are named in
+`poe publications push` publishes the report's sealed exports folder (its `output_dir`, such as
+`../exports/<city>-analysis`, or `--from DIR`) to a location, and `poe publications pull` fetches a published folder
+back. After `poe execute --output-root DIR`, name the run's exports with `--from DIR/<report id>`; a push does not
+look there by itself. The commands come from [CivicNotebookTools](https://github.com/SuspectClass/CivicNotebookTools). Locations are named in
 `config/reports.toml`: a folder (or a Google Drive folder; other hosts are planned) and a mode (`update` or `new`).
 
 ```toml
-[storage]
-default = "official-<city>-analysis"                 # used when --to / --from is not given
-
 [locations.official-<city>-analysis]
-url = "../published/official-<city>-analysis"        # measured from the project root, like ../data
+url = "../published/official-<city>-analysis"        # a folder, or gdrive:<folder id>
 mode = "update"                      # the same folder every time; each push adds versions
+report = "<city>-analysis"           # the one report published here
 
 [locations.releases]
 url = "../published/releases"
@@ -207,7 +203,10 @@ mode = "new"                         # every push creates <report id>-<time>/ un
 ```
 
 `config/reports.local.toml` (not tracked; a worktree without its own copy uses the main checkout's) adds or overrides locations, so personal paths and
-folder ids stay out of the repository. Each report has its own exports folder, so publish each
+folder ids stay out of the repository. A relative folder that starts with `..` is measured from the main checkout, so
+worktrees share it; any other relative folder is measured from the current checkout. There is no default location:
+name one with `--to`, `--from` or `--at`, or name a report with `--report`. A `[storage] default` or `data_default`
+setting is refused. Each report has its own exports folder, so publish each
 to its own location: `poe execute` then `poe publications push --to official-<city>-analysis`, and
 `poe execute --report <city>-just-the-facts` then `poe publications push --report <city>-just-the-facts --to official-<city>-just-the-facts`.
 
@@ -248,7 +247,7 @@ A location whose `url` is `gdrive:<folder id>` (or a `drive.google.com/.../folde
 link) works like a local folder for every `poe publications` command.
 Put it in `config/reports.local.toml` so the folder id stays out of the repository. Once, with
 `poetry install --with storage`, save your own OAuth client (type "Desktop app") as
-`~/.config/FlockData/google_client.json` and run `poetry run poe gdrive-login`, which opens a browser to
+`~/.config/notebook-project/google_client.json` and run `poetry run poe gdrive-login`, which opens a browser to
 approve read-only access and saves a token beside the client file. Publishing needs
 `poetry run poe gdrive-login --write` instead (full Drive access: Google has no narrower permission that
 can update existing files). A push to Drive updates files in place, so each keeps its id and link and gains a
@@ -256,6 +255,16 @@ Drive revision; unchanged files are not uploaded again, and every version is mar
 otherwise expires old revisions after about 30 days; `--no-pin` leaves that to Drive). A Google Docs file
 in the folder is listed but cannot be read or replaced; Drive can hold two items with one name in a
 folder, and that is an error here.
+
+The sign-in folder moved: it is `~/.config/notebook-project` (`NOTEBOOK_PROJECT_CONFIG_DIR` changes it), shared by
+your notebook projects. Put the client and the saved sign-in there, or sign in again. Older commits of this repository
+still use `~/.config/FlockData`, so keep that folder to run them.
+
+Every file a push writes to a Google Drive location is locked against edits (Drive's lock icon), so opening a published
+file in Google Docs and typing in it cannot change it; a push or a rollback unlocks it as needed. `publications unlock`
+allows edits by hand and `publications lock` locks again, or locks a publication made without locks; `verify` names
+files that are not locked. If Drive refuses to lock a file, the push stops and says so; to publish to such a location
+without locks, give it `lock = false` next to its `url`.
 
 To make the OAuth client (Google renames these pages from time to time, and there is no API for the last steps):
 
@@ -265,7 +274,7 @@ To make the OAuth client (Google renames these pages from time to time, and ther
    user. While the app is in Testing, Google warns that it is unverified and the sign-in expires after 7 days; run
    `gdrive-login` again.
 4. Credentials, Create credentials, **OAuth client ID**, application type **Desktop app**; download the JSON and save
-   it at `~/.config/FlockData/google_client.json`.
+   it at `~/.config/notebook-project/google_client.json`.
 5. `poetry run poe gdrive-login --write` opens a browser to approve access.
 
 The commands print these steps when the client or the libraries are missing.
@@ -273,8 +282,10 @@ The commands print these steps when the client or the libraries are missing.
 **Input data.** `poe data push` publishes the input files a run read (the files its manifest names, at the same
 relative paths under `../data`; `--from` names another run's exports folder, the default is the report's own) to a location, and `poe data pull` fetches them
 into a new or empty folder (default `../data`) with every file checked against its sha256. A rerun can then check
-them against a published run's manifest. Name the location in `[storage] data_default` (and define it under
-`[locations]`, in `config/reports.local.toml` if it is a Drive folder), or pass `--to` / `--from`. Data under a
+them against a published run's manifest. Name the location with `data = "<name>"` on the report's location (and define
+it under `[locations]`, in `config/reports.local.toml` if it is a Drive folder), or pass `--to` / `--from`. An input the
+report's `input_sources` table records as a `link` is not uploaded: the publication keeps its URL, and a pull downloads
+it from there. Such a run must list the table among its inputs. Data under a
 folder marked `.unredacted` is never published, and a push shows the file count and size and asks first (`--yes`
 skips the question; `--dry-run` lists what would be uploaded and writes nothing). Republishing uploads only the files that changed, and the location must be updated in place
 (`mode = "update"`). A location of runs can name where their data is with `data = "source-data"`; `poe publications
@@ -290,8 +301,8 @@ error naming the inputs that differ); `--version` takes an earlier version or th
 ## Comparing two runs
 
 `poe compare-exports BASELINE [CANDIDATE]` compares two sealed exports folders, for example a
-published run you pulled and a rerun of it. `CANDIDATE` defaults to the newest run of the baseline's report under
-`../exports/runs`.
+published run you pulled and a rerun of it. `CANDIDATE` defaults to the baseline's report's own exports folder (its
+`output_dir`).
 
 ```bash
 poetry run poe compare-exports ../pulled/<city>
@@ -318,19 +329,23 @@ poetry run poe reproduce ../pulled/<city>                   # rerun with its set
 ```
 
 `checkout-run` moves this checkout to the commit in the run's `manifest.json` (a detached `HEAD`;
-`git switch -` returns), fetching it from `origin` if it is not here, and runs `poetry sync` so the
-environment is the one the run's lockfile describes (that removes anything else installed, such as the
-optional redaction group; `poetry install --with redaction` puts it back). It refuses if the working
+`git switch -` returns), fetching it from `origin` if it is not here, and runs `poetry install` so the
+environment is the one the run's lockfile describes. Only if installed packages still disagree with the lockfile
+does it run `poetry sync`, which also removes anything else installed, such as the optional redaction group
+(`poetry install --with redaction` puts it back). It refuses if the working
 tree has uncommitted changes. `reproduce` then checks the checkout against the manifest (commit, clean tree, lockfile,
 an environment that matches it, and inputs with the same hashes) and stops, naming what is wrong
 and the command that fixes it, if any of it differs, because a rerun from anything else proves
 nothing (`--force` reruns anyway and lets the comparison show what differed). It reruns the report
-with the manifest's own settings (what `poe execute-isolated` does) and compares the rerun's sealed
-exports with the pulled ones as `poe compare-exports` does: exit status 0 and "the outputs are
-identical" when they match. `--review review.html` writes the HTML review of any differences.
+with the manifest's own settings (what `poe execute` does, into a new temporary folder) and compares the
+rerun's sealed exports with the pulled ones as `poe compare-exports` does: exit status 0 and `Result:` `identical`
+when they match. After an identical result the rerun is deleted, unless `--keep` is given. `--review review.html`
+writes the HTML review of any differences.
 
-The inputs are not part of what is published, so they have to be in place first, with the same
-contents (`reproduce` says which differ). The commands exist at the published commit only if that
+The inputs are not part of what is published. If the pulled publication says where its input data is published,
+`reproduce` downloads the version matching the run and reads that (and deletes it with the rerun); otherwise the
+inputs have to be in place first, with the same contents (`reproduce` says which differ). `--input-root FOLDER`
+reads them there instead. The commands exist at the published commit only if that
 commit is recent enough to contain them.
 
 ### From nothing, with one command
@@ -374,7 +389,8 @@ used or holds another version of it. None of them stops the push.
 ### One location per report
 
 A location holds one report's publication. With several reports, give each its own locations and
-say which report each holds:
+say which report each holds. A location updated in place (`mode = "update"`) must declare `report`, or
+it is refused; a `new` location and a data location need none:
 
 ```toml
 [reports.novi-analysis]
@@ -387,8 +403,8 @@ report = "novi-analysis"
 
 (`[reports.novi-analysis]` here stands for the report's existing table.) A command that names a
 location then needs no `--report`, and one that names only `--report` uses the one location that
-declares it (or a `[storage] default` set in `reports.local.toml`, if that declares it). A `--report` that disagrees with the location
-is refused, as is a push over a publication of another report.
+declares it (if several do, name one). A `--report` that disagrees with the location
+is refused, as is a push over a publication of another report, or a `guide_location` that holds one.
 
 #### A folder that already has links out
 
@@ -476,7 +492,7 @@ different publication from the one it just wrote.
 
 A snapshot is a new folder per push, so its address does not exist until the push. To let a snapshot's guide name
 itself, reserve the folder first. Say where reservations are recorded, in `config/reports.local.toml` (a TOML file, kept
-outside the repository, measured from the project root):
+outside the repository, measured as a location folder is):
 
 ```toml
 [storage]
@@ -523,7 +539,7 @@ The procedure is the same for every city:
 3. Redact into a fresh folder with the city's redaction script (`scripts/redact_<city>_inputs.py`; `scripts/redact_novi_inputs.py` is the one to copy). It redacts the audit CSVs and copies the reviewed-safe files with their relative paths, and refuses to overwrite an existing output. See [Redaction](#data-preparation-local-redaction) below.
 4. Put the reviewed result in `../data/<city>/`. The notebook reads `../data` unless a run passes another `INPUT_DIR`, so a tree kept elsewhere is used by passing that folder (see [Run the report](#run-the-report)).
 5. Name the audit exports as Flock does, with the dates they cover (for example `Network Audit Log8_1_2026-8_31_2026-<Agency>-Network-Audit.csv`). The notebook finds each file by its role with `flock.sources.discover`, so no file list is edited. A study window that matches no file, or two, stops the run and names the candidates; combine several exports for one window into one CSV first.
-A report that sets `input_sources` in `config/reports.toml` (the Novi reports do) needs a row in that table, under the data folder, for every file it reads: `source_file`, `capture_basis` (how you know where it came from) and `sha256`; `flock/input_sources.py` describes the other columns. A run stops at the end if a file has no row or has changed, so after replacing or editing an input, update its `sha256` (`shasum -a 256 FILE`). Each data folder has its own table, and `notes` is published in `manifest.json`.
+A report that sets `input_sources` in `config/reports.toml` (the Novi reports do) needs a row in that table, under the data folder, for every file it reads: `source_file`, `capture_basis` (how you know where it came from) and `sha256`; the library's `provenance/input_sources.py` describes the other columns. A run stops at the end if a file has no row or has changed, so after replacing or editing an input, update its `sha256` (`shasum -a 256 FILE`). Each data folder has its own table, and `notes` is published in `manifest.json`.
 
 6. Put records from a response that the notebook does not read as data (the request, the agency's reply, production letters) in `../data/<city>/foia-other/`. The notebook records every file there as an input, so it is hashed in the run manifest and listed in `source_manifest.tsv`. A file that arrived with the response and is read as data stays beside the other data files and is recorded as a dataset.
 
@@ -552,18 +568,18 @@ poetry run poe setup
 poetry run poe vscode
 ```
 
-1. Install the Python, Jupyter, Ruff and Mypy Type Checker extensions (`poe vscode` prints their ids).
+1. Install the Python, Jupyter, Jupytext Sync, Ruff and Mypy Type Checker extensions (`poe vscode` prints their ids).
 2. From the Command Palette, run **Python: Select Interpreter** and choose the interpreter whose path `poe vscode` printed, then run **Developer: Reload Window**.
-3. If the `.ipynb` does not exist yet, create it with `poetry run jupytext --to ipynb <city>_flock_data_analysis.py`.
+3. If the `.ipynb` files do not exist yet, create them with `poetry run poe materialize` (existing copies are kept).
 4. Open the `.ipynb` and choose the same interpreter as its kernel.
 
-VS Code does not synchronize the paired files. Save the notebook, then run `poetry run poe sync`.
+Jupytext Sync keeps the `.py` and `.ipynb` paired files in step when you save either one. Without it, VS Code does not synchronize them: save the notebook, then run `poetry run poe sync`.
 
 `poe vscode` writes `.vscode/settings.json`, which Git ignores, and keeps any other settings already in it. It turns off Pylance's error reporting, so the Problems panel shows what Ruff and Mypy report under this project's configuration. Ruff skips notebooks; `poetry run poe check-static` runs the checks the commit hook runs.
 
 When changing a Python helper under `flock/`, restart the notebook kernel before rerunning the notebook. Re-executing the import cell alone does not reload modules already imported by that kernel.
 
-Other Poe tasks are `poetry run poe test` for pytest, `poetry run poe integration` for the opt-in full-notebook Papermill test, `poetry run poe ij prepare|import|export --data-dir DIR` for the IJ review workflow, `poetry run poe prepare-article-review` and `poetry run poe import-article-review` to review any other article batch (all four take `--agencies` and `--review-dir`; the batch commands also require `--input`), `poetry run poe notebook` to open JupyterLab, `poetry run poe execute` to run the report and replace the standard outputs, `poetry run poe execute-isolated` for a one-off fresh run directory, and `poetry run poe verify` to check the editable package and kernel. Use `poetry run poe snapshot <command>` for snapshot operations; `poetry run notebook-baseline <command>` remains an installed command-line entry point for the same CLI.
+Other Poe tasks are `poetry run poe test` for pytest, `poetry run poe integration` for the opt-in full-notebook Papermill test, `poetry run poe ij prepare|import|export --data-dir DIR` for the IJ review workflow, `poetry run poe prepare-article-review` and `poetry run poe import-article-review` to review any other article batch (all four take `--agencies` and `--review-dir`; the batch commands also require `--input`), `poetry run poe notebook` to open JupyterLab, `poetry run poe execute` to run the report and replace the standard outputs, `poetry run poe execute --output-root DIR` for a one-off run elsewhere, and `poetry run poe verify` to check the editable package and kernel. Use `poetry run poe snapshot <command>` for snapshot operations; `poetry run notebook-baseline <command>` remains an installed command-line entry point for the same CLI.
 
 Notebook execution uses a local loopback socket and loads the large CSVs into memory. Each output run records package versions and hashes of the source files/code used.
 
@@ -730,8 +746,8 @@ The salt is a secret of at least 16 characters. Keep it with the city's other un
 ## Working from a Git worktree
 
 A worktree has its own code, but the data, exports and snapshots are the main
-checkout's: relative paths such as `../data` and `../exports` (including `--input-dir`
-and `--output-dir`) are measured from the main checkout's code folder, which is read
+checkout's: relative paths such as `../data` and `../exports` (including `--input-root`
+and `--output-root`) are measured from the main checkout's code folder, which is read
 from the worktree's `.git` file, so nothing needs setting (and Git is not run). If the
 main checkout cannot be found (a damaged worktree) the commands stop and say so.
 `NOTEBOOK_PROJECT_ROOT` still overrides it, for a checkout kept somewhere that cannot
@@ -751,7 +767,8 @@ Remove a worktree with `poetry run poe worktree-remove NAME` from the main check
 `git worktree remove`: Poetry keeps one virtualenv per worktree folder in
 `~/Library/Caches/pypoetry/virtualenvs`, and Git leaves it behind. The command removes
 that worktree's environments with `poetry env remove --all`, then runs
-`git worktree remove`. It refuses the main checkout, a folder that is not a linked
+`git worktree remove`. A `.venv` that is a symlink is unlinked first, leaving
+the environment it points to. It refuses the main checkout, a folder that is not a linked
 worktree of this repository, uncommitted changes (`--force` removes them anyway), a
 locked worktree, a worktree folder that no longer exists, a worktree with no
 `pyproject.toml` of its own (Poetry would then act on the main checkout's environment, so
@@ -885,17 +902,32 @@ The prior Google Doc used for numeric comparison is available at: https://docs.g
 
 Run `poetry run poe test` and execute the notebook after updating its source or analytical helpers. See [VALIDATION.md](VALIDATION.md) for the latest completed checks. See [EXPORTS.md](EXPORTS.md) for the intended report outputs and the purpose of supporting files.
 
+## Shared library
+
+The report registry format and the record of what produced a run (the manifest and its seal, the input records, the
+Git state and the lockfile check) come from
+[CivicNotebookTools](https://github.com/SuspectClass/CivicNotebookTools). `pyproject.toml` names its `main` branch, and
+`poetry.lock` records the exact commit, so installs repeat and the library moves only when you ask. To take newer library
+code:
+
+```bash
+poetry update --lock civic-notebook-tools
+poetry install --with storage,redaction   # not `sync`, which removes packages outside these groups
+```
+
+`poetry lock` alone keeps the locked commit. Then run `poetry run poe check`, compare a snapshot from before with one
+from after, and commit `pyproject.toml` and `poetry.lock`.
+
+To try library changes you have not committed, run `poetry run pip install -e ../CivicNotebookTools` with a path to
+your checkout; runs then refuse to seal, because the lockfile cannot say which library code ran, until `poetry sync`
+restores the locked one.
+
 ## Shared snapshot and baseline review
 
-FlockData uses the snapshot runner copied from DataNotebookTemplate, with project
-settings in `config/reports.toml` and its adapter in
-`flock/template_snapshot/snapshot_adapter.py`. The shared runner core matches
-DataNotebookTemplate commit `4ba3e75`, with the core runner descended from `20ca332`.
-Flock-specific input paths, output handling and kernel entry point live in the
-adapter. Vendored feature provenance is tracked in `docs/VENDORED_FEATURES.md`.
-Keep the template repository as the source of future shared changes. Do not patch
-the vendored core unless the change is also planned for contribution upstream. The
-source template is not a runtime dependency and is not modified by this integration.
+The `snapshot` command is CivicNotebookTools' (`civic_notebook_tools.snapshot`), with project settings in
+`config/reports.toml`, the command in `flock/commands.py` and FlockData's adapter (input paths, how each report
+names its files, output handling) in `flock/snapshot_adapter.py`. Change the shared behavior in the library,
+and FlockData's in the adapter.
 
 All reports run from the shared CLI. Each city has two, `<city>-analysis` and
 `<city>-just-the-facts`, which share the city's notebook. To capture a first baseline:

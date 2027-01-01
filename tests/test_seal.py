@@ -5,11 +5,11 @@ import subprocess
 
 import pytest
 
-from flock.input_files import InputFiles
-from flock.run_manifest import COMPLETE, FAILED, MIXED, RUN, SCHEMA_VERSION, mark_mixed, read_manifest
-from flock.seal import (absolute_paths, check_folder, output_folder, produced_files, record_failure,
-                        seal_exports)
-from flock.template_snapshot.snapshot_adapter import SnapshotAdapter
+from civic_notebook_tools.provenance.input_files import InputFiles
+from civic_notebook_tools.provenance.run_manifest import COMPLETE, MIXED, RUN, SCHEMA_VERSION, mark_mixed, read_manifest
+from civic_notebook_tools.provenance.seal import absolute_paths, produced_files
+from flock.seal import check_folder
+from flock.snapshot_adapter import SnapshotAdapter
 
 CONFIG = """
 [[reports]]
@@ -51,13 +51,13 @@ def seal(adapter, label, exports, *patterns):
     """What a run does: the notebook reads its inputs through InputFiles (default: every CSV), then the run is sealed."""
     (exports / "manifest.json").unlink(missing_ok=True)  # a new run starts without the earlier run's manifest
     InputFiles(adapter.data_dir, exports).files(*(patterns or ("*.csv",)))
-    return seal_exports(adapter, label, exports)
+    return adapter.seal(label, exports)
 
 
 @pytest.fixture(autouse=True)
 def environment_matches_the_lock(monkeypatch):
     """These tests are about the manifest, not about the packages installed where they run."""
-    monkeypatch.setattr("flock.seal.drift", lambda lock: [])
+    monkeypatch.setattr("civic_notebook_tools.provenance.lockcheck.drift", lambda lock, ignore=(): [])
 
 
 @pytest.fixture
@@ -81,14 +81,14 @@ def project(tmp_path):
 def test_a_run_that_recorded_no_inputs_is_not_sealed(project):
     adapter, out = project
     with pytest.raises(RuntimeError, match="recorded no input files"):
-        seal_exports(adapter, ON, out)
+        adapter.seal(ON, out)
     InputFiles(adapter.data_dir, out).files("*.csv")
     (out / "manifest.json").write_text(json.dumps({"status": "unsealed", "inputs": {"/abs/a.csv": "0" * 64}}))
     with pytest.raises(ValueError, match="safe relative path"):
-        seal_exports(adapter, ON, out)
+        adapter.seal(ON, out)
     (out / "manifest.json").write_text(json.dumps({"status": "unsealed", "inputs": {"a.csv": "short"}}))
     with pytest.raises(ValueError, match="malformed"):
-        seal_exports(adapter, ON, out)
+        adapter.seal(ON, out)
 
 
 def test_the_manifest_lists_only_the_inputs_the_notebook_read(project, tmp_path):
@@ -107,7 +107,7 @@ def test_the_manifest_lists_every_file_and_the_inputs(project):
     assert set(manifest["artifacts"]) == {"report.md", "sub/t.tsv"}  # not the manifest, not .DS_Store
     assert set(manifest["inputs"]) == {"a.csv"}
     assert manifest["git"]["clean"] is None  # --no-git
-    assert output_folder(adapter) == out.resolve()
+    assert adapter.make_registry().output_directory(adapter.reports[0]) == out.resolve()
 
 
 def test_a_folder_that_matches_its_manifest_has_no_problems_and_each_difference_is_named(project):
@@ -212,7 +212,8 @@ def test_a_worktree_seals_with_the_shared_project_roots_data(project, tmp_path, 
     monkeypatch.setenv("NOTEBOOK_PROJECT_ROOT", str(main_adapter.root))
     adapter = SnapshotAdapter(worktree, "config/reports.toml", "demo")
     adapter.skip_git = True
-    assert output_folder(adapter) == out.resolve()  # the shared exports folder, not one beside the worktree
+    # the shared exports folder, not one beside the worktree
+    assert adapter.make_registry().output_directory(adapter.reports[0]) == out.resolve()
     seal(adapter, ON, out)
     assert set(read_manifest(out)["inputs"]) == {"a.csv"}
 
@@ -229,7 +230,7 @@ def test_the_toolchain_and_environment_are_recorded(project, monkeypatch):
 
 def test_sealing_refuses_when_the_environment_has_drifted_from_the_lock(project, monkeypatch):
     adapter, out = project
-    monkeypatch.setattr("flock.seal.drift", lambda lock: ["pandas 9.9 is installed, the lock has 2.3"])
+    monkeypatch.setattr("civic_notebook_tools.provenance.lockcheck.drift", lambda lock, ignore=(): ["pandas 9.9 is installed, the lock has 2.3"])
     with pytest.raises(RuntimeError, match=r"(?s)does not match poetry.lock.*pandas 9.9"):
         seal(adapter, ON, out)
     assert (read_manifest(out) or {}).get("status") != COMPLETE  # nothing sealed (only the notebook's partial record)
@@ -255,7 +256,7 @@ def test_inputs_under_an_unredacted_directory_are_recorded(project, tmp_path):
 def test_absolute_paths_are_found_and_refused(project, monkeypatch):
     adapter, out = project
     assert absolute_paths({"a": ["/x/y", "ok"], "b": {"c": "C:\\x"}}) == ["/a/0", "/b/c"]
-    monkeypatch.setattr("flock.seal.produced_files", lambda directory: {"/etc/passwd": "0"})
+    monkeypatch.setattr("civic_notebook_tools.provenance.seal.produced_files", lambda directory, **kwargs: {"/etc/passwd": "0"})
     with pytest.raises(ValueError, match="absolute paths"):
         seal(adapter, ON, out)
     assert (read_manifest(out) or {}).get("status") != COMPLETE  # nothing sealed (only the notebook's partial record)
@@ -266,27 +267,6 @@ def test_produced_files_skips_the_manifest_junk_and_failed_runs(tmp_path):
     for name in ("a.md", "manifest.json", ".DS_Store", "failed-run/executed.ipynb"):
         (tmp_path / name).write_text("x")
     assert set(produced_files(tmp_path)) == {"a.md"}
-
-
-def test_a_failed_run_keeps_the_earlier_manifest_and_marks_it_failed(project):
-    adapter, out = project
-    seal(adapter, ON, out)
-    record_failure(out, RuntimeError("a cell raised"))
-    failed = read_manifest(out)
-    assert failed["status"] == FAILED
-    assert set(failed["failure"]) == {"run_id", "error_type", "message", "at"}  # the template's failure shape
-    assert failed["failure"]["error_type"] == "RuntimeError" and failed["failure"]["message"] == "a cell raised"
-    assert failed["artifacts"]  # the earlier record is kept
-    seal(adapter, ON, out)  # a later run succeeded
-    sealed = read_manifest(out)
-    assert sealed["status"] == COMPLETE and "failure" not in sealed
-
-
-def test_a_failure_in_a_folder_with_no_manifest_leaves_a_failed_one(tmp_path):
-    folder = tmp_path / "new-exports"
-    record_failure(folder, ValueError("no inputs"))
-    manifest = read_manifest(folder)
-    assert manifest["status"] == FAILED and manifest["failure"]["error_type"] == "ValueError"
 
 
 def test_the_manifest_is_valid_json_with_no_temporary_files_left(project):

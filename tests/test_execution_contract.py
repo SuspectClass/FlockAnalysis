@@ -1,4 +1,4 @@
-"""Saved-artifact and isolated-run failure contracts, without private inputs."""
+"""Saved-artifact and failed-run contracts of this project's runner, without private inputs."""
 import ast
 import hashlib
 import json
@@ -9,10 +9,11 @@ import jupytext
 import papermill
 import pytest
 
+from civic_notebook_tools.runner import runner as library_runner
 from flock import runner
-from flock.input_files import InputFiles
+from civic_notebook_tools.provenance.input_files import InputFiles
 from flock.report_contract import read_declaration_file
-from flock.template_snapshot.snapshot_adapter import SnapshotAdapter
+from flock.snapshot_adapter import SnapshotAdapter
 from tests.conftest import write_input_sources
 
 
@@ -25,21 +26,27 @@ def test_parameter_cell_is_literal_defaults_only():
         ast.literal_eval(statement.value)
 
 
+def execute(report_id, inputs, runs, kernel_name=None):
+    project = runner.ProjectRunner(runner.CODE_DIR)
+    project.kernel = kernel_name
+    return project.execute(report_id, input_root=inputs, output_root=runs)
+
+
 def test_run_preflight_and_failed_execution_retention(tmp_path, monkeypatch):
     inputs = tmp_path / 'inputs'
     runs = tmp_path / 'runs'
-    with pytest.raises(ValueError, match='outside'):
-        runner.execute(input_dir=inputs, output_root=inputs / 'exports', report_id='novi-analysis')
+    with pytest.raises(ValueError, match='must not contain each other'):
+        execute('novi-analysis', inputs, inputs / 'exports')
     for name in ('novi/ij/ij_alpr_abuse.csv', 'novi/foia-other/N-example.md'):
         (inputs / name).parent.mkdir(parents=True, exist_ok=True)
         (inputs / name).write_text('synthetic placeholder')
     monkeypatch.setattr(runner.shutil, 'which', lambda _: '/synthetic/pandoc')
     monkeypatch.setattr(runner.KernelSpecManager, 'get_kernel_spec', lambda self, _: SimpleNamespace(argv=['/wrong/python']))
     with pytest.raises(ValueError, match='project Python'):  # an installed kernel named explicitly is checked
-        runner.execute(input_dir=inputs, output_root=runs, kernel_name='installed-kernel', report_id='novi-analysis')
+        execute('novi-analysis', inputs, runs, kernel_name='installed-kernel')
     assert not runs.exists()
     monkeypatch.undo()  # the default run needs no installed kernel: it writes one for itself
-    monkeypatch.setattr(runner, 'guide_publication', lambda *args: '')  # undo() also removed the autouse one
+    monkeypatch.setattr(library_runner, 'guide_publication', lambda *args: '')  # undo() also removed the autouse one
     monkeypatch.setattr(runner.shutil, 'which', lambda _: '/synthetic/pandoc')
 
     def fail_execution(source, saved, **kwargs):
@@ -50,22 +57,22 @@ def test_run_preflight_and_failed_execution_retention(tmp_path, monkeypatch):
 
     monkeypatch.setattr(papermill, 'execute_notebook', fail_execution)
     with pytest.raises(RuntimeError, match='synthetic kernel failure'):
-        runner.execute(input_dir=inputs, output_root=runs, report_id='novi-just-the-facts')
+        execute('novi-just-the-facts', inputs, runs)
     run, = runs.iterdir()
-    assert (run / 'executed.ipynb').read_text() == 'retained failure artifact'
-    assert '"status": "failed"' in (run / 'execution.json').read_text()
-    assert not (run / 'exports').exists()
+    assert (run / 'failed-run' / 'executed.ipynb').read_text() == 'retained failure artifact'
+    assert sorted(path.name for path in run.iterdir()) == ['failed-run', 'manifest.json']
+    assert json.loads((run / 'manifest.json').read_text())['status'] == 'failed'
 
 
-def test_isolated_run_refuses_a_drifted_environment_before_it_starts(tmp_path, monkeypatch):
-    monkeypatch.setattr('flock.seal.drift', lambda lock: ['pandas 9.9 is installed, the lock has 2.3'])
+def test_a_run_refuses_a_drifted_environment_before_it_starts(tmp_path, monkeypatch):
+    monkeypatch.setattr('civic_notebook_tools.provenance.lockcheck.drift', lambda lock, ignore=(): ['pandas 9.9 is installed, the lock has 2.3'])
     runs = tmp_path / 'runs'
     with pytest.raises(RuntimeError, match='poetry sync'):
-        runner.execute(input_dir=tmp_path / 'inputs', output_root=runs, report_id='novi-analysis')
+        execute('novi-analysis', tmp_path / 'inputs', runs)
     assert not runs.exists()  # no run directory, no notebook execution
 
 
-def test_isolated_run_seals_with_the_inputs_it_read(tmp_path, monkeypatch):
+def test_a_run_seals_with_the_inputs_it_read(tmp_path, monkeypatch):
     inputs = tmp_path / 'inputs'
     runs = tmp_path / 'runs'
     for name in ('novi/ij/ij_alpr_abuse.csv', 'novi/foia-other/N-example.md'):
@@ -91,8 +98,9 @@ def test_isolated_run_seals_with_the_inputs_it_read(tmp_path, monkeypatch):
     monkeypatch.setattr(papermill, 'execute_notebook', execute_notebook)
     monkeypatch.setattr(SnapshotAdapter, 'export_report', export_report)
     monkeypatch.setattr(runner, 'validate_artifacts', lambda exports, declaration, **kwargs: None)
-    run = runner.execute(input_dir=inputs, output_root=runs, report_id='novi-just-the-facts')
-    manifest = json.loads((run / 'exports' / 'manifest.json').read_text())
+    run = execute('novi-just-the-facts', inputs, runs)
+    assert run == runs.resolve() / 'novi-just-the-facts'
+    manifest = json.loads((run / 'manifest.json').read_text())
     assert manifest['parameters'] == {'INCLUDE_COMMENTARY': False, 'REPRODUCE_PUBLICATION': ''}  # novi-just-the-facts changes one setting
     assert manifest['report_id'] == 'novi-just-the-facts'
     expected = hashlib.sha256(b'placeholder from a non-default input directory').hexdigest()
@@ -104,35 +112,11 @@ def test_isolated_run_seals_with_the_inputs_it_read(tmp_path, monkeypatch):
     assert sorted(manifest['artifacts']) == ['Novi_Flock_Analysis.md']
 
 
-def test_the_guides_publication_is_looked_up_unless_the_caller_knows_it(monkeypatch):
-    asked = []
-    monkeypatch.setattr(runner, 'guide_publication', lambda *args: asked.append(args) or 'file:///live/publication.json')
-    assert runner.publication_for('1Known', 'novi-analysis') == '1Known' and asked == []  # a rerun uses the one its run recorded
-    assert runner.publication_for('', 'novi-analysis') == '' and asked == []  # "no link" is an answer too
-    assert runner.publication_for(None, 'novi-analysis') == 'file:///live/publication.json'
-    assert asked and asked[0][2] == 'novi-analysis'
-    asked.clear()
-    runner.publication_for(None, 'novi-just-the-facts')
-    assert asked[0][2] == 'novi-just-the-facts'  # each report has its own publication
-
-
-def test_a_run_can_be_given_the_publication_its_guide_names(adapter):
-    adapter.override_parameter('INCLUDE_COMMENTARY', 'x')
-    assert {adapter.run_parameters(label)['INCLUDE_COMMENTARY'] for label in adapter.members} == {'x'}
-    with pytest.raises(ValueError, match="name parameters the notebook does not have"):
-        adapter.override_parameter('NO_SUCH_PARAMETER', 'x')
-
-
-def test_every_way_to_run_the_report_gives_a_cell_the_same_default_time():
-    """Nothing but the adapter names a default, so a [snapshot] timeout in the config applies to every way to run."""
-    import inspect
-
-    from flock.template_snapshot.snapshot_adapter import DEFAULT_CELL_TIMEOUT
+def test_each_cell_gets_sixty_seconds_unless_told_otherwise():
+    from flock.snapshot_adapter import DEFAULT_CELL_TIMEOUT
 
     assert DEFAULT_CELL_TIMEOUT == 60
-    assert SnapshotAdapter.execution_timeout == DEFAULT_CELL_TIMEOUT
-    for function in (runner.execute, runner.refresh_exports):
-        assert inspect.signature(function).parameters['timeout'].default is None
+    assert SnapshotAdapter.timeout == DEFAULT_CELL_TIMEOUT
 
 
 def test_a_timeout_in_the_config_is_used_unless_the_command_line_gives_one(tmp_path):
@@ -141,16 +125,16 @@ def test_a_timeout_in_the_config_is_used_unless_the_command_line_gives_one(tmp_p
     root = make_project(tmp_path / 'project')
     config = root / 'config' / 'reports.toml'
     config.write_text(config.read_text().replace('[snapshot]\n', '[snapshot]\ntimeout = 90\n'))
-    assert SnapshotAdapter(root).execution_timeout == 90
+    assert SnapshotAdapter(root).timeout == 90
     config.write_text(config.read_text().replace('timeout = 90\n', ''))
-    assert SnapshotAdapter(root).execution_timeout == 60  # none given: the adapter's default
+    assert SnapshotAdapter(root).timeout == 60  # none given: the adapter's default
     config.write_text(config.read_text().replace('[snapshot]\n', '[snapshot]\ntimeout = 0\n'))
     with pytest.raises(ValueError, match='timeout'):
         SnapshotAdapter(root)
 
 
 def test_a_notebook_that_ended_without_writing_its_report_fails_the_run(tmp_path):
-    from flock.template_snapshot.snapshot_adapter import SnapshotAdapter as Adapter
+    from flock.snapshot_adapter import SnapshotAdapter as Adapter
     adapter = Adapter(runner.CODE_DIR)
     mirror = tmp_path / 'mirror'
     exports = adapter.exports_directory(mirror)

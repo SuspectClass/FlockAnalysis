@@ -11,7 +11,7 @@ The notebook is the report source. Run the `novi-analysis` report for the narrat
 - **Word review copy:** `../exports/novi-analysis/Novi_Flock_Analysis.docx`, generated from the Markdown report when the notebook writes it. Requires Pandoc.
 - **Flyer:** `../exports/novi-analysis/Novi_Flock_Flyer_HTML/index.html`, with its stylesheet and image assets in the same directory. The notebook generates this two-page HTML/CSS flyer; the manually maintained Word copy is separate and is not overwritten.
 
-`poetry run poe execute` synchronizes and runs the paired notebook in place, refreshing the standard outputs below. For a one-off isolated run in a fresh directory, use `poetry run poe execute-isolated`; its `exports/` folder contains the complete bundle. `poetry run poe snapshot repeat` runs the repeatable comparison against the accepted snapshot.
+`poetry run poe execute` runs the tracked notebook source and, if it succeeds, refreshes the standard outputs below. For a one-off run elsewhere, add `--output-root DIR`; `DIR/<report id>/` holds the complete bundle. `poetry run poe snapshot repeat` runs the repeatable comparison against the accepted snapshot.
 
 ## Supporting files
 

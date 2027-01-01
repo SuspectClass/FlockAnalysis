@@ -35,13 +35,13 @@ def _no_inherited_project_root(monkeypatch):
 def _no_inherited_guide_location(monkeypatch):
     """A run looks up the guide's publication in the checkout's config, which may name a Google Drive folder; tests
     that run the report give it themselves (or test the lookup directly)."""
-    monkeypatch.setattr("flock.runner.guide_publication", lambda *args: "")
+    monkeypatch.setattr("civic_notebook_tools.runner.runner.guide_publication", lambda *args: "")
 
 
 @pytest.fixture
 def adapter(tmp_path):
     """A snapshot adapter for a small throwaway project with two reports that share a notebook."""
-    from flock.template_snapshot.snapshot_adapter import SnapshotAdapter
+    from flock.snapshot_adapter import SnapshotAdapter
     from tests.test_seal import write_project
 
     root = tmp_path / "code"

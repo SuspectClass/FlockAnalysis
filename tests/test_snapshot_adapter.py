@@ -1,5 +1,6 @@
 """Flock-specific wiring for the shared snapshot base."""
 
+import argparse
 import hashlib
 import json
 import os
@@ -10,10 +11,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from flock.git_provenance import git_state
-from flock.template_snapshot.baseline_runner import BaselineRunner
-from flock.template_snapshot.snapshot_adapter import SnapshotAdapter
-from flock.template_snapshot.snapshot_cli import parser_and_commands
+from civic_notebook_tools.provenance.git_provenance import git_state
+from civic_notebook_tools.snapshot.runner import BaselineRunner
+from flock.snapshot_adapter import SnapshotAdapter
+from flock.commands import ProjectSnapshot
 
 
 def make_project(root: Path, *, cleanup=True):
@@ -65,7 +66,7 @@ def manifest_for(adapter, *, runs=None):
     capture = adapter.baseline_root.parent / "test-capture"
     saved = capture / "saved"
     (saved / "config").mkdir(parents=True)
-    config = adapter.config_path.read_bytes()
+    config = (adapter.root / adapter.config).read_bytes()
     (saved / "config" / "reports.toml").write_bytes(config)
     (capture / "manifest.json").write_text(json.dumps({
         "snapshot_format": "copied-runner-2",
@@ -101,7 +102,7 @@ def test_capture_uses_the_project_and_keeps_kernel_and_outputs_in_scratch(tmp_pa
     assert adapter.project_dir(mirror) == root
     assert not (mirror / "code").exists()
     kernel = json.loads((snapshot / "jupyter/kernels/flockdata/kernel.json").read_text())
-    assert kernel["argv"][:3] == [sys.executable, "-m", "flock.kernel"]
+    assert kernel["argv"][:3] == [sys.executable, "-m", "civic_notebook_tools.snapshot.kernel"]
     assert kernel["env"]["MPLBACKEND"] == "module://matplotlib_inline.backend_inline"
     environment = adapter.execution_environment(mirror)
     assert environment["JUPYTER_PATH"] == str(snapshot / "jupyter")
@@ -121,6 +122,7 @@ def test_capture_metadata_uses_start_of_run_provenance(tmp_path):
     snapshot.mkdir()
     adapter.begin_capture(snapshot)
     # Each run's notebook records the inputs it read; a file that changed between runs keeps the first run's hash.
+    adapter.members["other-report/default"] = adapter.members["test-report/default"]  # a second report's run
     adapter.sealed_inputs["test-report/default"] = {"novi/nested/records.csv": "a" * 64}
     adapter.sealed_inputs["other-report/default"] = {"novi/nested/records.csv": "b" * 64, "novi/other.csv": "c" * 64}
 
@@ -189,7 +191,7 @@ def test_an_input_directory_can_replace_the_configured_one(tmp_path, monkeypatch
     assert adapter.data_dir == other.resolve()
     parameters = adapter.notebook_parameters("test-report/default", Path("run.ipynb"), tmp_path / "mirror")
     assert parameters["INPUT_DIR"] == str(other.resolve())
-    adapter.execution_timeout = 45
+    adapter.timeout = 45
     assert adapter.execution_options(tmp_path)["execution_timeout"] == 45
     assert adapter.execution_options(tmp_path)["log_output"] is True  # a snapshot shows the notebook's output
     adapter.log_output = False
@@ -267,7 +269,8 @@ def test_flock_config_follows_the_project_root_override(tmp_path):
 
 @pytest.mark.parametrize("command", ["capture", "repeat"])
 def test_cleanup_only_flags_are_not_accepted_for_capture_or_repeat(command):
-    parser, _ = parser_and_commands()
+    parser = argparse.ArgumentParser(prog="snapshot")
+    ProjectSnapshot().configure(parser)
     with pytest.raises(SystemExit) as error:
         parser.parse_args([command, "--apply"])
     assert error.value.code == 2
@@ -351,7 +354,7 @@ def test_compare_marks_different_policies_as_unequal(tmp_path, monkeypatch):
     }), encoding="utf-8")
     monkeypatch.setattr(adapter, "verify", lambda path: {"verified": True})
     monkeypatch.setattr(adapter, "saved_adapter", lambda root, data: adapter)
-    monkeypatch.setattr(BaselineRunner, "compare", lambda self, left, right: {
+    monkeypatch.setattr(BaselineRunner, "compare", lambda self, left, right, **_: {
         "equal": True, "differences": [], "difference_count": 0,
     })
 
@@ -398,7 +401,7 @@ def test_html_report_verifies_both_captures(tmp_path, monkeypatch):
 
 def test_a_capture_made_when_reports_had_modes_still_loads(tmp_path):
     """Older captures recorded `"mode": null` in their selection; it is ignored."""
-    from flock.template_snapshot.snapshot_base import saved_selection
+    from civic_notebook_tools.snapshot.base import saved_selection
     assert saved_selection({"selection": {"report": "novi-analysis", "mode": None}}) == {"report": "novi-analysis"}
     assert saved_selection({"selection": {"report": None}}) == {"report": None}
     adapter = SnapshotAdapter(make_project(tmp_path / "project"))
@@ -436,7 +439,7 @@ def test_the_local_config_can_set_the_timeout_and_one_cleanup_key_without_droppi
     root = make_project(tmp_path / "project", cleanup=True)  # tracked: enabled = true, keep_newest = 3
     (root / "config" / "reports.local.toml").write_text("[snapshot]\ntimeout = 900\n[snapshot.cleanup]\nkeep_newest = 2\n")
     adapter = SnapshotAdapter(root)
-    assert adapter.execution_timeout == 900
+    assert adapter.timeout == 900
     assert (adapter.cleanup_enabled, adapter.cleanup_keep) == (True, 2)  # `enabled` stays as the tracked file has it
     assert adapter.comparison_policy == {"png": "pixels", "tsv": "unordered"}
 
@@ -485,7 +488,7 @@ def test_a_capture_without_code_reads_its_declaration_from_the_executed_notebook
     live = SnapshotAdapter(make_project(tmp_path / "live"))
     capture = tmp_path / "capture"
     (capture / "project" / "config").mkdir(parents=True)
-    (capture / "project" / "config" / "reports.toml").write_bytes(live.config_path.read_bytes())
+    (capture / "project" / "config" / "reports.toml").write_bytes((live.root / live.config).read_bytes())
     notebook = nbformat.v4.new_notebook(cells=[nbformat.v4.new_code_cell(
         "REPORT_STEM = 'Other_Report'", metadata={"tags": ["report-declaration"]})])
     folder = capture / "test-report" / "default" / "notebooks"
