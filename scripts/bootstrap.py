@@ -19,7 +19,8 @@ read it (`poe gdrive-token` prints one): put it in GOOGLE_ACCESS_TOKEN.
 It downloads the publication (every file checked against the sha256 in `publication.json`), clones this repository
 at the commit the run's manifest names, installs from that commit's lockfile, downloads the input files the
 manifest lists (each checked against the manifest's hash), and runs `poetry run poe reproduce`, which reruns the
-report and compares the outputs with the published ones.
+report and compares the outputs with the published ones. A release lists the kept version of each input in its
+`publication.json`, and those are downloaded, whatever the data folder holds now.
 """
 
 # IF YOU CHANGE THIS FILE OR bootstrap.sh: published guides name this script by tag (reproduce-v1; see
@@ -219,7 +220,8 @@ def check_data(publication: dict[str, Any], source: Source, token: str | None, o
     """Before anything large is downloaded: read the run's manifest and the data record (both small), and check
     that the published data has every input the run used, unchanged. Returns the manifest, the published
     data's files by path, and where the data is downloaded from."""
-    pointer = publication.get("data")
+    release = publication.get("input_versions")  # a release names the kept version of each input itself
+    pointer = release or publication.get("data")
     if not pointer:
         raise Failure("This publication does not say where its input data is, so it cannot be fetched here. "
                       "Put the run's input files in a `data` folder and run `poetry run poe reproduce` yourself.")
@@ -232,7 +234,7 @@ def check_data(publication: dict[str, Any], source: Source, token: str | None, o
     manifest: dict[str, Any] = parse_json(manifest_bytes, entry["id"])
     inputs: dict[str, str] = manifest["inputs"]
     where = data_source(pointer, token, opener)
-    record = parse_json(where.download(pointer["record_id"], None, None), pointer["record_id"])
+    record = release or parse_json(where.download(pointer["record_id"], None, None), pointer["record_id"])
     held = {f["path"]: f for f in record["files"]}
     if missing := sorted(name for name in inputs if name not in held):
         raise Failure(f"The published data is incomplete, this notebook can't be executed: it has no {listed(missing)}.")
@@ -274,9 +276,10 @@ def clone_at(remote: str, commit: str, code_dir: Path, run: Callable[..., Any]) 
 
 def tool_environment(into: Path, environment: Mapping[str, str]) -> dict[str, str]:
     """The environment for poetry: its virtualenv and downloads go under `into`, so the folder holds everything
-    it made (and a full home disk, or a folder on another drive, does not matter). Settings already made win."""
+    it made (and a full home disk, or a folder on another drive, does not matter). Settings already made win.
+    An activated virtual environment is left out: poetry would otherwise install into it and change it."""
     return {"POETRY_VIRTUALENVS_IN_PROJECT": "true", "POETRY_CACHE_DIR": str(into / ".cache" / "poetry"),
-            **environment}
+            **{name: value for name, value in environment.items() if name not in ("VIRTUAL_ENV", "CONDA_PREFIX")}}
 
 
 def publication_source(reference: str, token: str | None, opener: Opener) -> tuple[Source, str]:
@@ -352,17 +355,13 @@ def main(argv: list[str] | None = None, *, repository: str = REPOSITORY, opener:
     except Failure as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
-    command = ["poetry", "run", "poe", "reproduce", str(published)]
+    # the data downloaded above is what the rerun reads, so it does not depend on what is published now
+    command = ["poetry", "run", "poe", "reproduce", str(published), "--input-root", str(data)]
     setup = (("Folder", into), ("Code", code), ("Data", data), ("Exports (published)", published))
     if args.no_run:
         print("\nSetup successful")
         print(lines(*setup))
         return 0
-    if not (code / "flock" / "labels.py").is_file():
-        print("\nThis run was made from code older than this script can rerun (its `poe reproduce` does not print "
-              "its own result), so it was not rerun", file=sys.stderr)
-        print(lines(*setup), file=sys.stderr)
-        return 2
     print("\nSetup successful; rerunning the report and comparing it with the published run (this takes a while)")
     print("\nRun log:", flush=True)
     return int(run(command, cwd=code, env=tool_environment(into, environment)).returncode)  # it ends with the result

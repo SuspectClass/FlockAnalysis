@@ -43,8 +43,6 @@ def world(tmp_path):
     repo = tmp_path / "repo"
     repo.mkdir()
     (repo / "pyproject.toml").write_text('[tool.poe.tasks]\nreproduce = "python -m flock.commands reproduce"\n')
-    (repo / "flock").mkdir()
-    (repo / "flock" / "labels.py").write_text("")  # code whose `poe reproduce` prints the closing lines itself
     git(repo, "init", "-q")
     git(repo, "add", ".")
     git(repo, "commit", "-q", "-m", "the code")
@@ -103,14 +101,15 @@ def test_it_fetches_the_run_its_code_and_its_data_then_reruns_it(world, capsys):
     assert (into / "data" / "a.csv").read_bytes() == b"a,1\n"
     assert git(into / "code", "rev-parse", "HEAD") == world.commit
     assert ["poetry", "sync"] in world.calls
-    assert world.calls[-1] == ["poetry", "run", "poe", "reproduce", str(into / "published")]
+    assert world.calls[-1] == ["poetry", "run", "poe", "reproduce", str(into / "published"),
+                               "--input-root", str(into / "data")]
     assert "data-publication.json" in world.requested and "publication.json" in world.requested
 
 
 def test_no_run_sets_everything_up_and_says_where_it_is(world, capsys):
     into = world.tmp / "work"
     assert run_script(world, "--into", str(into), "--no-run") == 0
-    assert ["poetry", "sync"] in world.calls and world.calls[-1] != ["poetry", "run", "poe", "reproduce", str(into / "published")]
+    assert ["poetry", "sync"] in world.calls and world.calls[-1][:3] != ["poetry", "run", "poe"]
     out = capsys.readouterr().out.rstrip()
     assert out.endswith("\n".join((f"Setup successful\nFolder:               {into.resolve()}",
                                     f"Code:                 {(into / 'code').resolve()}",
@@ -205,18 +204,25 @@ def test_an_unsafe_path_in_a_publication_is_refused(world, capsys):
     assert not (world.tmp / "escape.txt").exists()
 
 
-def test_code_whose_reproduce_does_not_print_its_own_result_is_set_up_but_not_rerun(world, capsys):
-    git(world.repo, "rm", "-q", "flock/labels.py")
-    git(world.repo, "commit", "-q", "-m", "before labelled output")
-    manifest = json.loads(world.drive["manifest.json"])
-    manifest["git"]["commit"] = git(world.repo, "rev-parse", "HEAD")
-    raw = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode()
+def test_a_release_is_fetched_from_the_input_versions_it_lists_whatever_the_data_folder_holds(world):
+    kept = {"id": "a.3f9a.csv", "path": "a.csv", "sha256": sha256_hex(b"a,1\n"), "size": 4}
     publication = json.loads(world.drive["publication.json"])
-    publication["manifest_sha256"] = sha256_hex(raw)
-    next(f for f in publication["files"] if f["path"] == "manifest.json")["sha256"] = sha256_hex(raw)
-    drive = {**world.drive, "manifest.json": raw, "publication.json": json.dumps(publication).encode()}
-    assert run_script(world, "--into", str(world.tmp / "work"), drive=drive) == 2
-    assert "older than this script can rerun" in capsys.readouterr().err
+    publication["input_versions"] = {"url": "gdrive:versions", "download_url": bootstrap_script.DRIVE_URL,
+                                     "files": [kept]}
+    drive = {**world.drive, "publication.json": json.dumps(publication).encode(), "a.3f9a.csv": b"a,1\n",
+             "a.csv": b"a,CORRECTED\n"}
+    del drive["data-publication.json"]  # the data folder is not read at all
+    into = world.tmp / "work"
+    assert run_script(world, "--into", str(into), "--no-run", drive=drive) == 0
+    assert (into / "data" / "a.csv").read_bytes() == b"a,1\n"
+    assert "data-publication.json" not in world.requested
+
+
+def test_an_activated_environment_is_not_passed_to_poetry(world):
+    assert run_script(world, "--into", str(world.tmp / "work"),
+                      environment={"VIRTUAL_ENV": "/somewhere", "CONDA_PREFIX": "/else", "HOME": "/h"}) == 0
+    for _, env in world.envs:
+        assert "VIRTUAL_ENV" not in env and "CONDA_PREFIX" not in env and env["HOME"] == "/h"
 
 
 def test_a_web_page_instead_of_a_file_is_taken_to_mean_it_is_not_shared(world, capsys):
